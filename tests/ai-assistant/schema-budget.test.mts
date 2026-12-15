@@ -89,6 +89,7 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
     "./bubbleAccess.ts": { buildBubbleAccessMap: untouched, isBubbleEnabled: untouched },
     "./dashboardCompletion.ts": { DASHBOARD_PROFILE_COMPLETION_SELECT: "synthetic", evaluateDashboardProfileCompletion: untouched },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: untouched },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: untouched },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: untouched },
     "./dashboardEditionServer": { getDashboardEditionForAuthUser: untouched, getDashboardEditionForAccountId: untouched },
     "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: untouched },
@@ -321,6 +322,7 @@ for (const scenario of scenarios) test(`real schema budget matrix: ${scenario.na
   const h = harness();
   const accountContext = { source: "authenticated_account", business: { description: "Entreprise artisanale de couverture. ".repeat(85) }, setup: { channels: { connected: 3, total: 13 }, dna: { readiness: "partial" }, ai: { readiness: "ready" } } };
   const input = { accountId: ACCOUNT, actorUserId: ACTOR, displayName: "Entreprise Toitures", edition: "edition" in scenario ? scenario.edition : "premium" as const,
+    accountingAccess: ["commercial-draft", "crm-and-quote"].includes(scenario.name),
     requestId: randomUUID(), actionRequestId: `${ACCOUNT}_${randomUUID()}`, request: new Request("https://app.inrcy.com/api/assistant/chat"),
     supabase: { from: () => assert.fail("No SQL in schema matrix") } as never,
     memory: { loadRecent: async () => assert.fail("No memory read in schema matrix"), search: async () => assert.fail("No memory read in schema matrix") },
@@ -619,7 +621,7 @@ test("native Ads and document-template workflows fit the real provider schema bu
   ];
   for (const fixture of fixtures) {
     const h = harness();
-    await h.runtime.generateInrAssistantReply({ accountId: ACCOUNT, actorUserId: ACTOR, displayName: "Entreprise Exemple", edition: fixture.edition,
+    await h.runtime.generateInrAssistantReply({ accountId: ACCOUNT, actorUserId: ACTOR, displayName: "Entreprise Exemple", edition: fixture.edition, accountingAccess: fixture.name.startsWith("template-"),
       requestId: randomUUID(), request: new Request("https://fixture.invalid/api/assistant/chat"), supabase: { from() { assert.fail("No customer database"); } } as never,
       clientContext: { source: "untrusted_client", screen: { ...fixture.screen, availableCommands: fixture.screen.availableCommands ? [...fixture.screen.availableCommands] : undefined } }, messages: [{ role: "user", content: fixture.prompt }] });
     assert.ok(h.providerCalls.length > 0, fixture.name);

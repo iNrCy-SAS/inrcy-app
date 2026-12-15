@@ -129,7 +129,7 @@ test("le rendu expose les canaux Ads validés sans contourner Standard ni les dr
   assert.match(modules, /adsPilotEnabled = false/);
   assert.match(modules, /path: "\/dashboard\/ads"[^\n]*premiumOnly: true[^\n]*unavailable: !adsPilotEnabled/);
   assert.match(modules, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\) \|\| tool\.unavailable/);
-  assert.match(modules, /const accountingEnabled = !standardMode && hasAccountingDashboardAccess\(dashboardEdition\)/);
+  assert.match(modules, /const accountingEnabled = hasAccountingDashboardAccess\(dashboardEdition, accountingAccess\)/);
   assert.match(modules, /accountingEnabled && cashModalOpen \?/);
 });
 test("les états de connexion distinguent un canal actif d'un avertissement ou d'un canal à venir", () => {

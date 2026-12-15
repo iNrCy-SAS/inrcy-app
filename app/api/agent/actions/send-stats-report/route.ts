@@ -42,6 +42,7 @@ import {
   getAiProfessionalGenerationContext,
 } from "@/lib/aiProfessionalGenerationContext";
 import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { hasAccountingDashboardAccess, hasPremiumDashboardAccess, type DashboardEdition } from "@/lib/dashboardEdition";
 import {
   inrAgentMonthlyDateCount,
@@ -126,6 +127,7 @@ type BadgeReport = {
 type StatsReportData = {
   language: NormalizedAiGenerationProfile["preferences"]["language"];
   edition: DashboardEdition;
+  accountingAccess: boolean;
   generatedAt: string;
   periodDays: number;
   recipientEmail: string;
@@ -546,9 +548,10 @@ const ACCOUNTING_REPORT_PATTERN =
 function sanitizeStatsInsightsForEdition(
   insights: StatsAiInsights,
   edition: DashboardEdition,
+  accountingAccess = false,
 ): StatsAiInsights {
   const premiumAvailable = hasPremiumDashboardAccess(edition);
-  const accountingAvailable = hasAccountingDashboardAccess(edition);
+  const accountingAvailable = hasAccountingDashboardAccess(edition, accountingAccess);
   if (premiumAvailable && accountingAvailable) return insights;
 
   const safeText = (value: unknown) => {
@@ -619,7 +622,7 @@ async function generateAiInsights(
       system:
         `Tu es iNr’Agent. Tu rédiges des bilans statistiques courts, utiles et honnêtes pour des professionnels. Tu ne dois jamais inventer des chiffres. Réponds uniquement en JSON.
 ${report.edition === "standard" ? "Ce compte utilise iNrCy Standard : recommande uniquement les canaux disponibles, Booster, iNrStats, iNrSend Publications, Réputation et iNrBadge. Ne cite jamais Propulser, Fidéliser, CRM, Agenda, Encaisser, devis, factures ni campagnes mails. Ne recommande aucune connexion Gmail, Microsoft, Outlook ou IMAP, boîte mail, messagerie générale ni emailing : ces outils sont réservés au Premium." : ""}
-${!hasAccountingDashboardAccess(report.edition) ? "Le module comptable Encaisser / iNrCompta n’est pas accessible à ce compte. Ne recommande jamais de l’ouvrir, de l’activer ni d’utiliser ses devis ou factures. Les demandes de devis reçues restent un indicateur commercial légitime : ne les confonds pas avec l’accès au module comptable." : ""}
+${!hasAccountingDashboardAccess(report.edition, report.accountingAccess) ? "Le module comptable Encaisser / iNrCompta n’est pas accessible à ce compte. Ne recommande jamais de l’ouvrir, de l’activer ni d’utiliser ses devis ou factures. Les demandes de devis reçues restent un indicateur commercial légitime : ne les confonds pas avec l’accès au module comptable." : ""}
 ${report.mail?.capturedLeadsEstimated ? "Les demandes du canal Mails sont une estimation pessimiste fondée sur les destinataires touchés et le taux de conversion configuré. Présente-les toujours comme estimées, jamais comme des retours de campagne mesurés." : ""}
 ${aiLanguageInstruction}
 ${writingRules}
@@ -1513,6 +1516,7 @@ export async function POST(request: Request) {
   const report: StatsReportData = {
     language: generationProfile.preferences.language,
     edition: dashboardEdition,
+    accountingAccess: await hasAccountAccountingAccess(userId),
     generatedAt: now,
     periodDays: 30,
     recipientEmail,
@@ -1545,7 +1549,7 @@ export async function POST(request: Request) {
   }
 
   const generatedInsights = await generateAiInsights(report, generationProfile, userId);
-  const rawInsights = sanitizeStatsInsightsForEdition(generatedInsights, report.edition);
+  const rawInsights = sanitizeStatsInsightsForEdition(generatedInsights, report.edition, report.accountingAccess);
   const reportSummary = cleanNarrativeText(
     rawInsights.globalSummary,
     fallbackReportSummary(report),

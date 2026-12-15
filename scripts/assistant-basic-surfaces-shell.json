@@ -1856,12 +1856,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#button:204b231967e866f6:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -1886,12 +1886,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#MobileMenuActionButton:c886faa1feef29b9:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -1916,12 +1916,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#MobileMenuActionButton:7b02cd4dd6e255ac:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -1946,12 +1946,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#MobileMenuActionButton:6185aaf201319c3c:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -1976,12 +1976,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#MobileMenuActionButton:ec9de5bd0270066a:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -2097,12 +2097,12 @@
     "testFiles": [
       "tests/dashboard/dashboard-mobile-menu-runtime.test.mts"
     ],
-    "testAnchor": "the mobile menu presents current tools once, with Founder-only accounting",
+    "testAnchor": "the mobile menu presents current tools once, with accounting limited to eligible establishments",
     "controlIds": [
       "app/dashboard/_components/ResponsiveBottomNav.tsx#button:81f894204d1feacd:1"
     ],
     "status": "implemented",
-    "notes": "Les choix de raccourci conservent leurs restrictions d’offre ; l’entrée native ne permet jamais Ads/comptabilité/campagnes hors pack. Les saisies non enregistrées restent protégées.",
+    "notes": "Les raccourcis respectent les restrictions du forfait et le droit comptable de l’établissement. Les saisies non enregistrées restent protégées.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",

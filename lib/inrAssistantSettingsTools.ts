@@ -78,11 +78,12 @@ function publicSettings(target: Tool, data: Row) {
 }
 
 /** Fixed native settings adapters; no arbitrary route, table, environment or account argument. */
-export function createInrAssistantSettingsTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantSettingsTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; accountingAccess?: boolean; currentUserMessage: string; canStartWork?: () => boolean }) {
   const { request, accountId, edition } = options;
+  const availableTools = TOOLS.filter(target => target !== "documents" || options.accountingAccess === true);
   const pending = new Map<string, Promise<Row>>();
   const scope = async (target: Tool) => {
-    if (request.signal.aborted || options.canStartWork?.() === false || target === "documents" && edition !== "founder" || target === "calendar" && (edition === "standard" || edition === "basic")) return false;
+    if (request.signal.aborted || options.canStartWork?.() === false || target === "documents" && options.accountingAccess !== true || target === "calendar" && (edition === "standard" || edition === "basic")) return false;
     const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && (!options.actorUserId || auth.authUserId === options.actorUserId);
   };
   const fail = (target: Tool, status = "unavailable"): Row => ({ ok: false, status, nextAction: LINKS[target], message: status === "needs_instruction" ? "Précisez le réglage à modifier dans votre demande actuelle. Aucun réglage n’a changé." : "Le réglage ne peut pas être confirmé. Vérifiez le module ; aucune modification supplémentaire n’est annoncée." });
@@ -96,7 +97,7 @@ export function createInrAssistantSettingsTools(options: { request: Request; acc
   };
   return {
     readToolSettings: tool({ strict: true, description: "Lire les réglages ACTUELS : general (langue client, fuseau, date, devise), iNr’Calendar, Notifications, Documents (droits comptables requis), iNr’Badge, iNr’Studio ou TikTok. Champs publics seulement. Utiliser les champs et valeurs autorisées retournés pour une correction précise. Une lecture ne change aucun réglage. Pour Studio, seules les préférences mémorisées des parcours guidés ou ouverts depuis Booster sont lues ; elles ne changent pas le formulaire Libre ouvert.",
-      inputSchema: jsonSchema<{ tool: Tool }>({ type: "object", properties: { tool: { type: "string", enum: [...TOOLS] } }, required: ["tool"], additionalProperties: false }),
+      inputSchema: jsonSchema<{ tool: Tool }>({ type: "object", properties: { tool: { type: "string", enum: availableTools } }, required: ["tool"], additionalProperties: false }),
       execute: async raw => {
         const target = parseTool(strict(raw, ["tool"]).tool);
         try { const current = await read(target); return current ? { ok: true, status: "read", tool: target, settings: current.settings, ...(target === "general" ? { allowedValues: GENERAL_PREFERENCE_VALUES } : {}), ...(["general", "notifications"].includes(target) ? { source: current.data.source === "defaults" ? "defaults_not_saved" : "saved", message: current.data.source === "defaults" ? "Aucune préférence enregistrée : ces valeurs sont les valeurs par défaut, sans écriture." : "Préférences enregistrées lues sans modification." } : {}), ...(target === "studio" ? { settingsScope: "guided_saved_preferences", formChanged: false, scopeMessage: STUDIO_PREFERENCES_SCOPE } : {}), editableFields: FIELDS[target], nextAction: LINKS[target] } : fail(target); } catch { return fail(target); }
@@ -104,7 +105,7 @@ export function createInrAssistantSettingsTools(options: { request: Request; acc
     }),
     updateToolSettings: tool({ strict: true, description: "Corriger des réglages précis sur ordre ACTUEL, après readToolSettings. tool=general|calendar|notifications|documents|badge|studio|tiktok ; changes utilise les noms EXACTS retournés. Valeurs scalaires ou liste numérique. Préserve les champs omis, vérifie les valeurs réellement enregistrées. Studio : un seul bloc par action, uniquement sur demande explicite de mémoriser des préférences pour les parcours guidés ou ouverts depuis Booster. Le formulaire Libre ouvert utilise ses contrôles natifs et un découpage automatique ; ses réglages ne sont pas modifiés par cet outil. Pas de changement de déclaration légale TikTok, d’identité/secret, d’abonnement ou d’activation d’un agent. Pas de génération, envoi ou rendez-vous créé.",
       inputSchema: jsonSchema<{ tool: Tool; instructionQuote: string; changes: { field: string; value: Value }[] }>({ type: "object", properties: {
-        tool: { type: "string", enum: [...TOOLS] }, instructionQuote: { type: "string", minLength: 1, maxLength: 1200 }, changes: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", properties: { field: { type: "string", maxLength: 80 }, value: { anyOf: [{ type: "string", maxLength: 1200 }, { type: "boolean" }, { type: "number" }, { type: "array", maxItems: 8, items: { type: "integer", minimum: 0, maximum: 2880 } }] } }, required: ["field", "value"], additionalProperties: false } },
+        tool: { type: "string", enum: availableTools }, instructionQuote: { type: "string", minLength: 1, maxLength: 1200 }, changes: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", properties: { field: { type: "string", maxLength: 80 }, value: { anyOf: [{ type: "string", maxLength: 1200 }, { type: "boolean" }, { type: "number" }, { type: "array", maxItems: 8, items: { type: "integer", minimum: 0, maximum: 2880 } }] } }, required: ["field", "value"], additionalProperties: false } },
       }, required: ["tool", "instructionQuote", "changes"], additionalProperties: false }),
       execute: async raw => {
         const input = strict(raw, ["tool", "instructionQuote", "changes"]); const target = parseTool(input.tool);

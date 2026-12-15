@@ -9,6 +9,7 @@ import { prepareDocumentMail } from "../../_documents/documentMailPreparation";
 import { useInrAssistantDocumentPdf } from "../../_components/DashboardAssistantCommandContext";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import DashboardAssistantTrigger from "../../_components/DashboardAssistantTrigger";
 
 
@@ -97,6 +98,11 @@ import {
 } from "@/lib/clientCommunication";
 
 export default function NewFacturePage() {
+  const { accountingAccess } = useDashboardViewerAccess();
+  return accountingAccess ? <DocumentEditor /> : null;
+}
+
+function DocumentEditor() {
   const i18nT = useTranslations("documents");
   const documentUiLocale = useLocale();
   const router = useRouter();

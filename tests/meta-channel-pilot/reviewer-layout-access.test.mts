@@ -22,7 +22,7 @@ function nodes(value: unknown): RenderNode[] {
   return [node, ...nodes(node.props?.children)];
 }
 
-async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean; contract?: boolean; legacyX?: boolean } = {}) {
+async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean; contract?: boolean; legacyX?: boolean; accountingAccountId?: string } = {}) {
   const actorId = options.actorId || FULL_PRODUCT_REVIEWER_ACCOUNT_ID;
   const accountId = options.accountId || actorId;
   const subscription = { status: options.status || "active", plan: options.directSignup ? "Basic" : "Premium", app_edition: options.directSignup ? "basic" : "premium", stripe_subscription_id: options.contract ? "sub_verified" : null };
@@ -54,6 +54,10 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
     if (id === "next/navigation") return { redirect: (destination: string) => { throw new Error("redirect:" + destination); } };
     if (id === "@/lib/supabaseServer") return { createSupabaseServer: async () => database };
     if (id === "@/lib/supabaseAdmin") return { supabaseAdmin: database };
+    if (id === "@/lib/accountingAccess") return { hasAccountAccountingAccess: async (selected: string) => {
+      assert.equal(selected, accountId);
+      return options.accountingAccountId === selected;
+    } };
     if (id === "@/lib/xChannelAccess") return { hasLegacyXChannelAccess: async (selected: string) => {
       assert.equal(selected, accountId);
       return options.legacyX === true;
@@ -102,6 +106,7 @@ test("unpaid direct signup renders the Basic dashboard with paid actions locked"
     const result = await renderLayout("user", "user", { actorId: "ordinary-user", status, directSignup: true });
     assert.equal(result.edition.edition, "basic");
     assert.equal(result.access.paidActionsLocked, true);
+    assert.equal(result.access.accountingAccess, false);
     assert.equal(result.access.premiumSocialAccess, false);
     assert.equal(result.access.xChannelAccess, false);
     assert.equal(result.basicGate.locked, true);
@@ -125,9 +130,19 @@ test("active Basic keeps X for existing establishments only, without unlocking t
   }
 });
 
-test("verified Meta reviewer gets every tool and Meta pilot while commercial plan stays Premium and Admin stays false", async () => {
+test("accounting access follows only the verified selected establishment", async () => {
+  const payer = { actorId: "owner", accountingAccountId: "secondary" };
+  const main = await renderLayout("user", "user", payer);
+  const secondary = await renderLayout("user", "user", { ...payer, accountId: "secondary" });
+  assert.equal(main.access.accountingAccess, false);
+  assert.equal(secondary.access.accountingAccess, true);
+  assert.equal(secondary.edition.edition, "premium");
+});
+
+test("verified Meta reviewer gets Meta pilot without Accounting or Admin and commercial plan stays Premium", async () => {
   const result = await renderLayout("reviewer", "reviewer");
   assert.equal(result.edition.edition, "founder");
+  assert.equal(result.access.accountingAccess, false);
   assert.equal(result.edition.subscriptionEdition, "premium");
   assert.equal(result.subscription.plan, "Premium");
   assert.equal(result.access.viewerMetaPilotEnabled, true);

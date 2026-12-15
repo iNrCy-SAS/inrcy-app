@@ -8,7 +8,7 @@ import * as commandRegistry from "../../lib/inrAssistantCommandRegistry.ts";
 import * as generalPreferences from "../../lib/generalPreferences.ts";
 type Row = Record<string, unknown>;
 type Definition = { execute(input: unknown): Promise<Row> };
-function harness(options: { message?: string; edition?: "basic" | "standard" | "premium" | "founder"; foreign?: boolean; partial?: boolean; unavailable?: boolean } = {}) {
+function harness(options: { accountingAccess?: boolean; message?: string; edition?: "basic" | "standard" | "premium" | "founder"; foreign?: boolean; partial?: boolean; unavailable?: boolean } = {}) {
   const records: Record<string, Row> = {
     general: { ok: true, source: "saved", preferences: { clientLanguage: "fr", timezone: "Europe/Paris", dateFormat: "dd/MM/yyyy", currency: "EUR", secret: "PRIVATE" } },
     calendar: { ok: true, selectedMailAccountId: "mail-a", sendConfirmationOnSave: false, reminderOffsetsMinutes: [1440, 120], accounts: [{ secret: "PRIVATE" }] },
@@ -53,7 +53,7 @@ function harness(options: { message?: string; edition?: "basic" | "standard" | "
   const moduleRecord = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${code}\n})`, { Request, Response, Headers, URL, Map, console })((name: string) => { assert.ok(name in stubs, name); return stubs[name]; }, moduleRecord, moduleRecord.exports);
   const runtime = moduleRecord.exports as typeof Settings;
-  const tools = runtime.createInrAssistantSettingsTools({ request: new Request("https://app.inrcy.test/api/assistant/chat", { headers: { cookie: "session=synthetic", authorization: "Bearer synthetic" } }), accountId: "active", edition: options.edition ?? "premium", currentUserMessage: options.message ?? "Désactive les notifications par email." });
+  const tools = runtime.createInrAssistantSettingsTools({ request: new Request("https://app.inrcy.test/api/assistant/chat", { headers: { cookie: "session=synthetic", authorization: "Bearer synthetic" } }), accountId: "active", edition: options.edition ?? "premium", accountingAccess: options.accountingAccess, currentUserMessage: options.message ?? "Désactive les notifications par email." });
   return { tools: tools as unknown as Record<keyof typeof tools, Definition>, records, calls };
 }
 const change = (tool: string, quote: string, field: string, value: unknown) => ({ tool, instructionQuote: quote, changes: [{ field, value }] });
@@ -141,7 +141,7 @@ test("Badge preserves existing hidden toggles and documents use native partial s
   const quote = "Active mon téléphone sur iNrBadge."; const h = harness({ message: quote });
   assert.equal((await h.tools.updateToolSettings.execute(change("badge", quote, "phone", true))).status, "saved");
   assert.equal((h.calls.find(call => call.method === "PATCH")?.body?.settings as Row).threads, true);
-  const message = "Mets la validité des devis à 45 jours."; const d = harness({ message, edition: "founder" });
+  const message = "Mets la validité des devis à 45 jours."; const d = harness({ message, edition: "premium", accountingAccess: true });
   assert.equal((await d.tools.updateToolSettings.execute(change("documents", message, "quote.validityDays", 45))).status, "saved");
   assert.equal(((d.records.documents.settings as Row).quote as Row).mention, "Merci");
 });

@@ -61,7 +61,7 @@ export default function NotificationMenu(props: {
   } = props;
   const assistantTriggerRef = useRef<HTMLButtonElement>(null);
   const assistantVisible = useInrAssistantVisibleControl(assistantTriggerRef);
-  const { actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const { actorUserId, activeAccountId, accountingAccess } = useDashboardViewerAccess();
   useInrAssistantRefresh({ topics: ["notifications"], accountId: activeAccountId, scopeKey: actorUserId, blocked: !assistantVisible,
     refresh: async ({ accountId, canApply }) => {
       if (!actorUserId || accountId !== activeAccountId || !canApply()) return false;
@@ -203,7 +203,7 @@ export default function NotificationMenu(props: {
               notifications.map((item) => {
                 const premiumCtaLocked = Boolean(
                   item.cta_url &&
-                  !isDashboardDestinationAllowedForEdition(item.cta_url, dashboardEdition),
+                  !isDashboardDestinationAllowedForEdition(item.cta_url, dashboardEdition, accountingAccess),
                 );
 
                 return (

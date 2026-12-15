@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
 import { requireUser } from "./requireUser";
-import { getDashboardEditionForAccountId } from "./dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "./accountSubscriptionAccess";
 import { matchesInrAssistantActionClause } from "./inrAssistantActionClause.ts";
 import { getInrAssistantDocumentPrefillNavigation, isInrAssistantDocumentPrefillInstruction, parseInrAssistantDocumentPrefill, type InrAssistantDocumentPrefill } from "./inrAssistantDocumentUiCommands.ts";
@@ -15,14 +15,14 @@ const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "
 type FormInput = InrAssistantDocumentPrefill & { reference: string; instructionQuote: string };
 export function createInrAssistantDocumentFormTools(options: {
   request: Request; accountId: string; actorUserId: string; supabase: Pick<SupabaseClient, "from">;
-  edition: DashboardEdition; currentUserMessage: string; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean;
+  edition: DashboardEdition; accountingAccess?: boolean; currentUserMessage: string; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean;
 }) {
   const live = () => !options.request.signal.aborted && options.canStartWork?.() !== false;
   const allowed = async () => {
-    if (!live() || options.edition !== "founder") return false;
+    if (!live() || options.accountingAccess !== true) return false;
     const auth = await requireUser();
     return !auth.errorResponse && auth.activeUserId === options.accountId && auth.authUserId === options.actorUserId &&
-      await getDashboardEditionForAccountId(options.accountId) === "founder" && (await getActiveSubscriptionAccountIds([options.accountId])).has(options.accountId);
+      await hasAccountAccountingAccess(options.accountId) && (await getActiveSubscriptionAccountIds([options.accountId])).has(options.accountId);
   };
   const fail = (status: string, message: string) => ({ ok: false, status, message });
   return {

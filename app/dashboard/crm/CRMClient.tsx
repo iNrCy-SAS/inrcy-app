@@ -33,6 +33,7 @@ import {
   useCrmTableViewportEffects,
 } from "./crm.client-hooks";
 import { hasAccountingDashboardAccess, hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
+import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import { useDashboardEdition } from "../_components/DashboardEditionProvider";
 
 type CrmDefaultSnapshot = {
@@ -53,7 +54,8 @@ export default function CRMClient() {
   const i18nT = useTranslations("crm");
   const dashboardEdition = useDashboardEdition();
   const communicationEnabled = hasPremiumDashboardAccess(dashboardEdition);
-  const documentsEnabled = hasAccountingDashboardAccess(dashboardEdition);
+  const { accountingAccess } = useDashboardViewerAccess();
+  const documentsEnabled = hasAccountingDashboardAccess(dashboardEdition, accountingAccess);
   const [helpOpen, setHelpOpen] = useState(false);
   const router = useRouter();
   const [initialSnapshot] = useState<CrmDefaultSnapshot | null>(() => readInitialCrmSnapshot());

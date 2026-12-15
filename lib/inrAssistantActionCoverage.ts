@@ -11,7 +11,8 @@ export type InrAssistantActionCoverage = {
 const ALL: readonly DashboardEdition[] = ["basic", "standard", "premium", "founder"];
 const AGENTS: readonly DashboardEdition[] = ["standard", "premium", "founder"];
 const PREMIUM: readonly DashboardEdition[] = ["premium", "founder"];
-const ACCOUNTING: readonly DashboardEdition[] = ["founder"];
+// Commercial documents require an establishment grant. No edition includes them by default.
+const ACCOUNTING: readonly DashboardEdition[] = [];
 export const INR_ASSISTANT_COVERAGE_FAMILIES: Readonly<Record<string, InrAssistantCommandFamily>> = {
   crm: "commercial", documents: "commercial", calendar: "workspace", mail: "workspace", campaigns: "workspace",
   publication: "publication", schedule: "publication", agents: "management", ads: "advertising", channels: "business",
@@ -157,21 +158,25 @@ export const INR_ASSISTANT_ACTION_COVERAGE: readonly InrAssistantActionCoverage[
 
 /** A missing catalogue row is unknown, never a permission grant or an offer ban.
  * Shared tools remain available if any native path includes the edition. */
-export function inrAssistantToolsOutsideEdition(names: readonly string[], edition: DashboardEdition): string[] {
+export function inrAssistantToolsOutsideEdition(names: readonly string[], edition: DashboardEdition, accountingAccess = false): string[] {
   return [...new Set(names)].filter(name => {
     const paths = INR_ASSISTANT_ACTION_COVERAGE.filter(item => item.availability !== "not_in_app" && item.tools.includes(name));
-    return paths.length > 0 && paths.every(item => !item.editions.includes(edition));
+    return paths.length > 0 && paths.every(item => !included(item, edition, accountingAccess));
   });
 }
 
+function included(item: InrAssistantActionCoverage, edition: DashboardEdition, accountingAccess = false) {
+  return item.domain === "documents" ? accountingAccess === true : item.editions.includes(edition);
+}
+
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-export function discoverInrAssistantActionCoverage(input: { query?: string; domain?: string; edition: DashboardEdition; offset?: number; limit?: number }) {
+export function discoverInrAssistantActionCoverage(input: { query?: string; domain?: string; edition: DashboardEdition; accountingAccess?: boolean; offset?: number; limit?: number }) {
   const offset = Number.isSafeInteger(input.offset) && Number(input.offset) >= 0 ? Math.min(Number(input.offset), 1000) : 0;
   const limit = Number.isSafeInteger(input.limit) && Number(input.limit) > 0 ? Math.min(Number(input.limit), 12) : 12;
   const words = normalized(String(input.query ?? "").slice(0, 200)).split(/[^a-z0-9]+/).filter(word => word.length > 2);
   const selected = INR_ASSISTANT_ACTION_COVERAGE.filter(item => !input.domain || item.domain === input.domain)
     .map((item, index) => ({ item, index, score: words.reduce((total, word) => total + (normalized(`${item.id} ${item.domain} ${item.label} ${item.limits}`).includes(word) ? 1 : 0), 0) }))
     .filter(value => !words.length || value.score > 0).sort((a, b) => b.score - a.score || a.index - b.index);
-  return { items: selected.slice(offset, offset + limit).map(({ item }) => ({ ...item, includedInEdition: item.editions.includes(input.edition) })), total: selected.length, nextOffset: offset + limit < selected.length ? offset + limit : null,
+  return { items: selected.slice(offset, offset + limit).map(({ item }) => ({ ...item, includedInEdition: included(item, input.edition, input.accountingAccess) })), total: selected.length, nextOffset: offset + limit < selected.length ? offset + limit : null,
     notice: "Catalogue descriptif, jamais une autorisation. open/prefill ne signifient pas exécuté. native_only exige le parcours humain ; not_in_app n’est pas disponible. Chaque outil revalide compte, rôle, instruction, crédits et confirmations." };
 }

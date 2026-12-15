@@ -12,7 +12,7 @@ import { commercialDocumentRow } from "../../lib/commercialDocumentValidation.ts
 const A = "11111111-1111-4111-8111-111111111111", ID = "22222222-2222-4222-8222-222222222222", ACTOR = "33333333-3333-4333-8333-333333333333", VERSION = "2026-11-02T12:00:00Z";
 type Row = Record<string, unknown>; type Tool = { execute(input: Row): Promise<Row> };
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
-function harness(options: { noAuth?: boolean; account?: string; actor?: string; edition?: string; inactive?: boolean; template?: boolean; conflict?: boolean; readbackError?: boolean; insertLost?: boolean; insertError?: boolean; deleteError?: boolean; owner?: string; dirty?: boolean } = {}) {
+function harness(options: { noAuth?: boolean; account?: string; actor?: string; edition?: string; accountingAccess?: boolean; inactive?: boolean; template?: boolean; conflict?: boolean; readbackError?: boolean; insertLost?: boolean; insertError?: boolean; deleteError?: boolean; owner?: string; dirty?: boolean } = {}) {
   const original = { id: ID, user_id: options.owner ?? A, type: "facture", name: "Standard", updated_at: VERSION, payload: {
     number: "FAC-001", clientName: "PRIVATE CLIENT", clientEmail: "private@example.test", isFinalized: true, officialSequenceValue: 88,
     isTemplate: options.template ?? false, templateName: "Standard", serviceDateMode: "period", serviceDate: "2026-10-01", servicePeriodStart: "2026-10-01", servicePeriodEnd: "2026-10-31",
@@ -34,9 +34,11 @@ function harness(options: { noAuth?: boolean; account?: string; actor?: string; 
       },
     }; return q;
   } };
+
   const deps: Row = { "server-only": {}, "node:crypto": crypto, "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => options.noAuth ? { errorResponse: Response.json({}, { status: 401 }) } : { supabase: db, activeUserId: options.account ?? A, authUserId: options.actor ?? ACTOR } },
-    "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => options.edition ?? "founder" },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => accountId === A && options.accountingAccess !== false },
+
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(options.inactive ? [] : [A]) },
     "@/lib/commercialDocumentDraft": { COMMERCIAL_UUID }, "@/lib/commercialDocumentValidation": { commercialDocumentRow },
     "@/lib/commercialDocumentTemplate": template, "@/lib/observability/withApi": { withApi: (fn: unknown) => fn },
@@ -49,10 +51,10 @@ function harness(options: { noAuth?: boolean; account?: string; actor?: string; 
   deps["@/lib/inrAssistantActionPreview"] = load("lib/inrAssistantActionPreview.ts");
   deps["@/lib/commercialMutationIdempotency"] = load("lib/commercialMutationIdempotency.ts");
   const route = load<{ POST(request: Request): Promise<Response> }>("app/api/documents/templates/route.ts");
-  Object.assign(deps, { ai: { tool: (v: unknown) => v, jsonSchema: (v: unknown) => v }, "./requireUser": deps["@/lib/requireUser"], "./dashboardEditionServer": deps["@/lib/dashboardEditionServer"], "./accountSubscriptionAccess": deps["@/lib/accountSubscriptionAccess"], "./inrAssistantActionPreview.ts": deps["@/lib/inrAssistantActionPreview"], "./inrAssistantActionClause.ts": clauses, "./commercialDocumentTemplate.ts": template, "./inrAssistantDocumentUiCommands.ts": commands, "@/app/api/documents/templates/route": route });
+  Object.assign(deps, { ai: { tool: (v: unknown) => v, jsonSchema: (v: unknown) => v }, "./requireUser": deps["@/lib/requireUser"], "./accountSubscriptionAccess": deps["@/lib/accountSubscriptionAccess"], "./inrAssistantActionPreview.ts": deps["@/lib/inrAssistantActionPreview"], "./inrAssistantActionClause.ts": clauses, "./commercialDocumentTemplate.ts": template, "./inrAssistantDocumentUiCommands.ts": commands, "@/app/api/documents/templates/route": route });
   const factory = load<{ createInrAssistantDocumentTemplateTools(options: Row): Record<string, Tool> }>("lib/inrAssistantDocumentTemplateTools.ts");
   const tokens = new Map<string, string>();
-  const tools = (message: string, patch: Row = {}) => factory.createInrAssistantDocumentTemplateTools({ request: new Request("https://fixture.invalid/api/inr-assistant/chat"), accountId: A, actorUserId: ACTOR, supabase: db, edition: "founder", currentUserMessage: message, resolvePreview: (ref: string) => tokens.get(ref), ...patch });
+  const tools = (message: string, patch: Row = {}) => factory.createInrAssistantDocumentTemplateTools({ request: new Request("https://fixture.invalid/api/inr-assistant/chat"), accountId: A, actorUserId: ACTOR, supabase: db, edition: options.edition ?? "founder", accountingAccess: true, currentUserMessage: message, resolvePreview: (ref: string) => tokens.get(ref), ...patch });
   const preview = async (message = options.template ? "Supprime le modèle Standard." : "Crée le modèle Mensuel depuis la facture FAC-001.", extra: Row = {}, context: Row = {}) => {
     const result = await tools(message, context).previewCommercialTemplateAction.execute({ operation: options.template ? "delete" : "create", kind: "invoice", sourceId: ID, expectedUpdatedAt: VERSION, reference: options.template ? "Standard" : "FAC-001", templateName: options.template ? null : "Mensuel", instructionQuote: message, ...extra });
     if (typeof result.reference === "string" && typeof result.token === "string") tokens.set(result.reference, result.token); return result;
@@ -80,7 +82,7 @@ test("exact creation retry recovers the same row, input conflict is refused and 
   assert.equal((await h.run()).status, 409); assert.equal(h.writes(), 1);
   const lost = harness({ insertLost: true }); assert.equal((await lost.run()).status, 200); assert.equal(lost.writes(), 1);
 });
-for (const [name, config, status] of [["session", { noAuth: true }, 401], ["account", { account: ACTOR }, 403], ["edition", { edition: "premium" }, 403], ["subscription", { inactive: true }, 403], ["owner", { owner: ACTOR }, 409]] as const) test(`template creation rejects ${name} without writing`, async () => { const h = harness(config); assert.equal((await h.run()).status, status); assert.equal(h.writes(), 0); });
+for (const [name, config, status] of [["session", { noAuth: true }, 401], ["account", { account: ACTOR }, 403], ["accounting access", { accountingAccess: false }, 403], ["subscription", { inactive: true }, 403], ["owner", { owner: ACTOR }, 409]] as const) test(`template creation rejects ${name} without writing`, async () => { const h = harness(config); assert.equal((await h.run()).status, status); assert.equal(h.writes(), 0); });
 test("source version, forged fields, cross-origin and empty lines fail closed", async () => {
   for (const [patch, headers, status] of [[{ expectedUpdatedAt: "2020-01-01" }, {}, 409], [{ isFinalized: true }, {}, 400], [{}, { origin: "https://other.invalid" }, 403]] as [Row, Row, number][]) { const h = harness(); assert.equal((await h.run(patch, headers)).status, status); assert.equal(h.writes(), 0); }
   const h = harness(); (h.rows.get(ID)!.payload as Row).lines = []; assert.equal((await h.run()).status, 400); assert.equal(h.writes(), 0);

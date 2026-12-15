@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { commercialMailDenied } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { safeErrorMessage } from "@/lib/tsSafe";
@@ -32,6 +33,8 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
     }
 
+    const denied = await commercialMailDenied(activeUserId, { attachments: [{ bucket, path }] });
+    if (denied) return denied;
     const { data: blob, error } = await supabaseAdmin.storage.from(bucket).download(path);
     if (error || !blob) {
       return NextResponse.json({ error: "Pièce jointe indisponible." }, { status: 404 });

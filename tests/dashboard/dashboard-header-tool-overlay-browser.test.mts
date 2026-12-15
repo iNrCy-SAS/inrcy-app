@@ -52,6 +52,7 @@ async function mount(page: Page) {
       if(name==='../_hooks/useDashboardI18n')return{useDashboardI18n:()=>({...messages.dashboard,locale:'fr-FR'})};
       if(name==='../_hooks/useInrAgentPendingCount')return{useInrAgentPendingCount:()=>0};
       if(name==='./DashboardEditionProvider')return{useDashboardEdition:()=> 'basic'};
+      if(name==='./DashboardViewerAccessProvider')return{useDashboardViewerAccess:()=>({accountingAccess:false})};
       if(name==='./DashboardAssistantProvider')return{useDashboardAssistant:()=>({toggleAssistant(){},assistantLabel:'Ouvrir iNrAssistant',assistantOpen:false})};
       if(name==='./DashboardAssistantTrigger')return{DashboardAssistantBadge:()=>null};
       if(name==='./DashboardNavigationIcon')return{__esModule:true,default:()=>null};

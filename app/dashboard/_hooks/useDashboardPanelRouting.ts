@@ -19,12 +19,12 @@ function personalizationPath(panel: "profil" | "activite" | "ai_memory" | "ia") 
 }
 
 export function useDashboardPanelRouting() {
-  const { metaPilotEnabled, premiumSocialAccess, snapchatAccess, paidActionsLocked } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, snapchatAccess, paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { requestNavigation } = useDashboardUnsavedNavigation();
   const rawPanel = searchParams.get("panel");
-  const urlPanel = !isChannelReleased(rawPanel, snapchatAccess) || (!premiumSocialAccess && (rawPanel === "snapchat" || rawPanel === "bluesky" || rawPanel === "dailymotion")) ? null : rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
+  const urlPanel = (rawPanel === "documents" && !accountingAccess) || !isChannelReleased(rawPanel, snapchatAccess) || (!premiumSocialAccess && (rawPanel === "snapchat" || rawPanel === "bluesky" || rawPanel === "dailymotion")) ? null : rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
     ? "site_web"
     : rawPanel === "trustpilot"
     ? "inr_search"
@@ -65,6 +65,7 @@ export function useDashboardPanelRouting() {
     (name: DashboardPanelName) => {
       if (!isChannelReleased(name, snapchatAccess) || (!premiumSocialAccess && (name === "bluesky" || name === "snapchat" || name === "dailymotion"))) return;
       if (name === "threads" && !metaPilotEnabled) return;
+      if (name === "documents" && !accountingAccess) return;
       return requestNavigation(() => {
         if (name === "profil" || name === "activite" || name === "ai_memory" || name === "ia") {
           markPanelAsExplicitlyOpened(name);
@@ -80,7 +81,7 @@ export function useDashboardPanelRouting() {
         router.push(`/dashboard?${params.toString()}`, { scroll: false });
       });
     },
-    [markPanelAsExplicitlyOpened, metaPilotEnabled, premiumSocialAccess, snapchatAccess, requestNavigation, router, searchParams]
+    [accountingAccess, markPanelAsExplicitlyOpened, metaPilotEnabled, premiumSocialAccess, snapchatAccess, requestNavigation, router, searchParams]
   );
 
   const closePanel = useCallback(() => {
@@ -129,7 +130,7 @@ export function useDashboardPanelRouting() {
     [requestNavigation, router]
   );
 
-  const visiblePanel = !isChannelReleased(panel, snapchatAccess) || (!premiumSocialAccess && (panel === "snapchat" || panel === "bluesky" || panel === "dailymotion")) ? null : panel === "threads" && !metaPilotEnabled ? null : panel;
+  const visiblePanel = (panel === "documents" && !accountingAccess) || !isChannelReleased(panel, snapchatAccess) || (!premiumSocialAccess && (panel === "snapchat" || panel === "bluesky" || panel === "dailymotion")) ? null : panel === "threads" && !metaPilotEnabled ? null : panel;
   useInrAssistantScreen(visiblePanel ? { panel: visiblePanel } : null);
   return { panel: visiblePanel, openPanel, closePanel, goToModule };
 }

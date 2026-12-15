@@ -29,7 +29,7 @@ test("the mobile space menu consolidates account settings without repeating cock
   assert.doesNotMatch(responsiveSource, /label=\{t\.userMenu\.profile\}/);
   assert.doesNotMatch(responsiveSource, /label=\{t\.userMenu\.(?:ai|aiMemory|mediaGenerator)\}/);
   assert.doesNotMatch(responsiveSource, /label=\{t\.hero\.channelOverviewTitle\}/);
-  assert.match(responsiveSource, /getDashboardMobileMenu\(dashboardEdition\)/);
+  assert.match(responsiveSource, /getDashboardMobileMenu\(dashboardEdition, accountingAccess\)/);
   assert.match(responsiveSource, /navigate\(option\.href\)/);
 });
 

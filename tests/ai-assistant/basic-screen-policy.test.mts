@@ -14,6 +14,19 @@ test("Basic exposes manual screen and schedule tools without granting Premium co
   for (const command of ["configure_ads_draft","save_ads_draft","configure_mail_draft","send_mail_draft","export_document_pdf","prepare_document_mail","invented_command"]) assert.equal(isInrAssistantScreenCommandAllowed("basic",command),false);
 });
 
+test("customer documents require an establishment grant independent of subscription invoices", () => {
+  const tools = { readCommercialDocuments: {}, prepareAccountDocumentDownload: {} };
+  for (const edition of ["basic", "standard", "premium", "founder"] as const) {
+    assert.deepEqual(Object.keys(assistantToolsForEdition(tools, edition)), ["prepareAccountDocumentDownload"]);
+    assert.deepEqual(Object.keys(assistantToolsForEdition(tools, edition, true)), Object.keys(tools));
+    assert.equal(isInrAssistantScreenCommandAllowed(edition, "download_subscription_invoice"), true);
+    for (const command of ["prepare_document_mail", "create_document_template", "export_document_pdf"]) {
+      assert.equal(isInrAssistantScreenCommandAllowed(edition, command), false);
+      assert.equal(isInrAssistantScreenCommandAllowed(edition, command, true), true);
+    }
+  }
+});
+
 test("global account actions retain their order after a form navigation without borrowing its revision",()=>{
   for(const [instruction,command] of [["Ouvre les statistiques puis télécharge mes données personnelles","download_account_export"],["Ouvre la médiathèque puis désactive les cookies statistiques","configure_cookie_consent"],["Ouvre la retouche image puis télécharge ma dernière facture d’abonnement","download_subscription_invoice"]]){
     const steps=inrAssistantUiSteps(instruction);assert.equal(steps.length,2,instruction);assert.equal(steps[0].command,"navigateApplication");assert.equal(steps[1].command,command);assert.equal(steps[1].afterStepId,undefined);assert.equal(steps[1].screen,undefined);assert.equal(parseInrAssistantUiSteps(steps)?.length,2);

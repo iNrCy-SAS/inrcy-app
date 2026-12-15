@@ -12,51 +12,28 @@ import {
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("Founder est la seule édition qui possède Encaisser, Factures et Devis", () => {
+test("Encaisser, Factures et Devis dépendent de l’établissement actif", () => {
   assert.equal(resolveDashboardEditionFromPlan("Founder"), "founder");
   assert.equal(resolveDashboardEditionFromPlan("iNrCy-Founder"), "founder");
-  assert.equal(hasAccountingDashboardAccess("standard"), false);
-  assert.equal(hasAccountingDashboardAccess("premium"), false);
-  assert.equal(hasAccountingDashboardAccess("founder"), true);
-
-  for (const edition of ["standard", "premium"] as const) {
-    assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/factures", edition), false);
-    assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/devis/new", edition), false);
-    assert.equal(
-      isDashboardRouteAllowedForEdition("/dashboard", new URLSearchParams("action=cash"), edition),
-      false,
-    );
-    assert.equal(
-      isDashboardRouteAllowedForEdition("/dashboard", new URLSearchParams("panel=documents"), edition),
-      false,
-    );
-    assert.equal(isApiRouteAllowedForEdition("/api/documents/settings", undefined, edition), false);
-    assert.equal(isApiRouteAllowedForEdition("/api/factures", undefined, edition), false);
-    assert.equal(
-      isApiRouteAllowedForEdition(
-        "/api/inrsend/history",
-        new URLSearchParams("folder=factures"),
-        edition,
-      ),
-      false,
-    );
+  for (const edition of ["standard", "premium", "founder"] as const) {
+    assert.equal(hasAccountingDashboardAccess(edition), false);
+    for (const accountingAccess of [false, true]) {
+      assert.equal(hasAccountingDashboardAccess(edition, accountingAccess), accountingAccess);
+      for (const href of ["/dashboard/factures", "/dashboard/devis/new"]) {
+        assert.equal(isDashboardDestinationAllowedForEdition(href, edition, accountingAccess), accountingAccess);
+      }
+      for (const query of ["action=cash", "panel=documents"]) {
+        assert.equal(isDashboardRouteAllowedForEdition("/dashboard", new URLSearchParams(query), edition, accountingAccess), accountingAccess);
+      }
+      for (const path of ["/api/documents/settings", "/api/factures", "/api/devis/finalize"]) {
+        assert.equal(isApiRouteAllowedForEdition(path, undefined, edition, accountingAccess), accountingAccess);
+      }
+      for (const folder of ["devis", "factures"]) {
+        assert.equal(isApiRouteAllowedForEdition("/api/inrsend/history", new URLSearchParams({ folder }), edition, accountingAccess), accountingAccess);
+      }
+      assert.equal(isDashboardDestinationAllowedForEdition("/dashboard?panel=factures", edition, accountingAccess), true);
+    }
   }
-
-  assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/factures", "founder"), true);
-  assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/devis/new", "founder"), true);
-  assert.equal(
-    isDashboardRouteAllowedForEdition("/dashboard", new URLSearchParams("action=cash"), "founder"),
-    true,
-  );
-  assert.equal(isApiRouteAllowedForEdition("/api/documents/settings", undefined, "founder"), true);
-  assert.equal(
-    isApiRouteAllowedForEdition(
-      "/api/inrsend/history",
-      new URLSearchParams("folder=devis"),
-      "founder",
-    ),
-    true,
-  );
 });
 
 test("le cockpit validé conserve Booster distinct, les outils quotidiens et les quatre outils Premium verrouillables", () => {
@@ -136,7 +113,7 @@ test("les onglets iNrSend occupent toute la largeur selon l'édition", () => {
   );
 });
 
-test("iNrSend, CRM, menus et GPS masquent la comptabilité hors Founder", () => {
+test("iNrSend, CRM, menus et GPS masquent la comptabilité sans droit explicite", () => {
   const mailbox = read("app/dashboard/mails/MailboxClient.tsx");
   const mailboxDetails = read("app/dashboard/mails/_components/MailboxDetailsModal.tsx");
   const crm = read("app/dashboard/crm/CRMClient.tsx");
@@ -146,16 +123,16 @@ test("iNrSend, CRM, menus et GPS masquent la comptabilité hors Founder", () => 
   const responsiveMenu = read("app/dashboard/_components/ResponsiveBottomNav.tsx");
   const gpsPolicy = read("app/dashboard/gps/gpsEditionPolicy.ts");
 
-  assert.match(mailbox, /founderMode[\s\S]*ALL_FOLDERS\.filter/);
+  assert.match(mailbox, /accountingAccess[\s\S]*ALL_FOLDERS\.filter/);
   assert.match(mailbox, /candidate !== "factures" && candidate !== "devis"/);
-  assert.match(mailbox, /documentsEnabled=\{founderMode\}/);
+  assert.match(mailbox, /documentsEnabled=\{accountingAccess\}/);
   assert.match(mailboxDetails, /documentsEnabled \|\| !isAccountingDashboardHref/);
-  assert.match(crm, /hasAccountingDashboardAccess\(dashboardEdition\)/);
+  assert.match(crm, /hasAccountingDashboardAccess\(dashboardEdition, accountingAccess\)/);
   assert.match(crmToolbar, /\{documentsEnabled \? \(/);
   assert.match(crmContacts, /\{documentsEnabled \? \(/);
   assert.match(userMenu, /accountingEnabled \? \(/);
-  assert.match(responsiveMenu, /getDashboardMobileMenu\(dashboardEdition\)/);
+  assert.match(responsiveMenu, /getDashboardMobileMenu\(dashboardEdition, accountingAccess\)/);
   assert.match(read("app/dashboard/_components/dashboardMobileMenuModel.ts"), /isDashboardDestinationAllowedForEdition/);
-  assert.match(gpsPolicy, /FOUNDER_ONLY_SECTION_IDS = new Set\(\["documents"\]\)/);
-  assert.match(gpsPolicy, /edition === "founder"/);
+  assert.match(gpsPolicy, /ACCOUNTING_SECTION_IDS = new Set\(\["documents"\]\)/);
+  assert.match(gpsPolicy, /hasAccountingDashboardAccess\(edition, accountingAccess\)/);
 });

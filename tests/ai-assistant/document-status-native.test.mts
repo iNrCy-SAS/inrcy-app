@@ -15,7 +15,7 @@ const ACCOUNT = "11111111-1111-4111-8111-111111111111", ID = "22222222-2222-4222
 const VERSION = "2026-11-02T10:00:00.000Z";
 type Row = Record<string, unknown>;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-function harness(options: { account?: string; owner?: string; type?: string; payload?: Row; edition?: string; inactive?: boolean; missing?: boolean; concurrent?: boolean; readError?: boolean; updateError?: boolean; readbackError?: boolean; lostReceipt?: boolean; unauthenticated?: boolean } = {}) {
+function harness(options: { account?: string; owner?: string; type?: string; payload?: Row; edition?: string; accountingAccess?: boolean; inactive?: boolean; missing?: boolean; concurrent?: boolean; readError?: boolean; updateError?: boolean; readbackError?: boolean; lostReceipt?: boolean; unauthenticated?: boolean } = {}) {
   const document = { id: ID, user_id: options.owner ?? ACCOUNT, type: options.type ?? "facture", updated_at: VERSION, payload: {
     number: "FAC-2026-0042", status: "en_attente_paiement", isFinalized: true,
     finalizedAt: "2026-10-20T10:00:00Z", lockedAt: "2026-10-20T10:00:00Z", officialSequenceValue: 42,
@@ -46,12 +46,14 @@ function harness(options: { account?: string; owner?: string; type?: string; pay
     };
     return query;
   } };
+
   const deps: Row = {
     "server-only": {}, "node:crypto": crypto, "./inrAssistantRequestClauses.ts": requestClauses, "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => options.unauthenticated
       ? { errorResponse: Response.json({ error: "session" }, { status: 401 }) }
       : { activeUserId: active, authUserId: actor, supabase: db, errorResponse: null } },
-    "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => options.edition ?? "founder" },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => accountId === active && options.accountingAccess !== false },
+
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(options.inactive ? [] : [active]) },
     "@/lib/commercialDocumentDraft": { COMMERCIAL_UUID },
     "@/lib/commercialDocumentValidation": { commercialDocumentRow },
@@ -70,7 +72,7 @@ function harness(options: { account?: string; owner?: string; type?: string; pay
   const route = load<{ POST(request: Request): Promise<Response> }>("app/api/documents/status/route.ts");
   Object.assign(deps, {
     ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
-    "./requireUser": deps["@/lib/requireUser"], "./dashboardEditionServer": deps["@/lib/dashboardEditionServer"],
+    "./requireUser": deps["@/lib/requireUser"],
     "./accountSubscriptionAccess": deps["@/lib/accountSubscriptionAccess"], "./commercialDocumentDraft.ts": { COMMERCIAL_UUID },
     "./commercialDocumentValidation.ts": { commercialDocumentRow }, "./inrAssistantCommandRegistry.ts": commands,
     "./inrAssistantActionClause.ts": actionClause, "./inrAssistantActionPreview.ts": load("lib/inrAssistantActionPreview.ts"),
@@ -85,7 +87,7 @@ function harness(options: { account?: string; owner?: string; type?: string; pay
   const tokens = new Map<string, string>();
   const tools = (message: string, overrides: Row = {}) => adapter.createInrAssistantDocumentNativeTools({
     request: new Request("https://inrcy.test/api/inr-assistant/chat"), accountId: ACCOUNT, actorUserId: OTHER,
-    edition: "founder", supabase: db, currentUserMessage: message, resolvePreview: (reference: string) => tokens.get(reference) ?? null, ...overrides,
+    edition: options.edition ?? "founder", accountingAccess: true, supabase: db, currentUserMessage: message, resolvePreview: (reference: string) => tokens.get(reference) ?? null, ...overrides,
   });
   const preview = async (message = "Marque la facture FAC-2026-0042 payée.", extra: Row = {}, overrides: Row = {}) => {
     const result = await tools(message, overrides).previewCommercialDocumentAction.execute({ documentId: ID, expectedUpdatedAt: VERSION, reference: "FAC-2026-0042", instructionQuote: message, ...extra });
@@ -129,7 +131,7 @@ test("an already paid current invoice is read without rewriting it", async () =>
 });
 
 for (const [label, options, status] of [
-  ["no session", { unauthenticated: true }, 401], ["wrong edition", { edition: "premium" }, 403],
+  ["no session", { unauthenticated: true }, 401], ["no accounting access", { accountingAccess: false }, 403],
   ["inactive subscription", { inactive: true }, 403], ["other account", { account: OTHER }, 404],
   ["other owner", { owner: OTHER }, 404], ["quote", { type: "devis" }, 404],
   ["template", { payload: { isTemplate: true } }, 404], ["missing row", { missing: true }, 404],

@@ -30,7 +30,7 @@ function nativeRequest(source: Request, path: string, method: "GET" | "POST" = "
   return new Request(new URL(path, source.url), { method, headers, signal: source.signal });
 }
 
-export function createInrAssistantNotificationNavigationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
+export function createInrAssistantNotificationNavigationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; accountingAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
   const fail = (status: string, message: string, markedRead = false) => ({ ok: false, status, markedRead, message });
   const attempts = new Map<string, Promise<{ result: Row; notificationId?: string; fingerprint?: string }>>();
   async function scope() { const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === options.accountId && auth.authUserId === options.actorUserId && !options.request.signal.aborted && options.canStartWork?.() !== false; }
@@ -92,7 +92,7 @@ export function createInrAssistantNotificationNavigationTools(options: { request
           const target = getInrAssistantNotificationTargetForHref(before.cta_url);
           const menu = options.clientContext?.interfaces?.find(hint => hint.id === "notification_menu" && hint.operations.includes("close"));
           const navigation = target ? getInrAssistantNotificationNavigation(id, target, menu?.revision) : null;
-          if (!navigation || !isDashboardDestinationAllowedForEdition(String(before.cta_url), options.edition) || !isDashboardDestinationAllowedForEdition(navigation.href, options.edition) || typeof before.cta_label !== "string" || !before.cta_label.trim()) return { result: fail("unsupported_destination", "Le bouton de cette notification n’est pas une destination native disponible dans votre pack. Elle reste non lue et aucun lien n’est ouvert.") };
+          if (!navigation || !isDashboardDestinationAllowedForEdition(String(before.cta_url), options.edition, options.accountingAccess) || !isDashboardDestinationAllowedForEdition(navigation.href, options.edition, options.accountingAccess) || typeof before.cta_label !== "string" || !before.cta_label.trim()) return { result: fail("unsupported_destination", "Le bouton de cette notification n’est pas une destination native disponible dans votre pack. Elle reste non lue et aucun lien n’est ouvert.") };
           if (!await scope()) return { result: fail("blocked", "La session ou l’établissement actif a changé avant le marquage.") };
           const response = await (await import("@/app/api/notifications/[id]/read/route")).POST(nativeRequest(options.request, `/api/notifications/${id}/read`, "POST"), { params: Promise.resolve({ id }) });
           const responseData = row(await response.json());

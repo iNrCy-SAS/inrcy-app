@@ -26,7 +26,7 @@ const ID = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8
 const VERSION = "2026-11-02T12:00:00.000Z", recipient = "alice@example.test";
 const message = `Prépare un mail à ${recipient} avec le PDF de cette facture, sans l’envoyer.`;
 type Row = Record<string, unknown>;
-function harness(options: { message?: string; auth?: boolean; account?: string; edition?: string; subscription?: boolean; expired?: boolean; expireAfterRead?: boolean; row?: Row; payload?: Row; screen?: Row; readError?: boolean } = {}) {
+function harness(options: { message?: string; auth?: boolean; account?: string; revoked?: boolean; subscription?: boolean; expired?: boolean; expireAfterRead?: boolean; row?: Row; payload?: Row; screen?: Row; readError?: boolean } = {}) {
   let reads = 0;
   const document = { id: ID, user_id: "account-A", type: "facture", updated_at: VERSION,
     payload: { number: "FAC-2026-001", isFinalized: true, isTemplate: false, ...options.payload }, ...options.row };
@@ -44,7 +44,7 @@ function harness(options: { message?: string; auth?: boolean; account?: string; 
     "./inrAssistantBusinessFormUiCommands.ts": businessFormCommands,
     "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
     "./requireUser": { requireUser: async () => ({ activeUserId: options.account ?? "account-A", errorResponse: options.auth === false ? {} : null }) },
-    "./dashboardEditionServer": { getDashboardEditionForAccountId: async () => options.edition ?? "founder" },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => accountId === "account-A" && !options.revoked },
     "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(options.subscription === false ? [] : ["account-A"]) },
     "./inrAssistantUiCommands.ts": commands, "./inrAssistantDocumentUiCommands.ts": documentCommands, "./inrAssistantActionClause.ts": clauses,
     "./inrAssistantAdsUiCommands.ts": adsCommands, "./inrAssistantMailLifecycle.ts": mailLifecycle, "./inrAssistantMediaUiCommands.ts": mediaCommands, "./inrAssistantMailAttachments.ts": mailAttachments,
@@ -59,7 +59,7 @@ function harness(options: { message?: string; auth?: boolean; account?: string; 
   deps["./inrAssistantAdsUiTools.ts"] = load("inrAssistantAdsUiTools");
   for (const name of ["inrAssistantWebsiteUiTools", "inrAssistantStudioUiTools", "inrAssistantStatsUiTools", "inrAssistantBadgeUiTools", "inrAssistantBusinessFormUiTools"]) deps[`./${name}.ts`] = load(name);
   const screen = { pathname: "/dashboard/factures/new", tool: "Factures", selection: { kind: "invoice", id: ID }, pendingChanges: false, revision: "preview_1", documentVersion: VERSION, availableCommands: ["prepare_document_mail"], ...options.screen };
-  const tools = load<typeof UiRuntime>("inrAssistantUiTools").createInrAssistantUiTools({ accountId: "account-A", edition: "founder", supabase: db,
+  const tools = load<typeof UiRuntime>("inrAssistantUiTools").createInrAssistantUiTools({ accountId: "account-A", edition: "premium", accountingAccess: true, supabase: db,
     currentUserMessage: options.message ?? message, clientContext: parseInrAssistantClientContext({ screen }),
     canStartWork: () => !options.expired && !(options.expireAfterRead && reads > 0),
   });
@@ -73,7 +73,7 @@ test("the actual runScreenCommand verifies a saved finalized version and request
   assert.equal(result.navigation, undefined); assert.match(String(result.message), /ni sauvegardé ni finalisé/);
 });
 for (const [name, options] of Object.entries({
-  unauthenticated: { auth: false }, otherAccount: { account: "account-B" }, edition: { edition: "pro" }, subscription: { subscription: false },
+  unauthenticated: { auth: false }, otherAccount: { account: "account-B" }, revocation: { revoked: true }, subscription: { subscription: false },
   expired: { expired: true }, expiredAfterRead: { expireAfterRead: true }, readError: { readError: true },
   foreignOwner: { row: { user_id: "account-B" } }, foreignId: { row: { id: OTHER } }, wrongType: { row: { type: "devis" } },
   outdated: { row: { updated_at: "2026-11-02T13:00:00Z" } }, draft: { payload: { isFinalized: false } }, template: { payload: { isTemplate: true } }, noNumber: { payload: { number: "" } },

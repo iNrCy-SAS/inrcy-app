@@ -21,6 +21,8 @@ export type InrAssistantGatewayArgs = {
   actorUserId?: string;
   displayName: string;
   edition: DashboardEdition;
+  /** Server-side grant for the active establishment, never inferred from the plan. */
+  accountingAccess?: boolean;
   requestId: string;
   actionRequestId?: string;
   actionStartedAt?: string;

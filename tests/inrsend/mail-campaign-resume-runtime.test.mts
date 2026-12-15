@@ -24,6 +24,7 @@ function nativeReputationFunction(name: string, context: Row): (...args: unknown
 }
 
 function fixture(options: {
+  accountingAccess?: boolean;
   campaign?: Row; integration?: Row | null; recipients?: Row[]; reputationBlocked?: boolean;
   dispatch?: "ready" | "paused" | "waiting_turn"; readError?: string; updateError?: string;
   noUpdatedCampaign?: boolean; quotaError?: boolean; suppressed?: string[];
@@ -91,6 +92,14 @@ function fixture(options: {
     "@/lib/observability/request": { getRequestId: (req: Request) => req.headers.get("x-request-id") },
     "@/lib/observability/withApi": { withApi: (handler: unknown) => handler },
   };
+  modules["@/lib/inrsend/commercialMailAccess"] = runtimeModules({
+    "next/server": modules["next/server"],
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => {
+      assert.equal(accountId, ACCOUNT);
+      return options.accountingAccess === true;
+    } },
+    "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set([ACCOUNT]) },
+  })("lib/inrsend/commercialMailAccess.ts");
   const loaded = { exports: {} as { POST: (req: Request, ctx: unknown) => Promise<Response> } };
   new Function("require", "module", "exports", "fetch", source)((name: string) => {
     assert.ok(name in modules, `Unexpected production dependency: ${name}`);
@@ -101,6 +110,59 @@ function fixture(options: {
     return { status: response.status, body: await response.json() };
   } };
 }
+
+test("resuming a document campaign requires the active establishment's current grant", async () => {
+  for (const campaign of [{ folder: "devis" }, { type: "mail", source_doc_type: "facture" },
+    { attachments: [{ bucket: "inrbox_attachments", path: `${ACCOUNT}/devis/original.pdf` }] }]) {
+    const h = fixture({ campaign });
+    const result = await h.run();
+    assert.equal(result.status, 403);
+    assert.equal(result.body.code, "accounting_access_required");
+    assert.deepEqual(h.operations, ["read:mail_campaigns"]);
+    assert.equal(h.updates.length, 0);
+    const eligible = fixture({ campaign, accountingAccess: true, reputationBlocked: true });
+    assert.equal((await eligible.run()).body.pauseReason, "mailbox_reputation_paused");
+  }
+});
+
+test("a revoked document grant pauses queued mail before claiming recipients or reading files", async () => {
+  const worker = readFileSync(new URL("../../lib/crmCampaigns.ts", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("crmCampaigns.ts", worker, ts.ScriptTarget.ES2022, true);
+  const names = new Set(["asString", "asRecord", "emptyCampaignProcessSummary", "pauseCampaignForAccessRestriction", "processSingleMailCampaign"]);
+  const body = ast.statements.filter(node => ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)).map(node => node.getText(ast)).join("\n");
+  const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const guard = runtimeModules({
+    "next/server": {},
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => {
+      assert.equal(accountId, ACCOUNT);
+      return false;
+    } },
+    "@/lib/accountSubscriptionAccess": {},
+  })<typeof import("../../lib/inrsend/commercialMailAccess.ts")>("lib/inrsend/commercialMailAccess.ts");
+  const updates: Row[] = [];
+  let released = false;
+  const query = {
+    update(patch: Row) { updates.push(patch); return query; },
+    eq(field: string, value: string) { assert.equal(value, field === "user_id" ? ACCOUNT : CAMPAIGN); return query; },
+    in: async () => ({ error: null }),
+  };
+  const context = {
+    OUTLOOK_SLICE_WAIT_MS: 48_000,
+    commercialMailMetadata: guard.commercialMailMetadata, canUseCommercialMail: guard.canUseCommercialMail,
+    supabaseAdmin: { from: (table: string) => { assert.equal(table, "mail_campaigns"); return query; } },
+    tryAcquireMailCampaignMailboxLock: async () => ({}), resetStaleProcessingRecipients: async () => {},
+    releaseMailCampaignMailboxLock: async () => { released = true; },
+  };
+  const dispatch = new Function(...Object.keys(context), js + "\nreturn processSingleMailCampaign;")(...Object.values(context));
+  const rawCampaign = { id: CAMPAIGN, integration_id: INTEGRATION, user_id: ACCOUNT, type: "mail", source_doc_type: "facture" };
+  const result = await dispatch({ rawCampaign, config: baseConfig });
+  assert.equal(result.paused, 1);
+  assert.equal(result.sent, 0);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].pause_reason, "accounting_access_required");
+  assert.equal(updates[0].resume_at, null);
+  assert.equal(released, true);
+});
 
 test("Paul's 20 accepted and 196 pending remain unchanged throughout an active reputation cooldown", async () => {
   const h = fixture({ reputationBlocked: true });

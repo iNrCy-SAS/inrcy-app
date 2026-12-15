@@ -149,12 +149,12 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const dashboardEdition = useDashboardEdition();
-  const { paidActionsLocked } = useDashboardViewerAccess();
+  const { paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
   const studioEdition = useDashboardSubscriptionEdition();
   const studioTitle = `iNr’Studio — ${studioEdition === "basic" ? settingsT("subscription_basic_name") : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? settingsT("subscription_legacy_standard") : "Premium"}`;
   const standardMode = standardModeOverride || isStandardDashboardEdition(dashboardEdition);
   const basicMode = dashboardEdition === "basic";
-  const accountingEnabled = !standardMode && hasAccountingDashboardAccess(dashboardEdition);
+  const accountingEnabled = hasAccountingDashboardAccess(dashboardEdition, accountingAccess);
   const [cashModalOpen, setCashModalOpen] = useState(false);
   const [campaignModalOpen, setCampaignModalOpen] = useState(false);
   const [adsInfoOpen, setAdsInfoOpen] = useState(false);

@@ -76,7 +76,7 @@ test("an unavailable pack lookup cannot send or write a queued validation notice
 });
 
 test("non-Premium statistics emails discard mailbox recommendations and keep included tools", () => {
-  const runtime = load<{ sanitizeStatsInsightsForEdition(insights: Row, edition: DashboardEdition): Row }>(
+  const runtime = load<{ sanitizeStatsInsightsForEdition(insights: Row, edition: DashboardEdition, accountingAccess?: boolean): Row }>(
     "app/api/agent/actions/send-stats-report/route.ts",
     { "@/lib/dashboardEdition": { hasAccountingDashboardAccess, hasPremiumDashboardAccess } },
     "\nexport { sanitizeStatsInsightsForEdition };",
@@ -107,11 +107,11 @@ test("non-Premium statistics emails discard mailbox recommendations and keep inc
   const premiumInsights = { recommendations: forbidden.slice(0, 5) };
   assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(premiumInsights, "premium").recommendations as string[]), forbidden.slice(0, 5));
   const founderInsights = { recommendations: forbidden };
-  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder"), founderInsights);
+  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder", true), founderInsights);
 });
 
-test("Premium reports keep quote conversions but cannot recommend Founder accounting tools", () => {
-  const runtime = load<{ sanitizeStatsInsightsForEdition(insights: Row, edition: DashboardEdition): Row }>(
+test("reports preserve quote conversions and only recommend accounting tools with the explicit grant", () => {
+  const runtime = load<{ sanitizeStatsInsightsForEdition(insights: Row, edition: DashboardEdition, accountingAccess?: boolean): Row }>(
     "app/api/agent/actions/send-stats-report/route.ts",
     { "@/lib/dashboardEdition": { hasAccountingDashboardAccess, hasPremiumDashboardAccess } },
     "\nexport { sanitizeStatsInsightsForEdition };",
@@ -121,5 +121,7 @@ test("Premium reports keep quote conversions but cannot recommend Founder accoun
   const result = runtime.sanitizeStatsInsightsForEdition({ recommendations: [...forbidden, ...allowed] }, "premium");
   assert.deepEqual(Array.from(result.recommendations as string[]), allowed);
   const founderInsights = { recommendations: forbidden };
-  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder"), founderInsights);
+  assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder").recommendations as string[]), []);
+  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "premium", true), founderInsights);
+  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder", true), founderInsights);
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasActiveCommercialAccess } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { mergeInrDocumentsSettings, normalizeInrDocumentsSettings } from "@/lib/inrdocumentsSettings";
@@ -10,6 +11,9 @@ function safeObj(value: unknown): Record<string, unknown> {
 export async function GET() {
   const { supabase, errorResponse, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  if (!(await hasActiveCommercialAccess(activeUserId))) {
+    return NextResponse.json({ error: "Accès aux devis et factures requis.", code: "accounting_access_required" }, { status: 403 });
+  }
 
   const { data, error } = await supabase
     .from("pro_tools_configs")
@@ -28,6 +32,9 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const { supabase, errorResponse, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  if (!(await hasActiveCommercialAccess(activeUserId))) {
+    return NextResponse.json({ error: "Accès aux devis et factures requis.", code: "accounting_access_required" }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => ({}));
   const patch = safeObj((body as any)?.settings ?? body);

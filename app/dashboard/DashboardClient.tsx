@@ -207,7 +207,7 @@ export default function DashboardClient({
   initialOfficialChannelStates = null,
   initialOfficialChannelStatesUserId = null,
 }: DashboardClientProps) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess: snapchatGrant, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess: snapchatGrant, activeAccountId, actorUserId, accountingAccess } = useDashboardViewerAccess();
   const snapchatAccess = premiumSocialAccess && isChannelReleased("snapchat", snapchatGrant);
   const publishGeneratorState = useDashboardGeneratorPublisher();
   const i18nT = useTranslations("shell");
@@ -458,7 +458,7 @@ export default function DashboardClient({
   }, [selectSettingsTab]);
 
   const navigateDashboardCta = useCallback((ctaUrl: string, onApproved?: () => void) => {
-    if (!isDashboardDestinationAllowedForEdition(ctaUrl, dashboardEdition)) return;
+    if (!isDashboardDestinationAllowedForEdition(ctaUrl, dashboardEdition, accountingAccess)) return;
 
     void requestNavigation(() => {
       onApproved?.();
@@ -468,7 +468,7 @@ export default function DashboardClient({
         window.location.href = ctaUrl;
       }
     });
-  }, [dashboardEdition, requestNavigation, router]);
+  }, [accountingAccess, dashboardEdition, requestNavigation, router]);
 
   const openBoosterPublish = useCallback((onApproved?: () => void) => {
     void requestNavigation(() => {
@@ -4010,7 +4010,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
   };
 
   const navigateUsageGuide = useCallback((href: string) => {
-    if (!isDashboardDestinationAllowedForEdition(href, dashboardEdition)) return;
+    if (!isDashboardDestinationAllowedForEdition(href, dashboardEdition, accountingAccess)) return;
     const destination = new URL(href, "https://inrcy.local");
     const manualBasicPlanning = dashboardEdition === "basic" && (destination.pathname === "/dashboard/agent" || destination.pathname === "/dashboard/agent/publications");
     if (destination.pathname.startsWith("/dashboard/agent") && !canAccessInrAgent && !manualBasicPlanning) return;
@@ -4039,7 +4039,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
       return;
     }
     navigateDashboardCta(href, dismissGuide);
-  }, [canAccessInrAgent, dashboardEdition, metaPilotEnabled, premiumSocialAccess, snapchatAccess, navigateDashboardCta, openBoosterPublish, requestNavigation, router, searchParams]);
+  }, [accountingAccess, canAccessInrAgent, dashboardEdition, metaPilotEnabled, premiumSocialAccess, snapchatAccess, navigateDashboardCta, openBoosterPublish, requestNavigation, router, searchParams]);
 
   const {
     siteWebPanelProps,
@@ -4265,6 +4265,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
         onCloseGenerator={closeUsageGuide}
         usageGuide={{
           edition: dashboardEdition,
+          accountingAccess,
           metaPilotEnabled,
           inrAgentEnabled: canAccessInrAgent,
           progress: {

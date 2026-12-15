@@ -17,6 +17,7 @@ async function request(pathname: string, method = "POST") {
   const dependencies = {
     "next/server": { NextRequest, NextResponse },
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: null, error: new Error("synthetic_stale_session") }) } }) },
+    "./lib/accountingAccess": { hasAccountAccountingAccess: async () => false },
     "./lib/dashboardEdition": edition, "./lib/reviewerAccess": reviewer, "./lib/multicompte/normalize": accounts,
     "./lib/directSignupPolicy": directSignupPolicy,
     "./lib/basicNavigation": navigation,

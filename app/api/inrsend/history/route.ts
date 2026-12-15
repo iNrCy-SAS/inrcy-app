@@ -1,4 +1,5 @@
 import { projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
+import { commercialMailMetadata, hasActiveCommercialAccess, isCommercialMail } from "@/lib/inrsend/commercialMailAccess";
 import { after, NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { createSupabaseServer } from "@/lib/supabaseServer";
@@ -626,13 +627,16 @@ function extractAttachmentsFromPayload(payload: any): { name: string; type?: str
     .filter(Boolean) as { name: string; type?: string | null; size?: number | null; url?: string | null; downloadUrl?: string | null; storagePath?: string | null; duration?: number | null; thumbnailUrl?: string | null }[];
 }
 
-function isVisibleInFolder(folder: Folder, item: OutboxItem, view: BoxView) {
+function isVisibleInFolder(folder: Folder, item: OutboxItem, view: BoxView, accountingAccess: boolean) {
   const itemGroupedFolder = groupedFolderForItem(item);
   const folderMatches = isGroupedHistoryFolder(folder)
     ? itemGroupedFolder === folder
     : item.folder === folder;
 
   if (!folderMatches) return false;
+  // Older drafts and campaigns can carry a document reference even in the Mails folder.
+  if (!accountingAccess && (item.source === "send_items" || item.source === "mail_campaigns")
+    && isCommercialMail({ ...commercialMailMetadata(item.raw || {}), folder: item.folder })) return false;
   if (view === "drafts") {
     return (item.source === "send_items" || item.source === "app_events") && item.status === "draft";
   }
@@ -1384,6 +1388,7 @@ async function computeFolderCounts(
   boxView: BoxView,
   filterAccountId: string,
   query: string,
+  accountingAccess: boolean,
 ): Promise<{ counts: FolderCounts; complete: boolean }> {
   const counts = emptyFolderCounts();
   const eventsCutoffIso = getOldestAutoRetentionCutoffIso(["publications", "recoltes", "offres", "propulsions", "informations", "suivis", "enquetes", "fidelisations"]);
@@ -1480,7 +1485,7 @@ async function computeFolderCounts(
   ]);
 
   for (const item of allItems) {
-    if (!isVisibleInFolder(item.folder, item, boxView)) continue;
+    if (!isVisibleInFolder(item.folder, item, boxView, accountingAccess)) continue;
     if (!isInrSendItemRetained(item.folder, item.created_at)) continue;
     if (!matchesQuery(item, query)) continue;
     countFolderItem(counts, item);
@@ -1523,11 +1528,16 @@ export async function GET(req: Request) {
     // in the background without downloading the same page twice.
     const includeCounts = url.searchParams.get("includeCounts") === "1";
     const countsOnly = url.searchParams.get("countsOnly") === "1";
+    const accountingAccess = (countsOnly || includeCounts || (folder !== "publications" && folder !== "stats"))
+      && await hasActiveCommercialAccess(activeUserId);
+    if (!accountingAccess && isCommercialMail({ folder })) {
+      return NextResponse.json({ error: "Accès aux devis et factures requis.", code: "accounting_access_required" }, { status: 403 });
+    }
 
     if (countsOnly) {
       const [sentCountsResult, draftCountsResult] = await Promise.all([
-        computeFolderCounts(supabase, activeUserId, "sent", filterAccountId, query),
-        computeFolderCounts(supabase, activeUserId, "drafts", filterAccountId, query),
+        computeFolderCounts(supabase, activeUserId, "sent", filterAccountId, query, accountingAccess),
+        computeFolderCounts(supabase, activeUserId, "drafts", filterAccountId, query, accountingAccess),
       ]);
       const countsIncluded = sentCountsResult.complete && draftCountsResult.complete;
       return NextResponse.json({
@@ -1579,7 +1589,7 @@ export async function GET(req: Request) {
 
     const buildFiltered = () =>
       allItems
-        .filter((item) => isVisibleInFolder(folder, item, boxView))
+        .filter((item) => isVisibleInFolder(folder, item, boxView, accountingAccess))
         .filter((item) => isInrSendItemRetained(item.folder, item.created_at))
         .filter((item) => matchesQuery(item, query))
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -1801,6 +1811,7 @@ export async function GET(req: Request) {
     if (historyFiles.length) {
       const byHistoryKey = new Map<string, NonNullable<OutboxItem["attachments"]>>();
       for (const file of historyFiles) {
+        if (!accountingAccess && isCommercialMail({ fileRole: file.file_role })) continue;
         const key = `${file.history_source}:${file.history_id}`;
         const url = downloadUrlForHistoryFile(file.id);
         const next = byHistoryKey.get(key) || [];
@@ -1850,8 +1861,8 @@ export async function GET(req: Request) {
     }
 
     const [sentCountsResult, draftCountsResult] = await Promise.all([
-      computeFolderCounts(supabase, activeUserId, "sent", filterAccountId, query),
-      computeFolderCounts(supabase, activeUserId, "drafts", filterAccountId, query),
+      computeFolderCounts(supabase, activeUserId, "sent", filterAccountId, query, accountingAccess),
+      computeFolderCounts(supabase, activeUserId, "drafts", filterAccountId, query, accountingAccess),
     ]);
     if (!sentCountsResult.complete || !draftCountsResult.complete) {
       return NextResponse.json({

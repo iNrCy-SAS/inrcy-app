@@ -9,13 +9,13 @@ export const INR_ASSISTANT_AUTO_UI_MAX_AGE_MS = 15 * 60_000;
 /** Scheduling hint only. The next HTTP request must still load the same saved
  * task and its immutable server-side receipts; this flag is never authority. */
 export function canOfferInrAssistantAutoContinuation(input: {
-  edition: DashboardEdition; taskSaved: boolean; outcome?: string; needsHuman?: boolean;
+  edition: DashboardEdition; accountingAccess?: boolean; taskSaved: boolean; outcome?: string; needsHuman?: boolean;
   remaining: number; uncertain: boolean; actions: InrAssistantUiAction[];
 }): boolean {
   return ["basic", "standard", "premium", "founder"].includes(input.edition) && input.taskSaved && input.outcome === "partial"
     && !input.needsHuman && !input.uncertain && input.remaining > 0 && input.actions.length > 0
     && input.actions.every(action => action.type === "navigate"
-      || isInrAssistantScreenCommandAllowed(input.edition, action.command.command));
+      || isInrAssistantScreenCommandAllowed(input.edition, action.command.command, input.accountingAccess));
 }
 
 export function canResumeInrAssistantAfterUi(input: {

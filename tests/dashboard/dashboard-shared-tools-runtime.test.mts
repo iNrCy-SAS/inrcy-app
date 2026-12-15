@@ -34,6 +34,7 @@ type Props = Record<string, unknown>;
 type Element = ReactElement<Props>;
 type Effect = () => void | (() => void);
 type HarnessOptions = {
+  accountingAccess?: boolean;
   edition?: editionPolicy.DashboardEdition;
   adapter?: boolean;
   props?: Props;
@@ -142,7 +143,7 @@ function harness(options: HarnessOptions = {}) {
     if (specifier === "@/hooks/useDelayedPendingAction") return { useDelayedPendingAction: () => pending };
     if (specifier === "@/lib/inrAgentWorkspaces") return workspacePolicy;
     if (specifier === "@/lib/dashboardEdition") return editionPolicy;
-    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked: false }) };
+    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked: false, accountingAccess: options.accountingAccess }) };
     if (specifier === "./DashboardEditionProvider") return { useDashboardEdition: () => options.edition ?? "premium", useDashboardSubscriptionEdition: () => options.edition ?? "premium" };
     if (specifier === "../dashboard.scroll") return { DASHBOARD_GEARBOX_ANCHOR_ID: "dashboard-gearbox" };
     const localName = specifier.replace(/^\.\//u, "");
@@ -648,11 +649,13 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
     assert.deepEqual(view.calls.routes, []);
   }
   for (const variant of [...variants, { edition: "founder" as const, adapter: true }]) {
-    const cash = harness({ ...variant, query: "action=cash" });
-    cash.render();
-    cash.flushEffects();
-    const hasCash = elements(cash.render().tree).some((node) => node.props.role === "dialog");
-    assert.equal(hasCash, variant.edition === "founder" && !variant.adapter);
+    for (const accountingAccess of [false, true]) {
+      const cash = harness({ ...variant, accountingAccess, query: "action=cash" });
+      cash.render();
+      cash.flushEffects();
+      const hasCash = elements(cash.render().tree).some((node) => node.props.role === "dialog");
+      assert.equal(hasCash, accountingAccess);
+    }
   }
 });
 

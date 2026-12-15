@@ -213,7 +213,8 @@ for (const edition of ["standard", "premium", "founder"] as const) {
     assert.ok(find(tree, (node) => node.props["data-dashboard-settings-drawer-content"] === "true").props.className?.toString().includes("workspace"));
     assert.deepEqual(h.selected, []);
     assert.equal(isDashboardDestinationAllowedForEdition("/dashboard?panel=factures", edition), true);
-    assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/factures", edition), edition === "founder", "Client invoicing retains its separate financial permission");
+    assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/factures", edition), false, "Client invoicing requires an explicit grant");
+    assert.equal(isDashboardDestinationAllowedForEdition("/dashboard/factures", edition, true), true);
   });
 }
 

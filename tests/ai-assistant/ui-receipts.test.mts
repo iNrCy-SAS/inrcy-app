@@ -7,6 +7,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import * as actions from "../../lib/inrAssistantUiActions.ts";
+import * as screenPolicy from "../../lib/inrAssistantScreenCommandPolicy.ts";
 import { getInrAssistantNavigation } from "../../lib/inrAssistantUiCommands.ts";
 import type * as Receipts from "../../lib/inrAssistantUiReceipts.ts";
 import type * as Route from "../../app/api/assistant/ui-results/route.ts";
@@ -14,7 +15,7 @@ import type * as Route from "../../app/api/assistant/ui-results/route.ts";
 const scope = { accountId: "11111111-1111-4111-8111-111111111111", actorUserId: "22222222-2222-4222-8222-222222222222", conversationId: "33333333-3333-4333-8333-333333333333" };
 const turn = { turnId: "44444444-4444-4444-8444-444444444444", createdAt: "2026-11-02T10:00:00.000Z" };
 const planActions = actions.inrAssistantUiActionsFromToolResult("document", { ok: true, navigation: getInrAssistantNavigation("quotes", scope.accountId), uiCommand: { command: "export_document_pdf", selection: { kind: "quote", id: scope.accountId } } });
-function harness() {
+function harness(accountingAccess = true) {
   const files = new Map<string, Buffer>();
   const authScope = { ...scope };
   let now = Date.parse(turn.createdAt);
@@ -45,6 +46,8 @@ function harness() {
   const token = api.createInrAssistantUiReceiptToken(scope, turn, planActions);
   const plan = api.verifyInrAssistantUiReceiptToken(token, scope)!;
   deps["@/lib/inrAssistantUiReceipts"] = api;
+  deps["@/lib/inrAssistantScreenCommandPolicy"] = screenPolicy;
+  deps["@/lib/accountingAccess"] = { hasAccountAccountingAccess: async (accountId: string) => accountingAccess && accountId === scope.accountId };
   deps["@/lib/requireUser"] = { requireUser: async () => ({ activeUserId: authScope.accountId, authUserId: authScope.actorUserId }) };
   deps["next/server"] = { NextResponse: { json: (value: unknown, init?: ResponseInit) => Response.json(value, init) } };
   const route = load("../app/api/assistant/ui-results/route.ts") as typeof Route;
@@ -140,6 +143,18 @@ test("HTTP receipt endpoint binds authenticated actor and account, validates ori
   authScope.actorUserId = scope.actorUserId; authScope.accountId = scope.actorUserId;
   assert.equal((await post(body)).status, 403);
   assert.equal(files.size, 0);
+});
+
+test("a signed plan cannot claim a commercial action after grant revocation, subscription invoices remain available", async () => {
+  const { route, token, api, files } = harness(false);
+  const post = (body: unknown) => route.POST(new Request("https://fixture.invalid/api/assistant/ui-results", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+  for (const action of planActions) {
+    assert.equal((await post({ token, action: "claim", actionId: action.id })).status, 403);
+  }
+  assert.equal(files.size, 0);
+  const subscription = actions.inrAssistantUiActionsFromToolResult("billing", { ok: true, navigation: getInrAssistantNavigation("subscription_invoices") });
+  const billingToken = api.createInrAssistantUiReceiptToken(scope, turn, subscription);
+  assert.equal((await post({ token: billingToken, action: "claim", actionId: subscription[0].id })).status, 200);
 });
 
 test("HTTP claim and result persist only a browser report and refuse replay of a claimed action", async () => {

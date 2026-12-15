@@ -6,6 +6,7 @@ import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/requireUser";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import type { DashboardEdition } from "./dashboardEdition.ts";
@@ -161,7 +162,7 @@ function nativeRequest(source: Request, path: string, method: string, body: unkn
 }
 
 export function createInrAssistantCommercialTools(options: {
-  request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition;
+  request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition; accountingAccess?: boolean;
   currentUserMessage: string; actionRequestId: string; canStartWork?: () => boolean; onResult?: (result: InrAssistantCommercialResult) => void;
 }) {
   const { request, supabase, accountId, edition, currentUserMessage } = options;
@@ -172,8 +173,7 @@ export function createInrAssistantCommercialTools(options: {
     if (request.signal.aborted || options.canStartWork?.() === false) return false;
     const auth = await requireUser();
     if (auth.errorResponse || auth.activeUserId !== accountId) return false;
-    const actualEdition = await getDashboardEditionForAccountId(accountId);
-    if (documents ? actualEdition !== "founder" : actualEdition === "standard") return false;
+    if (documents ? !await hasAccountAccountingAccess(accountId) : await getDashboardEditionForAccountId(accountId) === "standard") return false;
     return (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
   };
   const key = (kind: string) => createHash("sha256").update(`${accountId}:${options.actionRequestId}:commercial:${kind}`).digest("hex");
@@ -253,7 +253,7 @@ export function createInrAssistantCommercialTools(options: {
       inputSchema: schema<DraftInput>({ type: "object", additionalProperties: false, properties: { instructionQuote: { type: "string", minLength: 8, maxLength: 600 }, clientReference: { type: "string", minLength: 2, maxLength: 180 }, draft: COMMERCIAL_DOCUMENT_DRAFT_SCHEMA }, required: ["instructionQuote", "clientReference", "draft"] }, parseDraft),
       execute: async raw => {
         const input = parseDraft(raw); const link = draftLink(input.draft.kind);
-        if (edition !== "founder") return fail(link, "not_included");
+        if (options.accountingAccess !== true) return fail(link, "not_included");
         if (!currentInstruction(currentUserMessage, input.instructionQuote, input.draft.kind, input.clientReference)) return fail(link, "needs_instruction");
         const current = normalize(currentUserMessage);
         if (input.draft.notes && !current.includes(normalize(input.draft.notes))) return fail(link, "needs_instruction");

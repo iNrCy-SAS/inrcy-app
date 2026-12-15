@@ -33,8 +33,8 @@ const SETUP_ARTICLES: Record<HelpSetup, readonly string[]> = {
 };
 
 /** Keep the existing edition overrides and pilot articles as the source of truth. */
-export function getHelpArticles(edition: DashboardEdition, metaPilotEnabled = false): HelpArticle[] {
-  return getGpsSectionsForEdition(edition, metaPilotEnabled).flatMap((section) =>
+export function getHelpArticles(edition: DashboardEdition, metaPilotEnabled = false, accountingAccess = false): HelpArticle[] {
+  return getGpsSectionsForEdition(edition, metaPilotEnabled, accountingAccess).flatMap((section) =>
     section.articles.map((article) => {
       const seen = new Set<string>();
       const links = article.links?.map((link) => {

@@ -9,6 +9,7 @@ import styles from "./dashboard.module.css";
 import { redirect } from "next/navigation";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { hasLegacyXChannelAccess } from "@/lib/xChannelAccess";
 import { hasPremiumSocialAccess, hasSnapchatAccess } from "@/lib/premiumSocialAccess";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
@@ -157,9 +158,10 @@ export default async function DashboardLayout({
     plan: subscription?.plan,
     developmentOverride: process.env.INRCY_DEV_DASHBOARD_EDITION,
   });
-  const [premiumSocialAccess, legacyXAccess] = paidActionsLocked ? [false, false] : await Promise.all([
+  const [premiumSocialAccess, legacyXAccess, accountingAccess] = paidActionsLocked ? [false, false, false] : await Promise.all([
     hasPremiumSocialAccess(accountScope.activeUserId, [], user.id),
     hasLegacyXChannelAccess(accountScope.activeUserId),
+    hasAccountAccountingAccess(accountScope.activeUserId),
   ]);
   const xChannelAccess = premiumSocialAccess || legacyXAccess;
   const snapchatAccess = premiumSocialAccess && await hasSnapchatAccess(accountScope.activeUserId, user.id);
@@ -193,7 +195,7 @@ export default async function DashboardLayout({
     <div className={`${styles.shell} inrcy-dashboard-shell`}>
       <DashboardIntlProvider locale={dashboardLocale} messages={dashboardMessages}>
       <DashboardEditionProvider edition={dashboardEdition} subscriptionEdition={subscriptionEdition}>
-      <DashboardViewerAccessProvider premiumSocialAccess={premiumSocialAccess} xChannelAccess={xChannelAccess} snapchatAccess={snapchatAccess} viewerIsAdmin={viewerIsAdmin} viewerMetaPilotEnabled={viewerMetaPilotEnabled} actorUserId={user.id} activeAccountId={accountScope.activeUserId} paidActionsLocked={paidActionsLocked}>
+      <DashboardViewerAccessProvider accountingAccess={accountingAccess} premiumSocialAccess={premiumSocialAccess} xChannelAccess={xChannelAccess} snapchatAccess={snapchatAccess} viewerIsAdmin={viewerIsAdmin} viewerMetaPilotEnabled={viewerMetaPilotEnabled} actorUserId={user.id} activeAccountId={accountScope.activeUserId} paidActionsLocked={paidActionsLocked}>
       <DashboardGeneratorStateProvider key={accountScope.activeUserId} accountId={accountScope.activeUserId}>
         <DashboardPersistentImageCache />
         <div className={styles.bg} />

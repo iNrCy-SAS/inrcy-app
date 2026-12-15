@@ -27,10 +27,11 @@ const MANAGE_TOOLS: readonly DashboardMobileTool[] = [
 
 /** The compact menu mirrors the dashboard tools. Its groups never depend on
  * retired personal shortcuts and every destination retains its product gate. */
-export function getDashboardMobileMenu(edition: DashboardEdition) {
+export function getDashboardMobileMenu(edition: DashboardEdition, accountingAccess = false) {
   const allowed = (tool: DashboardMobileTool) => isDashboardDestinationAllowedForEdition(
     tool.id === "campaigns" ? "/dashboard/propulser" : tool.href,
     edition,
+    accountingAccess,
   );
   return [
     { id: "create" as const, tools: CREATE_TOOLS.filter(allowed) },

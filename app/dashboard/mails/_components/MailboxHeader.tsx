@@ -20,7 +20,7 @@ type Props = {
   onOpenSettings: () => void;
   onCloseSettings: () => void;
   standardMode?: boolean;
-  founderMode?: boolean;
+  accountingAccess?: boolean;
 };
 
 export default function MailboxHeader({
@@ -31,7 +31,7 @@ export default function MailboxHeader({
   onOpenSettings,
   onCloseSettings,
   standardMode = false,
-  founderMode = false,
+  accountingAccess = false,
 }: Props) {
   const i18nT = useTranslations("mails");
   useInrAssistantLocalInterface("send_help", { open: helpOpen }, {
@@ -138,7 +138,7 @@ export default function MailboxHeader({
                 <li>{i18nT("propulsions_value_6041847f", { value0: getInrSendRetentionLabel("propulsions") })}</li>
                 <li>{i18nT("fidelisations_value_8453cedc", { value0: getInrSendRetentionLabel("fidelisations") })}</li>
                 <li>{i18nT("mails_value_06a6c395", { value0: getInrSendRetentionLabel("mails") })}</li>
-                {founderMode ? (
+                {accountingAccess ? (
                   <>
                     <li>{i18nT("devis_value_2759ff13", { value0: getInrSendRetentionLabel("devis") })}</li>
                     <li>{i18nT("factures_value_fd6f4118", { value0: getInrSendRetentionLabel("factures") })}</li>
