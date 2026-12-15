@@ -145,12 +145,13 @@ function authorization(role: string, actor = FULL_PRODUCT_REVIEWER_ACCOUNT_ID, e
 }
 
 test("server access releases Meta without removing commercial or reviewer ownership controls", async () => {
-  for (const edition of ["premium", "founder"]) {
-    const allowed = authorization("user", "ordinary-user", edition);
-    for (const channel of ["meta", "google", "linkedin", "pinterest", "openai"] as const) assert.equal(await allowed(channel), true, `${edition}/${channel}`);
-    for (const channel of ["tiktok", "x"] as const) assert.equal(await allowed(channel), false, `${edition}/${channel}`);
+  const allowed = authorization("user", "ordinary-user", "premium");
+  for (const channel of ["meta", "google", "linkedin", "pinterest", "openai"] as const) assert.equal(await allowed(channel), true, channel);
+  for (const channel of ["tiktok", "x"] as const) assert.equal(await allowed(channel), false, channel);
+  for (const edition of ["basic", "standard", "founder"]) {
+    const denied = authorization("user", "ordinary-user", edition);
+    for (const { id } of ADS_CHANNELS) assert.equal(await denied(id), false, `${edition}/${id}`);
   }
-  for (const { id } of ADS_CHANNELS) assert.equal(await authorization("user", "standard-user", "standard")(id), false, id);
   for (const channel of ["tiktok", "x"] as const) {
     assert.equal(await authorization("admin", "internal-admin")(channel), true, channel);
     assert.equal(await authorization("reviewer")(channel), true, channel);

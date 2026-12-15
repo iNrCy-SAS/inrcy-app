@@ -163,7 +163,7 @@ test("the Premium workspace loads profiles, disconnects, and safely switches pub
     await page.getByText("Public account").click();
     await page.getByText("My profile").waitFor();
     const countBeforeSwitch = events.length;
-    await page.evaluate('window.switchAccount("other-founder")');
+    await page.evaluate('window.switchAccount("other-premium-account")');
     await page.getByText("My profile").waitFor({ state: "detached" });
     assert.equal(await page.locator("button").count(), 0, "old account controls must disappear before the server responds");
     await page.evaluate('window.show("bluesky",false,false)');

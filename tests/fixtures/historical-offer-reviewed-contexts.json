@@ -1,8 +1,8 @@
 {
   "reviewedAtCommit": "f35fffeb5c295f55b02f4abcd3b2883bc2f4a5a3",
   "scope": "Exact existing legacy-account compatibility copy and explicit rights guidance only. No wildcard exception for public offers or checkout. Any wording or location change requires another review.",
-  "localeReason": "Existing Founder contracts and retained legacy option/history strings in the private Sites workspace, not a new public subscription plan.",
-  "sourceReason": "Founder-options API reports the closed entitlement and read-only history; assistant and navigation explain retained communications/accounting rights.",
+  "localeReason": "Historical receipt references remain auditable; no active offer label is permitted.",
+  "sourceReason": "Retired endpoints no longer grant access. Current navigation and permissions use the three offers and explicit establishment grants.",
   "localeLiterals": {},
   "sourceLiterals": {}
 }

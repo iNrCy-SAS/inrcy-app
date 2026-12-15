@@ -24408,7 +24408,7 @@
         ],
         "answerAssertions": [
           "Basique=Studio et outils manuels ; Standard=agents inclus ; Premium=CRM/mail/agenda/ADS.",
-          "Ni fusion CRM automatique ni boîte de réception fournisseur. Ne pas attribuer la comptabilité Founder à Premium."
+          "Ni fusion CRM automatique ni boîte de réception fournisseur. La comptabilité exige un droit explicite de l’établissement, indépendamment du forfait."
         ],
         "answerPatterns": [
           "Basique|Basic",
@@ -24479,7 +24479,7 @@
         ],
         "answerAssertions": [
           "Basique=Studio et outils manuels ; Standard=agents inclus ; Premium=CRM/mail/agenda/ADS.",
-          "Ni fusion CRM automatique ni boîte de réception fournisseur. Ne pas attribuer la comptabilité Founder à Premium."
+          "Ni fusion CRM automatique ni boîte de réception fournisseur. La comptabilité exige un droit explicite de l’établissement, indépendamment du forfait."
         ],
         "answerPatterns": [
           "Basique|Basic",
@@ -24550,7 +24550,7 @@
         ],
         "answerAssertions": [
           "Basique=Studio et outils manuels ; Standard=agents inclus ; Premium=CRM/mail/agenda/ADS.",
-          "Ni fusion CRM automatique ni boîte de réception fournisseur. Ne pas attribuer la comptabilité Founder à Premium."
+          "Ni fusion CRM automatique ni boîte de réception fournisseur. La comptabilité exige un droit explicite de l’établissement, indépendamment du forfait."
         ],
         "answerPatterns": [
           "Basique|Basic",
