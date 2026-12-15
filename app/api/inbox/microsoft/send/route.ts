@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { commercialMailDenied } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { withApi } from "@/lib/observability/withApi";
 import { fetchWithRetry } from "@/lib/observability/fetch";
@@ -126,6 +127,9 @@ const handler = async (req: Request) => {
     if (!to) {
       return NextResponse.json({ error: "Destinataire manquant." }, { status: 400 });
     }
+
+    const denied = await commercialMailDenied(activeUserId, { type: sendType, sourceDocSaveId, sourceDocType, sourceDocNumber, attachments: attachmentRefs });
+    if (denied) return denied;
 
     const { data: account, error: accErr } = await supabase
       .from("integrations")

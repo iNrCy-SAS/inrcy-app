@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
 import { requireUser } from "./requireUser";
-import { getDashboardEditionForAccountId } from "./dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "./accountSubscriptionAccess";
 import { parseInrAssistantDocumentMailCommand } from "./inrAssistantDocumentUiCommands.ts";
 import { matchesInrAssistantActionClause, inrAssistantMaskQuotedText } from "./inrAssistantActionClause.ts";
@@ -23,7 +23,7 @@ export function isInrAssistantDocumentMailInstruction(message: string, quote: st
 }
 
 export async function requestInrAssistantDocumentMail(options: {
-  accountId: string; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">;
+  accountId: string; accountingAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">;
   clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean;
 }, input: { recipient?: string | null; documentId?: string | null; documentKind?: "quote" | "invoice" | null; instructionQuote: string }) {
   const fail = (status: string, message: string) => ({ ok: false, status, message });
@@ -36,7 +36,7 @@ export async function requestInrAssistantDocumentMail(options: {
   if (options.canStartWork?.() === false || !isInrAssistantDocumentMailInstruction(options.currentUserMessage, input.instructionQuote, command.recipient)) return fail("needs_instruction", "Demandez explicitement la préparation du mail avec le PDF et son destinataire. Aucun envoi n’est déclenché.");
   const auth = await requireUser();
   if (auth.errorResponse || auth.activeUserId !== options.accountId || !options.supabase ||
-    await getDashboardEditionForAccountId(options.accountId) !== "founder" || !(await getActiveSubscriptionAccountIds([options.accountId])).has(options.accountId)) return fail("blocked", "L’accès actif à la gestion commerciale doit être vérifié.");
+    options.accountingAccess !== true || !await hasAccountAccountingAccess(options.accountId) || !(await getActiveSubscriptionAccountIds([options.accountId])).has(options.accountId)) return fail("blocked", "L’accès actif à la gestion commerciale doit être vérifié.");
   const kind = command.selection.kind === "quote" ? "devis" : "facture";
   const { data, error } = await options.supabase.from("doc_saves").select("id,user_id,type,updated_at,payload").eq("user_id", options.accountId).eq("type", kind).eq("id", command.selection.id).maybeSingle();
   if (error || !data || data.id !== command.selection.id || data.user_id !== options.accountId || data.type !== kind ||

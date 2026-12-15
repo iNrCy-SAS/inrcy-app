@@ -12,7 +12,14 @@ test("offer exclusions apply only to tools whose every known native path require
   for (const edition of ["basic", "standard"] as const) {
     assert.deepEqual(inrAssistantToolsOutsideEdition(["manageCrmContact", "searchCrmContacts", "readStatsSnapshots", "readToolSettings", "unknownFutureTool"], edition), ["manageCrmContact", "searchCrmContacts"]);
   }
-  assert.deepEqual(inrAssistantToolsOutsideEdition(["manageCrmContact", "prepareCommercialDocument"], "founder"), []);
+  assert.deepEqual(inrAssistantToolsOutsideEdition(["manageCrmContact", "prepareCommercialDocument"], "founder"), ["prepareCommercialDocument"]);
+  for (const edition of ["basic", "standard", "premium", "founder"] as const) {
+    for (const accountingAccess of [false, true]) {
+      const docs = discoverInrAssistantActionCoverage({ domain: "documents", edition, accountingAccess });
+      assert.ok(docs.items.length && docs.items.every(item => item.includedInEdition === accountingAccess));
+      assert.deepEqual(inrAssistantToolsOutsideEdition(["prepareCommercialDocument", "prepareAccountDocumentDownload"], edition, accountingAccess), accountingAccess ? [] : ["prepareCommercialDocument"]);
+    }
+  }
   assert.deepEqual(inrAssistantToolsOutsideEdition(["readToolSettings", "navigateApplication", "runScreenCommand"], "basic"), []);
 });
 test("each implemented capability names real tool definitions and every native route exists", () => {

@@ -18,6 +18,7 @@ const source = ts.transpileModule(fs.readFileSync("proxy.ts", "utf8"), {
 
 async function requestRoute(pathname: string, role: string, options: {
   actorId?: string;
+  grantedAccountId?: string;
   activeAccountId?: string;
   roleLookupFails?: boolean;
   membershipLookupFails?: boolean;
@@ -65,6 +66,7 @@ async function requestRoute(pathname: string, role: string, options: {
     if (id === "./lib/basicNavigation") return navigation;
     if (id === "next/server") return { NextRequest, NextResponse };
     if (id === "@supabase/ssr") return { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: actorId, user_metadata: { role: "reviewer" } } }, error: null }) } }) };
+    if (id === "./lib/accountingAccess") return { hasAccountAccountingAccess: async (accountId: string | null) => !!accountId && accountId === options.grantedAccountId };
     if (id === "./lib/dashboardEdition") return edition;
     if (id === "./lib/reviewerAccess") return reviewerAccess;
     if (id === "./lib/multicompte/normalize") return accountNormalization;
@@ -90,9 +92,11 @@ async function requestRoute(pathname: string, role: string, options: {
   return { response: await loaded.exports.proxy(request), requestedProfiles, requestedMemberships, requestedOffers };
 }
 
-test("verified reviewer can open accounting tools and call their API with a Premium subscription", async () => {
-  for (const pathname of ["/dashboard/devis", "/dashboard/factures", "/api/documents", "/api/factures", "/api/inrsend/history?folder=devis"]) {
-    const { response, requestedProfiles, requestedMemberships } = await requestRoute(pathname, "reviewer");
+test("only an explicit establishment grant opens accounting pages and APIs, even for reviewers", async () => {
+  for (const pathname of ["/dashboard/devis", "/dashboard/factures", "/api/documents", "/api/factures", "/api/devis/finalize", "/api/inrsend/history?folder=devis"]) {
+    const denied = await requestRoute(pathname, "reviewer");
+    assert.equal(denied.response.status, pathname.startsWith("/api/") ? 403 : 307);
+    const { response, requestedProfiles, requestedMemberships } = await requestRoute(pathname, "reviewer", { grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
     assert.equal(response.status, 200, pathname);
     assert.equal(response.headers.get("x-middleware-next"), "1");
     assert.deepEqual(requestedProfiles, ["eq." + FULL_PRODUCT_REVIEWER_ACCOUNT_ID]);
@@ -105,12 +109,12 @@ test("an absent active cookie cannot carry the reviewer exception into a differe
     { account_id: "f164d258-45a1-436c-9bbc-abd371a19c6d", role: "member", is_default: true, inrcy_accounts: { display_name: "Other company" } },
     { account_id: FULL_PRODUCT_REVIEWER_ACCOUNT_ID, role: "owner", is_default: false, inrcy_accounts: { display_name: "Meta review" } },
   ];
-  const { response: page } = await requestRoute("/dashboard/devis", "reviewer", { membershipPayload });
+  const { response: page } = await requestRoute("/dashboard/devis", "reviewer", { grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID, membershipPayload });
   assert.equal(page.status, 307);
-  const { response: api } = await requestRoute("/api/documents", "reviewer", { membershipPayload });
+  const { response: api } = await requestRoute("/api/documents", "reviewer", { grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID, membershipPayload });
   assert.equal(api.status, 403);
-  assert.equal((await api.json()).code, "FOUNDER_REQUIRED");
-  const { response: explicitOwn } = await requestRoute("/api/documents", "reviewer", { membershipPayload, activeAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
+  assert.equal((await api.json()).code, "ACCOUNTING_ACCESS_REQUIRED");
+  const { response: explicitOwn } = await requestRoute("/api/documents", "reviewer", { grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID, membershipPayload, activeAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
   assert.equal(explicitOwn.status, 200, "a valid explicit own-account membership still resolves to the approved review account");
 });
 
@@ -135,18 +139,18 @@ test("an own-account cookie cannot override a removed membership and another rea
     membershipPayload: [{ account_id: "f164d258-45a1-436c-9bbc-abd371a19c6d", role: "member", is_default: true }],
   });
   assert.equal(response.status, 403);
-  assert.equal((await response.json()).code, "FOUNDER_REQUIRED");
+  assert.equal((await response.json()).code, "ACCOUNTING_ACCESS_REQUIRED");
 });
 
 test("switching the active-account cookie away from the approved reviewer removes the full-product exception", async () => {
-  const { response: own } = await requestRoute("/dashboard/devis", "reviewer", { activeAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
+  const { response: own } = await requestRoute("/dashboard/devis", "reviewer", { activeAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID, grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
   assert.equal(own.status, 200);
   for (const activeAccountId of ["another-authorized-company", "f164d258-45a1-436c-9bbc-abd371a19c6d"]) {
     const { response: page } = await requestRoute("/dashboard/devis", "reviewer", { activeAccountId });
     assert.equal(page.status, 307);
     const { response: api } = await requestRoute("/api/documents", "reviewer", { activeAccountId });
     assert.equal(api.status, 403);
-    assert.equal((await api.json()).code, "FOUNDER_REQUIRED");
+    assert.equal((await api.json()).code, "ACCOUNTING_ACCESS_REQUIRED");
   }
 });
 
@@ -157,15 +161,15 @@ test("ordinary users and other reviewer accounts retain Premium boundaries despi
     assert.equal(page.headers.get("location"), "https://app.inrcy.com/dashboard");
     const { response: api } = await requestRoute("/api/documents", role, { actorId });
     assert.equal(api.status, 403);
-    assert.equal((await api.json()).code, "FOUNDER_REQUIRED");
+    assert.equal((await api.json()).code, "ACCOUNTING_ACCESS_REQUIRED");
   }
 });
 
 test("missing role confirmation fails closed and REVIEWER cannot bypass a blocked subscription", async () => {
   const { response: failed } = await requestRoute("/api/documents", "reviewer", { roleLookupFails: true });
   assert.equal(failed.status, 403);
-  assert.equal((await failed.json()).code, "FOUNDER_REQUIRED");
-  const { response: blocked } = await requestRoute("/api/documents", "reviewer", { status: "canceled" });
+  assert.equal((await failed.json()).code, "ACCOUNTING_ACCESS_REQUIRED");
+  const { response: blocked } = await requestRoute("/api/documents", "reviewer", { status: "canceled", grantedAccountId: FULL_PRODUCT_REVIEWER_ACCOUNT_ID });
   assert.equal(blocked.status, 403);
   assert.equal((await blocked.json()).code, "ACCOUNT_BLOCKED");
 });

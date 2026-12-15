@@ -10,7 +10,7 @@ import {
 import { ACTIVE_INRCY_ACCOUNT_EVENT } from "@/lib/multicompte/constants";
 import { useDashboardEdition } from "./DashboardEditionProvider";
 import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
-import { hasAccountingDashboardAccess, isStandardDashboardEdition } from "@/lib/dashboardEdition";
+import { hasAccountingDashboardAccess, isAccountingDashboardRoute, isStandardDashboardEdition } from "@/lib/dashboardEdition";
 
 export const DASHBOARD_TOOL_WARMUP_EVENT = "inrcy:dashboard-tool-warmup";
 export const DASHBOARD_PREFETCH_ATTRIBUTE = "data-dashboard-prefetch";
@@ -108,9 +108,9 @@ function normalizedPath(path: string) {
 export default function DashboardToolWarmup() {
   const router = useRouter();
   const edition = useDashboardEdition();
-  const { actorUserId, activeAccountId, metaPilotEnabled, premiumSocialAccess, snapchatAccess } = useDashboardViewerAccess();
+  const { actorUserId, activeAccountId, accountingAccess, metaPilotEnabled, premiumSocialAccess, snapchatAccess } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(edition);
-  const accountingEnabled = hasAccountingDashboardAccess(edition);
+  const accountingEnabled = hasAccountingDashboardAccess(edition, accountingAccess);
 
   useEffect(() => {
     let cancelled = false;
@@ -312,14 +312,10 @@ export default function DashboardToolWarmup() {
 
     const prioritize = (path: string) => {
       if (!path || !path.startsWith("/dashboard")) return;
-      if (
-        standardMode &&
-        !STANDARD_ROUTES_TO_PREFETCH.includes(normalizedPath(path) as (typeof STANDARD_ROUTES_TO_PREFETCH)[number])
-      ) return;
-      if (
-        !accountingEnabled &&
-        (normalizedPath(path) === "/dashboard/factures" || normalizedPath(path) === "/dashboard/devis")
-      ) return;
+      const pathname = normalizedPath(path);
+      if (isAccountingDashboardRoute(pathname)) {
+        if (!accountingEnabled) return;
+      } else if (standardMode && !STANDARD_ROUTES_TO_PREFETCH.includes(pathname as (typeof STANDARD_ROUTES_TO_PREFETCH)[number])) return;
       prefetchRoute(path, 100);
       enqueueSnapshotForPath(path, 90);
     };

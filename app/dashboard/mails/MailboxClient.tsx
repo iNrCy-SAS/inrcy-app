@@ -149,13 +149,17 @@ import {
   type PendingTrack,
 } from "./_lib/mailboxComposeCampaign.foundations";
 
+function isCommercialMail(raw: Record<string, unknown>) {
+  return raw.type === "facture" || raw.type === "devis" || Boolean(raw.source_doc_save_id || raw.source_doc_type);
+}
+
 export default function MailboxClient({
   standardMode = false,
-  founderMode = false,
+  accountingAccess = false,
   adsEnabled = false,
 }: {
   standardMode?: boolean;
-  founderMode?: boolean;
+  accountingAccess?: boolean;
   adsEnabled?: boolean;
 }) {
   const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
@@ -170,9 +174,9 @@ export default function MailboxClient({
   const supabase = useMemo(() => createClient(), []);
   const visibleFolders = useMemo(
     () => standardMode ? ALL_FOLDERS.filter((candidate) => candidate === "publications")
-      : founderMode ? ALL_FOLDERS
+      : accountingAccess ? ALL_FOLDERS
         : ALL_FOLDERS.filter((candidate) => candidate !== "factures" && candidate !== "devis"),
-    [founderMode, standardMode],
+    [accountingAccess, standardMode],
   );
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -849,11 +853,12 @@ export default function MailboxClient({
     if (campaignActionBusyId) return;
 
     const raw = ((item as any).raw || {}) as Record<string, any>;
+    if (!accountingAccess && isCommercialMail(raw)) return;
     setCampaignActionBusyId(item.id);
 
     try {
       const nextType: SendType =
-        founderMode && (raw.type === "facture" || raw.type === "devis") ? raw.type : "mail";
+        accountingAccess && (raw.type === "facture" || raw.type === "devis") ? raw.type : "mail";
       const track = inferTrackFromCampaign(item);
       const recipients =
         mode === "resend"
@@ -870,13 +875,13 @@ export default function MailboxClient({
       setDraftId(null);
       setComposeType(nextType);
       setComposeTemplateKey(String(raw.template_key || ""));
-      setComposeSourceDocSaveId(founderMode ? String(raw.source_doc_save_id || "") : "");
+      setComposeSourceDocSaveId(accountingAccess ? String(raw.source_doc_save_id || "") : "");
       setComposeSourceDocType(
-        founderMode && (raw.source_doc_type === "facture" || raw.source_doc_type === "devis")
+        accountingAccess && (raw.source_doc_type === "facture" || raw.source_doc_type === "devis")
           ? raw.source_doc_type
           : "",
       );
-      setComposeSourceDocNumber(String(raw.source_doc_number || ""));
+      setComposeSourceDocNumber(accountingAccess ? String(raw.source_doc_number || "") : "");
       setSubject(
         normalizeMailSubject(
           String(raw.subject || item.subject || "").trim() ||
@@ -1329,7 +1334,7 @@ export default function MailboxClient({
 
   useEffect(() => {
     let cancelled = false;
-    if (!detailsOpen || !detailsItem || detailsItem.source !== "send_items") {
+    if (!accountingAccess || !detailsOpen || !detailsItem || detailsItem.source !== "send_items") {
       setDetailsSourceDocPayload(null);
       return;
     }
@@ -1367,7 +1372,7 @@ export default function MailboxClient({
     return () => {
       cancelled = true;
     };
-  }, [detailsOpen, detailsItem, supabase]);
+  }, [accountingAccess, detailsOpen, detailsItem, supabase]);
 
   const detailsChannelEntries = useMemo(() => {
     if (!detailsItem || detailsItem.source !== "app_events")
@@ -1652,14 +1657,14 @@ export default function MailboxClient({
     };
     const nextFolder = q ? allowed[q] : null;
     if (nextFolder === "factures" || nextFolder === "devis") {
-      if (!founderMode) {
+      if (!accountingAccess) {
         setFolder("publications");
         router.replace("/dashboard/mails?folder=publications", { scroll: false });
         return;
       }
     }
     if (nextFolder) setFolder(nextFolder);
-  }, [founderMode, router, searchParams, signatureEnabled, signaturePreview, standardMode, setFolder]);
+  }, [accountingAccess, router, searchParams, signatureEnabled, signaturePreview, standardMode, setFolder]);
 
   // Open compose + prefill basic fields from URL params.
   // Used by:
@@ -1757,12 +1762,13 @@ export default function MailboxClient({
       nextType = "facture";
     else if (attachKey.includes("/devis/")) nextType = "devis";
     if (
-      !founderMode &&
+      !accountingAccess &&
       (
         nextType === "facture" ||
         nextType === "devis" ||
         sourceDocTypeParam === "facture" ||
-        sourceDocTypeParam === "devis"
+        sourceDocTypeParam === "devis" ||
+        sourceDocSaveIdParam
       )
     ) {
       router.replace("/dashboard/mails", { scroll: false });
@@ -1874,7 +1880,7 @@ export default function MailboxClient({
     };
 
     void run();
-  }, [founderMode, router, searchParams, signatureEnabled, signaturePreview, standardMode]);
+  }, [accountingAccess, router, searchParams, signatureEnabled, signaturePreview, standardMode]);
 
   // Prefill compose modal from workflow modules (Booster / Propulser / Fidéliser).
   // Usage:
@@ -2095,6 +2101,7 @@ export default function MailboxClient({
       campaign.sourceDocNumber || payload.sourceDocNumber || "",
     );
 
+    if (!accountingAccess && (nextSourceDocSaveId || nextSourceDocType)) return;
     setScheduledMailEdit({
       id: editId,
       updatedAt: action.updatedAt || null,
@@ -2196,7 +2203,7 @@ export default function MailboxClient({
       router.replace("/dashboard/mails?folder=publications");
       return;
     }
-    if (!founderMode && (next === "factures" || next === "devis")) {
+    if (!accountingAccess && (next === "factures" || next === "devis")) {
       setFolder("publications");
       setBoxView("sent");
       setSelectedId(null);
@@ -3707,6 +3714,7 @@ export default function MailboxClient({
     if (it.source === "send_items" && it.status === "draft") {
       // raw = SendItem
       const raw = (it.raw || {}) as any;
+      if (!accountingAccess && isCommercialMail(raw)) return;
       if (openWorkflowCampaignDraft(it, raw)) return;
       setComposeOpen(true);
       setDraftId(it.id);
@@ -3741,7 +3749,7 @@ export default function MailboxClient({
           ? raw.source_doc_type
           : "",
       );
-      setComposeSourceDocNumber(String(raw.source_doc_number || ""));
+      setComposeSourceDocNumber(accountingAccess ? String(raw.source_doc_number || "") : "");
       setPendingTrack(nextTrack);
       setSelectedAccountId(nextSelectedAccountId);
       setTo(raw.to_emails || "");
@@ -3865,7 +3873,7 @@ export default function MailboxClient({
       <div className={styles.wrap}>
         <MailboxHeader
           standardMode={standardMode}
-          founderMode={founderMode}
+          accountingAccess={accountingAccess}
           helpOpen={helpOpen}
           settingsOpen={settingsOpen}
           onOpenHelp={() => setHelpOpen(true)}
@@ -3942,7 +3950,7 @@ export default function MailboxClient({
         </div>
 
         <MailboxDetailsModal
-          documentsEnabled={founderMode}
+          documentsEnabled={accountingAccess}
           open={detailsOpen}
           onClose={() => setDetailsOpen(false)}
           detailsItem={detailsItem}

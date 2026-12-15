@@ -18,6 +18,7 @@ function native(file: string): Row {
     "./inrAssistantActionClause.ts": actionClauses, "./inrAssistantRequestClauses.ts": requestClauses,
     "./commercialDocumentDraft.ts": commercialDraft, "./inrAssistantMemory.ts": {},
     "./requireUser": { requireUser: noIo }, "@/lib/requireUser": { requireUser: noIo },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: noIo },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: noIo },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: noIo },
   };

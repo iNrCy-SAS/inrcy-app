@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
 import { requireUser } from "./requireUser";
-import { getDashboardEditionForAccountId } from "./dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "./accountSubscriptionAccess";
 import { matchesInrAssistantActionClause, inrAssistantMaskQuotedText } from "./inrAssistantActionClause.ts";
 import { assistantActionFingerprint, createAssistantActionPreview, hasAssistantActionApproval, verifyAssistantActionPreview } from "./inrAssistantActionPreview.ts";
@@ -27,16 +27,16 @@ type Preview = { operation: "create" | "delete"; kind: "quote" | "invoice"; sour
 type Apply = { reference: string; instructionQuote: string };
 export function createInrAssistantDocumentTemplateTools(options: {
   request: Request; accountId: string; actorUserId: string; supabase: Pick<SupabaseClient, "from">;
-  edition: DashboardEdition; currentUserMessage: string; currentApprovalMessage?: string; clientContext?: InrAssistantClientContext | null;
+  edition: DashboardEdition; accountingAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; clientContext?: InrAssistantClientContext | null;
   resolvePreview?: (reference: string) => string | null; canStartWork?: () => boolean;
 }) {
   const { accountId, actorUserId, request } = options, pending = new Map<string, Promise<Record<string, unknown>>>();
   const fail = (status: string, message: string) => ({ ok: false, status, message });
   const live = () => !request.signal.aborted && options.canStartWork?.() !== false;
   const allowed = async () => {
-    if (!live() || options.edition !== "founder") return false;
+    if (!live() || options.accountingAccess !== true) return false;
     const auth = await requireUser();
-    return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId && await getDashboardEditionForAccountId(accountId) === "founder" && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
+    return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId && await hasAccountAccountingAccess(accountId) && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
   };
   const read = async (id: string, kind: "quote" | "invoice") => {
     const type = kind === "quote" ? "devis" : "facture";

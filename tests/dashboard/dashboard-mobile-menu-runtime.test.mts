@@ -24,13 +24,14 @@ function evaluate(expression: string, globals: Record<string, unknown>) {
   return vm.runInNewContext(ts.transpileModule(`(${expression})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, globals);
 }
 
-test("the mobile menu presents current tools once, with Founder-only accounting", () => {
-  const ids = (edition: "standard" | "premium" | "founder") => getDashboardMobileMenu(edition).flatMap((group) => group.tools.map((tool) => tool.id));
+test("the mobile menu presents current tools once, with accounting limited to eligible establishments", () => {
+  const ids = (edition: "standard" | "premium" | "founder", accountingAccess = false) => getDashboardMobileMenu(edition, accountingAccess).flatMap((group) => group.tools.map((tool) => tool.id));
   assert.deepEqual(ids("standard"), ["publish", "studio", "media", "stats", "send", "crm", "reputation"]);
   assert.deepEqual(ids("premium"), ["publish", "studio", "media", "ads", "campaigns", "stats", "send", "calendar", "crm", "reputation"]);
-  assert.deepEqual(ids("founder"), [...ids("premium"), "cash"]);
+  assert.deepEqual(ids("founder"), ids("premium"));
   for (const edition of ["standard", "premium", "founder"] as const) {
-    const tools = getDashboardMobileMenu(edition).flatMap((group) => group.tools);
+    assert.deepEqual(ids(edition, true), [...ids(edition), "cash"]);
+    const tools = getDashboardMobileMenu(edition, true).flatMap((group) => group.tools);
     assert.equal(new Set(tools.map((tool) => tool.href)).size, tools.length);
     for (const tool of tools) {
       assert.doesNotMatch(tool.href, /agent|channels|business_dna|panel=(?:abonnement|factures|parrainage|preferences|inertia)/);
@@ -42,14 +43,14 @@ test("the mobile menu presents current tools once, with Founder-only accounting"
 for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
   test(`all mobile sections and tools are translated in ${locale}`, () => {
     const copy = JSON.parse(read(`messages/${locale}/dashboard.json`)).mobileMenu;
-    const keys = ["space", "account", "establishments", "backToMenu", ...getDashboardMobileMenu("founder").flatMap((group) => [group.id, ...group.tools.map((tool) => tool.id)])];
+    const keys = ["space", "account", "establishments", "backToMenu", ...getDashboardMobileMenu("founder", true).flatMap((group) => [group.id, ...group.tools.map((tool) => tool.id)])];
     for (const key of keys) assert.ok(typeof copy[key] === "string" && copy[key].trim(), `${locale}: ${key}`);
   });
 }
 
 for (const allowed of [false, true]) {
   test(`every mobile tool ${allowed ? "navigates after" : "retains its editor when refusing"} the unsaved-change guard`, async () => {
-    for (const tool of [...getDashboardMobileMenu("founder").flatMap((group) => group.tools), { id: "generator", href: "/dashboard?generator=1" }]) {
+    for (const tool of [...getDashboardMobileMenu("founder", true).flatMap((group) => group.tools), { id: "generator", href: "/dashboard?generator=1" }]) {
       const history: string[] = [], warmed: string[] = [], completed: string[] = [];
       const pendingDestinationRef = { current: null as null | { key: string } };
       let pending: Promise<unknown> | undefined;

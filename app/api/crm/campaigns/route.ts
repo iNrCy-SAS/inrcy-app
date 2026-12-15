@@ -3,6 +3,7 @@ import { evaluateCampaignDispatchState } from "@/lib/crmCampaigns";
 import { getMailCampaignDeliveryConfig } from "@/lib/mailCampaignPacing";
 import { estimateCampaignDurationMs } from "@/lib/mailCampaignReport";
 import { resolveMailboxReputationPolicy } from "@/lib/mailboxReputation";
+import { commercialMailDenied } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { getCronUserIdFromRequest, isAuthorizedCronRequest } from "@/lib/cronAuth";
 import { normalizeCampaignRecipients } from "@/lib/crmRecipients";
@@ -315,6 +316,9 @@ async function createCampaignHandler(req: Request) {
 
   const defaultFolder: CampaignFolder = type === "facture" ? "factures" : type === "devis" ? "devis" : "mails";
   const folder = normalizeCampaignFolder(body.folder, defaultFolder);
+  const attachmentRefs = parseMailAttachmentRefs(attachments);
+  const denied = await commercialMailDenied(activeUserId, { type, folder, sourceDocSaveId, sourceDocType, sourceDocNumber, attachments: attachmentRefs });
+  if (denied) return denied;
   const trackKind = trackKindRaw === "booster" || trackKindRaw === "propulser" || trackKindRaw === "fideliser" ? trackKindRaw : null;
 
   const { data: account, error: accountError } = await supabase
@@ -583,7 +587,7 @@ async function createCampaignHandler(req: Request) {
     historyId: campaign.id,
     category: folder,
     fileRole: inferInrSendFileRole({ sourceDocType }),
-    files: parseMailAttachmentRefs(attachments),
+    files: attachmentRefs,
     metadata: {
       provider: account.provider || null,
       source_doc_save_id: sourceDocSaveId || null,

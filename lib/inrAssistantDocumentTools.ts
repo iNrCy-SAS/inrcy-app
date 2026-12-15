@@ -4,7 +4,7 @@ import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/requireUser";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
@@ -66,7 +66,7 @@ function changedValuesAreCurrent(input: UpdateInput, payload: Row, message: stri
 }
 
 export function createInrAssistantDocumentTools(options: {
-  request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition;
+  request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition; accountingAccess?: boolean;
   currentUserMessage: string; actionRequestId: string; clientContext?: InrAssistantClientContext | null;
   canStartWork?: () => boolean; onResult?: (result: InrAssistantDocumentResult) => void;
 }) {
@@ -75,9 +75,9 @@ export function createInrAssistantDocumentTools(options: {
   const readVersions = new Map<string, string>(), pending = new Map<string, Promise<InrAssistantDocumentResult>>();
   const fail = (kind: Kind, status: string, message: string, id?: string): InrAssistantDocumentResult => ({ ok: false, status, message, nextAction: link(kind, id) });
   const allowed = async () => {
-    if (request.signal.aborted || options.canStartWork?.() === false || options.edition !== "founder") return false;
+    if (request.signal.aborted || options.canStartWork?.() === false || options.accountingAccess !== true) return false;
     const auth = await requireUser();
-    return !auth.errorResponse && auth.activeUserId === accountId && await getDashboardEditionForAccountId(accountId) === "founder" && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
+    return !auth.errorResponse && auth.activeUserId === accountId && await hasAccountAccountingAccess(accountId) && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
   };
   const base = (kind: Kind) => supabase.from("doc_saves").select("id,user_id,type,name,payload,updated_at").eq("user_id", accountId).eq("type", kind);
   const valid = (document: Row, kind: Kind) => document.user_id === accountId && document.type === kind && COMMERCIAL_UUID.test(String(document.id));

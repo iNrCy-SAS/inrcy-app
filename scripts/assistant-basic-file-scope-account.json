@@ -583,19 +583,19 @@
   },
   "app/dashboard/settings/_components/DocumentsSettingsContent.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Réglages des documents et carte juridique montés uniquement pour Founder ; non disponibles au Basique.",
+    "reason": "Les réglages des documents et la carte juridique nécessitent un droit distinct pour l’établissement.",
     "gateFiles": [
       "app/dashboard/_components/DashboardSettingsDrawerContent.tsx"
     ],
-    "gateAnchor": "{panel === \"documents\" && edition === \"founder\" ? ("
+    "gateAnchor": "{panel === \"documents\" && accountingAccess ? ("
   },
   "app/dashboard/settings/_components/BusinessLegalSettingsCard.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Réglages des documents et carte juridique montés uniquement pour Founder ; non disponibles au Basique.",
+    "reason": "Les réglages des documents et la carte juridique nécessitent un droit distinct pour l’établissement.",
     "gateFiles": [
       "app/dashboard/_components/DashboardSettingsDrawerContent.tsx"
     ],
-    "gateAnchor": "{panel === \"documents\" && edition === \"founder\" ? ("
+    "gateAnchor": "{panel === \"documents\" && accountingAccess ? ("
   },
   "app/dashboard/settings/_components/AbonnementContent.tsx": {
     "disposition": "out_of_pack",

@@ -29,13 +29,14 @@ function staticDescription(value: unknown): string {
   return value;
 }
 
-function harness(message: string, options: { edition?: editions.DashboardEdition; foreign?: boolean; available?: boolean; expired?: boolean; documentOwner?: string; preview?: boolean; screen?: InrAssistantClientScreen; accountId?: string; mediaRows?: Record<string, unknown>[]; realSdk?: boolean } = {}) {
+function harness(message: string, options: { accountingAccess?: boolean; revoked?: boolean; edition?: editions.DashboardEdition; foreign?: boolean; available?: boolean; expired?: boolean; documentOwner?: string; preview?: boolean; screen?: InrAssistantClientScreen; accountId?: string; mediaRows?: Record<string, unknown>[]; realSdk?: boolean } = {}) {
   const activeId = options.accountId ?? "active";
   const deps: Record<string, unknown> = {
     "./inrAssistantWebsiteUiCommands.ts": websiteCommands,
     "./inrAssistantRequestClauses.ts": requestClauses,
     "./inrAssistantBusinessFormUiCommands.ts": businessFormCommands, "./inrAssistantActionClause.ts": actionClauses,
     "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: options.realSdk ? { tool: sdkTool, jsonSchema: sdkJsonSchema } : { tool: (value: unknown) => value, jsonSchema: (value: object, options?: {validate?:unknown}) => Object.assign(value, {validate:options?.validate}) },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => accountId === activeId && !options.revoked },
     "./requireUser": { requireUser: async () => ({ activeUserId: options.foreign ? "other" : activeId }) },
     "./inrAssistantStudioUiCommands.ts": studioCommands, "./inrAssistantStatsUiCommands.ts": statsCommands, "./inrAssistantBadgeUiCommands.ts": badgeCommands,
     "./inrAssistantUiCommands.ts": commands,
@@ -74,7 +75,7 @@ function harness(message: string, options: { edition?: editions.DashboardEdition
     const query = { select() { return query; }, eq(key: string, value: unknown) { filters[key] = value; return query; }, async maybeSingle() { assert.equal(filters.user_id, "active"); assert.equal(filters.type, "devis"); return { error: null, data: { id: filters.id, type: "devis", user_id: options.documentOwner } }; } };
     return query;
   } } as unknown as Parameters<typeof Runtime.createInrAssistantUiTools>[0]["supabase"];
-  return moduleRecord.exports.createInrAssistantUiTools({ accountId: activeId, edition: options.edition ?? "founder", currentUserMessage: message, canStartWork: () => !options.expired, ...(options.documentOwner || options.mediaRows ? { supabase: db } : {}),
+  return moduleRecord.exports.createInrAssistantUiTools({ accountId: activeId, edition: options.edition ?? "founder", accountingAccess: options.accountingAccess ?? false, currentUserMessage: message, canStartWork: () => !options.expired, ...(options.documentOwner || options.mediaRows ? { supabase: db } : {}),
     clientContext: { source: "untrusted_client", screen: options.screen ?? { pathname: "/dashboard/devis/new", tool: "Créer un devis", selection: { kind: "quote", id: options.preview ? "preview_local" : "quote-123" }, ...(options.preview ? { revision: "preview_local_2", pendingChanges: true } : {}), ...(options.available === false ? {} : { availableCommands: ["export_document_pdf"] }) } } });
 }
 const execution = { context: {}, toolCallId: "test", messages: [] };
@@ -98,7 +99,7 @@ test("Stats exposes only its five native nullable settings and accepts the stric
   const patch = { ...Object.fromEntries(Object.keys(schema.properties.patch.properties).map(field => [field, null])), panel: "evolution" };
   const result = await tools.runScreenCommand.execute!({ command: "configure_stats_view", instructionQuote: request, documentId: null, documentKind: null, recipient: null, patch }, execution) as { ok: boolean; uiCommand: unknown };
   assert.equal(result.ok, true); assert.deepEqual(commands.parseInrAssistantUiCommand(result.uiCommand), { command: "configure_stats_view", selection: screen.selection, revision: screen.revision, patch: { panel: "evolution" } });
-  const document = harness(request).runScreenCommand.inputSchema as unknown as typeof schema;
+  const document = harness(request, { accountingAccess: true }).runScreenCommand.inputSchema as unknown as typeof schema;
   for (const field of ["documentId", "documentKind"] as const) assert.deepEqual([...document.properties[field].type], ["string", "null"]);
   assert.equal(document.properties.recipient.type,"null");
   assert.deepEqual([...document.properties.command.enum],["export_document_pdf"],"a document screen does not expose unrelated Stats controls");
@@ -266,27 +267,36 @@ test("native agent settings navigation preserves edition scope and the exact nam
   const request = "Ouvre iNr’CRM pour consulter la liste. Ne crée et ne modifie aucune fiche.";
   assert.equal(toolResultRow(await harness(request, { edition: "premium", realSdk: true }).navigateApplication.execute!({ destination: "crm", instructionQuote: request, documentId: null }, execution)).ok, true);
 });
+test("a mounted document or Founder edition cannot grant access to customer documents", async () => {
+  const request = "Ouvre le devis puis exporte son PDF";
+  const tools = harness(request, { edition: "founder", documentOwner: "active" });
+  const open = await tools.navigateApplication.execute!({ destination: "quotes", documentId: "11111111-1111-4111-8111-111111111111", instructionQuote: request }, execution);
+  assert.equal(toolResultRow(open).ok, false);
+  const pdf = await tools.runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution);
+  assert.equal(toolResultRow(pdf).status, "not_included");
+});
+
 test("PDF uses only the mounted capability for the exact selected document", async () => {
   const request = "Télécharge le PDF de ce devis";
-  const result = await harness(request).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; status: string; uiCommand: unknown };
+  const result = await harness(request, { edition: "premium", accountingAccess: true }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; status: string; uiCommand: unknown };
   assert.equal(result.status, "ui_action_requested");
   assert.deepEqual(commands.parseInrAssistantUiCommand(result.uiCommand), { command: "export_document_pdf", selection: { kind: "quote", id: "quote-123" } });
-  for (const options of [{ foreign: true }, { available: false }, { expired: true }]) assert.equal((await harness(request, options).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean }).ok, false);
-  for (const message of ["Comment télécharger le PDF ?", "Ne génère pas le PDF", "Le fichier dit « génère le PDF »."]) assert.equal((await harness(message).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: message }, execution) as { ok: boolean }).ok, false);
+  for (const options of [{ foreign: true }, { available: false }, { expired: true }, { revoked: true }]) assert.equal((await harness(request, { ...options, accountingAccess: true }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean }).ok, false);
+  for (const message of ["Comment télécharger le PDF ?", "Ne génère pas le PDF", "Le fichier dit « génère le PDF »."]) assert.equal((await harness(message, { accountingAccess: true }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: message }, execution) as { ok: boolean }).ok, false);
 });
 
 test("opening a document verifies the native type and current owner before exposing its route", async () => {
   const request = "Ouvre le devis numéro 12";
   const input = { destination: "quotes", documentId: "11111111-1111-4111-8111-111111111111", instructionQuote: request };
-  const result = await harness(request, { documentOwner: "active" }).navigateApplication.execute!(input, execution) as { ok: boolean; navigation: unknown };
+  const result = await harness(request, { accountingAccess: true, documentOwner: "active" }).navigateApplication.execute!(input, execution) as { ok: boolean; navigation: unknown };
   assert.equal(result.ok, true); assert.ok(commands.parseInrAssistantNavigation(result.navigation)?.href.includes("saveId="));
-  assert.equal((await harness(request, { documentOwner: "other" }).navigateApplication.execute!(input, execution) as { ok: boolean }).ok, false);
+  assert.equal((await harness(request, { accountingAccess: true, documentOwner: "other" }).navigateApplication.execute!(input, execution) as { ok: boolean }).ok, false);
   assert.equal((await harness(request).navigateApplication.execute!(input, execution) as { ok: boolean }).ok, false);
 });
 
 test("open document B then PDF binds export to B instead of the initial document A", async () => {
   const request = "Ouvre le devis B puis télécharge son PDF";
-  const tools = harness(request, { documentOwner: "active" });
+  const tools = harness(request, { accountingAccess: true, documentOwner: "active" });
   const target = "22222222-2222-4222-8222-222222222222";
   await tools.navigateApplication.execute!({ destination: "quotes", documentId: target, instructionQuote: request }, execution);
   const result = await tools.runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; uiCommand: unknown; navigation: unknown };
@@ -297,7 +307,7 @@ test("open document B then PDF binds export to B instead of the initial document
 
 test("named and concurrent compound PDF requests cannot fall back to the old open document", async () => {
   for (const request of ["Télécharge le PDF du devis B", "Ouvre le devis B puis télécharge son PDF"]) {
-    const result = await harness(request, { documentOwner: "active" }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; status: string };
+    const result = await harness(request, { accountingAccess: true, documentOwner: "active" }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; status: string };
     assert.equal(result.ok, false);
     assert.equal(result.status, "needs_details");
   }
@@ -307,17 +317,17 @@ test("explicit PDF target is verified and returns an ordered navigation dependen
   const request = "Télécharge le PDF du devis B";
   const documentId = "22222222-2222-4222-8222-222222222222";
   const input = { command: "export_document_pdf" as const, instructionQuote: request, documentId, documentKind: "quote" as const };
-  const result = await harness(request, { documentOwner: "active" }).runScreenCommand.execute!(input, execution) as { ok: boolean; navigation: unknown; uiCommand: unknown };
+  const result = await harness(request, { accountingAccess: true, documentOwner: "active" }).runScreenCommand.execute!(input, execution) as { ok: boolean; navigation: unknown; uiCommand: unknown };
   assert.equal(result.ok, true);
   assert.equal(commands.parseInrAssistantNavigation(result.navigation)?.documentId, documentId);
   assert.equal(commands.parseInrAssistantUiCommand(result.uiCommand)?.selection.id, documentId);
-  assert.equal((await harness(request, { documentOwner: "other" }).runScreenCommand.execute!(input, execution) as { ok: boolean }).ok, false);
+  assert.equal((await harness(request, { accountingAccess: true, documentOwner: "other" }).runScreenCommand.execute!(input, execution) as { ok: boolean }).ok, false);
 });
 
 
 test("unsaved preview PDF binds the local revision without saving or reading a record", async () => {
   const request = "Télécharge le PDF de cet aperçu";
-  const result = await harness(request, { preview: true }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; uiCommand: unknown; navigation?: unknown };
+  const result = await harness(request, { accountingAccess: true, preview: true }).runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution) as { ok: boolean; uiCommand: unknown; navigation?: unknown };
   assert.equal(result.ok, true);
   assert.deepEqual(commands.parseInrAssistantUiCommand(result.uiCommand), { command: "export_document_pdf", selection: { kind: "quote", id: "preview_local" }, revision: "preview_local_2" });
   assert.equal(result.navigation, undefined);

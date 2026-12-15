@@ -1,4 +1,4 @@
-import { isStandardDashboardEdition, type DashboardEdition } from "@/lib/dashboardEdition";
+import { hasAccountingDashboardAccess, isStandardDashboardEdition, type DashboardEdition } from "@/lib/dashboardEdition";
 
 import {
   GPS_SECTIONS,
@@ -15,7 +15,7 @@ const PREMIUM_ONLY_SECTION_IDS = new Set([
   "agenda",
 ]);
 
-const FOUNDER_ONLY_SECTION_IDS = new Set(["documents"]);
+const ACCOUNTING_SECTION_IDS = new Set(["documents"]);
 
 type GpsArticleOverride = Partial<Omit<GpsArticleSource, "id">>;
 
@@ -187,7 +187,7 @@ const STANDARD_ARTICLE_OVERRIDES: Record<string, GpsArticleOverride> = {
   },
 };
 
-const NON_FOUNDER_ARTICLE_OVERRIDES: Record<string, GpsArticleOverride> = {
+const WITHOUT_ACCOUNTING_ARTICLE_OVERRIDES: Record<string, GpsArticleOverride> = {
   "demarrer-rangement": STANDARD_ARTICLE_OVERRIDES["demarrer-rangement"],
   "inrsend-express": {
     intro: "inr_send_non_founder_intro_2026",
@@ -213,17 +213,18 @@ function applyStandardArticleOverride(article: GpsArticleSource): GpsArticleSour
   return override ? { ...article, ...override } : article;
 }
 
-function applyNonFounderArticleOverride(article: GpsArticleSource): GpsArticleSource {
-  const override = NON_FOUNDER_ARTICLE_OVERRIDES[article.id];
+function applyWithoutAccountingOverride(article: GpsArticleSource): GpsArticleSource {
+  const override = WITHOUT_ACCOUNTING_ARTICLE_OVERRIDES[article.id];
   return override ? { ...article, ...override } : article;
 }
 
-export function getGpsSectionsForEdition(edition: DashboardEdition, metaPilotEnabled = false): GpsSectionSource[] {
+export function getGpsSectionsForEdition(edition: DashboardEdition, metaPilotEnabled = false, accountingAccess = false): GpsSectionSource[] {
   const sections = GPS_SECTIONS.map(section => section.id === "canaux" && metaPilotEnabled ? { ...section, articles: [...section.articles, THREADS_GPS_ARTICLE] } : section);
-  if (edition === "founder") return sections;
+  const accountingEnabled = hasAccountingDashboardAccess(edition, accountingAccess);
+  if (accountingEnabled && !isStandardDashboardEdition(edition)) return sections;
 
   return sections
-    .filter((section) => !FOUNDER_ONLY_SECTION_IDS.has(section.id))
+    .filter((section) => accountingEnabled || !ACCOUNTING_SECTION_IDS.has(section.id))
     .map((section) => ({
       ...section,
       description:
@@ -231,7 +232,7 @@ export function getGpsSectionsForEdition(edition: DashboardEdition, metaPilotEna
           ? STANDARD_SECTION_DESCRIPTIONS[section.id] ?? section.description
           : section.description,
       articles: section.articles
-        .map(applyNonFounderArticleOverride)
+        .map(applyWithoutAccountingOverride)
         .map((article) => isStandardDashboardEdition(edition) ? applyStandardArticleOverride(article) : article),
     }));
 }

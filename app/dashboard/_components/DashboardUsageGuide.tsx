@@ -16,6 +16,7 @@ import styles from "./DashboardUsageGuide.module.css";
 
 export type DashboardUsageGuideProps = {
   edition: DashboardEdition;
+  accountingAccess?: boolean;
   metaPilotEnabled: boolean;
   inrAgentEnabled: boolean;
   progress: { channels: number; dna: number; ai: number; connected: number; total: number; uiBalance: number; isActive: boolean };
@@ -72,7 +73,7 @@ function RichText({ text }: { text: string }) {
     ? <strong key={index}>{part.slice(2, -2)}</strong> : part)}</>;
 }
 
-export default function DashboardUsageGuide({ edition, metaPilotEnabled, inrAgentEnabled, progress, onNavigate }: DashboardUsageGuideProps) {
+export default function DashboardUsageGuide({ edition, accountingAccess = false, metaPilotEnabled, inrAgentEnabled, progress, onNavigate }: DashboardUsageGuideProps) {
   const t = useTranslations("dashboard.helpCenter");
   const dashboardT = useTranslations("dashboard");
   const gpsT = useTranslations("gps");
@@ -80,7 +81,7 @@ export default function DashboardUsageGuide({ edition, metaPilotEnabled, inrAgen
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [selection, setSelection] = useState<Theme>("start");
   const [query, setQuery] = useState("");
-  const articles = useMemo(() => new Map(getHelpArticles(edition, metaPilotEnabled)
+  const articles = useMemo(() => new Map(getHelpArticles(edition, metaPilotEnabled, accountingAccess)
     .filter(({ article }) => SOURCE_IDS.has(article.id))
     .map(({ article }) => {
       const translate = (key: GpsMessageKey) => gpsT(key as never);
@@ -91,7 +92,7 @@ export default function DashboardUsageGuide({ edition, metaPilotEnabled, inrAgen
         faq: article.faq?.map(({ q, a }) => ({ q: translate(q), a: translate(a) })),
       };
       return [article.id, content] as const;
-    })), [edition, metaPilotEnabled, gpsT]);
+    })), [accountingAccess, edition, metaPilotEnabled, gpsT]);
   const source = (articleId: string) => articles.get(articleId);
   const items = (articleId: string, field: "steps" | "checks" | "pitfalls", indices: readonly number[]) =>
     indices.map(index => source(articleId)?.[field]?.[index]).filter((value): value is string => Boolean(value));
@@ -206,7 +207,7 @@ export default function DashboardUsageGuide({ edition, metaPilotEnabled, inrAgen
   });
   const navigate = (href: string) => {
     const destination = getHelpArticleDestination(href);
-    onNavigate(isDashboardDestinationAllowedForEdition(destination, edition) ? destination : "/dashboard?panel=abonnement");
+    onNavigate(isDashboardDestinationAllowedForEdition(destination, edition, accountingAccess) ? destination : "/dashboard?panel=abonnement");
   };
   const renderTheme = (theme: Theme) => matchingThemes.includes(theme) ? <button key={theme} type="button" className={styles.navItem} data-tone={TONES[theme]} aria-current={selection === theme ? "page" : undefined} onClick={() => select(theme)}>
     <span className={styles.icon}><GuideIcon name={theme === "start" ? "landmarks" : theme} /></span><span>{content[theme].title}</span><span aria-hidden="true">›</span>

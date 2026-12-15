@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { commercialMailDenied, isCommercialMail } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { safeErrorMessage } from "@/lib/tsSafe";
@@ -43,11 +44,17 @@ export async function GET(_req: Request, context: RouteContext) {
       return NextResponse.json({ error: "Fichier introuvable." }, { status: 404 });
     }
 
+    const metadata = {
+      folder: file.category, fileRole: file.file_role,
+      attachments: [{ bucket: file.storage_bucket, path: file.storage_path }],
+    };
+    const denied = await commercialMailDenied(activeUserId, metadata);
+    if (denied) return denied;
     const dashboardEdition = await getDashboardEditionForAccountId(activeUserId);
     const isPublicationFile =
       String(file.category || "").trim().toLowerCase() === "publications" ||
       String(file.file_role || "").trim().toLowerCase() === "publication_media";
-    if (isStandardDashboardEdition(dashboardEdition) && !isPublicationFile) {
+    if (isStandardDashboardEdition(dashboardEdition) && !isPublicationFile && !isCommercialMail(metadata)) {
       return NextResponse.json({ error: "Fichier introuvable." }, { status: 404 });
     }
 

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
 import { requireUser } from "./requireUser";
-import { getDashboardEditionForAccountId } from "./dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "./accountSubscriptionAccess";
 import { COMMERCIAL_UUID } from "./commercialDocumentDraft.ts";
 import { commercialDocumentRow as row } from "./commercialDocumentValidation.ts";
@@ -47,7 +47,7 @@ function isPaidInstruction(message: string, quote: string) {
 
 export function createInrAssistantDocumentNativeTools(options: {
   request: Request; accountId: string; actorUserId: string; supabase: Pick<SupabaseClient, "from">;
-  edition: DashboardEdition; currentUserMessage: string; currentApprovalMessage?: string;
+  edition: DashboardEdition; accountingAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string;
   clientContext?: InrAssistantClientContext | null; resolvePreview?: (reference: string) => string | null;
   canStartWork?: () => boolean;
 }) {
@@ -55,10 +55,10 @@ export function createInrAssistantDocumentNativeTools(options: {
   const pending = new Map<string, Promise<Record<string, unknown>>>();
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
   const allowed = async () => {
-    if (request.signal.aborted || options.canStartWork?.() === false || options.edition !== "founder") return false;
+    if (request.signal.aborted || options.canStartWork?.() === false || options.accountingAccess !== true) return false;
     const auth = await requireUser();
     return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId &&
-      await getDashboardEditionForAccountId(accountId) === "founder" && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
+      await hasAccountAccountingAccess(accountId) && (await getActiveSubscriptionAccountIds([accountId])).has(accountId);
   };
   const read = async (id: string) => {
     const result = await supabase.from("doc_saves").select("id,user_id,type,name,payload,updated_at").eq("id", id).eq("user_id", accountId).eq("type", "facture").maybeSingle();

@@ -10,6 +10,7 @@ type DashboardViewerAccess = {
   actorUserId: string;
   activeAccountId: string;
   metaPilotEnabled: boolean;
+  accountingAccess: boolean;
   premiumSocialAccess: boolean;
   xChannelAccess: boolean;
   snapchatAccess: boolean;
@@ -22,18 +23,20 @@ const DashboardViewerAccessContext = createContext<DashboardViewerAccess>({
   actorUserId: "",
   activeAccountId: "",
   metaPilotEnabled: false,
+  accountingAccess: false,
   premiumSocialAccess: false,
   xChannelAccess: false,
   snapchatAccess: false,
   paidActionsLocked: true,
 });
 
-export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess = false, xChannelAccess = false, snapchatAccess = false, actorUserId, activeAccountId, paidActionsLocked, children }: {
+export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMetaPilotEnabled, accountingAccess = false, premiumSocialAccess = false, xChannelAccess = false, snapchatAccess = false, actorUserId, activeAccountId, paidActionsLocked, children }: {
   viewerIsAdmin: boolean;
   /** Authenticated actor, distinct from the selected establishment/account. */
   actorUserId: string;
   /** Trusted server rollout availability for the resolved active account. */
   viewerMetaPilotEnabled: boolean;
+  accountingAccess?: boolean;
   premiumSocialAccess?: boolean;
   xChannelAccess?: boolean;
   snapchatAccess?: boolean;
@@ -55,9 +58,10 @@ export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMet
     metaPilotEnabled: viewerMetaPilotEnabled && browserAccountId === activeAccountId,
     snapchatAccess: snapchatAccess && premiumSocialAccess && !paidActionsLocked && browserAccountId === activeAccountId,
     xChannelAccess: xChannelAccess && !paidActionsLocked && browserAccountId === activeAccountId,
+    accountingAccess: accountingAccess && !paidActionsLocked && browserAccountId === activeAccountId,
     premiumSocialAccess: premiumSocialAccess && !paidActionsLocked && browserAccountId === activeAccountId,
     paidActionsLocked: paidActionsLocked || browserAccountId !== activeAccountId,
-  }), [actorUserId, activeAccountId, browserAccountId, viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, paidActionsLocked]);
+  }), [actorUserId, activeAccountId, browserAccountId, viewerIsAdmin, viewerMetaPilotEnabled, accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, paidActionsLocked]);
   return <DashboardViewerAccessContext.Provider value={access}>{children}</DashboardViewerAccessContext.Provider>;
 }
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import { COMMERCIAL_UUID } from "@/lib/commercialDocumentDraft";
 import { commercialDocumentMissingFields, commercialDocumentContentVersion, commercialDocumentRow as row } from "./commercialDocumentValidation.ts";
@@ -13,7 +13,7 @@ export async function finalizeCommercialDocumentRequest(request: Request, kind: 
   if (origin && origin !== new URL(request.url).origin) return error("Origine non autorisée.", 403, "origin_not_allowed");
   const auth = await requireUser();
   if (auth.errorResponse) return auth.errorResponse;
-  if (await getDashboardEditionForAccountId(auth.activeUserId) !== "founder" || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Un accès actif à la gestion commerciale est nécessaire.", 403, "accounting_access_required");
+  if (!(await hasAccountAccountingAccess(auth.activeUserId)) || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Un accès actif à la gestion commerciale est nécessaire.", 403, "accounting_access_required");
   const input = row(await request.json().catch(() => null));
   const id = text(input.docSaveId), expected = text(input.expectedUpdatedAt);
   if (!COMMERCIAL_UUID.test(id) || expected && !Number.isFinite(Date.parse(expected))) return error("Référence ou version du document invalide.", 400, "document_input_invalid");

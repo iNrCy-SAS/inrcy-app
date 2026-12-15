@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { commercialMailDenied } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { tryDecryptToken, encryptToken } from "@/lib/oauthCrypto";
@@ -245,6 +246,9 @@ const handler = async (req: Request) => {
     references = String(body.references || "");
     attachmentRefs = parseMailAttachmentRefs(body.attachments);
   }
+
+  const denied = await commercialMailDenied(activeUserId, { type: sendType, sourceDocSaveId, sourceDocType, sourceDocNumber, attachments: attachmentRefs });
+  if (denied) return denied;
 
   // A send action must always be tied to an explicit sending mailbox.
   // This prevents silent fallbacks to "first account" and avoids history rows with NULL integration_id.

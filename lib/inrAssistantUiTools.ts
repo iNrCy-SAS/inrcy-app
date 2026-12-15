@@ -86,9 +86,9 @@ function matchesScreenInputSchema(value: unknown, schema: JSONSchema7): boolean 
 }
 
 /** Schema selection reduces ambiguity; native executors still authorize every effect. */
-function screenCommandContract(options: { edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; clientContext?: InrAssistantClientContext | null }) {
+function screenCommandContract(options: { edition: DashboardEdition; accountingAccess?: boolean; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; clientContext?: InrAssistantClientContext | null }) {
   const statsChannels = INR_ASSISTANT_STATS_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
-  const all = Object.keys(SCREEN_COMMAND_FIELDS).filter(command => isInrAssistantScreenCommandAllowed(options.edition, command));
+  const all = Object.keys(SCREEN_COMMAND_FIELDS).filter(command => isInrAssistantScreenCommandAllowed(options.edition, command, options.accountingAccess));
   const mounted = options.clientContext?.screen?.availableCommands?.filter(command => all.includes(command)) ?? [];
   // A named, server-verified document can be opened and exported in one request.
   // All other commands are narrowed when the mounted screen advertises them.
@@ -151,21 +151,26 @@ function screenCommandContract(options: { edition: DashboardEdition; snapchatAcc
   };
 }
 
-export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
+export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; accountingAccess?: boolean; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
   // Request-local only. A requested document never changes the browser snapshot.
   let requestedDocument: { kind: "quote" | "invoice"; id: string } | undefined;
   const screenContract = screenCommandContract(options);
+  const canReadDocument = async () => options.accountingAccess === true &&
+    (await import("@/lib/accountingAccess")).hasAccountAccountingAccess(options.accountId);
   return {
     navigateApplication: tool({
       strict: true,
       description: "Ouvrir l’écran iNrCy demandé sans clic sur un lien. Choisir une destination du catalogue. documentId null pour un module ; pour ouvrir un devis/facture précis, choisir quotes/invoices et son ID obtenu par readCommercialDocuments, vérifié dans le compte actif. Aucun envoi, réglage, paiement ou OAuth. Le navigateur protège les modifications non enregistrées. Ne pas annoncer l’écran ouvert avant son ouverture.",
       inputSchema: jsonSchema<{ destination: string; documentId?: string | null; instructionQuote: string }>({ type: "object", properties: {
-        destination: { type: "string", enum: INR_ASSISTANT_NAVIGATION_DESTINATIONS.filter(destination => { if (!assistantChannelAllowed(options, destination)) return false; const target = getInrAssistantNavigation(destination); return target && !(options.edition === 'basic' && ['publication_agent_settings', 'stats_agent_settings'].includes(destination)) && isDashboardDestinationAllowedForEdition(target.href, options.edition); }) },
+        destination: { type: "string", enum: INR_ASSISTANT_NAVIGATION_DESTINATIONS.filter(destination => { if (!assistantChannelAllowed(options, destination)) return false; const target = getInrAssistantNavigation(destination); return target && !(options.edition === 'basic' && ['publication_agent_settings', 'stats_agent_settings'].includes(destination)) && isDashboardDestinationAllowedForEdition(target.href, options.edition, options.accountingAccess); }) },
         documentId: { type: ["string", "null"], format: "uuid" },
         instructionQuote: { type: "string", minLength: 1, maxLength: 1200 },
       }, required: ["destination", "documentId", "instructionQuote"], additionalProperties: false }),
       execute: async input => {
         const target = getInrAssistantNavigation(input.destination, input.documentId);
+        if (["quotes", "invoices", "document_settings", "cash"].includes(input.destination) && options.accountingAccess !== true) {
+          return { ok: false, status: "blocked", message: "La gestion des devis et factures clients nécessite une autorisation spécifique pour cet établissement." };
+        }
         if (input.destination === "x" && !assistantChannelAllowed(options, input.destination)) {
           return { ok: false, status: "blocked", message: "X nécessite le pack Premium pour les nouveaux inscrits." };
         }
@@ -174,7 +179,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
           || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination)) {
           return { ok: false, status: "blocked", message: "Ce canal requiert une demande explicite et un abonnement Premium actif." };
         }
-        if (!target || ['publication_agent_settings', 'stats_agent_settings'].includes(input.destination) && (options.edition === 'basic' || typeof input.instructionQuote !== 'string' || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination) || !isDashboardDestinationAllowedForEdition(target.href, options.edition) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() ||
+        if (!target || ['publication_agent_settings', 'stats_agent_settings'].includes(input.destination) && (options.edition === 'basic' || typeof input.instructionQuote !== 'string' || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination) || !isDashboardDestinationAllowedForEdition(target.href, options.edition, options.accountingAccess) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() ||
           !options.currentUserMessage.includes(input.instructionQuote) || !isInrAssistantNavigationRequest(input.instructionQuote) ||
           !isInrAssistantNavigationRequest(options.currentUserMessage) || options.canStartWork?.() === false) {
           return { ok: false, status: "needs_instruction", message: "Indiquez l’écran que vous souhaitez ouvrir. Aucune navigation n’a été lancée." };
@@ -182,7 +187,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
         const auth = await requireUser();
         if (auth.errorResponse || auth.activeUserId !== options.accountId) return { ok: false, status: "blocked", message: "Le compte actif doit être vérifié avant la navigation." };
         if (target.documentId) {
-          if (!options.supabase) return { ok: false, status: "unavailable", message: "Le document doit être vérifié avant son ouverture." };
+          if (!options.supabase || !await canReadDocument()) return { ok: false, status: "unavailable", message: "Le document doit être vérifié avant son ouverture." };
           const kind = target.destination === "quotes" ? "devis" : "facture";
           const { data, error } = await options.supabase.from("doc_saves").select("id,user_id,type").eq("user_id", options.accountId).eq("type", kind).eq("id", target.documentId).maybeSingle();
           if (error || !data || data.user_id !== options.accountId || data.id !== target.documentId || data.type !== kind) return { ok: false, status: "not_found", message: "Ce document n’est pas accessible dans l’établissement actif." };
@@ -197,7 +202,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
       inputSchema: jsonSchema<{ command: "configure_business_form" | "export_document_pdf" | "configure_ads_draft" | "save_ads_draft" | "configure_video_retouch" | "configure_mail_draft" | "prepare_document_mail" | InrAssistantMediaUiCommandName | InrAssistantMailLifecycleName | InrAssistantStudioUiCommandName | InrAssistantStatsUiCommandName | "download_badge_qr" | InrAssistantWebsiteUiCommand["command"]; instructionQuote: string; documentId?: string | null; documentKind?: "quote" | "invoice" | null; recipient?: string | null; patch?: Record<string, unknown> | null }>(screenContract.schema, { validate: screenContract.validate }),
       execute: async input => {
         if (input.command === "configure_stats_view" && [input.patch?.channel, input.patch?.panel].some(key => !assistantChannelAllowed(options, key))) return {ok:false,status:"not_included",message:"Ce canal nécessite un abonnement Premium actif."};
-        if (!isInrAssistantScreenCommandAllowed(options.edition, input.command)) return { ok: false, status: "not_included", message: "Cette commande n’est pas incluse dans l’offre du compte. Aucun changement effectué." };
+        if (!isInrAssistantScreenCommandAllowed(options.edition, input.command, options.accountingAccess)) return { ok: false, status: "not_included", message: "Cette commande n’est pas incluse dans l’offre du compte. Aucun changement effectué." };
         const businessFormAction = await prepareInrAssistantBusinessFormUiAction(input, options); if (businessFormAction) return businessFormAction;
         const websiteAction = await prepareInrAssistantWebsiteUiAction(input, options); if (websiteAction) return websiteAction;
         const badgeAction = await prepareInrAssistantBadgeUiAction(input, options); if (badgeAction) return badgeAction;
@@ -264,7 +269,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
           return { ok: false, status: "needs_details", message: "Identifiez d’abord le document demandé pour exporter son PDF exact. Le document actuellement ouvert n’a pas été exporté." };
         }
         const auth = await requireUser();
-        if (auth.errorResponse || auth.activeUserId !== options.accountId) return { ok: false, status: "blocked", message: "Le compte actif doit être vérifié." };
+        if (auth.errorResponse || auth.activeUserId !== options.accountId || !await canReadDocument()) return { ok: false, status: "blocked", message: "Le compte actif et son accès aux documents doivent être vérifiés." };
         let navigation;
         if (explicitTarget || requestedDocument) {
           const targetNavigation = getInrAssistantNavigation(command.selection.kind === "quote" ? "quotes" : "invoices", command.selection.id);

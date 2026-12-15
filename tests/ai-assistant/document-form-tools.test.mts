@@ -9,7 +9,7 @@ import type * as Runtime from "../../lib/inrAssistantDocumentFormTools.ts";
 const ID = "11111111-1111-4111-8111-111111111111", VERSION = "2026-11-02T12:00:00Z";
 type Row = Record<string, unknown>;
 type Tool = { execute(input: Row): Promise<Row> };
-function harness(options: { message?: string; operation?: "convert_quote" | "apply_template"; account?: string; actor?: string; edition?: string; inactive?: boolean; expired?: boolean; dirty?: boolean; row?: Row; payload?: Row; rows?: number; readError?: boolean } = {}) {
+function harness(options: { message?: string; operation?: "convert_quote" | "apply_template"; account?: string; actor?: string; revoked?: boolean; inactive?: boolean; expired?: boolean; dirty?: boolean; row?: Row; payload?: Row; rows?: number; readError?: boolean } = {}) {
   const operation = options.operation ?? "apply_template";
   const reference = operation === "apply_template" ? "Standard" : "DEV-001";
   const message = options.message ?? (operation === "apply_template" ? "Applique le modèle Standard à une facture." : "Convertis le devis DEV-001 en facture.");
@@ -27,14 +27,14 @@ function harness(options: { message?: string; operation?: "convert_quote" | "app
   const deps: Row = {
     "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
     "./requireUser": { requireUser: async () => ({ activeUserId: options.account ?? "account-A", authUserId: options.actor ?? "actor-A" }) },
-    "./dashboardEditionServer": { getDashboardEditionForAccountId: async () => options.edition ?? "founder" },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => accountId === "account-A" && !options.revoked },
     "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(options.inactive ? [] : ["account-A"]) },
     "./inrAssistantActionClause.ts": clauses, "./inrAssistantDocumentUiCommands.ts": documentCommands,
   };
   const source = ts.transpileModule(readFileSync(new URL("../../lib/inrAssistantDocumentFormTools.ts", import.meta.url), "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const mod = { exports: {} as typeof Runtime };
   new Function("require", "module", "exports", source)((name: string) => { assert.ok(name in deps, name); return deps[name]; }, mod, mod.exports);
-  const tools = mod.exports.createInrAssistantDocumentFormTools({ request: new Request("https://fixture.invalid"), accountId: "account-A", actorUserId: "actor-A", edition: "founder",
+  const tools = mod.exports.createInrAssistantDocumentFormTools({ request: new Request("https://fixture.invalid"), accountId: "account-A", actorUserId: "actor-A", edition: "premium", accountingAccess: true,
     supabase: db as unknown as Parameters<typeof Runtime.createInrAssistantDocumentFormTools>[0]["supabase"], currentUserMessage: message, canStartWork: () => !options.expired,
     clientContext: { source: "untrusted_client", screen: { pathname: "/dashboard/devis/new", tool: "Devis", selection: { kind: "quote", id: ID }, pendingChanges: options.dirty } },
   }) as unknown as Record<string, Tool>;
@@ -59,7 +59,7 @@ for (const operation of ["apply_template", "convert_quote"] as const) test(`${op
   assert.deepEqual(h.reads, [{ filters: { user_id: "account-A", type: operation === "convert_quote" ? "devis" : "facture", id: ID } }]);
   assert.match(String(result.message), /aucune sauvegarde, finalisation ou envoi/);
 });
-for (const [name, options] of Object.entries({ account: { account: "B" }, actor: { actor: "B" }, edition: { edition: "premium" }, inactive: { inactive: true }, expired: { expired: true }, readError: { readError: true }, owner: { row: { user_id: "B" } }, id: { row: { id: "B" } }, kind: { row: { type: "devis" } }, version: { row: { updated_at: "2026-11-03T12:00:00Z" } }, notTemplate: { payload: { isTemplate: false } } })) test(`form preparation refuses ${name}`, async () => {
+for (const [name, options] of Object.entries({ account: { account: "B" }, actor: { actor: "B" }, revocation: { revoked: true }, inactive: { inactive: true }, expired: { expired: true }, readError: { readError: true }, owner: { row: { user_id: "B" } }, id: { row: { id: "B" } }, kind: { row: { type: "devis" } }, version: { row: { updated_at: "2026-11-03T12:00:00Z" } }, notTemplate: { payload: { isTemplate: false } } })) test(`form preparation refuses ${name}`, async () => {
   assert.equal((await harness(options).prepare()).ok, false);
 });
 test("conversion never uses an edited unsaved quote or a template as its saved source", async () => {

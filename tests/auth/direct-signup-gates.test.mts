@@ -21,6 +21,7 @@ async function request(path: string, method = "POST", options: Options = {}) {
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: {
       sub: USER, app_metadata: options.legacyTrial ? {} : marker, user_metadata: { direct_signup: false, paid: true, plan: "Premium" },
     } }, error: null }) } }) },
+    "./lib/accountingAccess": { hasAccountAccountingAccess: async () => false },
     "./lib/dashboardEdition": editions, "./lib/reviewerAccess": reviewer, "./lib/multicompte/normalize": normalize,
     "./lib/multicompte/constants": { ACTIVE_INRCY_ACCOUNT_COOKIE: "inrcy_uid" },
     "./lib/rateLimit": { enforceQuota: async () => null, enforceRateLimit: async () => null },

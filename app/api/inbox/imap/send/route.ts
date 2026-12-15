@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { commercialMailDenied } from "@/lib/inrsend/commercialMailAccess";
 import { requireUser } from "@/lib/requireUser";
 import { createUserMailSmtpTransport } from "@/lib/userMailSmtp";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -93,6 +94,9 @@ const handler = async (req: Request) => {
     if (!to) {
       return NextResponse.json({ error: "Destinataire manquant." }, { status: 400 });
     }
+
+    const denied = await commercialMailDenied(activeUserId, { type: sendType, sourceDocSaveId, sourceDocType, sourceDocNumber, attachments: attachmentRefs });
+    if (denied) return denied;
 
     // Reject incomplete requests deterministically before consulting the
     // availability-dependent limiter. Valid send attempts remain fail-closed.

@@ -2,8 +2,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
+import { hasAccountAccountingAccess } from "./lib/accountingAccess";
 import { enforceQuota, enforceRateLimit } from "./lib/rateLimit";
 import {
+  isAccountingApiRoute,
+  isAccountingDashboardRoute,
   isApiRouteAllowedForEdition,
   isDashboardRouteAllowedForEdition,
   isPotentialEditionRestrictedApiPath,
@@ -117,6 +120,7 @@ const SENSITIVE_API_PREFIXES = [
   "/api/calendar",
   "/api/crm",
   "/api/dashboard",
+  "/api/devis",
   "/api/documents",
   "/api/factures",
   "/api/fideliser",
@@ -232,13 +236,13 @@ function premiumRequiredApiResponse(): NextResponse {
   );
 }
 
-function founderRequiredApiResponse(): NextResponse {
+function accountingRequiredApiResponse(): NextResponse {
   return NextResponse.json(
     {
-      error: "FOUNDER_REQUIRED",
-      code: "FOUNDER_REQUIRED",
+      error: "ACCOUNTING_ACCESS_REQUIRED",
+      code: "ACCOUNTING_ACCESS_REQUIRED",
       redirectTo: "/dashboard",
-      message: "Factures et devis sont réservés à l’offre partenaire historique.",
+      message: "Les devis et factures ne sont pas activés pour cet établissement.",
     },
     { status: 403 },
   );
@@ -959,7 +963,9 @@ export async function proxy(req: NextRequest) {
         plan: currentSubscriptionGate?.plan,
         developmentOverride: process.env.INRCY_DEV_DASHBOARD_EDITION,
       }), role, authenticatedUserId);
-      if (!isDashboardRouteAllowedForEdition(pathname, req.nextUrl.searchParams, edition)) {
+      const accountingAccess = isAccountingDashboardRoute(pathname, req.nextUrl.searchParams) &&
+        await hasAccountAccountingAccess(await getCurrentActiveAccountId());
+      if (!isDashboardRouteAllowedForEdition(pathname, req.nextUrl.searchParams, edition, accountingAccess)) {
         const url = req.nextUrl.clone();
         url.pathname = "/dashboard";
         url.search = "";
@@ -1015,21 +1021,11 @@ export async function proxy(req: NextRequest) {
       developmentOverride: process.env.INRCY_DEV_DASHBOARD_EDITION,
     }), await getReviewerToolRole(), authenticatedUserId);
 
-    if (
-      currentUserId &&
-      !isApiRouteAllowedForEdition(pathname, req.nextUrl.searchParams, edition)
-    ) {
-      const accountingRoute =
-        pathname === "/api/documents" ||
-        pathname.startsWith("/api/documents/") ||
-        pathname === "/api/factures" ||
-        pathname.startsWith("/api/factures/") ||
-        (pathname === "/api/inrsend/history" &&
-          ["factures", "devis"].includes(
-            String(req.nextUrl.searchParams.get("folder") || "").toLowerCase(),
-          ));
+    const accountingRoute = isAccountingApiRoute(pathname, req.nextUrl.searchParams);
+    const accountingAccess = accountingRoute && await hasAccountAccountingAccess(await getCurrentActiveAccountId());
+    if (currentUserId && !isApiRouteAllowedForEdition(pathname, req.nextUrl.searchParams, edition, accountingAccess)) {
       return applyResponseHeaders(
-        accountingRoute ? founderRequiredApiResponse() : premiumRequiredApiResponse(),
+        accountingRoute ? accountingRequiredApiResponse() : premiumRequiredApiResponse(),
       );
     }
   }

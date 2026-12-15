@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
+import { isInrAssistantAccountingAction } from "@/lib/inrAssistantScreenCommandPolicy";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { generateInrAssistantReply } from "@/lib/inrAssistantGateway";
 import { loadInrAssistantContext } from "@/lib/inrAssistantContext";
@@ -133,6 +135,10 @@ async function respond(request: Request, requestId: string, onActivity?: (activi
       if (begun.turn?.status === "completed" && begun.turn.assistantText) {
         const replay = await loadAssistantReplyReplay(attachmentScope, begun.turn);
         const replayActions = parseInrAssistantUiActions(replay?.uiActions) ?? inrAssistantUiActionsFromToolResult("legacy", { ok: true, ...replay });
+        if (replayActions.some(isInrAssistantAccountingAction) && !await hasAccountAccountingAccess(auth.activeUserId)) {
+          return NextResponse.json({ outcome: "blocked", message: "Cet établissement n’a plus accès aux devis et factures clients.",
+            conversationId, turnId, memorySaved: true, requestId, accountId: auth.activeUserId }, { headers });
+        }
         const uiResults = replayActions.length ? await loadInrAssistantUiResults(attachmentScope, begun.turn, replayActions) : [];
         // Claims are immutable. A retry can report old results but cannot automatically replay them.
         const uiReceiptToken = replayActions.length ? createInrAssistantUiReceiptToken(attachmentScope, begun.turn, replayActions) : undefined;
@@ -238,8 +244,9 @@ async function respond(request: Request, requestId: string, onActivity?: (activi
       if (mediaImportSource) bound.mediaImportSource = mediaImportSource;
       return bound;
     };
-    const [edition, accountContext] = await Promise.all([
+    const [edition, accountingAccess, accountContext] = await Promise.all([
       getDashboardEditionForAccountId(auth.activeUserId),
+      hasAccountAccountingAccess(auth.activeUserId),
       loadInrAssistantContext({ supabase: auth.supabase, accountId: auth.activeUserId }),
     ]);
     // Prove that no action has started before handing control to the Gateway.
@@ -258,7 +265,7 @@ async function respond(request: Request, requestId: string, onActivity?: (activi
     }
     const reply = await generateInrAssistantReply({
       accountId: auth.activeUserId, actorUserId: auth.authUserId, displayName: auth.activeAccount?.displayName ?? "",
-      edition, accountContext, clientContext, messages, requestId, request, supabase: auth.supabase, signal: request.signal,
+      edition, accountingAccess, accountContext, clientContext, messages, requestId, request, supabase: auth.supabase, signal: request.signal,
       memory, turnId, ...(fileContexts.length ? { fileContexts } : {}),
       mediaAttachments: importAttachments.filter(file => file.kind === "image" || file.kind === "video" || file.kind === "audio").map(({ id, name, kind, size }) => ({ id, name, kind: kind as "image" | "video" | "audio", size })),
       resolveMediaAttachment: async id => { const file = importAttachments.find(item => item.id === id); return file ? loadAssistantMediaAttachmentOriginal(attachmentScope, file) : null; },
@@ -287,7 +294,7 @@ async function respond(request: Request, requestId: string, onActivity?: (activi
     const uiReceiptToken = uiActions.length ? createInrAssistantUiReceiptToken(attachmentScope, begun.turn!, uiActions) : undefined;
     const refresh = parseInrAssistantRefresh({ accountId: auth.activeUserId, turnId, topics: assistantRefreshTopics(taskState?.receipts ?? []) });
     const taskSaved = taskState ? await saveAssistantTaskState(attachmentScope, {turnId,createdAt:begun.turn!.createdAt}, bindMediaImportSource(taskState)) : true;
-    const autoContinueAfterUi = canOfferInrAssistantAutoContinuation({ edition, taskSaved,
+    const autoContinueAfterUi = canOfferInrAssistantAutoContinuation({ edition, accountingAccess, taskSaved,
       outcome: taskState?.outcome, needsHuman: reply.needsHuman, remaining: reply.taskProgress?.remaining.length ?? 0,
       uncertain: taskState?.receipts.some(receipt => INR_ASSISTANT_UNCERTAIN_STATUSES.has(receipt.status)) ?? false, actions: uiActions });
     const publicReply = { ...replyData, ...(uiActions.length ? { uiActions, uiReceiptToken } : {}), ...(refresh ? { refresh } : {}), ...(autoContinueAfterUi ? { autoContinueAfterUi: true } : {}) };

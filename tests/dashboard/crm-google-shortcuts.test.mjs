@@ -8,7 +8,7 @@ const root=process.env.INRCY_UI_TEST_ROOT??path.resolve(import.meta.dirname,'../
 const editionPolicy=await import(pathToFileURL(path.join(root,'lib/dashboardEdition.ts')));
 const dashboard=JSON.parse(fs.readFileSync(path.join(root,'messages/fr-FR/dashboard.json'),'utf8'));
 const messages=Object.fromEntries(['dashboard','crm','shell','booster','agent','settings'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(root,`messages/fr-FR/${name}.json`),'utf8'))]));
-function fixture(relative,{edition='premium',props={}}={}){
+function fixture(relative,{edition='premium',accountingAccess=false,props={}}={}){
  let cursor=0;const slots=[],ctx={guard:null,allowed:true,closed:0,calls:[],portals:[]};
  const jsx=(type,props,key)=>({type,props:props??{},key});
  const hooks={useEffect(){},useLayoutEffect(){},useId:()=>':stable:',useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},useRef(initial){const i=cursor++;return slots[i]??={current:initial};},useCallback:fn=>fn,useMemo:fn=>fn(),lazy:()=> 'lazy-reviews',Suspense:'Suspense'};
@@ -22,7 +22,7 @@ function fixture(relative,{edition='premium',props={}}={}){
   if(name==='next/dynamic')return{__esModule:true,default:()=> 'dynamic-component'};
   if(name.endsWith('useDashboardI18n'))return{useDashboardI18n:()=>({...dashboard,locale:'fr-FR'})};
   if(name.endsWith('DashboardEditionProvider'))return{useDashboardEdition:()=>edition,useDashboardSubscriptionEdition:()=>edition};
-  if(name.endsWith('DashboardViewerAccessProvider'))return{useDashboardViewerAccess:()=>({paidActionsLocked:false})};
+  if(name.endsWith('DashboardViewerAccessProvider'))return{useDashboardViewerAccess:()=>({paidActionsLocked:false,accountingAccess})};
   if(name.endsWith('DashboardAssistantProvider'))return{useDashboardAssistant:()=>({toggleAssistant(){},assistantOpen:false,assistantLabel:'Assistant',assistantBadgeState:null,assistantPending:false})};
   if(name.endsWith('DashboardAssistantTrigger'))return{DashboardAssistantBadge:'assistant-badge'};
   if(name.endsWith('useInrAgentPendingCount'))return{useInrAgentPendingCount:()=>0};
@@ -47,9 +47,9 @@ function fixture(relative,{edition='premium',props={}}={}){
 }
 function nodes(tree,parents=[]){return Array.isArray(tree)?tree.flatMap(node=>nodes(node,parents)):tree&&typeof tree==='object'&&'type'in tree?[{node:tree,parents},...nodes(tree.props.children,[...parents,tree])]:[];}
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-for(const edition of['basic','standard','premium','founder'])test(`${edition}: central Contacts and Google reviews are available, cash remains Founder-only`,()=>{
- const view=fixture('app/dashboard/_components/DashboardTopbar.tsx',{edition}),list=nodes(view.render()).map(v=>v.node),contacts=list.find(n=>n.props['data-testid']==='dashboard-contacts-open'),reviews=list.find(n=>n.props['data-testid']==='dashboard-google-reviews-open'),cash=list.find(n=>n.props['data-dashboard-action']==='cash');
- assert.ok(contacts);assert.ok(reviews);assert.equal(Boolean(cash),edition==='founder');if(cash)assert.ok(list.indexOf(reviews)<list.indexOf(cash));
+for(const edition of['basic','standard','premium','founder'])for(const accountingAccess of [false,true])test(`${edition}: Contacts, Google reviews and accounting access ${accountingAccess}`,()=>{
+ const view=fixture('app/dashboard/_components/DashboardTopbar.tsx',{edition,accountingAccess}),list=nodes(view.render()).map(v=>v.node),contacts=list.find(n=>n.props['data-testid']==='dashboard-contacts-open'),reviews=list.find(n=>n.props['data-testid']==='dashboard-google-reviews-open'),cash=list.find(n=>n.props['data-dashboard-action']==='cash');
+ assert.ok(contacts);assert.ok(reviews);assert.equal(Boolean(cash),accountingAccess);if(cash)assert.ok(list.indexOf(reviews)<list.indexOf(cash));
  contacts.props.onClick();reviews.props.onClick();assert.deepEqual(view.ctx.calls.filter(v=>v[0]==='cta'),[['cta','/dashboard/crm'],['cta','/dashboard?googleReviews=1&googleReviewsFrom=dashboard']]);
 });
 test('notification host is between helper and refresh in the generator row',()=>{

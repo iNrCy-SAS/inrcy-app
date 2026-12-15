@@ -144,6 +144,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   const noteFailure = (phase: InrAssistantDiagnosticPhase, fields: Partial<InrAssistantGatewayDiagnostic> = {}) => {
     lastFailure = note(phase, fields); return lastFailure;
   };
+  const accountingAccess = args.accountingAccess === true;
   const spokenRequest = args.messages.at(-1)?.content ?? "";
   const latestRequest = args.actionInstruction ?? spokenRequest;
   const socialRequest = inrAssistantRoutingText(latestRequest);
@@ -191,7 +192,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     /\b(?:deconnect|reconnect|connect|canal|canaux|publi|planifi|program|post|stat|compte|ouvr|affich|diffus|supprim|envo[iy]|open|show|disconnect|schedule|publish|share|cta|profil|parametr|modifi|lien|url|remplac)/.test(inrAssistantRoutingText(clause)))) {
     return { outcome: "blocked", message: "Ce canal nécessite un abonnement Premium actif." };
   }
-  const capabilityLimit = draftOnly ? null : verifiedInrAssistantCapabilityLimit(latestRequest,args.edition);
+  const capabilityLimit = draftOnly ? null : verifiedInrAssistantCapabilityLimit(latestRequest,args.edition,accountingAccess);
   if (capabilityLimit) return {message:capabilityLimit,outcome:"blocked"};
   const productAnswer = !args.actionInstruction && !args.taskContext && !args.fileContexts?.length && !uiSteps.length && !screenCommandRequested ? verifiedInrAssistantProductAnswer(latestRequest,args.edition) : null;
   if (productAnswer) return {message:productAnswer,outcome:"completed"};
@@ -241,7 +242,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       return failure("L’écran ne correspond plus à la dernière étape confirmée. Aucune étape supplémentaire n’a été lancée.");
     }
     const request = statsSequence[index];
-    const nativeScreen = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: statsWorkflowInstruction, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
+    const nativeScreen = createInrAssistantUiTools({ accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: statsWorkflowInstruction, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (!nativeScreen?.execute) return failure("Le changement de vue natif n’est pas disponible. Aucune commande n’a été transmise.");
     const result: unknown = await nativeScreen.execute({ ...request, documentId: null, documentKind: null, recipient: null }, { toolCallId: `direct-stats-${step.id}`, messages: args.messages, context: {} });
     const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -259,7 +260,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     ? getPureInrAssistantStatsViewRequest(spokenRequest, args.clientContext) : null;
   if (pureStatsView) {
     if (args.signal?.aborted) { noteFailure("request_aborted", { callCount: 0 }); args.signal.throwIfAborted(); }
-    const nativeScreen = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
+    const nativeScreen = createInrAssistantUiTools({ accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (nativeScreen?.execute) {
       const result: unknown = await nativeScreen.execute({ ...pureStatsView, documentId: null, documentKind: null, recipient: null }, { toolCallId: "direct-stats-view", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -281,7 +282,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       noteFailure("request_aborted", { callCount: 0 });
       args.signal.throwIfAborted();
     }
-    const nativeNavigation = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).navigateApplication;
+    const nativeNavigation = createInrAssistantUiTools({ accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).navigateApplication;
     if (nativeNavigation?.execute) {
       const result: unknown = await nativeNavigation.execute({ ...pureNavigation, documentId: null }, { toolCallId: "direct-navigation", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -720,14 +721,14 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
           offset: number;
       }>({ type: "object", additionalProperties: false, properties: { query: { type: "string", maxLength: 200 }, domain: { type: ["string", "null"], enum: [...Object.keys(INR_ASSISTANT_COVERAGE_FAMILIES), null], description: "Domaine exact du catalogue ; null si inconnu. Le carnet d’adresses appartient à crm." }, offset: { type: "integer", minimum: 0, maximum: 1000 } }, required: ["query", "domain", "offset"] }),
       execute: async (input): Promise<Record<string, unknown>> => {
-          const catalogue = discoverInrAssistantActionCoverage({ query: input.query, domain: input.domain ?? undefined, offset: input.offset, limit: 4, edition: args.edition });
+          const catalogue = discoverInrAssistantActionCoverage({ query: input.query, domain: input.domain ?? undefined, offset: input.offset, limit: 4, edition: args.edition, accountingAccess });
           if (!input.query.trim() && !input.domain)
               return { ...catalogue, enabledTools: [] };
           const entries = catalogue.items.filter(item => item.availability === "implemented" && item.includedInEdition);
           const names = new Set(entries.flatMap(item => item.tools));
           const registry = buildRegistry({ families: new Set([...families, ...entries.map(item => item.family)]), requiredTools: [...new Set([...requiredTools, ...names])], discoveryTopics: entries.map(item => item.label) });
           const available = Object.assign({}, ...Object.values(registry)) as Record<string, unknown>;
-          const selected = Object.fromEntries(Object.entries(assistantToolsForEdition(available, args.edition)).filter(([name, definition]) => names.has(name) && !tools[name as keyof typeof tools] && discoveredNames.size < 8 && allowedDefinition(name, definition)));
+          const selected = Object.fromEntries(Object.entries(assistantToolsForEdition(available, args.edition, accountingAccess)).filter(([name, definition]) => names.has(name) && !tools[name as keyof typeof tools] && discoveredNames.size < 8 && allowedDefinition(name, definition)));
           const bounded = Object.fromEntries(Object.entries(selected).slice(0, Math.max(0, 8 - discoveredNames.size)));
           for (const name of Object.keys(bounded))
               discoveredNames.add(name);
@@ -742,13 +743,13 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   });
   const allTools = assistantToolsForEdition({discoverCapabilities, ...(humanSupportRequested ? {proposeHumanSupport: supportTool} : {}), ...(draftOnly ? {prepareStudioPrompt} : {}), readAppGuide: createInrAssistantAppGuideTool(premiumSocialAccess, snapchatAccess), ...researchTools, ...mediaTools, ...accountTools, ...diagnosticTools,
     ...workspaceTools, ...memoryTools, ...attachmentTools, ...businessTools, ...ctaTools, ...dnaAnalysisTools, ...managementTools, ...publicationTools, ...workspaceActionTools, ...insightsTools,
-    ...commercialTools, ...communicationTools, ...advertisingTools, ...settingsTools, ...campaignTools, ...mailboxTools, ...channelTools, ...documentTools, ...calendarTools, ...scheduledTools, ...additionalTools }, draftOnly ? "basic" : args.edition);
+    ...commercialTools, ...communicationTools, ...advertisingTools, ...settingsTools, ...campaignTools, ...mailboxTools, ...channelTools, ...documentTools, ...calendarTools, ...scheduledTools, ...additionalTools }, draftOnly ? "basic" : args.edition, accountingAccess);
   // No executor is exposed during a status-only continuation. In particular a
   // queued publication can never be re-dispatched merely to obtain its status.
   const allowedDefinition = (name: string, definition: unknown) => Boolean(definition) && (!attachmentAnalysisOnly || attachmentAnalysisTools.has(name)) && !((statusOnly || draftOnly || adviceOnly) && observedActionNames.has(name) && !(statusOnly && !draftOnly && !adviceOnly && name === "acceptMediaGeneration" && canSaveExistingGeneration)) &&
       !(["generateMedia", "modifyMedia", "cancelMediaGeneration", "acceptMediaGeneration", "discardMediaGeneration"].includes(name) && !requiredTools.includes(name) && !(name === "acceptMediaGeneration" && canSaveExistingGeneration)) &&
       !(requiredTools.includes("updateToolSettings") && !requiredTools.some(tool => ["generateMedia", "modifyMedia"].includes(tool)) && ["generateMedia", "modifyMedia"].includes(name));
-  const editionTools = assistantToolsForEdition({...allTools,...uiTools},args.edition);
+  const editionTools = assistantToolsForEdition({...allTools,...uiTools},args.edition,accountingAccess);
   const selectedTools = Object.fromEntries(Object.entries(editionTools).filter(
     (entry): entry is [string, NonNullable<(typeof editionTools)[string]>] => allowedDefinition(...entry),
   ));
@@ -817,7 +818,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       if(llmCalls >= maxCalls-2 && !rejected) continue;
       if (objective.tool !== "readCrmContact" && objective.tool !== "prepareCampaignEmail" && objective.tool !== "manageCrmContact" || !tools[objective.tool]
         || attemptedTools.has(objective.tool) && !rejected || inrAssistantObjectiveCompleted(objectives,index,receipts,appliedUi)
-        || !inrAssistantObjectiveReady(objectives,index,receipts,appliedUi) || inrAssistantToolsOutsideEdition([objective.tool],args.edition).length) continue;
+        || !inrAssistantObjectiveReady(objectives,index,receipts,appliedUi) || inrAssistantToolsOutsideEdition([objective.tool],args.edition,accountingAccess).length) continue;
       if (objective.tool === "readCrmContact" && verifiedCrmReference && readBudget.available(objective.tool))
         return {tool:objective.tool,facts:verifiedCrmReference} as const;
       if (objective.tool === "manageCrmContact" && rejected && canExecute && latestRequest.length<=600
@@ -872,11 +873,16 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     const unfinished=businessRequired.filter(name=>!completed.includes(name));
     const factual = [...new Set(receipts.filter(r=>r.ok).map(r=>r.message))].join("\n\n");
     let message = outcome === "partial" ? `${factual || savedActionReply() || reply.message}\n\nIl reste à ${remaining.map(label).join(", ")}. Vous pouvez me demander de continuer ; les étapes déjà réalisées seront conservées.` : reply.message;
-    const excludedGoals = inrAssistantToolsOutsideEdition(businessRequired, args.edition);
+    const excludedGoals = inrAssistantToolsOutsideEdition(businessRequired, args.edition, accountingAccess);
     if (!pendingUi.length && excludedGoals.length) {
       outcome = completed.length ? "partial" : "blocked";
       success = false;
-      message = [factual || savedActionReply(), `Ces actions ne sont pas incluses dans votre offre actuelle : ${excludedGoals.map(label).join(", ")}. Elles n’ont pas été exécutées. Consultez [Mon abonnement](/dashboard?panel=abonnement) pour les droits de ces modules.`].filter(Boolean).join("\n\n");
+      const planExclusions = accountingAccess ? excludedGoals : inrAssistantToolsOutsideEdition(excludedGoals, args.edition, true);
+      message = [
+        factual || savedActionReply(),
+        excludedGoals.length > planExclusions.length && "La gestion des devis et factures clients nécessite une autorisation spécifique pour cet établissement. Aucun document client n’a été modifié.",
+        planExclusions.length > 0 && `Ces actions ne sont pas incluses dans votre offre actuelle : ${planExclusions.map(label).join(", ")}. Elles n’ont pas été exécutées. Consultez [Mon abonnement](/dashboard?panel=abonnement) pour les droits de ces modules.`,
+      ].filter(Boolean).join("\n\n");
     }
     const unreadDiagnostic = objectives.some((objective, index) => objective.kind === "read" && objective.tool === "getAccountDiagnostics"
       && !inrAssistantObjectiveCompleted(objectives, index, receipts, appliedUi)) && !readCounts.has("getAccountDiagnostics");

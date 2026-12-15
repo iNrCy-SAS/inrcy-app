@@ -18,7 +18,8 @@ test("Contacts page and exact manual API are available with real commercial edit
     assert.equal(isApiRouteAllowedForEdition("/api/crm/contacts", new URLSearchParams("page=1&query=Marie"), edition), true, plan);
     assert.equal(isApiRouteAllowedForEdition("/api/e-reputation/google/reviews", undefined, edition), true, plan);
     assert.equal(hasPremiumDashboardAccess(edition), expected === "premium" || expected === "founder");
-    assert.equal(hasAccountingDashboardAccess(edition), expected === "founder");
+    assert.equal(hasAccountingDashboardAccess(edition), false);
+    assert.equal(hasAccountingDashboardAccess(edition, true), true);
   }
   // The endpoint still traverses proxy subscription/account checks; this is no API bypass.
   assert.equal(isPotentialEditionRestrictedApiPath("/api/crm/contacts"), true);
@@ -37,7 +38,8 @@ test("Basic and Standard grant no CRM suffix, campaign retry, calendar or mail A
     assert.equal(isApiRouteAllowedForEdition(path, undefined, "premium"), true, path);
   }
   assert.equal(isApiRouteAllowedForEdition("/api/documents", undefined, "premium"), false);
-  assert.equal(isApiRouteAllowedForEdition("/api/documents", undefined, "founder"), true);
+  assert.equal(isApiRouteAllowedForEdition("/api/documents", undefined, "founder"), false);
+  assert.equal(isApiRouteAllowedForEdition("/api/documents", undefined, "founder", true), true);
 });
 
 test("Contacts title already exists in all shipped language catalogues", () => {

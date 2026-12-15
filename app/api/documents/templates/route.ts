@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import { commercialIdempotencyKey, commercialMutationId } from "@/lib/commercialMutationIdempotency";
 import { COMMERCIAL_UUID } from "@/lib/commercialDocumentDraft";
@@ -18,7 +18,7 @@ async function mutateTemplate(request: Request) {
   if (origin && origin !== new URL(request.url).origin) return error("Origine non autorisée.", 403, "origin_not_allowed");
   const auth = await requireUser();
   if (auth.errorResponse) return auth.errorResponse;
-  if (await getDashboardEditionForAccountId(auth.activeUserId) !== "founder" || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Accès actif à la gestion commerciale requis.", 403, "accounting_access_required");
+  if (!(await hasAccountAccountingAccess(auth.activeUserId)) || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Accès actif à la gestion commerciale requis.", 403, "accounting_access_required");
   let input: Record<string, unknown>, key: string;
   try {
     const raw = await request.text();

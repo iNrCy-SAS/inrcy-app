@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import { commercialIdempotencyKey } from "@/lib/commercialMutationIdempotency";
 import { parseCommercialDocumentUpdate, applyCommercialDocumentChanges } from "@/lib/commercialDocumentUpdate";
@@ -11,7 +11,7 @@ const error = (message: string, status: number, code: string) => NextResponse.js
 async function update(request: Request) {
   if (request.headers.get("origin") && request.headers.get("origin") !== new URL(request.url).origin) return error("Origine non autorisée.",403,"origin_not_allowed");
   const auth = await requireUser(); if (auth.errorResponse) return auth.errorResponse;
-  if (await getDashboardEditionForAccountId(auth.activeUserId) !== "founder" || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Accès à la gestion commerciale requis.",403,"accounting_access_required");
+  if (!(await hasAccountAccountingAccess(auth.activeUserId)) || !(await getActiveSubscriptionAccountIds([auth.activeUserId])).has(auth.activeUserId)) return error("Accès à la gestion commerciale requis.",403,"accounting_access_required");
   let input, key;
   try { key = commercialIdempotencyKey(request); const body = await request.json(); if (!key || JSON.stringify(body).length > 30_000) throw new Error(); input = parseCommercialDocumentUpdate(body); }
   catch { return error("Modification de brouillon invalide.",400,"document_update_invalid"); }

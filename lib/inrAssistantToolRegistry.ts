@@ -104,6 +104,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   const { args, latestRequest, spokenRequest, families, requiredTools, canExecute,
     draftOnly, statusOnly, navigationRequested, screenCommandRequested,
     remainingTimeMs, onMediaStarted, onMediaResult, onPublicationResult, resolvePreview } = context;
+  const accountingAccess = args.accountingAccess === true;
   const xChannelAccess = context.xChannelAccess === true;
   const snapchatAccess = context.snapchatAccess === true;
   const premiumSocialAccess = assistantHasSocialAccess({ edition: args.edition, premiumSocialAccess: context.premiumSocialAccess });
@@ -122,7 +123,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   })();
   const uiTools = (() => {
     if (!navigationRequested && !screenCommandRequested) return {};
-    const available = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, snapchatAccess, accountId:args.accountId,actorUserId:args.actorUserId,edition:args.edition,currentUserMessage:latestRequest,clientContext:args.clientContext,supabase:args.supabase,canStartWork:()=>remainingTimeMs()>1000});
+    const available = createInrAssistantUiTools({ accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, accountId:args.accountId,actorUserId:args.actorUserId,edition:args.edition,currentUserMessage:latestRequest,clientContext:args.clientContext,supabase:args.supabase,canStartWork:()=>remainingTimeMs()>1000});
     return {
       ...(navigationRequested && available.navigateApplication ? { navigateApplication: available.navigateApplication } : {}),
       ...(screenCommandRequested && available.runScreenCommand ? { runScreenCommand: available.runScreenCommand } : {}),
@@ -216,17 +217,17 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
     };
   })();
   const commercialTools = (() => {
-    if (!canExecute || args.edition === "basic" || !args.supabase || !families.has("commercial")) return {};
-    const available = createInrAssistantCommercialTools({ request: args.request, accountId: args.accountId, supabase: args.supabase,
+    if (!canExecute || (args.edition === "basic" && !accountingAccess) || !args.supabase || !families.has("commercial")) return {};
+    const available = createInrAssistantCommercialTools({ accountingAccess, request: args.request, accountId: args.accountId, supabase: args.supabase,
       edition: args.edition, currentUserMessage: latestRequest, actionRequestId: args.actionRequestId ?? args.requestId,
       canStartWork: () => remainingTimeMs() > 15_000 });
     return {
-      ...(requiredTools.includes("manageCrmContact") ? { manageCrmContact: available.manageCrmContact } : {}),
-      ...(requiredTools.includes("prepareCommercialDocument") ? { prepareCommercialDocument: available.prepareCommercialDocument } : {}),
+      ...(args.edition !== "basic" && requiredTools.includes("manageCrmContact") ? { manageCrmContact: available.manageCrmContact } : {}),
+      ...(accountingAccess && requiredTools.includes("prepareCommercialDocument") ? { prepareCommercialDocument: available.prepareCommercialDocument } : {}),
     };
   })();
-  const documentTools = args.supabase && families.has("commercial") && /devis|facture|document commercial/.test(routingTopic)
-    ? (()=>{const available=createInrAssistantDocumentTools({request:args.request,accountId:args.accountId,supabase:args.supabase!,edition:args.edition,currentUserMessage:latestRequest,actionRequestId:args.actionRequestId??args.requestId,clientContext:args.clientContext,canStartWork:()=>remainingTimeMs()>15000});
+  const documentTools = accountingAccess && args.supabase && families.has("commercial") && /devis|facture|document commercial/.test(routingTopic)
+    ? (()=>{const available=createInrAssistantDocumentTools({accountingAccess,request:args.request,accountId:args.accountId,supabase:args.supabase!,edition:args.edition,currentUserMessage:latestRequest,actionRequestId:args.actionRequestId??args.requestId,clientContext:args.clientContext,canStartWork:()=>remainingTimeMs()>15000});
       return {readCommercialDocuments:available.readCommercialDocuments,...(canExecute && requiredTools.includes("finalizeCommercialDocument")?{finalizeCommercialDocument:available.finalizeCommercialDocument}:{}),...(canExecute && requiredTools.includes("updateCommercialDocument")?{updateCommercialDocument:available.updateCommercialDocument}:{})};})() : {};
   const calendarLifecycle = requiredTools.some(name=>["confirmCalendarAppointment","updateCalendarAppointment","cancelCalendarAppointment","rejectCalendarAppointment"].includes(name));
   const calendarTools=canExecute && args.supabase && args.actorUserId && calendarLifecycle
@@ -260,7 +261,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
       ...(canExecute && /(?:pause|arret|suspend|repren|repri|reactiv|modifi|corrig|chang|budget|supprim|effac|update)/.test(topic) ? { manageAdvertisingCampaign: available.manageAdvertisingCampaign } : {}),
     };
   })();
-  const settingsTools = families.has("settings") ? createInrAssistantSettingsTools({ request: args.request, accountId: args.accountId,
+  const settingsTools = families.has("settings") ? createInrAssistantSettingsTools({ accountingAccess, request: args.request, accountId: args.accountId,
     actorUserId: args.actorUserId, edition: args.edition, currentUserMessage: latestRequest, canStartWork: () => remainingTimeMs() > 15_000 }) : {};
   const campaignTools = args.supabase && args.actorUserId && families.has("workspace") && (requiredTools.some(name=>["previewCampaignAudience","dispatchCampaignAudience","selectCampaignMailbox","listCampaignMailboxes","readCampaignDeliveryStatus"].includes(name)) || statusOnly && requiredTools.includes("dispatchCampaignDraft") || /audience|segment|expediteur|mailbox|boite|\bap-[a-f0-9]{12}\b/.test(routingTopic))
     ? (()=>{ const available=createInrAssistantCampaignTools({request:args.request,accountId:args.accountId,actorUserId:args.actorUserId!,edition:args.edition,supabase:args.supabase!,currentUserMessage:latestRequest,actionRequestId:args.actionRequestId??args.requestId,canStartWork:()=>remainingTimeMs()>15_000});
@@ -276,7 +277,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
     ? createInrAssistantMailboxTools({request:args.request,accountId:args.accountId,actorUserId:args.actorUserId,supabase:args.supabase,edition:args.edition,currentUserMessage:latestRequest,currentApprovalMessage:spokenRequest,resolvePreview,canStartWork:()=>remainingTimeMs()>15000}) : {};
   const additionalTools = (() => {
     if (!args.supabase || !args.actorUserId || draftOnly) return {};
-    const scope = { premiumSocialAccess, xChannelAccess, snapchatAccess, request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition,
+    const scope = { accountingAccess, premiumSocialAccess, xChannelAccess, snapchatAccess, request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition,
       currentUserMessage: latestRequest, currentApprovalMessage: spokenRequest, resolvePreview, canStartWork: () => remainingTimeMs() > 15_000 };
     const selected: Record<string, unknown> = {};
     const pick = (available: Record<string, unknown>, names: string[]) => { for (const name of names) if (available[name]) selected[name] = available[name]; };
@@ -326,7 +327,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
       const available = createInrAssistantNativePresentationTools(scope);
       pick(available, ["readNativeChannelPresentation", ...(canExecute ? ["updateNativeChannelPresentation"] : [])]);
     }
-    if (args.edition === "founder" && (families.has("commercial") || requiredTools.some(name => ["applyCommercialDocumentAction", "applyCommercialTemplateAction", "prepareCurrentDocumentTemplate"].includes(name)))) {
+    if (accountingAccess && (families.has("commercial") || requiredTools.some(name => ["applyCommercialDocumentAction", "applyCommercialTemplateAction", "prepareCurrentDocumentTemplate"].includes(name)))) {
       const available = createInrAssistantDocumentNativeTools({ ...scope, clientContext: args.clientContext });
       pick(available, ["readCommercialTemplates",
         ...(canExecute && requiredTools.includes("prepareCommercialDocumentForm") ? ["prepareCommercialDocumentForm"] : []),

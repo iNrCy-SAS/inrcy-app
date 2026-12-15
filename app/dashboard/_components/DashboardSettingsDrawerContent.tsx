@@ -74,7 +74,7 @@ export default function DashboardSettingsDrawerContent({
 
 }: DashboardSettingsDrawerContentProps) {
   const subscriptionEdition = useDashboardSubscriptionEdition();
-  const { paidActionsLocked } = useDashboardViewerAccess();
+  const { paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
   const headerTabsHost = useContext(DrawerHeaderTabsContext);
   const contentRef = useRef<HTMLDivElement>(null);
   const isAccountPanel = isDashboardAccountPanel(panel);
@@ -142,7 +142,7 @@ export default function DashboardSettingsDrawerContent({
         />
       )}
       {panel === "notifications" && <NotificationsSettingsContent />}
-      {panel === "documents" && edition === "founder" ? (
+      {panel === "documents" && accountingAccess ? (
         <DocumentsSettingsContent onUnsavedChange={onUnsavedChange} />
       ) : null}
     </div>

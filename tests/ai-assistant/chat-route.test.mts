@@ -10,6 +10,7 @@ import ts from "typescript";
 import * as conversation from "../../lib/inrAssistantConversation.ts";
 import * as clientContext from "../../lib/inrAssistantClientContext.ts";
 import * as uiActions from "../../lib/inrAssistantUiActions.ts";
+import * as screenPolicy from "../../lib/inrAssistantScreenCommandPolicy.ts";
 import * as activity from "../../lib/inrAssistantActivity.ts";
 import * as attachmentPolicy from "../../lib/inrAssistantAttachments.ts";
 import * as taskPolicy from "../../lib/inrAssistantTaskPolicy.ts";
@@ -30,7 +31,7 @@ const conversationId = "ee555555-5555-4555-8555-555555555555";
 const serverTurnCreatedAt = "2026-10-26T09:00:00.000Z";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type GatewayArguments = {
-  accountId: string; actorUserId: string; displayName: string; edition: string; accountContext: unknown;
+  accountId: string; actorUserId: string; displayName: string; edition: string; accountingAccess: boolean; accountContext: unknown;
   clientContext: clientContext.InrAssistantClientContext | null;
   messages: conversation.InrAssistantMessage[]; requestId: string; actionRequestId: string;
   actionStartedAt?: string;
@@ -54,7 +55,7 @@ class MemoryConflictError extends Error { code = "assistant_memory_conflict"; }
 class MemoryInputError extends Error { code = "assistant_memory_invalid_request"; }
 
 function harness(options: {
-  edition?: "basic" | "standard" | "premium" | "founder"; activeAccountId?: string;
+  edition?: "basic" | "standard" | "premium" | "founder"; accountingAccess?: boolean; activeAccountId?: string;
   actorUserId?: string;
   authStatus?: 401 | 503; authError?: Error; gatewayError?: Error; contextError?: Error;
   gatewayActivities?: unknown[]; gatewayBeforeReply?: (args: GatewayArguments) => Promise<void> | void;
@@ -161,6 +162,9 @@ function harness(options: {
       errorResponse: authResponse,
       };
     } },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (id: string) => {
+      assert.equal(id, activeScope.accountId); return options.accountingAccess === true;
+    } },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async (scope: string) => {
       editionScopes.push(scope); return options.edition ?? "standard";
     } },
@@ -221,6 +225,7 @@ function harness(options: {
     "@/lib/inrAssistantStudioDraft": studioDraft,
     "@/lib/inrAssistantClientContext": clientContext,
     "@/lib/inrAssistantUiActions": uiActions,
+    "@/lib/inrAssistantScreenCommandPolicy": screenPolicy,
     "@/lib/inrAssistantUiTask": uiTask,
     "@/lib/inrAssistantUiTaskContinuation": uiTaskContinuation,
     "@/lib/inrAssistantUiReceipts": {
@@ -674,8 +679,9 @@ test("concurrent SSE requests isolate activities, selected accounts and fresh se
 
 test("POST imposes the active server account, edition and business context despite client privilege fields", async () => {
   for (const edition of ["standard", "premium", "founder"] as const) {
-    const h = harness({ edition });
+    const h = harness({ edition, accountingAccess: edition === "standard" });
     const incoming = request({
+      accountingAccess: edition !== "standard",
       messages: [{ role: "user", content: "  Aide-moi à démarrer  ", accountId: otherAccountId, model: "expensive-client-model" }],
       accountId: otherAccountId, activeUserId: otherAccountId, actorId: otherAccountId, authUserId: otherAccountId,
       userId: otherAccountId, uid: otherAccountId, UID: otherAccountId, model: "expensive-client-model",
@@ -702,6 +708,7 @@ test("POST imposes the active server account, edition and business context despi
     assert.equal(h.memoryScopes[0].actorUserId, actorId);
     assert.equal(h.memoryScopes[0].supabase, h.supabase);
     assert.equal(args.memory, h.memory);
+    assert.equal(args.accountingAccess, edition === "standard");
     assert.equal(args.request, incoming);
     assert.equal(args.signal, incoming.signal);
     assert.deepEqual(JSON.parse(JSON.stringify(args.messages)), [{ role: "user", content: "Aide-moi à démarrer" }]);
@@ -934,7 +941,8 @@ test("a lost completed response replays its navigation and PDF command without r
   const navigation = getInrAssistantNavigation("media")!;
   const uiCommand = { command: "export_document_pdf", selection: { kind: "quote", id: "document_saved_001" } };
   const taskProgress = { outcome: "completed", completed: ["préparer le devis"], remaining: [] };
-  const h = harness({ gatewayReply: { message: "Ouverture demandée.", navigation, uiCommand, taskProgress, outcome: "processing", approvalToken: "must-never-replay", media: { url: "https://example.invalid/private?token=secret" } } });
+  const options = { accountingAccess: true, gatewayReply: { message: "Ouverture demandée.", navigation, uiCommand, taskProgress, outcome: "processing", approvalToken: "must-never-replay", media: { url: "https://example.invalid/private?token=secret" } } };
+  const h = harness(options);
   const body = { conversationId, turnId, messages: [{ role: "user", content: "Ouvre mes médias." }] };
   const first = await (await h.post(request(body))).json();
   const replay = await (await h.post(request(body))).json();
@@ -947,6 +955,12 @@ test("a lost completed response replays its navigation and PDF command without r
   assert.equal(h.gatewayCalls.length, 1);
   assert.equal(h.memoryCompletes.length, 1);
   assert.notEqual(replay.requestId, first.requestId);
+  options.accountingAccess = false;
+  const revoked = await (await h.post(request(body))).json();
+  assert.equal(revoked.outcome, "blocked");
+  assert.equal(revoked.uiReceiptToken, undefined);
+  assert.equal(revoked.uiCommand, undefined);
+  assert.equal(h.gatewayCalls.length, 1);
 });
 
 test("UI replay storage failure never marks the turn completed with a prose-only result", async () => {

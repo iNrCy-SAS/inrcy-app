@@ -37,8 +37,15 @@ const BASIC_SUPPORT_TOOLS = new Set([
   "previewScheduledPublicationEdit", "readScheduledPublications", "previewScheduledPublicationAction", "applyScheduledPublicationAction",
 ]);
 
-export function assistantToolsForEdition<T>(tools: Record<string, T>, edition: DashboardEdition): Record<string, T> {
-  return edition === "basic" ? Object.fromEntries(Object.entries(tools).filter(([name]) => BASIC_SUPPORT_TOOLS.has(name))) : tools;
+const ACCOUNTING_TOOLS = new Set([
+  "readCommercialDocuments", "readCommercialTemplates", "prepareCommercialDocumentForm", "prepareCurrentDocumentTemplate",
+  "previewCommercialTemplateAction", "applyCommercialTemplateAction", "previewCommercialDocumentAction", "applyCommercialDocumentAction",
+  "prepareCommercialDocument", "updateCommercialDocument", "finalizeCommercialDocument",
+]);
+
+export function assistantToolsForEdition<T>(tools: Record<string, T>, edition: DashboardEdition, accountingAccess = false): Record<string, T> {
+  return Object.fromEntries(Object.entries(tools).filter(([name]) => ACCOUNTING_TOOLS.has(name)
+    ? accountingAccess === true : edition !== "basic" || BASIC_SUPPORT_TOOLS.has(name)));
 }
 
 /** Distinguish advice from a direct order; edition rights are checked separately. */

@@ -4,13 +4,13 @@ import test from "node:test";
 import ts from "typescript";
 
 type RenderNode = { type: unknown; props: Record<string, unknown> };
-type Access = { viewerIsAdmin: boolean; actorUserId: string; activeAccountId: string; metaPilotEnabled: boolean; premiumSocialAccess: boolean; xChannelAccess: boolean; snapchatAccess: boolean; paidActionsLocked: boolean };
+type Access = { viewerIsAdmin: boolean; actorUserId: string; activeAccountId: string; metaPilotEnabled: boolean; premiumSocialAccess: boolean; xChannelAccess: boolean; snapchatAccess: boolean; accountingAccess: boolean; paidActionsLocked: boolean };
 const compile = (file: string) => ts.transpileModule(fs.readFileSync(file, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const jsx = (type: unknown, props: Record<string, unknown>): RenderNode => ({ type, props });
 
-function renderViewerAccess(viewerIsAdmin: boolean, viewerMetaPilotEnabled: boolean, premiumSocialAccess = false, paidActionsLocked = false, xChannelAccess = false, snapchatAccess = false) {
+function renderViewerAccess(viewerIsAdmin: boolean, viewerMetaPilotEnabled: boolean, premiumSocialAccess = false, paidActionsLocked = false, xChannelAccess = false, snapchatAccess = false, accountingAccess = false) {
   const activeAccountId = "reviewer-account";
   let browserAccountId = activeAccountId;
   let state: string | undefined;
@@ -35,7 +35,7 @@ function renderViewerAccess(viewerIsAdmin: boolean, viewerMetaPilotEnabled: bool
   };
   const loaded = { exports: {} as { default: (props: unknown) => RenderNode } };
   new Function("module", "exports", "require", "window", compile("app/dashboard/_components/DashboardViewerAccessProvider.tsx"))(loaded, loaded.exports, localRequire, window);
-  const render = () => loaded.exports.default({ viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess, paidActionsLocked, xChannelAccess, snapchatAccess, actorUserId: "authenticated-actor", activeAccountId, children: "tools" }).props.value as Access;
+  const render = () => loaded.exports.default({ viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess, paidActionsLocked, xChannelAccess, snapchatAccess, accountingAccess, actorUserId: "authenticated-actor", activeAccountId, children: "tools" }).props.value as Access;
   const initial = render();
   const cleanup = effect?.();
   return {
@@ -52,7 +52,7 @@ function renderViewerAccess(viewerIsAdmin: boolean, viewerMetaPilotEnabled: bool
 
 test("REVIEWER can use the Meta tools without receiving Admin UI permissions", () => {
   const reviewer = renderViewerAccess(false, true);
-  assert.deepEqual(reviewer.initial, { viewerIsAdmin: false, actorUserId: "authenticated-actor", activeAccountId: "reviewer-account", metaPilotEnabled: true, premiumSocialAccess: false, xChannelAccess: false, snapchatAccess: false, paidActionsLocked: false });
+  assert.deepEqual(reviewer.initial, { viewerIsAdmin: false, actorUserId: "authenticated-actor", activeAccountId: "reviewer-account", metaPilotEnabled: true, premiumSocialAccess: false, xChannelAccess: false, snapchatAccess: false, accountingAccess: false, paidActionsLocked: false });
   assert.equal(reviewer.switchBrowserAccount("ordinary-account").metaPilotEnabled, false, "stale reviewer props cannot expose pilot tools on another browser account");
   assert.equal(reviewer.switchBrowserAccount("reviewer-account").metaPilotEnabled, true);
   assert.equal(reviewer.render().viewerIsAdmin, false);
@@ -68,8 +68,19 @@ test("USER remains hidden and Admin loses access while an account switch awaits 
   user.cleanup();
   const admin = renderViewerAccess(true, true);
   assert.equal(admin.initial.viewerIsAdmin, true);
-  assert.deepEqual(admin.switchBrowserAccount("ordinary-account"), { viewerIsAdmin: false, actorUserId: "authenticated-actor", activeAccountId: "reviewer-account", metaPilotEnabled: false, premiumSocialAccess: false, xChannelAccess: false, snapchatAccess: false, paidActionsLocked: true });
+  assert.deepEqual(admin.switchBrowserAccount("ordinary-account"), { viewerIsAdmin: false, actorUserId: "authenticated-actor", activeAccountId: "reviewer-account", metaPilotEnabled: false, premiumSocialAccess: false, xChannelAccess: false, snapchatAccess: false, accountingAccess: false, paidActionsLocked: true });
   admin.cleanup();
+});
+
+test("accounting access is withdrawn during account changes or a paid action lock", () => {
+  const granted = renderViewerAccess(false, false, false, false, false, false, true);
+  assert.equal(granted.initial.accountingAccess, true);
+  assert.equal(granted.switchBrowserAccount("other-account").accountingAccess, false);
+  assert.equal(granted.switchBrowserAccount("reviewer-account").accountingAccess, true);
+  granted.cleanup();
+  const locked = renderViewerAccess(true, true, true, true, true, true, true);
+  assert.equal(locked.initial.accountingAccess, false);
+  locked.cleanup();
 });
 
 test("reviewer tooling edition stays distinct from the commercial Premium subscription", () => {

@@ -18,6 +18,7 @@ import { useDashboardI18n } from "../_hooks/useDashboardI18n";
 import type { NotificationItem } from "../dashboard.types";
 import { useInrAgentPendingCount } from "../_hooks/useInrAgentPendingCount";
 import { hasAccountingDashboardAccess } from "@/lib/dashboardEdition";
+import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
 import { useDashboardEdition } from "./DashboardEditionProvider";
 import { useDashboardAssistant } from "./DashboardAssistantProvider";
 import { DashboardAssistantBadge } from "./DashboardAssistantTrigger";
@@ -118,7 +119,8 @@ export default function DashboardTopbar({
   const helpT = useTranslations("dashboard.helpCenter");
   const { toggleAssistant, assistantOpen, assistantLabel, assistantBadgeState, assistantPending } = useDashboardAssistant();
   const dashboardEdition = useDashboardEdition();
-  const accountingEnabled = hasAccountingDashboardAccess(dashboardEdition);
+  const { accountingAccess } = useDashboardViewerAccess();
+  const accountingEnabled = hasAccountingDashboardAccess(dashboardEdition, accountingAccess);
   const router = useRouter();
   const t = useDashboardI18n();
   const toolOverlayOpen = useDashboardToolOverlayOpen();

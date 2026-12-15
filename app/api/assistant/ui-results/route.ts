@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
+import { isInrAssistantAccountingAction } from "@/lib/inrAssistantScreenCommandPolicy";
 import { claimInrAssistantUiAction, saveInrAssistantUiResult, verifyInrAssistantUiReceiptToken } from "@/lib/inrAssistantUiReceipts";
 
 export const runtime = "nodejs";
@@ -29,8 +31,10 @@ export async function POST(request: Request) {
     const plan = verifyInrAssistantUiReceiptToken(body.token, { accountId: auth.activeUserId, actorUserId: auth.authUserId });
     if (!plan) return denied(403);
     if (body.action === "claim") {
-      if (typeof body.actionId !== "string" || !plan.actions.some(action => action.id === body.actionId)) return denied();
-      const claimed = await claimInrAssistantUiAction(plan, body.actionId);
+      const action = plan.actions.find(candidate => candidate.id === body.actionId);
+      if (!action) return denied();
+      if (isInrAssistantAccountingAction(action) && !await hasAccountAccountingAccess(auth.activeUserId)) return denied(403);
+      const claimed = await claimInrAssistantUiAction(plan, action.id);
       return NextResponse.json({ ok: claimed, source: "browser_reported", ...(claimed ? {} : { code: "assistant_ui_already_claimed" }) }, { status: claimed ? 200 : 409, headers });
     }
     const result = await saveInrAssistantUiResult(plan, body.result);

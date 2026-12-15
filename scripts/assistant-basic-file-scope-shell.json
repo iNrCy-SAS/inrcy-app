@@ -299,7 +299,7 @@
         "gateAnchor": "<button type=\"button\" className={`${styles.ghostBtn} ${dockStyles.iconButton} ${dockStyles.assistPreview}`}\n        aria-label={assistantLabel} title={assistantLabel} aria-haspopup=\"dialog\" aria-expanded={assistantOpen}\n"
       },
       "app/dashboard/_components/DashboardTopbar.tsx#button:f28dd9cee2514336:1": {
-        "reason": "Encaissement et documents réservés au droit comptable Founder ; ce bouton n’est rendu que si accountingEnabled.",
+        "reason": "Encaissement et documents réservés au droit comptable de l’établissement ; ce bouton n’est rendu que si accountingEnabled.",
         "gateAnchor": "accountingEnabled ?"
       },
       "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ebab69e22b72a:1": {
@@ -425,39 +425,39 @@
   },
   "app/dashboard/_documents/DocumentAdvancedSections.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/_documents/DocumentContactSection.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/_documents/DocumentParties.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/_documents/documentEditorShared.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/admin/commandes/AdminOrdersClient.tsx": {
     "disposition": "out_of_pack",
@@ -918,39 +918,39 @@
   },
   "app/dashboard/devis/ListPage.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/devis/new/page.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/devis : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/devis exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/factures/ListPage.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/factures : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/factures exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/factures/new/page.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/factures : accès refusé à Basic par les gates centralisées des routes (droit comptable Founder). Aucun droit n’est inféré du nom du bouton.",
+    "reason": "La route /dashboard/factures exige le droit comptable de l’établissement, indépendant de l’abonnement.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "proxy.ts"
     ],
-    "gateAnchor": "const FOUNDER_ONLY_DASHBOARD_PREFIXES = ["
+    "gateAnchor": "if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);"
   },
   "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx": {
     "disposition": "out_of_pack",

@@ -45,14 +45,15 @@ const STANDARD_BLOCKED_DASHBOARD_PANELS = new Set([
   "mails",
 ]);
 
-const FOUNDER_ONLY_DASHBOARD_PREFIXES = [
+const ACCOUNTING_DASHBOARD_PREFIXES = [
   "/dashboard/devis",
   "/dashboard/factures",
 ] as const;
 
-const FOUNDER_ONLY_DASHBOARD_PANELS = new Set(["documents"]);
+const ACCOUNTING_DASHBOARD_PANELS = new Set(["documents"]);
 
-const FOUNDER_ONLY_API_PREFIXES = [
+const ACCOUNTING_API_PREFIXES = [
+  "/api/devis",
   "/api/documents",
   "/api/factures",
 ] as const;
@@ -62,6 +63,7 @@ const STANDARD_BLOCKED_API_PREFIXES = [
   "/api/calendar",
   "/api/crm",
   "/api/documents",
+  "/api/devis",
   "/api/factures",
   "/api/fideliser",
   "/api/inbox",
@@ -150,8 +152,22 @@ export function hasPremiumDashboardAccess(edition: DashboardEdition): boolean {
   return edition === "premium" || edition === "founder";
 }
 
-export function hasAccountingDashboardAccess(edition: DashboardEdition): boolean {
-  return edition === "founder";
+/** An explicit grant belongs to the establishment, independently of its plan. */
+export function hasAccountingDashboardAccess(_edition: DashboardEdition, accountingAccess = false): boolean {
+  return accountingAccess === true;
+}
+
+export function isAccountingDashboardRoute(pathname: string, searchParams?: URLSearchParams): boolean {
+  return ACCOUNTING_DASHBOARD_PREFIXES.some((candidate) => pathMatches(pathname, candidate)) ||
+    (pathname === "/dashboard" && (
+      ACCOUNTING_DASHBOARD_PANELS.has(normalizePlan(searchParams?.get("panel"))) ||
+      normalizePlan(searchParams?.get("action")) === "cash"
+    ));
+}
+
+export function isAccountingApiRoute(pathname: string, searchParams?: URLSearchParams): boolean {
+  return ACCOUNTING_API_PREFIXES.some((candidate) => pathMatches(pathname, candidate)) ||
+    (pathname === "/api/inrsend/history" && ["factures", "devis"].includes(normalizePlan(searchParams?.get("folder"))));
 }
 
 /** Effective product access for the approved reviewer; the paid plan remains independent. */
@@ -208,6 +224,7 @@ export function isStandardDashboardRouteAllowed(
 export function isDashboardDestinationAllowedForEdition(
   destination: string,
   edition: DashboardEdition,
+  accountingAccess = false,
 ): boolean {
   const href = String(destination || "").trim();
   if (!href) return false;
@@ -215,7 +232,7 @@ export function isDashboardDestinationAllowedForEdition(
   try {
     const url = new URL(href, "https://app.inrcy.local");
     if (!url.pathname.startsWith("/dashboard")) return true;
-    return isDashboardRouteAllowedForEdition(url.pathname, url.searchParams, edition);
+    return isDashboardRouteAllowedForEdition(url.pathname, url.searchParams, edition, accountingAccess);
   } catch {
     return false;
   }
@@ -225,23 +242,12 @@ export function isDashboardRouteAllowedForEdition(
   pathname: string,
   searchParams: URLSearchParams | undefined,
   edition: DashboardEdition,
+  accountingAccess = false,
 ): boolean {
   if (edition === "basic" && pathMatches(pathname, "/dashboard/agent")
     && pathname !== "/dashboard/agent" && pathname !== "/dashboard/agent/publications") return false;
-  if (isStandardDashboardEdition(edition) && !isStandardDashboardRouteAllowed(pathname, searchParams)) {
-    return false;
-  }
-
-  if (edition === "founder") return true;
-  if (FOUNDER_ONLY_DASHBOARD_PREFIXES.some((candidate) => pathMatches(pathname, candidate))) {
-    return false;
-  }
-
-  return !(
-    pathname === "/dashboard" &&
-    (FOUNDER_ONLY_DASHBOARD_PANELS.has(normalizePlan(searchParams?.get("panel"))) ||
-      normalizePlan(searchParams?.get("action")) === "cash")
-  );
+  if (isAccountingDashboardRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);
+  return !isStandardDashboardEdition(edition) || isStandardDashboardRouteAllowed(pathname, searchParams);
 }
 
 export function isPotentialStandardRestrictedApiPath(pathname: string): boolean {
@@ -257,7 +263,7 @@ export function isPotentialStandardRestrictedApiPath(pathname: string): boolean 
 export function isPotentialEditionRestrictedApiPath(pathname: string): boolean {
   return (
     isPotentialStandardRestrictedApiPath(pathname) ||
-    FOUNDER_ONLY_API_PREFIXES.some((candidate) => pathMatches(pathname, candidate))
+    ACCOUNTING_API_PREFIXES.some((candidate) => pathMatches(pathname, candidate))
   );
 }
 
@@ -298,20 +304,10 @@ export function isApiRouteAllowedForEdition(
   pathname: string,
   searchParams: URLSearchParams | undefined,
   edition: DashboardEdition,
+  accountingAccess = false,
 ): boolean {
   if (edition === "basic" && pathMatches(pathname, "/api/agent")
     && !/^\/api\/agent\/scheduled-actions(?:\/[^/]+(?:\/execute)?)?$/.test(pathname)) return false;
-  if (
-    edition !== "founder" &&
-    FOUNDER_ONLY_API_PREFIXES.some((candidate) => pathMatches(pathname, candidate))
-  ) {
-    return false;
-  }
-
-  if (edition !== "founder" && pathname === "/api/inrsend/history") {
-    const folder = normalizePlan(searchParams?.get("folder"));
-    if (folder === "factures" || folder === "devis") return false;
-  }
-
+  if (isAccountingApiRoute(pathname, searchParams)) return hasAccountingDashboardAccess(edition, accountingAccess);
   return !isStandardDashboardEdition(edition) || isStandardApiRouteAllowed(pathname, searchParams);
 }

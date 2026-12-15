@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendMailFromIntegration } from "@/lib/inrsend/sendMailFromIntegration";
+import { canUseCommercialMail, commercialMailMetadata } from "@/lib/inrsend/commercialMailAccess";
 import { OutlookTransferDeferred } from "@/lib/inrsend/sendOutlookMailWithTransferBudget";
 import { stripTemplateSignatureBlock } from "@/lib/mailTemplateCleanup";
 import { textToSimpleHtml } from "@/lib/inrsendSignature";
@@ -793,16 +794,17 @@ async function pauseCampaignForProviderIssue(args: {
   if (error) throw error;
 }
 
-async function pauseCampaignForPremiumRestriction(campaignId: string, userId: string) {
+async function pauseCampaignForAccessRestriction(campaignId: string, userId: string, restriction: "premium" | "accounting") {
   const now = new Date().toISOString();
   const { error } = await supabaseAdmin
     .from("mail_campaigns")
     .update({
       status: "paused",
       finished_at: null,
-      pause_reason: "premium_required",
+      ...(restriction === "accounting"
+        ? { pause_reason: "accounting_access_required", last_error: "L’accès aux devis et factures est requis. La campagne est conservée." }
+        : { pause_reason: "premium_required", last_error: "Cette campagne est réservée à iNrCy Premium. Son contenu est conservé." }),
       resume_at: null,
-      last_error: "Cette campagne est réservée à iNrCy Premium. Son contenu est conservé.",
       updated_at: now,
       last_activity_at: now,
     })
@@ -925,6 +927,13 @@ async function processSingleMailCampaign(args: {
 
   try {
     await resetStaleProcessingRecipients(campaignId);
+    // A grant can be revoked while a document is waiting in the delivery queue.
+    const metadata = commercialMailMetadata(campaign);
+    if (!(await canUseCommercialMail(userId, metadata))) {
+      await pauseCampaignForAccessRestriction(campaignId, userId, "accounting");
+      summary.paused = 1;
+      return summary;
+    }
 
     const reputationPolicy = await resolveMailboxReputationPolicy({
       userId,
@@ -1063,16 +1072,17 @@ async function processSingleMailCampaign(args: {
       // Recheck entitlement immediately before each delivery as a downgrade
       // may happen while a campaign batch already holds the mailbox lock.
       const currentEdition = await getDashboardEditionForAccountId(userId);
-      if (!hasPremiumDashboardAccess(currentEdition)) {
+      const premium = hasPremiumDashboardAccess(currentEdition);
+      if (!premium || !(await canUseCommercialMail(userId, metadata))) {
         const remainingIds = claimedRows.slice(rowIndex).map((pendingRow) => asString(pendingRow.id) || "");
         await releaseClaimedRecipients({
           recipientIds: remainingIds,
-          message: "Envoi suspendu : les campagnes sont réservées à iNrCy Premium.",
+          message: premium ? "Envoi suspendu. Accès aux devis et factures requis." : "Envoi suspendu : les campagnes sont réservées à iNrCy Premium.",
           delayMs: 0,
         });
-        await pauseCampaignForPremiumRestriction(campaignId, userId);
+        await pauseCampaignForAccessRestriction(campaignId, userId, premium ? "accounting" : "premium");
         summary.paused += 1;
-        summary.premiumRestricted += 1;
+        if (!premium) summary.premiumRestricted += 1;
         stopBatch = true;
         break;
       }
@@ -1317,7 +1327,7 @@ export async function processPendingMailCampaigns(opts?: {
   const { data: campaigns, error } = await runTransientPostgrestRead<Record<string, unknown>[]>(() => {
     let query = supabaseAdmin
       .from("mail_campaigns")
-      .select("id,user_id,integration_id,provider,type,subject,body_text,body_html,attachments,status,folder,track_kind,track_type,pause_reason,resume_at")
+      .select("id,user_id,integration_id,provider,type,subject,body_text,body_html,attachments,status,folder,track_kind,track_type,pause_reason,resume_at,source_doc_save_id,source_doc_type,source_doc_number")
       .or(`status.in.(queued,processing),and(status.eq.paused,resume_at.not.is.null,resume_at.lte.${nowIso})`)
       .order("created_at", { ascending: true })
       .limit(maxCampaigns);
@@ -1364,7 +1374,7 @@ export async function processPendingMailCampaigns(opts?: {
   // Stop pending sends on downgraded accounts while preserving campaign
   // content. They can review and resume them after Premium access is restored.
   const restrictionResults = await Promise.allSettled(
-    restrictedCampaigns.map(({ id, userId }) => pauseCampaignForPremiumRestriction(id, userId)),
+    restrictedCampaigns.map(({ id, userId }) => pauseCampaignForAccessRestriction(id, userId, "premium")),
   );
 
   const config = getMailCampaignDeliveryConfig();

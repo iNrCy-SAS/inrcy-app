@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import * as mailAttachments from "../../lib/mailAttachmentRefs.ts";
 import * as policy from "../../lib/storageDeliveryPolicy.ts";
 import * as payloads from "../../lib/inrAgentScheduledPayload.ts";
 import * as metaImageMotionTiming from "../../lib/metaImageMotionTiming.ts";
@@ -24,7 +25,7 @@ function load(file: string, dependencies: Record<string, unknown> = {}) {
   const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const record = { exports: {} as AnyRecord };
-  const modules = { "server-only": {}, "./storageDeliveryPolicy": policy, "@/lib/storageDeliveryPolicy": policy,
+  const modules = { "server-only": {}, "@/lib/mailAttachmentRefs": mailAttachments, "./storageDeliveryPolicy": policy, "@/lib/storageDeliveryPolicy": policy,
     "@/lib/inrAgentScheduledPayload": payloads, "@/lib/metaImageMotionTiming": metaImageMotionTiming, "./tiktokMediaUrl": { getAppBaseUrl: () => "https://app.test" },
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } }, ...dependencies };
   vm.runInNewContext(`(function(require,module,exports){${js}\n})`, {
@@ -90,7 +91,13 @@ test("content delivery refuses internal objects even if a token verifier accepts
 
 test("attachment download scopes the actual permitted buckets to the active account", async () => {
   const downloaded: string[] = [];
+  let allowed = false;
+  const commercialAccess = load("lib/inrsend/commercialMailAccess.ts", {
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (id: string) => { assert.equal(id, account); return allowed; } },
+    "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set([account]) },
+  });
   const route = load("app/api/inrsend/attachments/download/route.ts", {
+    "@/lib/inrsend/commercialMailAccess": commercialAccess,
     "@/lib/requireUser": { requireUser: async () => ({ activeUserId: account, user: { id: other }, errorResponse: null }) },
     "@/lib/tsSafe": { safeErrorMessage: () => "error" },
     "@/lib/supabaseAdmin": { supabaseAdmin: { storage: { from: (bucket: string) => ({ download: async (path: string) => {
@@ -102,12 +109,46 @@ test("attachment download scopes the actual permitted buckets to the active acco
     ["unknown", `${account}/a.pdf`], ["inrbox_attachments", `${account}/../${other}/a.pdf`], ["booster", `${account}%2f..%2f${other}/a.jpg`]]) {
     assert.ok([400, 403].includes((await get(bucket, path)).status));
   }
-  assert.deepEqual(downloaded, []);
+  assert.equal(downloaded.length, 0);
   for (const [bucket, path] of [["inrbox_attachments", `${account}/a.pdf`], ["booster", `${account}/video.mp4`],
     ["inr-agent-reports", `${account}/stats/report.pdf`], ["inrcy-pro-media", `users/${account}/ai-generated/image/a.jpg`]]) {
     const response = await get(bucket, path); assert.equal(response.status, 200); assert.equal(await response.text(), "private attachment");
   }
   assert.equal(downloaded.length, 4);
+  for (const folder of ["devis", "factures"]) {
+    const path = `${account}/${folder}/a.pdf`;
+    allowed = false;
+    assert.equal((await get("inrbox_attachments", path)).status, 403);
+    assert.ok(!downloaded.includes(`inrbox_attachments:${path}`));
+    allowed = true;
+    assert.equal((await get("inrbox_attachments", path)).status, 200);
+  }
+});
+
+test("commercial mail requires both an explicit grant and a live subscription, including hidden source references", async () => {
+  let granted = false, active = true;
+  const checks: string[] = [];
+  const access = load("lib/inrsend/commercialMailAccess.ts", {
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (id: string) => { checks.push(id); return granted; } },
+    "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(active ? [account] : []) },
+  }) as typeof import("../../lib/inrsend/commercialMailAccess.ts");
+  assert.equal(await access.commercialMailDenied(account, { type: "mail", attachments: [{ bucket: "inrbox_attachments", path: `${account}/ordinary.pdf` }] }), null);
+  assert.deepEqual(checks, []);
+  for (const metadata of [
+    { type: " Devis " }, { folder: "factures" }, { type: "mail", sourceDocType: "facture" },
+    { sourceDocSaveId: other }, { sourceDocNumber: "123" }, { fileRole: "quote_pdf" }, { fileRole: "invoice_pdf" },
+  ]) {
+    granted = false;
+    active = true;
+    assert.equal((await access.commercialMailDenied(account, metadata))?.status, 403);
+    granted = true;
+    active = false;
+    assert.equal((await access.commercialMailDenied(account, metadata))?.status, 403);
+    active = true;
+    assert.equal(await access.commercialMailDenied(account, metadata), null);
+  }
+  assert.equal((await access.commercialMailDenied(account, { attachments: [{ bucket: "inrbox_attachments", path: `${other}/factures/a.pdf` }] }))?.status, 403);
+  assert.ok(checks.every(id => id === account));
 });
 
 function scheduledRoute(file: string) {

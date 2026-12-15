@@ -171,7 +171,7 @@ function ResponsiveBottomNavMobile() {
   const searchParams = useSearchParams();
   const { requestNavigation } = useDashboardUnsavedNavigation();
   const dashboardEdition = useDashboardEdition();
-  const { paidActionsLocked } = useDashboardViewerAccess();
+  const { paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
   const generatorState = useDashboardGeneratorState();
   const { toggleAssistant, assistantOpen, assistantLabel, assistantBadgeState, assistantPending } = useDashboardAssistant();
   const t = useDashboardI18n();
@@ -198,7 +198,7 @@ function ResponsiveBottomNavMobile() {
   const [explicitImmersiveModeOpen, setExplicitImmersiveModeOpen] = useState(false);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const menuGroups = useMemo(() => getDashboardMobileMenu(dashboardEdition), [dashboardEdition]);
+  const menuGroups = useMemo(() => getDashboardMobileMenu(dashboardEdition, accountingAccess), [dashboardEdition, accountingAccess]);
 
   useEffect(() => {
     const syncViewport = () => setIsLandscapeViewport(window.innerWidth > window.innerHeight);

@@ -52,7 +52,7 @@ function click(node: Element) {
 /** Run the real JSX and callback wiring with isolated external hooks. Portals
  * retain their child React elements and host identity; no browser, account or
  * network request is needed to exercise the header's permission boundaries. */
-function harness(edition: editionPolicy.DashboardEdition = "premium") {
+function harness(edition: editionPolicy.DashboardEdition = "premium", accountingAccess = false) {
   const effects: Effect[] = [];
   const portals: { child: ReactNode; host: unknown }[] = [];
   const calls = { routes: [] as string[], panels: [] as string[], warmups: [] as string[], userMenu: [] as boolean[], notificationMenu: [] as boolean[], enabled: [] as boolean[], logout: 0, gps: 0, assistant: 0 };
@@ -78,6 +78,7 @@ function harness(edition: editionPolicy.DashboardEdition = "premium") {
     if (specifier === "../_hooks/useDashboardToolOverlayOpen") return { __esModule: true, default: () => false };
     if (specifier === "../_hooks/useInrAgentPendingCount") return { useInrAgentPendingCount: (enabled: boolean) => { calls.enabled.push(enabled); return enabled ? 2 : 0; } };
     if (specifier === "@/lib/dashboardEdition") return editionPolicy;
+    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ accountingAccess }) };
     if (specifier === "./DashboardEditionProvider") return { useDashboardEdition: () => edition };
     if (specifier === "./DashboardAssistantProvider") return { useDashboardAssistant: () => ({ toggleAssistant: () => { calls.assistant += 1; }, assistantOpen: false, assistantLabel: "Ouvrir iNr’Assistant", assistantUnread: false }) };
     if (specifier === "./DashboardAssistantTrigger") return { DashboardAssistantBadge: () => null };
@@ -109,10 +110,10 @@ function harness(edition: editionPolicy.DashboardEdition = "premium") {
 }
 
 for (const edition of ["basic", "standard", "premium", "founder"] as const) {
-  for (const hosted of [false, true]) {
+  for (const accountingAccess of [false, true]) for (const hosted of [false, true]) {
     for (const isAdmin of [false, true]) {
-      test(`desktop header preserves actions and permissions: ${edition}, ${hosted ? "portals" : "header fallback"}, ${isAdmin ? "Admin" : "professional"}`, () => {
-        const view = harness(edition);
+      test(`desktop header preserves actions and permissions: ${edition}, accounting ${accountingAccess}, ${hosted ? "portals" : "header fallback"}, ${isAdmin ? "Admin" : "professional"}`, () => {
+        const view = harness(edition, accountingAccess);
         const leftHost = hosted ? { slot: "left" } : null;
         const noticesHost = hosted ? { slot: "notifications" } : null;
         const rightHost = hosted ? { slot: "right" } : null;
@@ -142,7 +143,7 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
           : node.props["data-testid"] === "dashboard-contacts-open" ? ["contacts"]
           : node.props["data-dashboard-action"] === "google-reviews" ? ["reviews"]
           : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["support"]);
-        assert.deepEqual(rightActions, edition === "founder" ? ["contacts", "reviews", "shop", "support", "cash"] : ["contacts", "reviews", "shop", "support"]);
+        assert.deepEqual(rightActions, accountingAccess ? ["contacts", "reviews", "shop", "support", "cash"] : ["contacts", "reviews", "shop", "support"]);
         assert.equal(elements(left).filter(node => node.type === NotificationMenu).length, hosted ? 0 : 1,
           "Notifications move into their own host and keep a left-header fallback before it mounts");
         const company = find(tree, (node) => hasClass(node, "establishmentSlot"));
@@ -177,12 +178,12 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
         assert.equal(view.calls.routes.at(-1), "/dashboard?googleReviews=1&googleReviewsFrom=dashboard");
         assert.equal(view.calls.userMenu.at(-1), false);
         assert.equal(view.calls.notificationMenu.at(-1), false);
-        assert.equal(elements(right).filter((node) => node.type === "button").length, edition === "founder" ? 5 : 4);
+        assert.equal(elements(right).filter((node) => node.type === "button").length, accountingAccess ? 5 : 4);
         for (const label of [dashboard.userMenu.inertia, dashboard.userMenu.referral, dashboard.topbar.menu]) {
           if (label) assert.equal(elements(tree).filter((node) => node.type === "button" && node.props["aria-label"] === label).length, 0);
         }
         const cash = elements(right).filter((node) => node.props["data-dashboard-action"] === "cash");
-        assert.equal(cash.length, edition === "founder" ? 1 : 0, "Accounting remains Founder-only");
+        assert.equal(cash.length, accountingAccess ? 1 : 0, "Accounting follows the server grant");
         if (cash.length) { click(cash[0]); assert.equal(view.calls.routes.at(-1), "/dashboard?action=cash"); }
         const fallbackHelp = elements(left).filter((node) => node.type === "button" && node.props["aria-label"] === dashboard.helpCenter.aria);
         assert.equal(fallbackHelp.length, hosted ? 0 : 1, "The central hub owns the single desktop help action once its hosts mount");

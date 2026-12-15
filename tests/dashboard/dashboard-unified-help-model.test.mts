@@ -55,10 +55,10 @@ test("all six help goals and the two cockpit setup steps lead to existing detail
   }
 });
 
-test("the unified help preserves Founder-only accounting and the Standard article overrides", () => {
-  const founder = model.getHelpArticles("founder");
-  assert.deepEqual(founder.filter(item => item.sectionId === "documents").map(item => item.article.id), ["documents-express", "documents-legal"]);
-  for (const edition of ["standard", "premium"] as const) {
+test("the unified help follows the accounting grant and preserves Standard article overrides", () => {
+  for (const edition of editions) {
+    const enabled = model.getHelpArticles(edition, false, true);
+    assert.deepEqual(enabled.filter(item => item.sectionId === "documents").map(item => item.article.id), ["documents-express", "documents-legal"]);
     assert.ok(model.getHelpArticles(edition).every(item => item.sectionId !== "documents"));
   }
   const standardHistory = model.getHelpArticles("standard").find(item => item.article.id === "inrsend-express")!.article;

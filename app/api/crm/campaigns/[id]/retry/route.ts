@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { evaluateCampaignDispatchState } from "@/lib/crmCampaigns";
 import { getMailCampaignDeliveryConfig } from "@/lib/mailCampaignPacing";
 import { requireUser } from "@/lib/requireUser";
+import { commercialMailDenied, commercialMailMetadata } from "@/lib/inrsend/commercialMailAccess";
 import { fetchSuppressedEmailsByUser } from "@/lib/mailSuppression";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { captureApiException } from "@/lib/observability/sentry";
@@ -52,7 +53,7 @@ async function retryCampaign(req: Request, ctx: any) {
 
   const { data: campaign, error: campaignError } = await supabase
     .from("mail_campaigns")
-    .select("id,user_id,status,integration_id,pause_reason,resume_at,updated_at")
+    .select("id,user_id,status,integration_id,pause_reason,resume_at,updated_at,type,folder,source_doc_save_id,source_doc_type,source_doc_number,attachments")
     .eq("id", campaignId)
     .eq("user_id", activeUserId)
     .maybeSingle();
@@ -64,6 +65,8 @@ async function retryCampaign(req: Request, ctx: any) {
     return publicFailure(req, "campaign_not_found", "Campagne introuvable.", 404);
   }
 
+  const denied = await commercialMailDenied(activeUserId, commercialMailMetadata(campaign));
+  if (denied) return denied;
   const integrationId = String(campaign.integration_id || "");
   if (!integrationId) {
     return publicFailure(req, "mailbox_missing", "La boîte d’envoi liée à cette campagne n’est plus disponible. Contactez l’assistance iNrCy pour vérifier son rattachement avant de reprendre.", 409);

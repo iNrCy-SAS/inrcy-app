@@ -16,7 +16,7 @@ const copy = key => messages[key] || key;
 
 // Render the shipped TSX and click its actual handlers. Only styling/i18n and
 // unrelated modal browser effects are replaced; there is no auth or backend fixture.
-function fixture(edition = "basic") {
+function fixture(edition = "basic", accountingAccess = false) {
   const cache = new Map(), calls = [];
   const call = name => (...args) => { calls.push({ name, args }); };
   function load(file) {
@@ -40,7 +40,7 @@ function fixture(edition = "basic") {
     return loaded.exports;
   }
   const contact = { id: "11111111-1111-4111-8111-111111111111", first_name: "Marie", last_name: "Dupont", company_name: "", email: "marie@example.invalid", phone: "0102030405", category: "particulier", contact_type: "client", notes: "Note manuelle", important: false };
-  const props = { communicationEnabled: hasPremiumDashboardAccess(edition), documentsEnabled: hasAccountingDashboardAccess(edition), isResponsive: false, saving: false, importing: false, loading: false, total: 1, exportingFormat: "", exportOpen: true, statsOpen: false, headerSearchOpen: false, query: "", statsItems: [], selectedCount: 1, visibleContacts: [contact], actionsOpen: true, mobileFiltersOpen: true, desktopFiltersOpen: true, activeFiltersCount: 0, activeFilterChips: [], actionEmails: [contact.email], primaryContact: contact, pageSize: 20, page: 1, pageCount: 1, categoryFilter: "", typeFilter: "", departmentFilter: "", importantOnly: false, selectedContactIds: new Set([contact.id]), expandedMobileContactId: contact.id, emptyMessage: "", mobileHasMore: false, allVisibleSelected: true, showDesktopEmptyMessage: false, desktopRowHeight: 30, desktopPlaceholderRows: [] };
+  const props = { communicationEnabled: hasPremiumDashboardAccess(edition), documentsEnabled: hasAccountingDashboardAccess(edition, accountingAccess), isResponsive: false, saving: false, importing: false, loading: false, total: 1, exportingFormat: "", exportOpen: true, statsOpen: false, headerSearchOpen: false, query: "", statsItems: [], selectedCount: 1, visibleContacts: [contact], actionsOpen: true, mobileFiltersOpen: true, desktopFiltersOpen: true, activeFiltersCount: 0, activeFilterChips: [], actionEmails: [contact.email], primaryContact: contact, pageSize: 20, page: 1, pageCount: 1, categoryFilter: "", typeFilter: "", departmentFilter: "", importantOnly: false, selectedContactIds: new Set([contact.id]), expandedMobileContactId: contact.id, emptyMessage: "", mobileHasMore: false, allVisibleSelected: true, showDesktopEmptyMessage: false, desktopRowHeight: 30, desktopPlaceholderRows: [] };
   for (const name of ["setExportOpen", "setStatsOpen", "setHeaderSearchOpen", "setHelpOpen", "setQuery", "triggerImport", "exportExcel", "exportCsv", "startNew", "openAddModal", "setActionsOpen", "setMobileFiltersOpen", "setDesktopFiltersOpen", "clearSelection", "selectAllVisible", "removeSelected", "sendMailToAction", "goNewDevis", "goNewFacture", "goPlanifierIntervention", "setPage", "setPageSize", "setCategoryFilter", "setTypeFilter", "setDepartmentFilter", "setImportantOnly", "setExpandedMobileContactId", "toggleSelect", "sendMailToContact", "startEdit", "toggleImportant", "remove", "toggleSelectAllVisible"]) props[name] = call(name);
   for (const name of ["exportRef", "statsRef", "headerSearchRef", "headerSearchInputRef", "actionsRef", "desktopFiltersRef", "mobileLoadMoreRef"]) props[name] = { current: null };
   return { component: name => load(resolve(root, `app/dashboard/crm/_components/${name}.tsx`)).default, props, calls, contact };
@@ -77,28 +77,28 @@ for (const edition of ["basic", "standard"]) {
   });
 }
 
-for (const edition of ["premium", "founder"]) {
-  test(`${edition} retains existing mail/calendar callbacks and Founder-only documents`, () => {
-    const f = fixture(edition);
+for (const edition of ["premium", "founder"]) for (const accountingAccess of [false, true]) {
+  test(`${edition} retains mail/calendar callbacks with independent accounting access ${accountingAccess}`, () => {
+    const f = fixture(edition, accountingAccess);
     for (const isResponsive of [false, true]) {
       const tree = expand(f.component("CRMToolbar")({ ...f.props, isResponsive }));
       button(tree, "envoyer_un_mail_11b84670").props.onClick();
       assert.equal(f.calls.pop().name, "sendMailToAction");
       button(tree, "planifier_un_rendez_vous_9f9bb5ac").props.onClick();
       assert.equal(f.calls.pop().name, "goPlanifierIntervention");
-      assert.equal(Boolean(button(tree, "devis_9676cd7e")), edition === "founder");
-      assert.equal(Boolean(button(tree, "factures_d37c472b")), edition === "founder");
+      assert.equal(Boolean(button(tree, "devis_9676cd7e")), accountingAccess);
+      assert.equal(Boolean(button(tree, "factures_d37c472b")), accountingAccess);
     }
     const tree = expand(f.component("CRMContactsView")({ ...f.props, isResponsive: true }));
     button(tree, "mail_92379cbb").props.onClick({ stopPropagation() {} }); assert.equal(f.calls.pop().name, "sendMailToContact");
     button(tree, "agenda_891e9d6d").props.onClick({ stopPropagation() {} }); assert.equal(f.calls.pop().name, "goPlanifierIntervention");
-    assert.equal(Boolean(button(tree, "devis_f7622f90")), edition === "founder");
-    assert.equal(Boolean(button(tree, "facture_3953b9f5")), edition === "founder");
+    assert.equal(Boolean(button(tree, "devis_f7622f90")), accountingAccess);
+    assert.equal(Boolean(button(tree, "facture_3953b9f5")), accountingAccess);
   });
 }
 
 test("optional communication prop preserves existing callers, and document entitlement cannot enable communication", () => {
-  const f = fixture("founder");
+  const f = fixture("founder", true);
   for (const name of ["CRMToolbar", "CRMContactsView"]) {
     const legacy = { ...f.props };
     delete legacy.communicationEnabled;
