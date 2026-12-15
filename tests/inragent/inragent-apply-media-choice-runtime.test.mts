@@ -6,25 +6,34 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("AgentClient.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let declaration: ts.FunctionDeclaration | undefined;
-const visit = (node: ts.Node) => {
-  if (ts.isFunctionDeclaration(node) && node.name?.text === "applyCurrentPublishMediaEverywhere") declaration = node;
-  ts.forEachChild(node, visit);
-};
-visit(ast);
-assert.ok(declaration);
-const compiled = ts.transpileModule(`(${declaration.getText(ast)})`, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText.trim().replace(/;$/, "");
+function compileCallback(name: string) {
+  let declaration: ts.FunctionDeclaration | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name) declaration = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  assert.ok(declaration, name);
+  return ts.transpileModule(`(${declaration.getText(ast)})`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText.trim().replace(/;$/, "");
+}
+const compiled = compileCallback("applyCurrentPublishMediaEverywhere");
+const compiledRemoval = compileCallback("removePublishMediaEverywhere");
 
 function harness(overrides: Record<string, unknown> = {}) {
   const media = { id: "second-image", kind: "image", url: "https://media.test/second.jpg" };
-  const calls: unknown[][] = [], notices: string[] = [], saving: string[] = [], feedback: Array<{ tone: string; message: string; skipped?: string } | null> = [];
+  const calls: unknown[][] = [], notices: string[] = [], saving: string[] = [], feedback: Array<{ tone: string; message: string; skipped?: string; scope: string; removed?: boolean } | null> = [];
+  const confirmations: Record<string, unknown>[] = [], indices: number[] = [];
+  const pendingRemoval: { current: string | null } = { current: null };
   const deps = {
     currentPublishMediaRecord: media, activePreviewChannel: "siteWeb", preparedChannels: ["siteWeb", "instagram"],
     publishMediaPreview: { kind: "image", activeIndex: 1 }, publishMediaActiveIndex: 1,
     selectedPreparedAction: { id: "publication" }, canEditSelectedPublication: true, publishMediaUploadState: "idle",
     scheduledEditSession: null, publishMediaApplyScope: "actor/account/publication/siteWeb/1",
+    publishMediaRemovalScope: "actor/account/publication/siteWeb", pendingRemoval, publishImageCount: 2,
+    confirmInrcy: async (options: Record<string, unknown>) => { confirmations.push(options); return true; },
+    setPublishMediaActiveIndex: (index: number) => indices.push(index),
     setPublishMediaApplyFeedback: (value: typeof feedback[number]) => feedback.push(value),
     setPublishMediaUploadState: (value: string) => saving.push(value), setNotice: () => {},
     savePublishMediaPatch: async (...args: unknown[]) => { calls.push(args); return { appliedChannels: ["instagram"], unchangedChannels: ["site_web"], skippedChannels: [] }; },
@@ -33,8 +42,99 @@ function harness(overrides: Record<string, unknown> = {}) {
     getLocalizedErrorMessage: (error: Error) => error.message, locale: "fr-FR", ...overrides,
   };
   const apply = vm.runInNewContext(`(function(deps){with(deps){return ${compiled};}})`)(deps) as (mutation?: "append" | "replace") => Promise<void>;
-  return { apply, calls, notices, saving, media, feedback };
+  const remove = vm.runInNewContext(`(function(deps){with(deps){return ${compiledRemoval};}})`)(deps) as () => Promise<void>;
+  return { apply, remove, calls, notices, saving, media, feedback, confirmations, indices, pendingRemoval };
 }
+
+test("remove everywhere confirms once and submits only the visible image or video on the current publication", async () => {
+  for (const kind of ["image", "video"]) {
+    const activeIndex = kind === "image" ? 1 : 0;
+    const record = { id: "visible-" + kind, kind, storagePath: "account/original-" + kind };
+    const h = harness({
+      currentPublishMediaRecord: record, publishMediaPreview: { kind, activeIndex },
+      publishImageCount: kind === "image" ? 2 : 0, publishMediaActiveIndex: 4,
+    });
+    const pending = h.remove();
+    assert.equal(h.calls.length, 0);
+    await Promise.all([pending, h.remove()]);
+    assert.equal(h.confirmations.length, 1);
+    assert.equal(h.confirmations[0].variant, "danger");
+    assert.equal(h.confirmations[0].confirmLabel, "media_remove_everywhere");
+    assert.deepEqual(structuredClone(h.calls), [[null, "remove", {
+      actionId: "publication", channel: "siteWeb", mediaIndex: activeIndex, removalTarget: record,
+      requireExactTarget: true, applyToAllChannels: true,
+    }]]);
+    assert.deepEqual(h.indices, [0]);
+    assert.deepEqual(h.saving, ["saving", "idle"]);
+    assert.equal(h.feedback.at(-1)?.message, "media_remove_all_done");
+    assert.equal(h.feedback.at(-1)?.removed, true);
+    assert.equal(h.feedback.at(-1)?.scope, "actor/account/publication/siteWeb");
+    assert.equal(h.pendingRemoval.current, null);
+  }
+});
+
+test("cancelled or stale removal confirmations cannot start a mutation", async () => {
+  const cancelled = harness({ confirmInrcy: async () => false });
+  await cancelled.remove();
+  const stale = harness();
+  const pending = stale.remove();
+  assert.equal(stale.confirmations.length, 1);
+  // The modal effect clears the pending scope if the item or account changes.
+  stale.pendingRemoval.current = null;
+  await pending;
+  for (const h of [cancelled, stale]) {
+    assert.equal(h.pendingRemoval.current, null);
+    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.indices, []);
+    assert.deepEqual(h.saving, []);
+    assert.deepEqual(h.feedback, []);
+  }
+});
+
+test("busy, read-only, empty and single-channel states do not offer a destructive confirmation", async () => {
+  for (const patch of [{ publishMediaUploadState: "saving" }, { canEditSelectedPublication: false },
+    { preparedChannels: ["siteWeb"] }, { currentPublishMediaRecord: null }, { selectedPreparedAction: null },
+    { activePreviewChannel: null }, { publishMediaPreview: null }]) {
+    const h = harness(patch);
+    await h.remove();
+    assert.deepEqual(h.confirmations, []);
+    assert.deepEqual(h.calls, []);
+  }
+});
+
+test("removal distinguishes updated channels, a scheduled draft, protected destinations and no changes", async () => {
+  for (const scheduled of [false, true]) {
+    const h = harness({
+      scheduledEditSession: scheduled ? { action: { id: "publication" } } : null,
+      savePublishMediaPatch: async () => ({ appliedChannels: ["site_web", "instagram"], unchangedChannels: [],
+        skippedChannels: [{ channel: "bluesky", code: "premium_required" }] }),
+    });
+    await h.remove();
+    assert.equal(h.feedback.at(-1)?.message, scheduled ? "media_remove_all_pending" : "media_remove_all_success");
+    assert.equal(h.feedback.at(-1)?.tone, "success");
+    assert.equal(h.feedback.at(-1)?.skipped, "media_apply_skipped");
+  }
+  const unchanged = harness({ savePublishMediaPatch: async () => ({ appliedChannels: [], unchangedChannels: ["site_web"], skippedChannels: [] }) });
+  await unchanged.remove();
+  assert.equal(unchanged.feedback.at(-1)?.tone, "info");
+  assert.equal(unchanged.feedback.at(-1)?.message, "media_remove_all_unchanged");
+  assert.deepEqual(unchanged.indices, []);
+});
+
+test("failed or unreported removal never advances the preview or reports success", async () => {
+  for (const missingReport of [false, true]) {
+    const h = harness({ savePublishMediaPatch: async () => {
+      if (missingReport) return undefined;
+      throw new Error("media_remove_all_missing");
+    } });
+    await h.remove();
+    assert.equal(h.feedback.at(-1)?.tone, "error");
+    assert.equal(h.feedback.at(-1)?.message, missingReport ? "publish_media_remove_failed" : "media_remove_all_missing");
+    assert.equal(h.feedback.at(-1)?.scope, "actor/account/publication/siteWeb/1");
+    assert.deepEqual(h.indices, []);
+    assert.deepEqual(h.saving, ["saving", "idle"]);
+  }
+});
 
 test("the actual image copy callback adds the selected second image by default instead of replacing existing galleries", async () => {
   const h = harness();

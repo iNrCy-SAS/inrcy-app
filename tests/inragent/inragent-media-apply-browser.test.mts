@@ -42,7 +42,7 @@ function Fixture(){
  const runtimeT=()=>'',locale='fr-FR';
  const i18nT=(key,values={})=>(messages[key]||key).replace(/\\{(\\w+)\\}/g,(_,name)=>values[name]??'{'+name+'}');
  const agentChannelLabel=channel=>({siteWeb:'Site Web',instagram:'Instagram',youtube:'YouTube'}[channel]||channel);
- const setNotice=()=>{},removePublishMedia=()=>{},getLocalizedErrorMessage=error=>error.message;
+ const setNotice=()=>{},removePublishMediaEverywhere=()=>{},getLocalizedErrorMessage=error=>error.message;
  const savePublishMediaPatch=async(media,mutation,options)=>{
   window.copyCalls.push({media,mutation,options});
   await new Promise(resolve=>setTimeout(resolve,80));setVersion(value=>value+1);

@@ -12,7 +12,7 @@ const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 /** Durable identity wins over short-lived preview signatures. Never compare a missing key. */
 export function isSamePublicationMedia(left: Media | null | undefined, right: Media | null | undefined): boolean {
   if (!left || !right) return false;
-  const path = (media: Media) => text(media.storagePath || media.storage_path);
+  const path = (media: Media) => text(media.storagePath || media.storage_path || media.path);
   const bucket = (media: Media) => text(media.bucket || media.bucketName || media.bucket_name);
   if (path(left) && path(right)) return path(left) === path(right)
     && (!bucket(left) || !bucket(right) || bucket(left) === bucket(right));
@@ -20,6 +20,47 @@ export function isSamePublicationMedia(left: Media | null | undefined, right: Me
   if (id(left) && id(right)) return id(left) === id(right);
   const url = (media: Media) => text(media.url || media.publicUrl || media.public_url || media.downloadUrl);
   return Boolean(url(left) && url(left) === url(right));
+}
+
+type ChannelMedia = { images: Media[]; mode: string; video?: Media | null; requiresVideo?: boolean };
+
+// A transformed preview may have its own path. Match the underlying clip.
+function originalClip(media?: Media | null) {
+  const original = media?.originalVideo;
+  return original && typeof original === "object" && !Array.isArray(original) ? original as Media : media;
+}
+
+export function isSamePublicationClip(left?: Media | null, right?: Media | null) {
+  return isSamePublicationMedia(originalClip(left), originalClip(right));
+}
+
+/** Leave unrelated legacy records (including their original metadata) unmodified. */
+export function withoutPublicationMedia(items: unknown[], target: Media) {
+  return items.filter(value => {
+    const item = typeof value === "string" ? { url: value } : value as Media | null;
+    return !isSamePublicationMedia(item, target);
+  });
+}
+
+export function publicationGalleryRemovalPatch(payload: Media, target?: Media | null) {
+  const patch: Media = {};
+  if (!target) return patch;
+  for (const key of ["images", "mediaAssets", "image_assets"]) {
+    const gallery = payload[key];
+    if (Array.isArray(gallery)) patch[key] = withoutPublicationMedia(gallery, target);
+  }
+  return patch;
+}
+
+/** Only the stored source can identify copies. The request is a stale-preview guard. */
+export function publicationRemovalSource<C extends string>(
+  channel: C, current: ChannelMedia, index: number, target?: Media | null,
+) {
+  const video = current.mode === "video";
+  const source = video ? originalClip(current.video) : current.images[index];
+  const matches = Number.isSafeInteger(index) && index >= 0 && current.mode !== "none"
+    && (!video || index === 0) && isSamePublicationMedia(source, video ? originalClip(target) : target);
+  return { channel, video, media: matches ? source : null };
 }
 
 const sameImageEdits = (left: Media | undefined, right: Media | null) =>
@@ -33,10 +74,20 @@ export function planPublicationMediaApplication<C extends string>(args: {
   mediaKind: "image" | "video" | "none";
   operation: "append" | "replace" | "remove";
   index?: number;
-  readChannel: (channel: C) => { images: Media[]; mode: string; video?: Media | null; requiresVideo?: boolean };
+  readChannel: (channel: C) => ChannelMedia;
+  removalSource?: ReturnType<typeof publicationRemovalSource<C>>;
   blockedChannels?: ReadonlyMap<C, PublicationMediaSkipCode>;
 }): PublicationMediaApplication<C> {
   const result: PublicationMediaApplication<C> = { appliedChannels: [], unchangedChannels: [], skippedChannels: [] };
+  const removal = args.removalSource;
+  if (args.operation === "remove" && (removal || args.channels.length > 1)) {
+    const channel = removal?.channel ?? args.channels[0];
+    const denied = args.blockedChannels?.get(channel);
+    if (!removal?.media || !args.channels.includes(channel) || denied) {
+      result.skippedChannels.push({ channel, code: denied ?? "media_slot_missing" });
+      return result;
+    }
+  }
   const index = Number.isFinite(args.index) ? Math.max(0, Math.floor(args.index!)) : 0;
   for (const channel of new Set(args.channels)) {
     let code = args.blockedChannels?.get(channel);
@@ -57,7 +108,11 @@ export function planPublicationMediaApplication<C extends string>(args: {
       unchanged = current.mode === "video" && isSamePublicationMedia(current.video, args.media)
         && JSON.stringify(current.video) === JSON.stringify(args.media);
     } else if (!code && args.operation === "remove") {
-      if (current.mode === "images" && index >= images.length) code = "media_slot_missing";
+      if (removal) {
+        unchanged = removal.video
+          ? current.mode !== "video" || !isSamePublicationClip(current.video, removal.media)
+          : !images.some(image => isSamePublicationMedia(image, removal.media));
+      } else if (current.mode === "images" && index >= images.length) code = "media_slot_missing";
       else unchanged = !images.length && current.mode !== "video";
     }
     if (code) result.skippedChannels.push({ channel, code });

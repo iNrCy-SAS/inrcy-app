@@ -20,6 +20,7 @@ type MediaResponse = Row & { mediaApplication?: PublicationMediaApplication; sav
 const image = (id: string) => ({ id, kind: "image", type: "image/jpeg", url: `https://fixture.invalid/${id}.jpg` });
 const a = image("original"), b = image("second");
 const video = { id: "clip", kind: "video", type: "video/mp4", url: "https://fixture.invalid/clip.mp4" };
+const removeEverywhere = { removeMedia: true, media: null, mediaOperation: "remove", applyToAllChannels: true, removalTarget: b };
 
 function harness(payload: Row, channels: string[], options: { denied?: string[]; missing?: boolean; conflict?: boolean } = {}) {
   let action: Row = { id: "action", automationKey: "publish", actionType: "publication", targetTool: "booster", targetChannels: channels,
@@ -136,4 +137,76 @@ test("all-ineligible, missing ownership and stale revisions cannot report or per
   const blocked = await full.patch(); assert.equal(blocked.status, 409); assert.equal(blocked.body.code, "image_limit"); assert.equal(full.saved.length, 0);
   const missing = harness({}, ["facebook"], { missing: true }); assert.equal((await missing.patch()).status, 404); assert.equal(missing.saved.length, 0);
   const stale = harness({}, ["facebook"]); assert.equal((await stale.patch({ expectedUpdatedAt: "stale" })).status, 409); assert.equal(stale.saved.length, 0);
+});
+
+test("remove everywhere matches the stored image across positions, signatures and duplicates, never a neighbour", async () => {
+  const source = { ...b, bucket: "private", storagePath: "account/image.jpg" };
+  const copy = { ...source, url: "https://fixture.invalid/new-signature", id: "other-id" };
+  const other = { ...source, bucket: "other-account" };
+  const kept = { ...a, originalMetadata: { caption: "Preserved" } };
+  const h = harness({
+    images: [kept, source],
+    imagesByChannel: { site_web: [kept, source], facebook: [copy, kept, copy], instagram: [a, other], gmb: [copy], bluesky: [copy] },
+    mediaModeByChannel: { site_web: "images", facebook: "images", instagram: "images", gmb: "images", youtube_shorts: "video", bluesky: "images" },
+    videoByChannel: { youtube_shorts: video }, publishPayload: { channels: ["site_web", "facebook"], images: [kept, source] },
+  }, ["site_web", "facebook", "instagram", "gmb", "youtube_shorts", "bluesky"], { denied: ["bluesky"] });
+  const request = { ...removeEverywhere, removalTarget: { ...source, url: "https://fixture.invalid/preview" } };
+  const result = await h.patch(request);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.mediaApplication, {
+    appliedChannels: ["site_web", "facebook", "gmb"], unchangedChannels: ["instagram", "youtube_shorts"],
+    skippedChannels: [{ channel: "bluesky", code: "premium_required" }],
+  });
+  assert.deepEqual(h.filters, { id: "action", user_id: "establishment" });
+  for (const payload of [h.saved[0].payload, h.saved[0].payload.publishPayload]) {
+    assert.ok(payload);
+    assert.deepEqual(payload.images, [kept]);
+    assert.deepEqual(payload.imagesByChannel.site_web, [kept]);
+    assert.deepEqual(payload.imagesByChannel.facebook, [kept]);
+    assert.deepEqual(payload.imagesByChannel.instagram, [a, other]);
+    assert.deepEqual(payload.imagesByChannel.bluesky, [copy]);
+    assert.deepEqual(payload.imagesByChannel.gmb, []);
+    assert.equal(payload.mediaModeByChannel.gmb, "none");
+    assert.deepEqual(payload.videoByChannel.youtube_shorts, video);
+  }
+  assert.equal((await h.patch(request)).status, 409);
+  assert.equal(h.saved.length, 1);
+});
+
+test("remove everywhere rejects unknown sources, missing identities, shifted indices and stale revisions before writing", async () => {
+  const h = harness({ imagesByChannel: { site_web: [a, b], facebook: [b, a] } }, ["site_web", "facebook"]);
+  for (const invalid of [{ channel: "instagram" }, { removalTarget: null }, { removalTarget: {} }, { removalTarget: a },
+    { mediaIndex: -1 }, { mediaIndex: null }, { mediaIndex: 1.2 }, { mediaIndex: 2 }, { expectedUpdatedAt: "stale" }]) {
+    assert.equal((await h.patch({ ...removeEverywhere, ...invalid })).status, 409);
+  }
+  assert.equal(h.saved.length, 0);
+  const denied = harness({ imagesByChannel: { bluesky: [a, b], facebook: [b] } }, ["bluesky", "facebook"], { denied: ["bluesky"] });
+  assert.equal((await denied.patch(removeEverywhere)).status, 403);
+  assert.equal(denied.saved.length, 0);
+  assert.equal((await h.patch({ ...removeEverywhere, removalTarget: undefined, applyToAllChannels: false })).status, 200);
+  assert.deepEqual(h.saved[0].payload.imagesByChannel.site_web.map(item => item.id), [a.id]);
+  assert.deepEqual(h.saved[0].payload.imagesByChannel.facebook, [b, a]);
+});
+
+test("remove everywhere follows the original video behind a variant and keeps other videos and images", async () => {
+  const independent = { ...video, id: "other", url: "https://fixture.invalid/independent.mp4" };
+  const h = harness({
+    video, videoAsset: video, videoKey: "old",
+    videoByChannel: { youtube_shorts: independent },
+    imagesByChannel: { instagram: [a] },
+    mediaModeByChannel: { site_web: "video", facebook: "video", youtube_shorts: "video", instagram: "images" },
+    publishPayload: { video, videoAsset: video, videoKey: "old" },
+  }, ["site_web", "facebook", "youtube_shorts", "instagram"]);
+  const result = await h.patch({ ...removeEverywhere, mediaIndex: 0, removalTarget: { ...independent, originalVideo: video } });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.mediaApplication?.appliedChannels, ["site_web", "facebook"]);
+  for (const payload of [h.saved[0].payload, h.saved[0].payload.publishPayload]) {
+    assert.ok(payload);
+    assert.equal(payload.mediaModeByChannel.site_web, "none");
+    assert.equal(payload.videoByChannel.facebook, null);
+    assert.deepEqual(payload.videoByChannel.youtube_shorts, independent);
+    assert.deepEqual(payload.imagesByChannel.instagram, [a]);
+    assert.equal(payload.video, null);
+    assert.equal(payload.videoKey, null);
+  }
 });

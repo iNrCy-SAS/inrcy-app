@@ -466,7 +466,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                                  type=\"button\"\n                                  className={styles.publishInlineMediaOpen}\n                                  onClick={() =>\n                                    setPublishMediaPreviewO",
+    "sourceAnchor": "className={styles.publishInlineMediaOpen}",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -478,7 +478,7 @@
     ],
     "testAnchor": "the actual scheduled editor hook keeps channel options media navigation and owned selection within the active session",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:5bc539cb991e54f5:1"
+      "app/dashboard/agent/AgentClient.tsx#button:2e9d0493ec65c059:1"
     ],
     "notes": "UI locale Basic uniquement sous scheduledEditSession et droits natifs. Ouvrir/fermer le média natif, choisir un index existant/précédent/suivant, ou apply_to_all explicitement demandé ; le readback du payload local vérifie les modifications exactes. Compte/acteur/source/canal/révision et rendu contrôlés ; ne publie ni ne persiste un Agent. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -1207,12 +1207,12 @@
   },
   {
     "id": "history-plan-9f440d7c9497f2b6",
-    "label": "Planning manuel — button (7612)",
+    "label": "Retoucher l’image de ce canal dans iNrStudio",
     "domain": "navigation",
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={styles.publishMediaRetouchButton}\n                          onClick={() => void openPublishImageInStudio(\"retouch\")}\n                          disabled={publishMediaUploadState === \"saving\"}>\n               ",
+    "sourceAnchor": "onClick={() => void openPublishImageInStudio(\"retouch\")}",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -1224,7 +1224,7 @@
     ],
     "testAnchor": "the actual scheduled Studio handoffs clean a stale prepared transfer before opening any source in another scope",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:976b15f1d165f4e7:1"
+      "app/dashboard/agent/AgentClient.tsx#button:c73f211b9a121e79:1"
     ],
     "notes": "UI locale Basic uniquement sous scheduledEditSession et droits natifs. select studio_generate/studio_modify/studio_retouch ouvre uniquement la bonne session Studio et son média exact ; garde crédits/compatibilité, nettoie un transfert tardif hors compte/source. Aucun job généré, quota consommé ou consentement déduit par cette ouverture. Compte/acteur/source/canal/révision et rendu contrôlés ; ne publie ni ne persiste un Agent. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -1401,12 +1401,12 @@
   },
   {
     "id": "history-plan-6241807ba45c2eda",
-    "label": "Supprimer cette image",
+    "label": "Supprimer le média de ce canal",
     "domain": "schedule",
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                onClick={removePublishMedia}\n                disabled={\n                  publishMediaUploadState === \"saving\" ||\n                  !publishMediaPreview?.url\n                }\n          ",
+    "sourceAnchor": "onClick={removePublishMedia}",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationAction",
@@ -1420,7 +1420,7 @@
     ],
     "testAnchor": "Basic manual schedule text/media edits use signed previews, native CAS and owned assets without publishing",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:7354023a0d2c0435:1"
+      "app/dashboard/agent/AgentClient.tsx#button:aae8557f026a8303:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. L’outil dédié peut remplacer/ajouter/retirer un média possédé par canal ; le fichier local reste un choix personnel et l’application à tous les canaux n’est pas déduite. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -1433,7 +1433,7 @@
       "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts",
       "lib/publicationMediaApplication.ts"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onClick={() => void applyCurrentPublishMediaEverywhere(\"replace\")}\n                  disabled={Boolean(publishMediaApplyDisabledReason)}\n                  title={i18nT(\"replace_media_everywhere_help\")}\n                >\n                  {i18nT(\"replace_media_everywhere\", { position: publishMediaPreview.activeIndex + 1 })}\n                </button>",
+    "sourceAnchor": "onClick={() => void applyCurrentPublishMediaEverywhere(\"replace\")}",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -1460,7 +1460,7 @@
       "app/dashboard/agent/_lib/agent.schedule.ts",
       "lib/publicationMediaApplication.ts"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                onClick={() => void applyCurrentPublishMediaEverywhere()}\n                disabled={Boolean(publishMediaApplyDisabledReason)}\n                title={i18nT(publishMediaPreview?.kind === \"image\" ? \"apply_media_everywhere_help\" : \"replace_video_everywhere_help\")}\n              >\n                {i18nT(publishMediaPreview?.kind === \"image\" ? \"apply_media_everywhere\" : \"replace_video_everywhere\")}\n              </button>",
+    "sourceAnchor": "onClick={() => void applyCurrentPublishMediaEverywhere()}",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -1472,7 +1472,7 @@
     ],
     "testAnchor": "the actual scheduled editor hook keeps channel options media navigation and owned selection within the active session",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:436defae5fa40a7e:1"
+      "app/dashboard/agent/AgentClient.tsx#button:dd1eabf0ac3e03ae:1"
     ],
     "notes": "UI locale Basic sous scheduledEditSession et droits natifs seulement. La sélection apply_to_all copie l’image affichée par ajout idempotent, ou remplace par la vidéo affichée ; elle ne remplace jamais implicitement une vidéo par une image. Portée limitée aux canaux compatibles de la publication consultée. Le readback vérifie la signature exacte du brouillon local, sans enregistrement ni publication. Les motifs de canaux conservés restent affichés ; le succès local demande d’enregistrer la programmation. Compte, acteur, canal et révision contrôlés. Le choix distinct de remplacement d’image reste humain.",
     "additionalProofs": [
@@ -1481,6 +1481,65 @@
         "testAnchor": "the actual image copy callback adds the selected second image by default instead of replacing existing galleries"
       }
     ]
+  },
+  {
+    "id": "history-plan-c55769e371b1045e",
+    "label": "Supprimer partout dans cette publication",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts",
+      "lib/publicationMediaApplication.ts",
+      "app/dashboard/agent/_lib/agent.schedule.ts",
+      "app/api/agent/actions/route.ts"
+    ],
+    "sourceAnchor": "onClick={() => void removePublishMediaEverywhere()}",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "testFiles": [
+      "tests/inragent/inragent-media-modal-layout-browser.test.mts"
+    ],
+    "testAnchor": "the full iNrAgent media dialog fits desktop before and after a partial success and keeps actions reachable on mobile",
+    "controlIds": [
+      "app/dashboard/agent/AgentClient.tsx#button:c55769e371b1045e:1"
+    ],
+    "notes": "Le professionnel choisit le média et confirme son retrait de tous les canaux où il apparaît dans la publication ouverte. Les autres médias et la médiathèque restent intacts. Pour une programmation, il reste à enregistrer les changements.",
+    "handoffReason": "La suppression multicanal nécessite le choix explicite de la personne et la confirmation du dialogue. Le contrôle de retrait individuel ne réalise pas cette opération.",
+    "additionalProofs": [
+      {
+        "file": "tests/inragent/inragent-apply-media-choice-runtime.test.mts",
+        "testAnchor": "remove everywhere confirms once and submits only the visible image or video on the current publication"
+      }
+    ]
+  },
+  {
+    "id": "history-plan-08db2a479a92c9ea",
+    "label": "Consulter les formats et limites du média",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts"
+    ],
+    "sourceAnchor": "<summary>{i18nT(\"media_upload_details\")}</summary>",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "testFiles": [
+      "tests/inragent/inragent-media-modal-layout-browser.test.mts"
+    ],
+    "testAnchor": "the full iNrAgent media dialog fits desktop before and after a partial success and keeps actions reachable on mobile",
+    "controlIds": [
+      "app/dashboard/agent/AgentClient.tsx#summary:08db2a479a92c9ea:1"
+    ],
+    "notes": "Une fois le média ouvert, le professionnel déplie Formats et limites pour consulter les formats acceptés et les seuils d’optimisation.",
+    "handoffReason": "Ce volet natif se déplie directement dans la modale. Le contrôle assistant permet d’ouvrir le média de la programmation."
   },
   {
     "id": "history-plan-fd2875227d89cbf7",

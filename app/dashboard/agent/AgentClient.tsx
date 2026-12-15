@@ -731,6 +731,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   >("idle");
   const [publishMediaApplyFeedback, setPublishMediaApplyFeedback] = useState<{
     scope: string;
+    removed?: boolean;
     tone: "success" | "info" | "error";
     message: string;
     skipped?: string;
@@ -1773,8 +1774,17 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         : preparedChannels.length < 2
           ? i18nT("media_apply_single_channel")
           : null;
+  // After removal the gallery points to another item, or is empty.
+  const publishMediaRemovalScope = JSON.stringify([
+    actorUserId, activeAccountId, selectedPreparedAction?.id, activePreviewChannel,
+  ]);
   const visiblePublishMediaApplyFeedback =
-    publishMediaApplyFeedback?.scope === publishMediaApplyScope ? publishMediaApplyFeedback : null;
+    publishMediaApplyFeedback?.scope === (publishMediaApplyFeedback?.removed ? publishMediaRemovalScope : publishMediaApplyScope)
+      ? publishMediaApplyFeedback : null;
+  const pendingRemoval = useRef<string | null>(null);
+  useEffect(() => {
+    pendingRemoval.current = null;
+  }, [publishMediaApplyScope, publishMediaPreviewOpen, canEditSelectedPublication]);
 
   const publishParagraphs = isPublishView
     ? publishPostParagraphs(
@@ -2781,6 +2791,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     mutation: PublishMediaMutation = media ? "replace" : "remove",
     options: {
       applyToAllChannels?: boolean;
+      removalTarget?: Record<string, unknown>;
       actionId?: string;
       channel?: ChannelKey;
       mediaIndex?: number;
@@ -2808,8 +2819,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       }
       const mediaApplication = planScheduledEditPublishMedia(
         scheduledEditSession.action, targetChannel, media, targetMediaIndex, mutation,
-        options.applyToAllChannels ? preparedChannels : []
+        options.applyToAllChannels ? preparedChannels : [], options.removalTarget
       );
+      if (options.removalTarget && !mediaApplication.appliedChannels.length) {
+        throw new Error(i18nT("media_remove_all_missing"));
+      }
       if (!options.applyToAllChannels && !mediaApplication.appliedChannels.length && mediaApplication.skippedChannels.length) {
         throw new Error(i18nT(`media_apply_skip_${mediaApplication.skippedChannels[0].code}`));
       }
@@ -2820,7 +2834,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           media,
           targetMediaIndex,
           mutation,
-          options.applyToAllChannels ? preparedChannels : []
+          options.applyToAllChannels ? preparedChannels : [], options.removalTarget
         )
       );
       return mediaApplication;
@@ -2838,6 +2852,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         removeMedia: media === null,
         mediaOperation: mutation,
         mediaIndex: targetMediaIndex,
+        removalTarget: options.removalTarget,
         applyToAllChannels: options.applyToAllChannels === true,
       }),
     });
@@ -2847,8 +2862,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     )) as {
       action?: AgentPreparedAction;
       error?: string;
+      code?: string;
       mediaApplication?: PublicationMediaApplication;
     };
+
+    if (options.removalTarget && payload?.code === "media_slot_missing") {
+      throw new Error(i18nT("media_remove_all_missing"));
+    }
 
     if (
       !response.ok ||
@@ -3374,6 +3394,60 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       showNotice(i18nT("publish_media_removed"));
     } catch {
       showNotice(i18nT("publish_media_remove_failed"));
+    } finally {
+      setPublishMediaUploadState("idle");
+    }
+  }
+
+  async function removePublishMediaEverywhere() {
+    if (!selectedPreparedAction || !activePreviewChannel || !currentPublishMediaRecord ||
+      !publishMediaPreview || !canEditSelectedPublication || preparedChannels.length < 2 ||
+      publishMediaUploadState === "saving" || pendingRemoval.current !== null) return;
+
+    pendingRemoval.current = publishMediaApplyScope;
+    const confirmed = await confirmInrcy({
+      title: i18nT("media_remove_all_title"),
+      message: i18nT("media_remove_all_confirm"),
+      confirmLabel: i18nT("media_remove_everywhere"),
+      cancelLabel: i18nT("annuler_49ba3292"),
+      variant: "danger",
+    });
+    if (pendingRemoval.current !== publishMediaApplyScope) return;
+    pendingRemoval.current = null;
+    if (!confirmed) return;
+
+    setPublishMediaUploadState("saving");
+    setNotice(null);
+    try {
+      const result = await savePublishMediaPatch(null, "remove", {
+        actionId: selectedPreparedAction.id,
+        channel: activePreviewChannel,
+        mediaIndex: publishMediaPreview.activeIndex,
+        removalTarget: currentPublishMediaRecord,
+        requireExactTarget: true,
+        applyToAllChannels: true,
+      });
+      if (!result) throw new Error(i18nT("publish_media_remove_failed"));
+      const count = result.appliedChannels.length;
+      const label = (channel: string) => agentChannelLabel(apiChannelToUi[channel] || channel as ChannelKey, runtimeT);
+      if (count) setPublishMediaActiveIndex(Math.max(0, Math.min(publishMediaPreview.activeIndex, publishImageCount - 2)));
+      setPublishMediaApplyFeedback({
+        scope: publishMediaRemovalScope,
+        removed: true,
+        tone: count ? "success" : "info",
+        message: count ? i18nT(scheduledEditSession ? "media_remove_all_pending"
+          : count === 1 ? "media_remove_all_done" : "media_remove_all_success", {
+            count, channels: result.appliedChannels.map(label).join(", "),
+          }) : i18nT("media_remove_all_unchanged"),
+        skipped: result.skippedChannels.length ? i18nT("media_apply_skipped", {
+          channels: result.skippedChannels.map(item => `${label(item.channel)} (${i18nT(`media_apply_skip_${item.code}`)})`).join(", "),
+        }) : undefined,
+      });
+    } catch (error) {
+      setPublishMediaApplyFeedback({
+        scope: publishMediaApplyScope, tone: "error",
+        message: getLocalizedErrorMessage(error, locale, i18nT("publish_media_remove_failed")),
+      });
     } finally {
       setPublishMediaUploadState("idle");
     }
@@ -6413,9 +6487,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                 <button
                                   type="button"
                                   className={styles.publishInlineMediaOpen}
-                                  onClick={() =>
-                                    setPublishMediaPreviewOpen(true)
-                                  }
+                                  onClick={() => {
+                                    setPublishMediaApplyFeedback(null);
+                                    setPublishMediaPreviewOpen(true);
+                                  }}
                                   aria-label={i18nT("manage_media")}
                                   title={i18nT("manage_media")}
                                 >
@@ -7843,9 +7918,35 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               </div>
 
               <aside className={styles.publishMediaControls}>
-                <small className={styles.publishMediaFilename} title={publishMediaPreview?.name}>
-                  {publishMediaPreview?.name || i18nT("aucun_media_c1858e25")}
-                </small>
+                <div className={styles.publishMediaSourceHeader}>
+                  <strong className={styles.publishMediaFilename} title={publishMediaPreview?.name}>
+                    {publishMediaPreview?.name || i18nT("aucun_media_c1858e25")}
+                  </strong>
+                  {publishMediaPreview?.kind === "image" ? (
+                    <span title={i18nT(publishImageLimitReached ? "media_images_saved_max"
+                      : publishImageCount === 1 ? "media_image_saved_channel" : "media_images_saved_channel",
+                      { count: publishImageCount, max: publishImageMaxCount })}>
+                      {i18nT("media_image_count", { count: publishImageCount, max: publishImageMaxCount })}
+                    </span>
+                  ) : publishMediaPreview?.kind === "video" ? (
+                    <span title={i18nT("video_preparee_pour_ce_canal_4350728f")}>{i18nT("media_video")}</span>
+                  ) : null}
+                </div>
+                <div className={styles.publishMediaSectionHeader}>
+                  <svg aria-hidden viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5" /></svg>
+                  <h3>{i18nT("media_this_channel")}</h3>
+                  <details className={styles.publishMediaSourceNote}>
+                    <summary>{i18nT("media_upload_details")}</summary>
+                    <small>
+                      {INR_MEDIA_IMAGE_FORMATS_LABEL} · {INR_MEDIA_VIDEO_FORMATS_LABEL}<br />
+                      {i18nT("media_source_jusqu_a_300_mo_04468d50")}{" "}
+                      {INR_MEDIA_IMAGE_MAX_MB_LABEL}{" "}
+                      {i18nT("pour_une_image_ou_5647eac3")}{" "}
+                      {INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL}{" "}
+                      {i18nT("pour_une_video_021e8484")}
+                    </small>
+                  </details>
+                </div>
                 <div className={styles.publishMediaImageActions}>
                   {publishMediaAdaptationPreview?.userEditable && publishMediaPreview?.url ? (
                     publishMediaPreview.kind === "image" ? (
@@ -7858,8 +7959,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         </button>
                         <button type="button" className={styles.publishMediaRetouchButton}
                           onClick={() => void openPublishImageInStudio("retouch")}
+                          title={publishMediaRetouchLabel}
                           disabled={publishMediaUploadState === "saving"}>
-                          <span aria-hidden>{publishMediaRetouchIcon}</span>{publishMediaRetouchLabel}
+                          <svg aria-hidden viewBox="0 0 24 24"><path d="m3 18 12-12 3 3L6 21Zm9-9 3 3M5 3v6M2 6h6M19 14v6m-3-3h6M20 2v3m-1.5-1.5h3" /></svg>
+                          {i18nT("media_edit_short")}
                         </button>
                       </>
                     ) : (
@@ -7881,28 +7984,6 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   ? <p role="status">{manualStudioCreditHelp}</p> : null}
 
             <div className={styles.publishMediaSourcePanel}>
-              <div className={styles.publishMediaSourceHeader}>
-                <span>
-                  {publishMediaPreview?.kind === "image"
-                    ? publishImageLimitReached
-                      ? i18nT("media_images_saved_max", {
-                          count: publishImageCount,
-                          max: publishImageMaxCount,
-                        })
-                      : publishImageCount === 1
-                      ? i18nT("media_image_saved_channel", {
-                          count: publishImageCount,
-                          max: publishImageMaxCount,
-                        })
-                      : i18nT("media_images_saved_channel", {
-                          count: publishImageCount,
-                          max: publishImageMaxCount,
-                        })
-                    : publishMediaPreview?.kind === "video"
-                    ? i18nT("video_preparee_pour_ce_canal_4350728f")
-                    : i18nT("media_enregistre_pour_ce_canal_a6dcb15c")}
-                </span>
-              </div>
               <input
                 id="agent-publish-media-image"
                 type="file"
@@ -8023,13 +8104,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 </label>
                 ) : null}
               </div>
-              <small className={styles.publishMediaSourceNote}>
-                {i18nT("media_source_jusqu_a_300_mo_04468d50")}{" "}
-                {INR_MEDIA_IMAGE_MAX_MB_LABEL}{" "}
-                {i18nT("pour_une_image_ou_5647eac3")}{" "}
-                {INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL}{" "}
-                {i18nT("pour_une_video_021e8484")}{" "}
-              </small>
+              <button
+                type="button"
+                className={styles.publishMediaDelete}
+                onClick={removePublishMedia}
+                disabled={!canEditSelectedPublication || publishMediaUploadState === "saving" || !publishMediaPreview?.url}
+              >
+                <svg aria-hidden viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7" /></svg>
+                {i18nT("media_remove_here")}
+              </button>
             </div>
 
             <MediaLibraryPickerModal
@@ -8061,17 +8144,22 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
             />
 
             <div className={styles.modalActions}>
+              <div className={styles.publishMediaSectionHeader}>
+                <svg aria-hidden viewBox="0 0 24 24"><circle cx="6" cy="12" r="3" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" /></svg>
+                <h3>{i18nT("media_all_channels")}</h3>
+                <small className={styles.publishMediaApplyHelp} title={publishMediaApplyDisabledReason || i18nT("media_apply_publication_scope")}>
+                  {i18nT("media_publication_scope_short")}
+                </small>
+              </div>
               <button
                 type="button"
-                onClick={removePublishMedia}
-                disabled={
-                  publishMediaUploadState === "saving" ||
-                  !publishMediaPreview?.url
-                }
+                className={styles.publishMediaApply}
+                onClick={() => void applyCurrentPublishMediaEverywhere()}
+                disabled={Boolean(publishMediaApplyDisabledReason)}
+                title={i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere_help" : "replace_video_everywhere_help")}
               >
-                {publishMediaPreview?.count && publishMediaPreview.count > 1
-                  ? i18nT("supprimer_cette_image_785aa49a")
-                  : i18nT("supprimer_le_media_eb76b6ba")}
+                <svg aria-hidden viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3"/></svg>
+                {i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere" : "replace_video_everywhere")}
               </button>
               {publishMediaPreview?.kind === "image" ? (
                 <button
@@ -8080,32 +8168,47 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   disabled={Boolean(publishMediaApplyDisabledReason)}
                   title={i18nT("replace_media_everywhere_help")}
                 >
+                  <svg aria-hidden viewBox="0 0 24 24"><path d="m16 2 4 4-4 4m4-4H8a4 4 0 0 0-4 4m4 12-4-4 4-4m-4 4h12a4 4 0 0 0 4-4"/></svg>
                   {i18nT("replace_media_everywhere", { position: publishMediaPreview.activeIndex + 1 })}
                 </button>
               ) : null}
               <button
                 type="button"
-                onClick={() => void applyCurrentPublishMediaEverywhere()}
+                className={styles.publishMediaDelete}
+                data-testid="agent-media-remove-all"
+                onClick={() => void removePublishMediaEverywhere()}
                 disabled={Boolean(publishMediaApplyDisabledReason)}
-                title={i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere_help" : "replace_video_everywhere_help")}
+                title={i18nT("media_remove_all_confirm")}
               >
-                {i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere" : "replace_video_everywhere")}
+                <svg aria-hidden viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7" /></svg>
+                {i18nT("media_remove_everywhere")}
               </button>
             </div>
-            <small className={styles.publishMediaApplyHelp}>
-              {publishMediaApplyDisabledReason || i18nT("media_apply_publication_scope")}
-            </small>
-            {visiblePublishMediaApplyFeedback ? (
+            <div className={styles.publishMediaFeedbackSlot}>
+            {visiblePublishMediaApplyFeedback && (!publishMediaApplyDisabledReason || visiblePublishMediaApplyFeedback.removed || visiblePublishMediaApplyFeedback.tone === "error") ? (
               <div
                 className={styles.publishMediaApplyFeedback}
                 data-tone={visiblePublishMediaApplyFeedback.tone}
                 role={visiblePublishMediaApplyFeedback.tone === "error" ? "alert" : "status"}
                 aria-live="polite"
               >
-                <strong>{visiblePublishMediaApplyFeedback.message}</strong>
+                <strong>
+                  {visiblePublishMediaApplyFeedback.tone === "success" ? (
+                    <svg aria-hidden viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg>
+                  ) : null}
+                  {visiblePublishMediaApplyFeedback.message}
+                </strong>
                 {visiblePublishMediaApplyFeedback.skipped ? <small>{visiblePublishMediaApplyFeedback.skipped}</small> : null}
               </div>
+            ) : publishMediaApplyDisabledReason ? (
+              <small className={styles.publishMediaApplyHelp}>{publishMediaApplyDisabledReason}</small>
+            ) : preparedChannels.length > 1 ? (
+              <div className={styles.publishMediaChannels}>
+                <strong>{i18nT("media_channel_count", { count: preparedChannels.length })}</strong>
+                {preparedChannels.map(channel => <span key={channel}>{agentChannelLabel(channel, runtimeT)}</span>)}
+              </div>
             ) : null}
+            </div>
               </aside>
             </div>
           </section>

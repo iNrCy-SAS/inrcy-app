@@ -12021,10 +12021,6 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 }
 
 /* iNrAgent Publier — modale média depuis l'œil du bloc Média */
-.publishMediaModal {
-  max-width: min(92vw, 760px) !important;
-}
-
 .publishMediaEmpty {
   min-height: 180px;
   display: grid;
@@ -12060,26 +12056,6 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   transform: translateY(-1px);
   border-color: rgba(125, 211, 252, 0.42);
   background: rgba(15, 23, 42, 0.62);
-}
-
-/* Étape 26 — iNrAgent média : adaptation automatique par canal */
-
-/* Étape 29 — iNrAgent média : fenêtre plus courte + choix direct comme Booster */
-.publishMediaModal {
-  max-width: min(92vw, 720px) !important;
-  max-height: min(78dvh, 720px);
-  overflow: auto;
-}
-
-.publishMediaModal .publishMediaEmpty {
-  min-height: 130px;
-  max-height: 180px;
-}
-
-.publishMediaModal .attachmentUploadBox {
-  margin-top: 12px;
-  padding: 14px;
-  gap: 10px;
 }
 
 .publishMediaActionButtons {
@@ -12194,22 +12170,27 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 }
 
 /* iNrAgent média : modale de gestion et accès directs à iNrStudio */
-.publishMediaModal {
-  width: min(96vw, 1120px);
-  max-width: min(96vw, 1120px) !important;
-  max-height: 90dvh;
+.settingsModal.publishMediaModal:not(.helpModal) {
+  --media-gap: clamp(8px, calc(3.2dvh - 12px), 24px);
+  --media-button-height: clamp(40px, 6.55dvh, 76px);
+  --media-pad: clamp(12px, 1.15vw, 24px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 18px;
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--media-gap);
+  padding: var(--media-pad);
+  overflow: hidden !important;
 }
 
-.publishMediaModal .modalClose {
+.settingsModal.publishMediaModal:not(.helpModal) .modalClose {
+  top: var(--media-pad);
+  right: var(--media-pad);
   z-index: 5;
 }
 
 .publishMediaModalHeader {
   display: flex;
+  min-height: 34px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -12263,16 +12244,16 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 
 .publishMediaWorkspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) clamp(398px, 41%, 720px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(10px, 1.1vw, 24px);
   min-height: 0;
-  height: min(68dvh, 640px);
 }
 
 .publishMediaPreviewColumn {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--media-gap);
   min-width: 0;
   min-height: 0;
 }
@@ -12280,19 +12261,42 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 .publishMediaControls {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--media-gap);
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 2px 3px;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(28, 48, 92, .62), rgba(7, 16, 40, .79));
+  border: 1px solid rgba(148, 181, 250, .24);
+  padding: calc(var(--media-gap) * 1.45) clamp(14px, 1.65vw, 36px);
+  color: #f5f8ff;
+}
+
+.publishMediaControls > * {
+  flex: none;
+  min-width: 0;
+}
+
+.publishMediaControls svg {
+  width: 1.28em;
+  height: 1.28em;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
 }
 
 .publishMediaFilename {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #b8c6e8;
-  font-size: 13px;
+  color: #f0f5ff;
+  font-size: clamp(16px, 1.3vw, 23px);
+  line-height: 1.35;
+  font-weight: 720;
 }
 
 .publishMediaCarouselControls {
@@ -12319,6 +12323,11 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 .publishMediaCarouselControls button svg {
   width: 18px;
   height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 .publishMediaVisual {
@@ -12327,7 +12336,7 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   height: 100%;
   overflow: hidden;
   border-radius: 18px;
-  background: rgba(2, 6, 23, 0.66);
+  background: radial-gradient(ellipse at 50% 50%, #435779 0%, #233451 62%, #101d38 97%);
   border: 1px solid rgba(96, 165, 250, 0.2);
 }
 
@@ -12353,8 +12362,9 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   justify-self: stretch;
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: min(var(--media-gap), 12px);
   margin-top: 0;
 }
 
@@ -12451,12 +12461,12 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   cursor: wait;
 }
 
-.publishMediaSourcePanel {
+.publishMediaSourcePanel,
+.publishMediaControls .modalActions {
   display: grid;
-  gap: 12px;
+  gap: var(--media-gap);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: 14px 0;
-  border-top: 1px solid rgba(148, 163, 255, 0.18);
 }
 
 .publishMediaSourcePanel input {
@@ -12465,83 +12475,172 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 
 .publishMediaSourceHeader {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-bottom: var(--media-gap);
+  border-bottom: 1px solid rgba(174, 193, 244, .28);
 }
 
-.publishMediaSourceHeader strong {
-  color: #fff;
-  font-weight: 950;
+.publishMediaSourceHeader span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .publishMediaSourceHeader span,
-.publishMediaSourceNote {
-  color: rgba(226, 242, 255, 0.66);
-  font-size: 12px;
-  font-weight: 750;
+.publishMediaSourceNote,
+.publishMediaApplyHelp {
+  color: #c4d2ec;
+  font-size: clamp(12px, .92vw, 16px);
+  font-weight: 500;
   line-height: 1.4;
+}
+
+.publishMediaSectionHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  position: relative;
+}
+
+.publishMediaSectionHeader h3 {
+  font-size: clamp(15px, 1.18vw, 22px);
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0;
+  color: #fff;
+}
+
+.publishMediaSectionHeader > svg {
+  color: #c1d5ff;
+}
+
+.publishMediaApplyHelp,
+.publishMediaSourceNote {
+  margin-left: auto;
+}
+
+.publishMediaSourceNote summary {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.publishMediaSourceNote small {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto;
+  background: #16284c;
+  border: 1px solid #536a98;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 12px 30px #040d2399;
+  color: #f2f6ff;
+  font-size: 13px;
+  z-index: 2;
 }
 
 .publishMediaSourcePanel .publishMediaActionButtons {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.publishMediaSourcePanel .publishMediaActionButtons label,
-.publishMediaSourcePanel .publishMediaActionButtons button {
-  min-width: 0;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  text-align: center;
-  background: rgba(99, 102, 241, 0.16);
-  border: 1px solid rgba(125, 211, 252, 0.3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  gap: min(var(--media-gap), 12px);
 }
 
 .publishMediaSourcePanel .publishMediaActionButtons span[aria-hidden] {
   font-size: 18px;
 }
 
-.publishMediaSourcePanel .publishMediaActionButtons svg {
-  width: 18px;
-  height: 18px;
+.publishMediaSourcePanel .publishMediaActionButtons strong {
+  font: inherit;
 }
 
 .publishMediaControls .modalActions {
-  display: grid;
-  gap: 10px;
-  margin: 0;
+  border-top: 1px solid rgba(174, 193, 244, .28);
+  padding: calc(var(--media-gap) * 1.5) 0 0;
+  margin-top: calc(var(--media-gap) * .5);
 }
 
+.publishMediaControls .publishMediaImageActions button,
+.publishMediaControls .publishMediaActionButtons :is(button, label),
+.publishMediaControls .publishMediaSourcePanel > button,
 .publishMediaControls .modalActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, .5vw, 10px);
   min-width: 0;
-  min-height: 40px;
-  padding: 8px 12px;
-  font-size: 13px;
+  min-height: var(--media-button-height);
+  padding: 6px 5px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 680;
+  font-size: clamp(13px, 1.02vw, 18px);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.publishMediaApplyHelp {
-  color: #cbd5e1;
-  line-height: 1.5;
+.publishMediaControls .modalActions button,
+.publishMediaControls .publishMediaActionButtons :is(button, label) {
+  background: rgba(74, 96, 159, .16);
+  border: 1px solid #697eaf;
+  color: #f4f7ff;
+}
+
+.publishMediaControls .modalActions .publishMediaApply {
+  background: linear-gradient(105deg, #255de8, #763be6);
+  border-color: #8394ff;
+}
+
+.publishMediaControls .publishMediaSourcePanel .publishMediaDelete,
+.publishMediaControls .modalActions .publishMediaDelete {
+  border: 1px solid #f08295;
+  color: #ff9ca9;
+  background: rgba(220, 75, 96, .07);
+}
+
+.publishMediaControls button:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+
+.publishMediaControls button:disabled {
+  cursor: not-allowed;
+  opacity: .52;
+}
+
+/* Feedback occupies the same space before and after the operation. */
+.publishMediaFeedbackSlot {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  flex: 1 0 88px;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 2px;
 }
 
 .publishMediaApplyFeedback {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 4px;
+  padding: 9px 12px;
   border: 1px solid rgba(125, 211, 252, 0.4);
   border-radius: 12px;
   background: rgba(14, 116, 144, 0.16);
   color: #e0f2fe;
-  line-height: 1.5;
+  font-size: clamp(13px, .98vw, 17px);
+  line-height: 1.32;
   overflow-wrap: anywhere;
+}
+
+.publishMediaApplyFeedback strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.publishMediaApplyFeedback strong svg {
+  color: #76f4bf;
 }
 
 .publishMediaApplyFeedback[data-tone="success"] {
@@ -12561,76 +12660,102 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   font-size: 12px;
 }
 
-.publishMediaSourcePanel .publishMediaActionButtons strong {
-  color: #fff;
-  font-size: 13px;
-  font-weight: 950;
-  line-height: 1.1;
+.publishMediaChannels {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: clamp(12px, .92vw, 15px);
+  line-height: 1.4;
+  color: #becde9;
 }
 
-.publishMediaSourcePanel .publishMediaActionButtons small {
-  color: rgba(239, 246, 255, 0.72);
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1.15;
+.publishMediaChannels strong {
+  color: #f0f5ff;
 }
 
-@media (max-width: 760px) {
-  .publishMediaModalHeader,
-  .publishMediaSourceHeader {
-    flex-direction: column;
-    align-items: flex-start;
+.publishMediaChannels span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.publishMediaChannels span::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #88a6dd;
+}
+
+@media (max-width: 1100px) {
+  .settingsModal.publishMediaModal:not(.helpModal) {
+    --media-gap: clamp(7px, calc(3dvh - 14px), 19px);
+    --media-button-height: clamp(38px, 5.9dvh, 64px);
+  }
+  .publishMediaSourcePanel .publishMediaActionButtons:has(label) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .publishMediaControls .publishMediaImageActions button,
+  .publishMediaControls .publishMediaActionButtons :is(button, label) {
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait), (max-width: 600px) {
+  .settingsModal.publishMediaModal:not(.helpModal) {
+    --media-gap: 7px;
+    --media-pad: 8px;
+    --media-button-height: 38px;
+    overflow-y: auto !important;
+  }
+
+  .publishMediaModal .publishMediaModalHeader h2 {
+    font-size: 16px;
   }
 
   .publishMediaModalHeader {
-    padding-right: 48px;
+    gap: 6px;
+    padding-right: 40px;
   }
 
   .publishMediaStatusPill {
-    align-self: flex-start;
-    margin-top: 2px;
-  }
-
-  .publishMediaModal {
-    overflow-y: auto;
+    padding: 5px 8px;
   }
 
   .publishMediaWorkspace {
-    grid-template-columns: 1fr;
-    height: auto;
-    gap: 18px;
-  }
-
-  .publishMediaPreviewColumn {
-    height: min(48dvh, 440px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 1fr) auto;
+    gap: var(--media-gap);
   }
 
   .publishMediaControls {
+    padding: 9px;
     overflow: visible;
   }
 
-  .publishMediaVisual {
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
+  .publishMediaControls .publishMediaSectionHeader {
+    gap: 2px 5px;
   }
 
-  .publishMediaModal .publishMediaVisual img,
-  .publishMediaModal .publishMediaVisual video {
-    width: 100% !important;
-    max-width: 100% !important;
-    height: 100% !important;
-    max-height: 100%;
-    object-fit: contain;
+  .publishMediaControls .publishMediaSectionHeader h3 {
+    font-size: 14px;
   }
 
-  .publishMediaSourcePanel .publishMediaActionButtons {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .publishMediaControls .publishMediaApplyHelp {
+    font-size: 11px;
   }
 
-  .publishMediaSourcePanel .publishMediaActionButtons label,
-  .publishMediaSourcePanel .publishMediaActionButtons button {
-    min-height: 44px;
+  .publishMediaFeedbackSlot {
+    flex: none;
+    height: 88px;
+  }
+
+  .publishMediaControls .publishMediaActionButtons span[aria-hidden],
+  .publishMediaControls .publishMediaImageActions :is(span[aria-hidden], svg) {
+    display: none;
   }
 }
 
@@ -18481,25 +18606,6 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
     padding: 2px 0 !important;
   }
 
-  /* Le contenu défile dans la zone utile, au-dessus du bandeau de navigation. */
-  .publishMediaModal {
-    max-height: calc(
-      100dvh -
-        var(
-          --inrcy-mobile-bottom-nav-total-height,
-          calc(50px + var(--inrcy-safe-area-bottom))
-        ) - 28px
-    ) !important;
-    padding-bottom: 24px !important;
-    scroll-padding-bottom: 24px;
-  }
-
-  .publishMediaModal .modalActions {
-    position: static;
-    margin: 16px 0 0 !important;
-    padding: 0;
-    background: none;
-  }
 }
 
 /* Planning iNrAgent : calendrier complet sur desktop, agenda utile sur mobile. */
