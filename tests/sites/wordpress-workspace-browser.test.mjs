@@ -73,6 +73,9 @@ test('returning to WordPress reuses scoped read-only snapshots and verifies docu
     assert.equal(count('/content'),3);
     await page.clock.setFixedTime(new Date(Date.now()+60_000));
     assert.equal(await action(words.wordpressAccessTitle).count(),0);
+    // The expired snapshot can stay visible while the new list is in flight.
+    // Wait for content unique to the response before counting requests.
+    viewer='Alice, titre actualisé';
     await page.evaluate(()=>window.reopenSite());
     await title(viewer).waitFor();
     assert.equal(count('/content'),4,'expired list is refreshed');
