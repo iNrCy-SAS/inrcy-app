@@ -1398,7 +1398,7 @@
     "lib/inrAssistantClientContext.ts": "94f7f15d80837ce99890853a89090c41d6c863543634344260b7f5ef45eef723",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "f372965de6292cc965bfd7a4c2843a929cbc9c6fba2d64e577555559d7a6ce0e",
+    "lib/inrAssistantCodeIndex.generated.ts": "65f1d8288b5dded26f5354c4d10e8c48720ba367361f51b4bfa9650e5eb89cc3",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
