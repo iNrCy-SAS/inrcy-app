@@ -32,7 +32,7 @@ export const ast = ts.createSourceFile('SiteQuickCreate.tsx', source, ts.ScriptT
 export function action(name, scope) {
  let declaration; function visit(node) { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) declaration = node; ts.forEachChild(node, visit); } visit(ast);
  if (!declaration) throw Error('MISSING_REAL_ACTION:' + name);
- scope={onAiEditsRefresh:undefined,isLegacyFileSite:modules()('lib/sites/siteLegacyFileProject.ts').isLegacyFileSite,...scope};
+ scope={studio:false,onAiEditsRefresh:undefined,isLegacyFileSite:modules()('lib/sites/siteLegacyFileProject.ts').isLegacyFileSite,...scope};
  if(name!=='sitePhotoFunding'&&!scope.sitePhotoFunding)scope.sitePhotoFunding=action('sitePhotoFunding',{});
  if(name==='editExistingSite')scope={emptySiteCreateMedia:()=>({images:[],video:null,useAi:true}),setRevisionMedia(){},...scope};
  const compiled = ts.transpileModule('const selected=' + declaration.initializer.getText(ast) + ';', { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;

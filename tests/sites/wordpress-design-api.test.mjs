@@ -56,7 +56,7 @@ function fixture(options={}){
   '@/lib/sites/workspaceAccess':{resolveWorkspaceConnection:async(_access,target)=>{if(target.connectionId!==CONNECTION || target.connectionVersion!==1)throw new SiteApiError('SITE_CONNECTION_CHANGED',409);return context;},workspaceTarget:input=>input,
     siteContentId:value=>{if(!Number.isSafeInteger(value)||value<1)throw new SiteApiError('SITE_INVALID_REQUEST');return value;},siteContentKind:value=>{if(!['pages','posts'].includes(value))throw new SiteApiError('SITE_INVALID_REQUEST');return value;},siteRevision:value=>{if(typeof value!=='string'||!/^[a-f0-9]{64}$/u.test(value))throw new SiteApiError('SITE_INVALID_REQUEST');return value;},revalidateWorkspaceContext:guard,workspaceError:error=>mappedError(error)},
   '@/lib/sites/wordpressContent':{readWordPressContent:read},'./wordpressContent':{readWordPressContent:read,WordPressContentError},
-  '@/lib/sites/siteEditAllowance':{siteEditOperation:async(_access,key,hash,operation)=>{events.push({type:'billing',operation});billing.push({operation,key,hash});return options.reservationDenied&&operation==='reserve'?{claimed:false,state:'reserved'}:{claimed:true,state:operation==='reserve'?'reserved':operation};}},
+  '@/lib/sites/siteEditAllowance':{siteEditOperation:async(_access,key,hash,operation,cost)=>{assert.equal(cost,5);events.push({type:'billing',operation});billing.push({operation,key,hash});return options.reservationDenied&&operation==='reserve'?{claimed:false,state:'reserved'}:{claimed:true,state:operation==='reserve'?'reserved':operation};}},
   '@/lib/sites/siteWordPressStorage':{siteWordPressTable:()=>table},
   './siteImprovementAi':{loadWordPressAiProfile:async()=>profile},
   './wordpressPreview':{loadWordPressPublicPage:async()=>{events.push({type:'preview'});if(options.previewError)throw new SiteApiError('SITE_CONTENT_UNAVAILABLE',404);return {html:'<main style="color:#121e40">Atelier</main>',metadata:{title:'Nos prestations',headings:[{level:1,text:'Nos prestations'}],images:[],links:[]}};}},
@@ -78,6 +78,16 @@ test('AI suggestion uses the real design model path, reserves once and never wri
  const ai=f.events.findIndex(e=>e.type==='ai'),reserve=f.events.findIndex(e=>e.type==='billing'&&e.operation==='reserve');assert.ok(reserve<ai);
  const request=f.events[ai].request;assert.equal(request.feature,'sites.improve');assert.equal(request.maxOutputTokens,1200);
  assert.equal(JSON.parse(request.input).scope,'page');assert.deepEqual(f.state.design.page.current,null);
+});
+test('a site-wide style suggestion is one 5-credit edit and refuses a price set by the client',async()=>{
+ const f=fixture();
+ assert.equal((await f.post(suggestion({scope:'site',cost:1}))).data.code,'SITE_INVALID_REQUEST');
+ assert.deepEqual(f.billing,[]);
+ const result=await f.post(suggestion({scope:'site'}));
+ assert.equal(result.status,200);
+ assert.deepEqual(f.billing.map(e=>e.operation),['reserve','complete']);
+ assert.equal(JSON.parse(f.events.find(e=>e.type==='ai').request.input).scope,'site');
+ assert.equal(writes(f).length,0);
 });
 test('invalid AI tokens, unsafe summaries and unchanged suggestions release the credit without writing',async()=>{
  for(const [output,expected] of [

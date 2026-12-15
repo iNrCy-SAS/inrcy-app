@@ -11,7 +11,7 @@ import css from "./WordPressRankMath.module.css";
 
 type State=NonNullable<SiteWordPressDocument["rankMath"]>;
 type Props={accountId:string;connection:SiteWordPressConnection;page:SiteWordPressDocument;draft:SeoDraft;hasDraft:boolean;focus:string;canGenerate:boolean;blocked?:boolean;
- onDraftChange:(draft:SeoDraft)=>void;onAiEditsRefresh:()=>void;onSpent:()=>void;onWritten:(state:State)=>void;
+ aiPrice?:string;quotaError:string;onDraftChange:(draft:SeoDraft)=>void;onAiEditsRefresh:()=>void;onSpent:()=>void;onWritten:(state:State)=>void;
  onInteractionChange:(value:{dirty:boolean;busy:boolean})=>void;onRefresh:()=>Promise<boolean>};
 export function validRankMathPair(value:{title:string;description:string}){
  return [[value.title,70],[value.description,170]].every(([text,max])=>typeof text==="string"&&!!text.trim()&&text===text.trim()&&text.length<=Number(max)&&!/[<>\p{C}]/u.test(text));
@@ -20,7 +20,7 @@ function validState(value:unknown):value is State{if(!value||typeof value!=="obj
 
 export default function WordPressRankMath(props:Props){
  const locale=useLocale(),c=wordPressRankMathCopy(locale),{page,draft,onInteractionChange,hasDraft}=props;
- const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<"saved"|"suggested"|"failed"|null>(null);
+ const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<"saved"|"suggested"|"failed"|"quota"|null>(null);
  const request=useRef<AbortController|null>(null),alive=useRef(true);
  const active=page.rankMath;
  const different=Boolean(active&&(draft.title!==active.title||draft.description!==active.description));
@@ -46,16 +46,20 @@ export default function WordPressRankMath(props:Props){
     props.onWritten(result.rankMath);setMessage("saved");await props.onRefresh();
    }
   }catch(error){
-   if(alive.current&&!pending.signal.aborted){const code=siteRequestErrorCode(error);if(operation!=="suggest"&&["SITE_REQUEST_FAILED","SITE_TIMEOUT","SITE_RECONCILIATION_REQUIRED","SITE_CONTENT_CHANGED","SITE_CONNECTION_CHANGED","SITE_ACCOUNT_CHANGED","SITE_INVALID_RESPONSE"].includes(code))setUncertain(true);else setMessage("failed");}
+   if(alive.current&&!pending.signal.aborted){
+    const code=siteRequestErrorCode(error);
+    if(operation!=="suggest"&&["SITE_REQUEST_FAILED","SITE_TIMEOUT","SITE_RECONCILIATION_REQUIRED","SITE_CONTENT_CHANGED","SITE_CONNECTION_CHANGED","SITE_ACCOUNT_CHANGED","SITE_INVALID_RESPONSE"].includes(code))setUncertain(true);
+    else setMessage(code==="SITE_AI_EDITS_EXHAUSTED"?"quota":"failed");
+   }
   }finally{if(operation==="suggest")props.onAiEditsRefresh();if(alive.current){request.current=null;setBusy(false);}}
  };
  const reload=async()=>{if(request.current||busy||props.blocked)return;setBusy(true);try{if(await props.onRefresh()){setUncertain(false);setMessage(null);}}catch{if(alive.current)setMessage("failed");}finally{if(alive.current)setBusy(false);}};
  return <section className={css.panel} aria-label="Rank Math" data-rank-math-controls>
   <div className={css.heading}><strong>Rank Math</strong><span>WordPress</span></div>
   {uncertain?<div className={css.alert} role="alert"><p>{c.uncertain}</p><button type="button" disabled={busy||props.blocked} onClick={()=>void reload()}>{c.reload}</button></div>:<>
-   {message&&<p role={message==="failed"?"alert":"status"} className={css.notice}>{c[message]}</p>}
+   {message&&<p role={message==="failed"||message==="quota"?"alert":"status"} className={css.notice}>{message==="quota"?props.quotaError:c[message]}</p>}
    <div className={css.actions}><button type="button" disabled={busy||props.blocked||!props.canGenerate} onClick={()=>void run("suggest")}>✦ {c.suggest}</button><button type="button" className={css.primary} disabled={busy||props.blocked||!different||!validRankMathPair(draft)} onClick={()=>void run("apply")}>{c.apply}</button>{active.canUndo&&<button type="button" disabled={busy||props.blocked} onClick={()=>void run("undo")}>↶ {c.undo}</button>}</div>
-   <p>{c.credit}</p><p>{c.note}</p>
+   <p>{props.aiPrice ?? c.credit}</p><p>{c.note}</p>
   </>}
  </section>;
 }

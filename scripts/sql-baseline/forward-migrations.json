@@ -162,6 +162,14 @@
     {
       "name": "20261214224204_site_domain_next_invoice.sql",
       "sha256": "dfc5011e1a9d207e10ed695d919619556b06dcb45073eb75d8f40a688767c624"
+    },
+    {
+      "name": "20261215012000_site_studio_wallet.sql",
+      "sha256": "d0047b2c1dc4ea3d97228f05fde5d124012d90c5851c3b38f6c65125044a3655"
+    },
+    {
+      "name": "20261215012100_site_studio_admission.sql",
+      "sha256": "de8e8e67e11e715e9e9b9f853c09fcbaa91d55dc31004fcbe425f19f9ac7cb38"
     }
   ],
   "gitAttributesAppend": [
@@ -205,6 +213,8 @@
     "supabase/migrations/20261213232850_premium_social_channels.sql text eol=lf",
     "supabase/migrations/20261214010002_snapchat_oauth.sql text eol=lf",
     "supabase/migrations/20261214120001_dailymotion_oauth.sql text eol=lf",
-    "supabase/migrations/20261214224204_site_domain_next_invoice.sql text eol=lf"
+    "supabase/migrations/20261214224204_site_domain_next_invoice.sql text eol=lf",
+    "supabase/migrations/20261215012000_site_studio_wallet.sql text eol=lf",
+    "supabase/migrations/20261215012100_site_studio_admission.sql text eol=lf"
   ]
 }

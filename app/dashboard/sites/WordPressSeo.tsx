@@ -17,6 +17,7 @@ export type WordPressSeoProps = {
   document: SiteWordPressDocument;
   pending?: boolean;
   canGenerate: boolean;
+  aiPrice?: string;
   onRecommend: (instruction: string, findingCode: string) => void;
   onOpenWordPress?: () => void;
   onOpenCompanion?: () => void;
@@ -26,7 +27,7 @@ const plain = (value: string) => value.replace(/<[^>]*>/gu, " ").replace(/&nbsp;
 const fold = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 const order = { fail: 0, warning: 1, unknown: 2, pass: 3 };
 
-export default function WordPressSeo({ audit, document, pending = false, canGenerate, onRecommend, onOpenWordPress, onOpenCompanion, focus, onFocusChange, draft, onDraftChange, rankMathControls }: WordPressSeoProps) {
+export default function WordPressSeo({ audit, document, pending = false, canGenerate, aiPrice, onRecommend, onOpenWordPress, onOpenCompanion, focus, onFocusChange, draft, onDraftChange, rankMathControls }: WordPressSeoProps) {
   const locale = useLocale(), t = useTranslations("dashboard.siteWorkspace"), c = wordPressSeoCopy(locale);
   const [filter, setFilter] = useState<"issues" | "all">("issues");
   const [copied, setCopied] = useState<string | null>(null);
@@ -106,6 +107,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
             {finding.status !== "pass" && <div className={css.action}>
               {rankMath&&["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code)?<button type="button" disabled={pending} onClick={()=>globalThis.document.getElementById("wordpress-rank-math-snippet")?.scrollIntoView({block:"start",behavior:"smooth"})}>Rank Math ↘</button>:finding.action?.kind === "ai" && finding.action.instruction
                 ? <><button type="button" disabled={pending || !canGenerate || !current} onClick={() => onRecommend(wordPressSeoRequest(finding.action!.instruction!, focus), finding.code)}><span aria-hidden="true">✦</span> {finding.action.fields.includes("title") ? c.aiTitle : finding.action.fields.includes("excerpt") ? c.aiExcerpt : c.ai}</button>
+                  {aiPrice && <small>{aiPrice}</small>}
                   <small>{finding.action.fields.some(field => field === "title" || field === "excerpt") ? c.editorialHint : c.preview}</small>
                   {onOpenWordPress && finding.action.fields.some(field => field === "title" || field === "excerpt") && <button type="button" className={css.native} disabled={pending} onClick={onOpenWordPress}>{c.wordpress} <span aria-hidden="true">↗</span></button>}</>
                 : onOpenWordPress && <><button type="button" className={css.native} disabled={pending} onClick={onOpenWordPress}>{finding.status === "unknown" ? c.verify : c.wordpress} <span aria-hidden="true">↗</span></button><small>{c.protected}</small></>}
@@ -118,6 +120,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
           {openingMissing && document.editableFields.includes("content") && Boolean(document.content.raw?.trim()) &&
             (document.content.raw?.length ?? Infinity) <= 12000 && <div className={css.action}>
               <button type="button" disabled={pending || !canGenerate || !current} onClick={suggestOpening}><span aria-hidden="true">✦</span> {c.ai} · {c.opening}</button>
+              {aiPrice && <small>{aiPrice}</small>}
               <small>{c.preview}</small>
             </div>}
         </section>

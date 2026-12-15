@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {ACCOUNT,REVISION,choose,require,ts} from './page-selection.fixture.mjs';
+import {ACCOUNT,REVISION,choose,modules,require,ts} from './page-selection.fixture.mjs';
 const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
 const existing=fs.readFileSync(choose('tests/sites/new-project-from-dna-browser.test.mjs'),'utf8');
 const harness=existing.slice(existing.indexOf('function workspaceBundle('),existing.indexOf("\ntest('the recovered dashboard"));
@@ -10,6 +10,84 @@ const bundle=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVI
 const sheets=['SiteQuickCreate','WordPressDictation','SiteModelGallery','SitePageSubscription','SiteCreateMedia'].map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
 const output=path.resolve('..','preparation-qa');fs.mkdirSync(output,{recursive:true});
 const{chromium,webkit}=require('@playwright/test');
+test('Studio prices full creation by format and extensions by difference, independently of the rebuild cooldown',{timeout:60000},async()=>{
+ const browser=await chromium.launch();
+ const load=modules(),drafts=load('app/dashboard/sites/siteQuickCreateDraft.ts');
+ const program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
+ const {compositionProject}=await import('./composition-renderer.fixture.mjs');
+ const price=cost=>dictionary.studioCost.replace('{cost}',String(cost));
+ const balance=remaining=>dictionary.studioBalance.replace('{remaining}',String(remaining));
+ try{for(const [size,remaining,width=1440] of [[0,800],[0,1250],[0,1250,390],[0,1250,320],[4,300],[4,500],[4,500,390],[4,500,320],[6,200]]){
+  const page=await browser.newPage({viewport:{width,height:width===320?568:width===390?844:900}}),errors=[],unexpected=[];
+  const capture=async name=>{
+   const folder=process.env.INRCY_SITE_PRICING_SCREENSHOTS;
+   if(folder)await page.screenshot({path:path.join(folder,'generation-credits-'+width+'-'+name+'.png')});
+  };
+  page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',route=>{
+   const req=route.request(),pathname=new URL(req.url()).pathname;
+   if(req.method()!=='GET'){unexpected.push(req.method()+' '+pathname);return route.abort();}
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0;background:#0b1429;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;padding:12px;max-width:100%}'+sheets+'</style><main></main>'});
+   if(pathname.startsWith('/sites/design/'))return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
+   const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},
+    '/api/sites/generation-journal':{journal:null},'/api/sites/media':{items:[],nextOffset:null},'/api/sites/page-subscription':{maxPages:8,paidPages:8,canManage:true,pending:null,invoice:null}}[pathname];
+   if(data)return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+   unexpected.push(pathname);return route.abort();
+  });
+  await page.goto('https://studio.example.test/studio');
+  if(size){
+   const source=compositionProject('graphic',false),recipe=program(size,2);
+   source.creationProgram={version:2,id:recipe.id};
+   source.pages=recipe.pages.map(({id,blocks})=>({id,title:'Page '+id,sections:blocks.map(block=>({type:block.type,title:'Titre',body:'Texte de la page '+id,items:[],cta:null}))}));
+   source.artDirection.sections=recipe.pages.map(({id,opening,blocks})=>({pageId:id,opening,layouts:blocks.map(b=>b.layout),density:blocks.map(b=>b.density),media:blocks.map(b=>b.media)}));
+   const initial={...drafts.emptySiteQuickDraft(ACCOUNT),result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:true,project:source},enrichmentComplete:true};
+   await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[drafts.quickDraftKey('studio'),drafts.encodeSiteQuickDraft(initial)]);
+  }
+  await page.evaluate(([size,remaining])=>{
+   window.siteAllowance={wallet:'studio',limit:1500,remaining,nextEligibleAt:null,generationCost:500,editCost:5};
+   window.siteGenerationWindow={available:!size,pending:false,nextEligibleAt:size?'2030-01-30T12:00:00Z':null};
+  },[size,remaining]);
+  await page.addScriptTag({content:bundle});
+  if(size)await page.getByRole('button',{name:dictionary.newProjectFromDna}).click();
+  const usage=page.locator('[data-site-usage]');
+  const formats=size===4?[[6,300],[8,500]]:size===6?[[8,200]]:[[4,500],[6,800],[8,1000]];
+  const action=page.getByRole('button',{name:size?dictionary.createRevisionApply:dictionary.quickGenerate});
+  await usage.waitFor();
+  await page.getByText(dictionary.siteOptionChecking,{exact:true}).waitFor({state:'hidden'});
+  for(const [target,cost] of formats){
+   const option=page.getByRole('button',{name:target+' pages',exact:true});
+   assert.ok((await option.innerText()).includes(price(cost)));
+   await option.click();
+   assert.ok(await option.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.closest('fieldset').scrollWidth<=node.closest('fieldset').clientWidth+1),width+'px pricing choice overflows');
+   assert.ok((await usage.innerText()).includes(balance(remaining)));
+   assert.equal((await usage.innerText()).includes(dictionary.studioInsufficient),remaining<cost);
+   assert.doesNotMatch(await page.locator('main').innerText(),/crédits? Site Web|crédits? média/iu);
+   if(!size&&remaining===1250){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.mouse.move(0,0);
+    await capture(target+'-pages');
+   }
+   if(!size)await page.locator('.steps button').nth(2).click();
+   await action.waitFor();assert.ok((await action.innerText()).includes(price(cost)));
+   assert.ok(await action.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth+1),width+'px pricing action overflows');
+   assert.equal(await action.isDisabled(),remaining<cost);
+   if(width===320)await action.scrollIntoViewIfNeeded();
+   if(width>=390 || !size)assert.ok(await action.evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight+1),width+'px pricing action clipped');
+   if(size&&remaining>=cost)await capture('extension-'+size+'-'+target);
+   assert.doesNotMatch(await page.locator('main').innerText(),/crédits? Site Web|crédits? média/iu);
+   if(!size&&remaining===1250&&target===8)await capture('validation');
+   if(!size)await page.locator('.steps button').nth(0).click();
+  }
+  if(size){
+   await page.getByRole('radio',{name:dictionary.createRebuildMode}).check();
+   await page.getByRole('button',{name:'4 pages',exact:true}).click();
+   assert.ok((await action.innerText()).includes(price(500)));
+   assert.ok(await action.isDisabled());
+   if(remaining===500)assert.match(await usage.innerText(),/2030/u);
+  }
+  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);await page.close();
+ }}finally{await browser.close();}
+});
 for(const engine of[chromium,webkit])test(engine.name()+' initial preparation is compact, reversible, keyboard accessible and never orders or generates by navigation',{timeout:60000},async()=>{
  const browser=await engine.launch();try{for(const [width,height]of[[1440,900],[1366,768],[390,844]]){
   const page=await browser.newPage({viewport:{width,height}}),errors=[],writes=[],unexpected=[];page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));

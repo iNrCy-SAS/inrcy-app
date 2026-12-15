@@ -699,49 +699,110 @@ async function openStudioBlockEdit(page,options) {
 
 test('block AI examples adapt to the selected part and rendered buttons, with an editable request before charging', {timeout:90000}, async()=>{
  const {chromium,webkit,expect}=require('@playwright/test');
- for(const [engine,width,height] of [[chromium,1440,900],[webkit,390,844],[chromium,320,568]]){
+ for(const [engine,width,height] of [[chromium,320,568],[webkit,390,844],[chromium,800,800],[chromium,801,800],[chromium,1440,900]]){
   const browser=await engine.launch();
   try{
    const page=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<500});
    const {writes,paid,unexpected,preview}=await prepareStudioBlockEdit(page,{examples:true});
+   const mobile=width<=800,toolbar=preview.locator('header').first();
+   const more=toolbar.locator('[data-site-more]'),seo=toolbar.getByRole('button',{name:/SEO/u});
+   for(const action of [toolbar.getByRole('button',{name:dictionary.generationBack}),toolbar.getByRole('button',{name:dictionary.siteDraftEdit}),toolbar.getByRole('button',{name:dictionary.quickPublish})]){
+    await expect(action).toBeVisible();
+    await expect(action).toBeInViewport({ratio:.99});
+   }
+   if(mobile){
+    await expect(more).toBeInViewport({ratio:.99});
+    await expect(more).toHaveAttribute('aria-expanded','false');
+    await expect(seo).toBeHidden();
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded','true');
+    await expect(seo).toBeVisible();
+    await expect(seo).toBeInViewport({ratio:.99});
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded','false');
+    await expect(seo).toBeHidden();
+   }else{
+    await expect(more).toBeHidden();
+    await expect(seo).toBeVisible();
+   }
    const group=preview.getByRole('group',{name:dictionary.siteEditExamples});
    const mode=preview.locator('#quick-site-block-mode'),scope=preview.locator('#quick-site-ai-scope');
    const field=preview.locator('#quick-site-ai-edit');
+   const options=preview.locator('[data-site-options]'),apply=preview.getByRole('button',{name:dictionary.quickApply,exact:true});
+   async function expectComposer(){
+    if(mobile){
+     await expect(options).toHaveAttribute('aria-expanded','false');
+     await expect(options).toBeInViewport({ratio:.99});
+     await expect(scope).toBeHidden();
+     await expect(mode).toBeHidden();
+     await expect(group).toBeHidden();
+     await expect(field).toBeInViewport({ratio:.99});
+     await expect(apply).toBeInViewport({ratio:.99});
+    }else await expect(options).toBeHidden();
+    await expect(field).toBeVisible();
+    await expect(apply).toBeVisible();
+   }
+   async function openOptions(){
+    if(mobile){
+     await options.click();
+     await expect(options).toHaveAttribute('aria-expanded','true');
+     await expect(field).toBeHidden();
+     await expect(apply).toBeHidden();
+    }
+    await expect(scope).toBeVisible();
+    await expect(mode).toBeVisible();
+   }
+   async function closeOptions(){
+    if(mobile)await options.click();
+    await expectComposer();
+   }
    const choose=name=>group.getByRole('button',{name:dictionary[name],exact:true});
    const center=choose('siteEditCenterTitle'),blue=choose('siteEditBlueButton'),shorten=choose('siteEditShortenText');
    await expect(group).toHaveCount(0);
    await preview.getByRole('button',{name:dictionary.siteEditAi}).click();
+   await expectComposer();
+   await expect(apply).toBeDisabled();
+   if(mobile&&process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-saisie-'+width+'.png')});
+   await openOptions();
    await expect(mode).toHaveValue('auto');
    await expect(group.getByRole('button')).toHaveCount(3);
    await expect(preview.locator('#inrcy-section-home-1 .inrcy-site-cta')).toBeVisible();
    if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-consignes-'+width+'.png')});
-   assert.ok(await preview.locator('[data-pick-block]').evaluate(node=>node.clientHeight>=innerHeight*.2));
+   const exposed=await preview.locator('[data-pick-block]').evaluate(node=>{
+    const form=node.parentElement.querySelector('[data-site-edit-examples]').closest('form');
+    return {height:node.clientHeight,screen:innerHeight,form:form.clientHeight,needed:form.scrollHeight,examples:form.querySelector('[data-site-edit-examples]').getBoundingClientRect().bottom};
+   });
+   assert.ok(exposed.height>=exposed.screen*.2,'visible preview at '+width+'px '+JSON.stringify(exposed));
    assert.ok(await group.evaluate(node=>{
     const form=node.closest('form'),bounds=form.getBoundingClientRect();
     return form.scrollWidth<=form.clientWidth+1&&[...node.querySelectorAll('button')].every(button=>{
      const box=button.getBoundingClientRect();
      return box.top>=bounds.top&&box.bottom<=bounds.bottom+1&&button.scrollWidth<=button.clientWidth+1;
     });
-   }), 'examples fit beside the preview at '+width);
-   await center.press('Enter');await expect(field).toHaveValue(dictionary.siteEditCenterTitle);await expect(field).toBeFocused();
-   await blue.click();await expect(field).toHaveValue(dictionary.siteEditBlueButton);
+   }), 'examples fit beside the preview at '+width+'px '+JSON.stringify(exposed));
+   await center.press('Enter');await expectComposer();await expect(field).toHaveValue(dictionary.siteEditCenterTitle);await expect(field).toBeFocused();
+   await openOptions();
+   await blue.click();await expectComposer();await expect(field).toHaveValue(dictionary.siteEditBlueButton);
+   await openOptions();
    await mode.selectOption('design');await expect(shorten).toHaveCount(0);await expect(blue).toBeVisible();
    await scope.selectOption('home:1');
    await expect(preview.locator('#inrcy-section-home-2 :is(.inrcy-site-cta,.inrcy-decision-link)')).toHaveCount(0);
    await expect(blue).toHaveCount(0);await expect(center).toBeVisible();
-   await expect(field).toHaveValue('');
-   await field.fill('Conserve la ponctuation.');await center.click();
+   await closeOptions();await expect(field).toHaveValue('');
+   await field.fill('Conserve la ponctuation.');await openOptions();await center.click();await expectComposer();
    await expect(field).toHaveValue('Conserve la ponctuation.\n'+dictionary.siteEditCenterTitle);
+   await openOptions();
    await mode.selectOption('images');await expect(group).toHaveCount(0);
    await scope.selectOption('site');await expect(group).toHaveCount(0);
    await scope.selectOption('header');await expect(group).toHaveCount(0);
    await scope.selectOption('home:0');await mode.selectOption('text');
    await expect(group.getByRole('button')).toHaveCount(1);await expect(shorten).toBeVisible();
-   await field.fill('');await shorten.click();await expect(field).toHaveValue(dictionary.siteEditShortenText);
+   await closeOptions();await field.fill('');await openOptions();await shorten.click();await expectComposer();
+   await expect(field).toHaveValue(dictionary.siteEditShortenText);
    const instruction=dictionary.siteEditShortenText+' en conservant les dates.';
    await field.fill(instruction);
    assert.deepEqual(paid,[]);assert.deepEqual(writes,[]);assert.deepEqual(unexpected,[]);
-   await preview.getByRole('button',{name:dictionary.quickApply,exact:true}).click();
+   await apply.click();
    await expect(preview.locator('[data-site-comparison]')).toBeVisible();
    assert.equal(paid.length,1);assert.equal(paid[0].instruction,instruction);
    assert.deepEqual(paid[0].blockTarget,{pageId:'home',sectionIndex:0,part:'text'});
@@ -807,6 +868,7 @@ test('a concurrent final-credit spend returns HTTP 429 and the same mobile studi
   const {key,site,writes,paid,unexpected,preview}=await openStudioBlockEdit(page,{exhausted:true});
   await preview.getByText(dictionary.siteEditsExhausted,{exact:true}).first().waitFor();
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).generationJournal??null,key),null);
+  await preview.locator('[data-site-options][aria-expanded="false"]').click();
   await preview.getByRole('button',{name:dictionary.siteEditManual}).click();
   await preview.getByLabel(dictionary.workspaceField_content,{exact:true}).fill('Texte saisi à la main après le refus.');
   await preview.locator('summary').filter({hasText:dictionary.siteManualActionLabel}).click();

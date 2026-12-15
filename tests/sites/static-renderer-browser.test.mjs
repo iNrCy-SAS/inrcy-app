@@ -50,8 +50,13 @@ function previewRuntime(dictionary={}){
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
  Object.assign(sources,browserPreviewSources('app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'));
- return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useLocale:()=>'fr-FR',useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useLocale:()=>'fr-FR',useTranslations:namespace=>(key,values)=>((namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key).replace(/\\{(\\w+)\\}/g,(token,name)=>values?.[name]??token)};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
+async function setOptions(page,open) {
+ const button=page.locator('[data-site-options]');
+ if(await button.isVisible() && await button.getAttribute('aria-expanded')!==String(open))await button.click();
+}
+
 test('social profiles are visible in the actual preview and editor, follow Canaux on return and stay isolated across accounts', {timeout:120000},async()=>{
  const legacy=project(),signed=compositionProject('graphic',true);
  const recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
@@ -132,6 +137,7 @@ test('exhausting Site Web credits leaves manual block editing and publishing ava
   await page.getByRole('button',{name:'siteEditAi'}).click();
   await page.locator('#quick-site-ai-edit').fill('Reformuler ce texte');
   assert.equal(await page.getByRole('button',{name:'quickApply',exact:true}).isDisabled(),true);
+  if(!await page.getByRole('button',{name:'siteEditManual'}).isVisible())await setOptions(page,true);
   await page.getByRole('button',{name:'siteEditManual'}).click();
   await page.getByLabel('workspaceField_title',{exact:true}).fill('Un nouveau titre');
   await page.getByLabel('workspaceField_content',{exact:true}).fill('Mon propre texte.');
@@ -193,7 +199,10 @@ test('the modern editor requires scope, highlights the chosen block and sends it
   const browser=await browserType.launch({headless:true});
   try{
    const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
-   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
+   page.setDefaultTimeout(7500);
+   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>');
+   for(const name of ['SiteFullPreview','WordPressDictation'])await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+   await page.addScriptTag({content:code});
    await page.locator('#inrcy-site-news').waitFor({state:'attached'});
    await page.locator('.inrcy-site-answer').first().evaluate(details=>{
      details.open=true;globalThis.savedPreviewDetails=details;globalThis.savedPreviewFrame=document.querySelector('#inrcy-site-news');
@@ -215,17 +224,22 @@ test('the modern editor requires scope, highlights the chosen block and sends it
    await page.locator('[data-preview-edit="news"]').focus();await page.keyboard.press('Enter');
    await page.locator('#quick-site-header-color').fill('#558811');await apply.click();
    assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['#558811','news_surface']);
+   await setOptions(page,true);
    await page.locator('#quick-site-news-part').selectOption('title');
+   await setOptions(page,false);
    assert.equal(await instruction.inputValue(),'Actualités');await instruction.fill('Carnet du studio');await apply.click();
    assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Carnet du studio','news_title']);
    assert.equal(await page.locator('#inrcy-site-news').getAttribute('src'),newsUrl);
-   await scope.selectOption('home:1');await instruction.fill('Raccourcis ce texte');
-   await scope.selectOption('services:1');await page.locator('#quick-site-block-mode').selectOption('text');
+   await setOptions(page,true);await scope.selectOption('home:1');await setOptions(page,false);
+   await instruction.fill('Raccourcis ce texte');
+   await setOptions(page,true);await scope.selectOption('services:1');await page.locator('#quick-site-block-mode').selectOption('text');await setOptions(page,false);
    await page.locator('#inrcy-section-services-2[data-editing-block=true]').waitFor();
    await apply.click();assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Raccourcis ce texte',undefined,{pageId:'services',sectionIndex:1,part:'text'}]);
+   await setOptions(page,true);
    await page.locator('#quick-site-block-mode').selectOption('images');await page.locator('#quick-site-block-photo').selectOption('2');
+   await setOptions(page,false);
    assert.equal(await instruction.inputValue(),'blockPhotoUse');
-   await scope.selectOption('site');await page.locator('#quick-site-ai-mode').selectOption('seo');
+   await setOptions(page,true);await scope.selectOption('site');await page.locator('#quick-site-ai-mode').selectOption('seo');await setOptions(page,false);
    await instruction.fill('Améliore le SEO');await apply.click();
    assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Améliore le SEO','seo']);
    await page.locator('[data-site-edit-status="working"]').waitFor();
@@ -247,9 +261,10 @@ test('the actual full preview changes page locally with the shared renderer and 
   await page.getByRole('button',{name:'quickModify',exact:true}).click();
   const mode=page.getByLabel('refineModeLabel'),instruction=page.getByLabel('workspaceInstruction',{exact:true});
   for(const value of['design','text','seo','auto']){
-   await mode.selectOption(value);await instruction.fill('Instruction '+value);await page.getByRole('button',{name:'quickApply',exact:false}).click();
-   const recorded=await page.evaluate(()=>globalThis.previewEvents.refinements.at(-1));assert.deepEqual(recorded,{instruction:'Instruction '+value,mode:value==='auto'?null:value});
+   await setOptions(page,true);await mode.selectOption(value);
    const width=await mode.evaluate(element=>element.getBoundingClientRect().width);assert.ok(width>=140&&width<=390,'mode selector readable on mobile');
+   await setOptions(page,false);await instruction.fill('Instruction '+value);await page.getByRole('button',{name:'quickApply',exact:false}).click();
+   const recorded=await page.evaluate(()=>globalThis.previewEvents.refinements.at(-1));assert.deepEqual(recorded,{instruction:'Instruction '+value,mode:value==='auto'?null:value});
   }
   await instruction.press('Escape');await mode.waitFor({state:'detached',timeout:5000});assert.equal(await mode.count(),0);assert.equal(await page.evaluate(()=>globalThis.previewEvents.close),0,'Escape closes editor before preview');
   await page.getByRole('button',{name:'quickPublish'}).click();assert.equal(await page.evaluate(()=>globalThis.previewEvents.publish),1);await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>globalThis.previewEvents.close),1);
@@ -333,52 +348,206 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
   }finally{await browser.close();}
  }
 });
-test('the translated refinement panel keeps the verified receipt and submit action readable beside the real preview', {timeout:90000}, async()=>{
- const dictionary=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
+test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only below the action price', {timeout:60000},async()=>{
+ const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
+ const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal,...JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/booster.json'),'utf8'))};
  const model=compositionProject('graphic',true);
- const css=['SiteFullPreview','SiteEditFeedback'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
+ const css=['SiteFullPreview','SiteEditFeedback','WordPressDictation','GeneratedSiteSeo'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
+ const browser=await chromium.launch();
+ try{for(const [width,height] of [[1440,900],[390,844]]){
+  const page=await newOfflineSitePage(browser,{viewport:{width,height},isMobile:width===390,hasTouch:width===390});
+  const errors=[];page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
+  const capture=async name=>{
+   const folder=process.env.INRCY_SITE_PRICING_SCREENSHOTS;
+   if(folder){
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.screenshot({path:path.join(folder,'generation-credits-'+width+'-'+name+'.png')});
+   }
+  };
+  await page.route('**/*',route=>route.request().url().endsWith('.webp')?route.fulfill({contentType:'image/png',body:readFileSync(path.join(ROOT,'public/agent/terrasse-preview.png'))}):route.abort());
+  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:15px/1.5 system-ui}</style><main id="root"></main>');
+  await page.addStyleTag({content:css});await page.addScriptTag({content:previewRuntime(dictionary)});
+  await page.evaluate(model=>{
+   const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+   const root=load('react-dom/client').createRoot(document.querySelector('#root'));
+   window.edits=0;
+   window.updateBalance=remaining=>root.render(React.createElement(Preview,{
+    accountId:'30000000-0000-4000-8000-000000000003',project:model,busy:false,domain:null,technicalUrl:null,error:null,
+    aiEdits:{wallet:'studio',remaining,limit:1500,generationCost:500,editCost:5},
+    onClose(){},async onRefine(){window.edits++;return false;},async onManualProject(){return false;},onChooseDomain(){},onPublish(){}
+   }));
+   window.updateBalance(1250);
+  },model);
+  const header=page.locator('[data-site-full-preview] > header').first();
+  await header.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
+  const form=page.getByRole('form',{name:dictionary.quickModify});
+  const submit=form.getByRole('button',{name:dictionary.quickApply});
+  const price=cost=>dictionary.studioCost.replace('{cost}',String(cost));
+  const showBalance=async (zone,remaining,cost)=>{
+   await page.evaluate(value=>window.updateBalance(value),remaining);
+   await zone.getByText(dictionary.studioBalance.replace('{remaining}',String(remaining)),{exact:false}).first().waitFor();
+   const topUp=zone.getByRole('link',{name:dictionary.studioRecharge});
+   if(remaining<cost){
+    assert.equal(await topUp.getAttribute('href'),'/dashboard/boutique/recharges');
+    assert.equal(await topUp.getAttribute('target'),'_blank');
+    assert.ok(await topUp.evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1;}));
+   }else assert.equal(await topUp.count(),0);
+   assert.doesNotMatch(await zone.innerText(),/crédits? Site Web|\b1 crédit\b/iu);
+  };
+  await setOptions(page,true);await form.locator('#quick-site-ai-scope').selectOption('site');
+  await form.locator('#quick-site-ai-mode').selectOption('text');await setOptions(page,false);
+  await form.locator('#quick-site-ai-edit').fill('Raccourcis les titres et mets en avant le savoir-faire de notre atelier.');
+  for(const remaining of [1250,4,5]){
+   await showBalance(form,remaining,5);
+   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(5)));
+   assert.equal(await submit.isDisabled(),remaining<5);
+   if(remaining===1250)await capture('retouche');
+  }
+  await setOptions(page,true);await form.locator('#quick-site-ai-mode').selectOption('seo');await setOptions(page,false);
+  await form.locator('#quick-site-ai-edit').fill('Améliore le titre SEO et la description de la page d’accueil.');
+  for(const remaining of [20,19]){
+   await showBalance(form,remaining,20);
+   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(20)));
+   assert.equal(await submit.isDisabled(),remaining<20);
+   if(remaining===19)await capture('seo-recharge');
+  }
+  if(width===390)await header.locator('[data-site-more]').click();
+  await header.getByRole('button',{name:/SEO/u}).click();
+  const seo=page.locator('[data-generated-site-seo]');
+  await showBalance(seo,19,20);
+  await seo.locator('[id$="-metadata-tab"]').click();
+  const metadata=seo.locator('[id$="-metadata"][role="tabpanel"]');
+  const generate=metadata.locator('.ai button');
+  assert.ok(await generate.isDisabled());assert.ok(await metadata.locator('#generated-seo-metadata input').isEnabled());
+  assert.ok((await metadata.innerText()).includes(price(20)));
+  await capture('balises-recharge');
+  await showBalance(seo,20,20);
+  assert.ok(await generate.isEnabled());await capture('balises');
+  assert.equal(await page.evaluate(()=>window.edits),0);
+  assert.deepEqual(errors,[]);await page.close();
+ }}finally{await browser.close();}
+});
+test('the translated refinement panel keeps the verified receipt and submit action readable beside the real preview', {timeout:90000}, async()=>{
+ const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
+ const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal,...JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/booster.json'),'utf8'))};
+ const model=compositionProject('graphic',true);
+ const css=['SiteFullPreview','SiteEditFeedback','WordPressDictation','SiteLegalEditor'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
  const code=previewRuntime(dictionary)+`
  const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
  load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
    project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,
+   accountId:'30000000-0000-4000-8000-000000000003',onSaveLegal:async()=>true,
    onClose(){},async onRefine(){return await new Promise(resolve=>window.finishEdit=resolve);},onChooseDomain(){},onPublish(){}
  }));`;
- for(const [browserType,width] of [[chromium,1440],[webkit,390]]){
+ for(const [browserType,width,height] of [[chromium,1440,900],[chromium,320,568],[webkit,390,844],[chromium,430,932]]){
   const browser=await browserType.launch({headless:true});
   try {
-   const page=await newOfflineSitePage(browser,{viewport:{width,height:width===390?844:900}});
+   const mobile=width<=800, page=await newOfflineSitePage(browser,{viewport:{width,height},isMobile:mobile,hasTouch:mobile});
+   page.setDefaultTimeout(7500);
+   const capture=async name=>{
+    const folder=process.env.INRCY_SITE_INLINE_SCREENSHOTS;
+    if(folder&&mobile)await page.screenshot({path:path.join(folder,'generation-mobile-'+width+'-'+name+'.png')});
+   };
    await page.route('**/*',route=>route.request().url().endsWith('.webp')?route.fulfill({contentType:'image/png',body:readFileSync(path.join(ROOT,'public/agent/terrasse-preview.png'))}):route.abort());
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:15px/1.5 system-ui}</style><main id="root"></main>');
    await page.addStyleTag({content:css});await page.addScriptTag({content:code});
-   await page.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
-   await page.locator('#quick-site-ai-scope').selectOption('home:0');
+   const header=page.locator('[data-site-full-preview] > header').first();
+   const modify=header.getByRole('button',{name:dictionary.quickModify,exact:true});
+   await modify.waitFor();
+   const more=header.locator('[data-site-more]');
+   assert.equal(await more.isVisible(),mobile);
+   if(mobile){
+    assert.equal(await more.getAttribute('aria-label'),dictionary.previewMore);
+    for(const action of [header.locator('.back'),modify,header.getByRole('button',{name:dictionary.quickPublish}),more]){
+     assert.ok(await action.evaluate(node=>{
+      const box=node.getBoundingClientRect();
+      return box.left>=-1&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight&&box.height>=32
+       &&node.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+     }),width+'px toolbar action is clipped or covered');
+    }
+    const secondary=[header.getByRole('button',{name:dictionary.siteLegal.title}),header.getByRole('button',{name:/SEO/u}),header.getByRole('button',{name:dictionary.domainOpen})];
+    for(const action of secondary)assert.ok(await action.isHidden());
+    await more.click();
+    assert.equal(await more.getAttribute('aria-expanded'),'true');
+    for(const action of secondary){
+     await action.waitFor();
+     const box=await action.boundingBox();
+     assert.ok(box.x>=-1&&box.x+box.width<=width+1&&box.y+box.height<=height);
+    }
+    await capture('plus');
+    await page.keyboard.press('Escape');
+    assert.equal(await more.getAttribute('aria-expanded'),'false');
+   }
+   await modify.click();
    const form=page.getByRole('form',{name:dictionary.quickModify});
+   const options=page.locator('[data-site-options]'),instruction=form.locator('#quick-site-ai-edit');
+   const suggestions=form.locator('[data-site-edit-examples]'),submit=form.getByRole('button',{name:dictionary.quickApply});
+   if(mobile){
+    await options.waitFor();
+    assert.equal(await options.getAttribute('aria-label'),dictionary.previewOptions);
+    const optionBox=await options.boundingBox(),closeBox=await form.getByRole('button',{name:dictionary.close}).boundingBox();
+    assert.ok(optionBox.x+optionBox.width+4<=closeBox.x,width+'px settings and close buttons need separation');
+    assert.equal(await options.getAttribute('aria-expanded'),'false');
+    assert.ok(await form.locator('#quick-site-ai-scope').isHidden());
+    await setOptions(page,true);
+   }
+   await page.locator('#quick-site-ai-scope').selectOption('home:0');
+   await suggestions.waitFor();
+   const settings=await form.evaluate(el=>{
+    const rect=selector=>el.querySelector(selector).getBoundingClientRect().toJSON();
+    return {panel:el.getBoundingClientRect().toJSON(),scope:rect('#quick-site-ai-scope'),mode:rect('#quick-site-block-mode'),
+     examples:rect('[data-site-edit-examples]'),overflow:el.scrollWidth>el.clientWidth+1,
+     labels:[...el.querySelectorAll('select')].every(input=>input.labels.length===1)};
+   });
+   assert.ok(settings.labels&&!settings.overflow,JSON.stringify(settings));
+   if(mobile)assert.ok(settings.scope.bottom<settings.mode.top&&settings.mode.bottom<settings.examples.top&&settings.scope.width>=width-36&&settings.mode.width>=width-36,JSON.stringify(settings));
+   else assert.ok(settings.scope.right<settings.mode.left && Math.abs(settings.scope.bottom-settings.mode.bottom)<2,JSON.stringify(settings));
+   assert.ok(settings.examples.width>110&&settings.examples.left>=settings.panel.left&&settings.examples.right<=settings.panel.right+1&&settings.examples.bottom<=height+1,JSON.stringify(settings));
+   if(mobile){
+    assert.equal(await options.getAttribute('aria-expanded'),'true');
+    assert.ok(await instruction.isHidden()&&await submit.isHidden());
+    await capture('options');
+    await suggestions.getByRole('button',{name:dictionary.siteEditCenterTitle}).click();
+    await instruction.waitFor();
+    assert.equal(await instruction.inputValue(),dictionary.siteEditCenterTitle);
+    assert.equal(await options.getAttribute('aria-expanded'),'false');
+    assert.ok(await suggestions.isHidden());
+   }
    await form.locator('textarea').fill('Raccourcis le titre de ce bloc.');
-   await form.getByRole('button',{name:dictionary.quickApply}).click();
+   if(mobile){
+    await setOptions(page,true);
+    await page.keyboard.press('Escape');
+    assert.equal(await options.getAttribute('aria-expanded'),'false');
+    assert.equal(await instruction.inputValue(),'Raccourcis le titre de ce bloc.');
+    await capture('ia');
+   }
+   await submit.click();
    await form.locator('[data-site-edit-status="working"]').waitFor();await page.evaluate(()=>window.finishEdit(true));
-   await form.getByText(dictionary.siteEditVerified,{exact:true}).waitFor();
+   await form.locator('[data-site-edit-status="verified"]').getByText(mobile?dictionary.siteEditInPreview:dictionary.siteEditVerified,{exact:true}).waitFor();
    const metrics=await form.evaluate(el=>{
     const rect=node=>node.getBoundingClientRect().toJSON(),feedback=el.querySelector('[data-site-edit-status]'),button=el.querySelector('[type=submit]');
     return {panel:rect(el),submit:rect(button),feedback:rect(feedback),textarea:rect(el.querySelector('textarea')),
-     scope:rect(el.querySelector('#quick-site-ai-scope')),mode:rect(el.querySelector('#quick-site-block-mode')),
-     examples:rect(el.querySelector('[data-site-edit-examples]')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,
+     mic:rect(el.querySelector('[data-wordpress-dictation] button')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,text:getComputedStyle(feedback).color,
      overflow:el.scrollWidth>el.clientWidth+1,clipped:el.scrollHeight>el.clientHeight+1,
      labels:[...el.querySelectorAll('select,textarea')].every(input=>input.labels.length===1)};
    });
    assert.ok(Math.abs(metrics.panel.width-width)<2 && metrics.preview.bottom<=metrics.panel.top+1,JSON.stringify(metrics));
    assert.ok(metrics.labels&&!metrics.overflow&&!metrics.clipped,JSON.stringify(metrics));
    assert.ok(metrics.feedback.bottom<=metrics.submit.top+1 || metrics.feedback.right<=metrics.submit.left,JSON.stringify(metrics));assert.ok(metrics.submit.bottom<=metrics.panel.bottom+1);
-   // The bottom editor keeps the scope, instruction, mic and submit action inside the viewport.
-   assert.ok(metrics.scope.right<metrics.mode.left && Math.abs(metrics.scope.bottom-metrics.mode.bottom)<2,JSON.stringify(metrics));
-   for(const full of [metrics.examples,metrics.textarea]){
-    assert.ok(full.left>=metrics.panel.left && full.right<=metrics.panel.right+1 && full.width>110,JSON.stringify(metrics));
+   assert.ok(metrics.textarea.left>=metrics.panel.left && metrics.textarea.right<=metrics.panel.right+1 && metrics.textarea.width>110,JSON.stringify(metrics));
+   assert.ok(metrics.mic.left>=metrics.textarea.right && metrics.mic.right<=width+1 && metrics.mic.bottom<=height+1,JSON.stringify(metrics));
+   if(mobile)assert.equal(metrics.text,'rgb(145, 236, 208)');
+   else assert.equal(metrics.ink,'rgb(18, 57, 46)');
+   if(mobile){
+    assert.ok(metrics.submit.width>=width-36&&metrics.submit.height>=36,JSON.stringify(metrics));
+    assert.ok(metrics.preview.height>=height*.35,JSON.stringify(metrics));
+    await capture('validation');
    }
-   assert.equal(metrics.ink,'rgb(18, 57, 46)');
-   if(width===390)assert.ok(metrics.preview.bottom<=metrics.panel.top+1);
    const pencil=page.locator('[data-preview-edit="home:0"]');
    const anchors=await pencil.evaluate(el=>({button:el.getBoundingClientRect().toJSON(),block:el.parentElement.getBoundingClientRect().toJSON()}));
    assert.ok(anchors.block.bottom-anchors.button.bottom<=9 && anchors.block.right-anchors.button.right<=12);
-   if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-retouche-validee-'+(width===390?'mobile':'ordinateur')+'.png')});
+   if(process.env.INRCY_SITE_RESULT_SCREENSHOTS&&[390,1440].includes(width))await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-retouche-validee-'+(width===390?'mobile':'ordinateur')+'.png')});
    await form.getByRole('button',{name:dictionary.close}).click();assert.equal(await form.count(),0);
   } finally {await browser.close();}
  }
@@ -406,7 +575,13 @@ test('legal profile prefill, review and saved changes reach the rendered notice 
    await page.goto('https://studio.example.test/');
    for(const name of ['SiteFullPreview','SiteLegalEditor'])await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
    await page.addScriptTag({content:code});page.setDefaultTimeout(5000);
-   const trigger=page.getByRole('button',{name:dictionary.siteLegal.title});await trigger.click();
+   const trigger=page.getByRole('button',{name:dictionary.siteLegal.title});
+   const openLegal=async()=>{
+    await page.locator('[data-site-full-preview]').waitFor();
+    if(!await trigger.isVisible())await page.locator('[data-site-more]').click();
+    await trigger.click();
+   };
+   await openLegal();
    const dialog=page.getByRole('dialog',{name:dictionary.siteLegal.title,exact:true});
    const publisher=dialog.getByLabel(dictionary.siteLegal.publisher,{exact:true});
    await page.waitForFunction(()=>[...document.querySelectorAll('dialog input')].some(input=>input.value==='Atelier des rives'));
@@ -424,7 +599,7 @@ test('legal profile prefill, review and saved changes reach the rendered notice 
    await notice.locator('summary').click();assert.ok((await notice.innerText()).includes('12 rue des Lilas, Lyon, France'));
    assert.ok((await notice.innerText()).includes('Atelier des rives SAS'));
    await privacy.locator('summary').click();assert.ok((await privacy.innerText()).includes('donnees@example.test'));
-   await trigger.click();assert.equal(await publisher.inputValue(),'Atelier des rives SAS');
+   await openLegal();assert.equal(await publisher.inputValue(),'Atelier des rives SAS');
   } finally {await browser.close();}
  }
 });

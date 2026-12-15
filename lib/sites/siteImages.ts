@@ -329,15 +329,17 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
     imageEngine: "flux", format: "landscape", freePrompt: normalized.freePrompt!, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [], expectedCredits: quote.totalCredits,
     creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId };
   const funding = body.photoFunding === "included" ? "included" : "edits";
+  let editPrice = 1;
   let unlimited = false;
   if (funding === "edits") {
     const { readSiteEditAllowance } = await import("./siteEditAllowance");
     const allowance = await readSiteEditAllowance(access,request.signal);
     if (!allowance) throw new SiteImageError("SITE_IMAGE_QUOTA_UNAVAILABLE",503);
     unlimited = allowance.unlimited === true;
+    editPrice = allowance.editCost;
   }
   return { ok: true, accountId: access.accountId, request: prepared,
     imageGrant: createFundedSiteImageGrant(access.accountId,prepared,{projectId:project.id,projectHash:hash(Buffer.from(JSON.stringify(project))),slot:funding === "included" ? Number(body.collectionIndex) : null,...(unlimited && {unlimited:true})}),
-    suggestedAlt: suggestedSiteImageAlt(project), quote: { funding, credits: funding === "included" || unlimited ? 0 : 1, ...(unlimited && {unlimited:true}),
+    suggestedAlt: suggestedSiteImageAlt(project), quote: { funding, credits: funding === "included" || unlimited ? 0 : editPrice, ...(unlimited && {unlimited:true}),
       tariffVersion: quote.tariffVersion, quoteId: quote.quoteId } };
 }

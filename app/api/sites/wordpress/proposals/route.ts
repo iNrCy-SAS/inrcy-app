@@ -6,6 +6,7 @@ import { generateSiteImprovement } from "@/lib/sites/siteImprovementAi";
 import { resolveWorkspaceConnection, workspaceTarget, siteContentId, siteContentKind, siteRevision, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
 import { createHash } from "node:crypto";
 import { siteEditOperation } from "@/lib/sites/siteEditAllowance";
+import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPricing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
@@ -32,6 +33,10 @@ export async function POST(request: Request) {
       blockProof = { operation: body.blockOperation, reverse: false };
     }
     const seo = body.objective === "seo";
+    if (body.cost !== undefined || body.mode === "ai" && !seo && typeof body.instruction === "string" && /^\s*\[SEO:/iu.test(body.instruction)) {
+      throw new SiteApiError("SITE_INVALID_REQUEST");
+    }
+    const cost = seo ? SITE_SEO_CREDITS : SITE_EDIT_CREDITS;
     const ref = { kind: siteContentKind(body.kind), id: siteContentId(body.contentId) };
     const revision = siteRevision(body.revision);
     const context = await resolveWorkspaceConnection(access, workspaceTarget(body));
@@ -50,8 +55,8 @@ export async function POST(request: Request) {
         await revalidateWorkspaceContext(request,context);
         // A colleague can recover the same proposal. Settle the original
         // reservation with the recorded author, who is never supplied by the browser.
-        if (previous.created_by) await siteEditOperation({accountId:access.accountId,actorId:previous.created_by},proposalId,inputHash,"complete");
-        return siteJson({ok:true,accountId:access.accountId,change:siteChangeDto(previous)});
+        if (previous.created_by) await siteEditOperation({accountId:access.accountId,actorId:previous.created_by},proposalId,inputHash,"complete",cost);
+        return siteJson({ok:true,accountId:access.accountId,change:siteChangeDto(previous),replayed:true});
       } catch (error) {
         if (!(error instanceof SiteApiError) || error.code !== "SITE_CHANGE_NOT_FOUND") throw error;
       }
@@ -64,11 +69,11 @@ export async function POST(request: Request) {
         block => readWordPressAlignmentFormat(context.credentials, block, AbortSignal.timeout(10000)),async () => {
           await revalidateWorkspaceContext(request,context);
           request.signal.throwIfAborted();
-          const reservation = await siteEditOperation(access,proposalId,inputHash,"reserve");
+          const reservation = await siteEditOperation(access,proposalId,inputHash,"reserve",cost);
           if (!reservation.claimed || reservation.state !== "reserved") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
-          releaseUnwritten = () => siteEditOperation(access,proposalId,inputHash,"release");
+          releaseUnwritten = () => siteEditOperation(access,proposalId,inputHash,"release",cost);
           if (request.signal.aborted) {
-            await siteEditOperation(access,proposalId,inputHash,"release");
+            await siteEditOperation(access,proposalId,inputHash,"release",cost);
             request.signal.throwIfAborted();
           }
         },seo ? "seo" : undefined);
@@ -85,7 +90,7 @@ export async function POST(request: Request) {
     const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment,
       body.mode === "ai" ? proposalId : undefined, blockProof);
     releaseUnwritten = undefined;
-    if (body.mode === "ai") await siteEditOperation(access,proposalId,inputHash,"complete");
+    if (body.mode === "ai") await siteEditOperation(access,proposalId,inputHash,"complete",cost);
     return siteJson({ ok: true, accountId: access.accountId, change: siteChangeDto(row) });
   } catch (error) {
     if (releaseUnwritten && error instanceof SiteApiError && NO_PROPOSAL.has(error.code)) {

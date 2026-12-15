@@ -27,7 +27,7 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx','app/dashboard/_components/AiConfigurationIcon.tsx',
   'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts',
+  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
   'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{

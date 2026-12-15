@@ -52,6 +52,8 @@ test("the declared forward payloads pin the reviewed restoration, private cleanu
     { name: "20261214010002_snapchat_oauth.sql", sha256: "2dfc77b9f6709c99c1cc398bc63b5e5179811ece23f6ec3d0a7c613ef188b432" },
     { name: "20261214120001_dailymotion_oauth.sql", sha256: "fefecf093708568ad4fc724488de640b02624a71fc013ed61e9981035677d1af" },
     { name: "20261214224204_site_domain_next_invoice.sql", sha256: "dfc5011e1a9d207e10ed695d919619556b06dcb45073eb75d8f40a688767c624" },
+    { name: "20261215012000_site_studio_wallet.sql", sha256: "d0047b2c1dc4ea3d97228f05fde5d124012d90c5851c3b38f6c65125044a3655" },
+    { name: "20261215012100_site_studio_admission.sql", sha256: "de8e8e67e11e715e9e9b9f853c09fcbaa91d55dc31004fcbe425f19f9ac7cb38" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {

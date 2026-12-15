@@ -27,7 +27,8 @@
 .controls select {margin-top:4px;font-size:13px;color:var(--connection-text,#eff4ff)}
 .controls option {background:var(--wp-layer)}
 .studio .ai,.studio .apply {background:linear-gradient(112deg,#4942b0,#6849c5 64%,#8052c0);color:white;border-color:#b4a1ef77;min-height:39px}
-.studio .ai span {color:#b1ffed;font-size:17px}
+.studio .ai span[aria-hidden] {color:#b1ffed;font-size:17px}
+.studio .ai small {font-size:11px;font-weight:500;color:#fff;white-space:normal}
 .cards,.colors,.fields {display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .studio .cards button {padding:10px;display:grid;text-align:left;justify-content:stretch;gap:3px;font-size:12px;border-radius:12px;border:1px solid var(--wp-line);line-height:1.2}
 .studio .cards button[aria-pressed=true] {outline:2px solid #ad9bfd;outline-offset:1px}
@@ -44,9 +45,8 @@
 .commit button:last-child {flex:1}
 .empty {margin:auto;text-align:center;max-width:34rem}
 @container (max-width:800px) {
-  .studio {grid-template-columns:1fr;grid-template-rows:minmax(270px,49%) auto;overflow:auto;gap:10px}
+  .studio {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(320px,49%) auto;overflow:auto;gap:10px}
   .controls {overflow:visible;padding:0 3px}
-  .viewport {min-height:160px}
   .canvas .strip {padding:4px 6px}
   .studio .switcher button {padding:4px 7px}
 }
@@ -57,4 +57,8 @@
 .voiceRow {display:flex;align-items:center;gap:8px;padding:8px;flex-shrink:0;flex-wrap:wrap}
 .voiceRow textarea {flex:1 1 200px;min-width:0;resize:vertical;max-height:18cqh;min-height:46px;background:var(--wp-inset);border:1px solid var(--wp-line);padding:8px 10px;border-radius:10px}
 .voiceRow .ai {width:auto;flex:0 1 auto}
-@container wordpress (max-width:720px) { .voiceRow .ai {flex:1 0 100%} }
+@container wordpress (max-width:720px) {
+  .studio[data-folded=true] {grid-template-rows:minmax(320px,1fr)}
+  .voiceRow textarea {flex:1 1 0}
+  .voiceRow .ai {flex:1 0 100%}
+}

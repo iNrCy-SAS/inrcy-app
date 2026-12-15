@@ -3,6 +3,7 @@ import { readAiMediaGenerationResponse } from "@/lib/aiMediaGenerationTransport"
 import type { SiteGeneratedImage, SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { SiteImageLibraryResult, SiteImagePreparationResult, SiteImagePrintVersion, SiteImageSlot } from "@/lib/sites/imageContracts";
 import { isApprovedSiteImageUrl, SITE_IMAGE_UUID } from "@/lib/sites/siteImagePolicy";
+import { SITE_EDIT_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { uploadFileToMediaLibrary } from "@/lib/mediaLibraryUploadClient";
 
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -109,7 +110,8 @@ export function parseSiteImagePreparation(value: unknown, accountId: string): Si
   const body = object(value), request = object(body?.request), quote = object(body?.quote);
   const funded = quote?.funding === "included" || quote?.funding === "edits";
   const validPrice = funded ? (quote!.unlimited === undefined || quote!.unlimited === true && quote!.funding === "edits")
-    && quote!.credits === (quote!.funding === "included" || quote!.unlimited === true ? 0 : 1)
+    && (quote!.funding === "included" || quote!.unlimited === true
+      ? quote!.credits === 0 : quote!.credits === 1 || quote!.credits === SITE_EDIT_CREDITS)
     && typeof body?.imageGrant === "string" && /^s2\.[A-Za-z0-9_-]{1,950}\.[a-f0-9]{64}$/.test(body.imageGrant)
     && Number.isSafeInteger(request?.expectedCredits) && Number(request?.expectedCredits) > 0 && Number(request?.expectedCredits) <= 1000
     : quote?.funding === undefined && quote?.unlimited === undefined && (body?.imageGrant === undefined || typeof body.imageGrant === "string" && /^s1\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(body.imageGrant))

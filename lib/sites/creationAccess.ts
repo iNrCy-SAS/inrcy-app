@@ -6,7 +6,7 @@ import { SITE_CREATION_OFFER, type SiteCreationAccessDecision } from "./creation
 import { professionalSiteCreationReady } from "./siteProfessionalCreation";
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
-import { readSiteEditAllowance, SITE_GLOBAL_CREDITS, type SiteAiEditWindow } from "./siteEditAllowance";
+import { readSiteEditAllowance, type SiteAiEditWindow } from "./siteEditAllowance";
 
 type RecoveryAccessOptions = { signal?: AbortSignal; infrastructureOnly?: boolean; professionalCreation?: boolean };
 
@@ -61,7 +61,7 @@ export async function readSiteCreationAccessState(request: Request): Promise<Sit
   const [timing,aiEdits] = await Promise.all([allowed ? readGenerationWindow(current,request.signal) : null,readSiteEditAllowance(current,request.signal)]);
   let generationWindow: SiteGenerationWindow | null = null;
   if (timing && aiEdits) {
-    const insufficient = !aiEdits.unlimited && aiEdits.remaining < SITE_GLOBAL_CREDITS;
+    const insufficient = !aiEdits.unlimited && aiEdits.remaining < aiEdits.generationCost;
     const reason = timing.pending ? "pending" : !aiEdits.unlimited && !timing.available ? "cooldown" : insufficient ? "insufficient_credits" : null;
     const dates = [timing.nextEligibleAt,insufficient ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
     generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending || aiEdits.unlimited ? null : dates.sort().at(-1) ?? null};

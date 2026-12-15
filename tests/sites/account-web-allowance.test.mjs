@@ -51,6 +51,16 @@ test('the studio reads both windows for the authenticated account and normalizes
   rows.inrcy_site_workspace_generation_window={accountId:ACCOUNT,available:true,nextEligibleAt:null,pending:false};
   assert.equal((await read(request)).generationWindow.reason,'insufficient_credits');
   rows.inrcy_site_workspace_edit_window.remaining=40;assert.equal((await read(request)).generationWindow.available,true);
+  rows.inrcy_site_workspace_edit_window={accountId:ACCOUNT,wallet:'studio',unlimited:false,limit:2530,remaining:499,resetsAt:now};
+  state=await read(request);
+  assert.equal(state.generationWindow.reason,'insufficient_credits');
+  assert.deepEqual(state.aiEdits,{wallet:'studio',unlimited:false,limit:2530,remaining:499,nextEligibleAt:now,generationCost:500,editCost:5});
+  for(const remaining of [500,3530]){
+    rows.inrcy_site_workspace_edit_window.remaining=remaining;
+    state=await read(request);
+    assert.equal(state.aiEdits.remaining,remaining);
+    assert.equal(state.generationWindow.available,true);
+  }
   rows.inrcy_site_workspace_generation_window={accountId:OTHER,available:true,nextEligibleAt:null,pending:false};
   rows.inrcy_site_workspace_edit_window={accountId:OTHER,limit:50,remaining:50,reserved:0,resetsAt:null};
   state=await read(request);assert.equal(state.generationWindow,null);assert.equal(state.aiEdits,null);
