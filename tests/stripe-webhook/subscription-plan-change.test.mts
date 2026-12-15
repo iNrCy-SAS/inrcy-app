@@ -94,7 +94,7 @@ test("only the account's own active downgrade schedule can be cancelled", () => 
   assert.equal(isInrcyDowngradeSchedule({ ...schedule, status: "completed" }, "user-1"), false);
 });
 
-test("Premium video quota patch is scoped to Premium and preserves Founder/data", () => {
+test("the historical Premium video quota patch targets only Premium and preserves existing data", () => {
   const sql = source("supabase/migrations/20261003163341_ai_media_premium_video_196_seconds.sql");
   const policy = source("lib/aiMediaPlanLimits.ts");
   const billingSync = source("lib/stripeSubscriptionStatusSync.ts");

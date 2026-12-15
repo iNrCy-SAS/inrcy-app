@@ -72,7 +72,7 @@ test("Only a verified platform admin on their own primary account bypasses the s
   });
   const primary = "primary";
   const member = { account_id: primary, auth_user_id: primary, is_default: true };
-  const contract = { plan: "Founder", status: "active" };
+  const contract = { plan: "Standard", status: "active" };
   let role = "admin", failedTable = "";
   const load = runtimeModules({
     "@/lib/supabaseServer": {},
@@ -103,10 +103,12 @@ test("Only a verified platform admin on their own primary account bypasses the s
   assert.equal(await access(primary, social, primary), false, "even an active Premium subscription must wait");
   assert.equal(await access(primary, ["snapchat"]), false, "deferred jobs cannot reopen Snapchat");
   assert.equal(await access(primary, ["bluesky"], primary), true);
-  role = "admin";
   contract.plan = "Founder";
+  assert.equal(await access(primary, ["bluesky"], primary), false, "a retired plan cannot grant access to an ordinary user");
+  contract.plan = "Standard";
+  role = "admin";
   process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
-  assert.equal(await access(primary, social, primary), true, "admin with Founder");
+  assert.equal(await access(primary, social, primary), true, "verified admin on their current Standard account");
   assert.equal(await access(primary, social), true, "deferred jobs use their target account");
   assert.equal(await access(primary, social, "colleague"), false, "member cannot assume admin identity");
   assert.equal(await access(primary, ["dailymotion"], primary), false, "unreleased channel");

@@ -27,7 +27,7 @@ test("le cron Calendar vérifie l’édition avant toute notification ou tout ra
   const notificationWrite = calendarReminderSource.indexOf("await insertNotificationOnce({", editionGate);
   const emailSend = calendarReminderSource.indexOf("await sendTxMail({", editionGate);
 
-  assert.ok(editionGate >= 0, "le worker doit bloquer les éditions autres que Premium/Founder");
+  assert.ok(editionGate >= 0, "le worker doit bloquer les éditions autres que Premium");
   assert.ok(notificationWrite > editionGate, "aucune notification d’agenda ne doit précéder le contrôle de forfait");
   assert.ok(emailSend > editionGate, "aucun rappel email ne doit précéder le contrôle de forfait");
 });

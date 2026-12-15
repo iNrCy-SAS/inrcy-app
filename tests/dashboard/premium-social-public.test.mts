@@ -173,29 +173,33 @@ test("Badge settings hide inaccessible channels, preserve dormant preferences an
   assert.equal("bluesky" in legacy || "snapchat" in legacy,false);
 });
 
-test("Badge reads and writes require an authorised Founder or Premium actor on the active account", async () => {
+test("Badge reads and writes require a Premium actor and the active account grant; retired and other plans grant nothing", async () => {
   for (const [edition, authId, granted] of [
-    ["founder", account, true],
-    ["founder", account, false],
-    ["founder", actor, false],
+    ["premium", account, true],
+    ["premium", account, false],
+    ["premium", actor, false],
     ["premium", actor, true],
+    ["basic", account, true],
+    ["standard", account, true],
+    ["founder", account, true],
   ] as const) {
+    const allowed = edition === "premium" && granted;
     const f = fixture(authId);
     f.edition(edition);
     f.grant(granted);
     const badge = f.load<typeof import("../../app/api/inrbadge/settings/route.ts")>("app/api/inrbadge/settings/route.ts");
     const read = (await (await badge.GET()).json()).settings;
-    assert.equal(read.snapchat, granted ? false : undefined);
-    assert.equal(read.bluesky, granted ? true : undefined);
+    assert.equal(read.snapchat, allowed ? false : undefined);
+    assert.equal(read.bluesky, allowed ? true : undefined);
     const updated = (await (await badge.PATCH(req({
       settings: { snapchat: true, bluesky: false }, authUserId: account, role: "admin",
     }))).json()).settings;
-    assert.equal(updated.snapchat, granted ? true : undefined);
-    assert.equal(updated.bluesky, granted ? false : undefined);
+    assert.equal(updated.snapchat, allowed ? true : undefined);
+    assert.equal(updated.bluesky, allowed ? false : undefined);
     const stored = f.settings().inrBadgeShareSettings as Row;
-    assert.equal(stored.snapchat, granted);
-    assert.equal(stored.bluesky, !granted);
-    assert.deepEqual(f.socialChecks, [[account, [], authId], [account, [], authId]]);
+    assert.equal(stored.snapchat, allowed);
+    assert.equal(stored.bluesky, !allowed);
+    assert.deepEqual(f.socialChecks, edition === "premium" ? [[account, [], authId], [account, [], authId]] : []);
   }
 });
 
@@ -217,7 +221,7 @@ test("Badge keeps hidden Snapchat and X preferences during unrelated saves and s
   for (const allowed of [false, true]) {
     const f = fixture(account, allowed);
     f.grant(true);
-    f.edition("founder");
+    f.edition("premium");
     f.settings().inrBadgeShareSettings = { snapchat: true, x: true };
     const badge = f.load<typeof import("../../app/api/inrbadge/settings/route.ts")>("app/api/inrbadge/settings/route.ts");
     const read = (await (await badge.GET()).json()).settings;
@@ -331,7 +335,7 @@ test("Only the verified owner can configure and measure Snapchat before its publ
   setDailymotion(t, false);
   for (const [user, adminOwner, allowed] of [[account, true, true], [actor, true, false], [account, false, false]] as const) {
     const f = fixture(user, false, false, adminOwner);
-    f.grant(true); f.edition("founder");
+    f.grant(true); f.edition("premium");
     const api = f.load<typeof import("../../app/api/inrbadge/settings/route.ts")>("app/api/inrbadge/settings/route.ts");
     assert.equal((await (await api.GET()).json()).settings.snapchat, allowed ? false : undefined);
     const result = await api.PATCH(req({ settings: { snapchat: true }, snapchatAccess: true, role: "admin", actorAuthUserId: account }));

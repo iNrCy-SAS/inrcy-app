@@ -35,8 +35,8 @@ const chatgptDraft = {
   creativeUrl: "https://example.com/carte.jpg",
 };
 
-test("ChatGPT Ads est ouvert aux comptes Premium et Founder, avec des gardes indépendantes Active et En pause", () => {
-  assert.equal(adsAccessAllowed("premium", false, "openai"), true);
+test("ChatGPT Ads est ouvert aux comptes Premium, avec des gardes indépendantes Active et En pause", () => {
+  assert.equal(adsAccessAllowed("basic", false, "openai"), false);
   assert.equal(adsAccessAllowed("premium", false, "openai"), true);
   assert.equal(adsAccessAllowed("standard", false, "openai"), false);
   assert.equal(adsAccessAllowed("standard", true, "openai"), true);
