@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const UBUNTU_SOURCES_PATH = '/etc/apt/sources.list.d/ubuntu.sources';
 
+// Leave 30 seconds in the three-minute step for mirror probes and setup.
+export const UBUNTU_CI_UPDATE_TIMEOUT_SECONDS = 150;
+
 export const UBUNTU_CI_MIRRORS = [
   'https://archive.ubuntu.com/ubuntu',
   'https://azure.archive.ubuntu.com/ubuntu',
@@ -38,6 +41,7 @@ export function ubuntuCiAptConfiguration() {
   return [
     `Dir::Etc::sourcelist "${UBUNTU_SOURCES_PATH}";`,
     'Dir::Etc::sourceparts "-";',
+    'Acquire::Languages "none";',
     'Acquire::Retries "1";',
     'Acquire::http::Timeout "20";',
     'Acquire::https::Timeout "20";',
@@ -70,7 +74,7 @@ async function configureCiApt() {
   sudo(['tee', '/etc/apt/apt.conf.d/zzzz-ci-network'], ubuntuCiAptConfiguration());
   // Fail here on stale/missing repository metadata, before Playwright spends
   // its entire installation timeout trying to download packages from it.
-  sudo(['timeout', '90s', 'apt-get', '-o', 'APT::Update::Error-Mode=any', 'update']);
+  sudo(['timeout', `${UBUNTU_CI_UPDATE_TIMEOUT_SECONDS}s`, 'apt-get', '-o', 'APT::Update::Error-Mode=any', 'update']);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
