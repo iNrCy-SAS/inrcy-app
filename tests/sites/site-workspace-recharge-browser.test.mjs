@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { expect } from '@playwright/test';
 import { chromium, webkit, openFixture, site, words } from './wordpress-connection.fixture.mjs';
 
 for (const engine of [chromium, webkit]) {
@@ -16,6 +17,16 @@ for (const engine of [chromium, webkit]) {
       await page.getByText('Accueil',{exact:true}).first().waitFor();
       const initialList = await list.elementHandle();
       const count = suffix => requests.filter(entry => entry.path.endsWith(suffix)).length;
+      const listReads = () => requests.filter(entry => entry.path.endsWith('/content')).map(entry => ({
+        kind: entry.query.get('kind'), page: entry.query.get('page'), prefetch: entry.prefetch,
+      }));
+      // Loading Pages also warms Articles once. Recharge must not repeat either read.
+      await expect.poll(() => listReads().filter(entry => entry.kind === 'posts').length).toBe(1);
+      const initialListReads = listReads();
+      assert.deepEqual(initialListReads, [
+        {kind:'pages',page:'1',prefetch:false},
+        {kind:'posts',page:'1',prefetch:true},
+      ]);
       const captures = process.env.INRCY_SITE_RESULT_SCREENSHOTS;
       const shot = async name => {
         if (captures && engine === chromium) await page.screenshot({path:path.join(captures,name+'.png')});
@@ -31,7 +42,7 @@ for (const engine of [chromium, webkit]) {
       await personalize.click();
       await page.getByRole('button',{name:'company',exact:true}).click();
       assert.ok(await initialList.evaluate(element=>element.isConnected));
-      assert.equal(count('/content'),1);
+      assert.deepEqual(listReads(),initialListReads);
       for (const width of [320,390,768,1024,1440]) {
         await page.setViewportSize({width,height:width < 400 ? 844 : 900});
         assert.ok(await personalize.locator('[data-business-dna-icon]').isVisible());
@@ -52,8 +63,9 @@ for (const engine of [chromium, webkit]) {
         await refreshed;
         assert.equal(count('/creation-access'),reads+1);
         assert.ok(await initialList.evaluate(el=>el.isConnected));
+        assert.deepEqual(listReads(),initialListReads);
       }
-      assert.equal(count('/content'),1);
+      assert.deepEqual(listReads(),initialListReads);
       assert.equal(requests.filter(req=>req.method!=='GET').length,0);
       assert.deepEqual(errors,[]);
     } finally { await browser.close(); }

@@ -15,8 +15,8 @@ jobs:
     # Keep the runner compatible with the pinned Playwright browser dependencies.
     runs-on: ubuntu-24.04
     # The contract suite also verifies iPad layouts with WebKit.
-    # Full contracts now exceed 25 minutes before the production build.
-    timeout-minutes: 60
+    # Full contracts can exceed 40 minutes in addition to browser setup and the production build.
+    timeout-minutes: 90
 
     env:
       # Supabase

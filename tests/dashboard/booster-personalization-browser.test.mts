@@ -12,6 +12,9 @@ async function setup(page: Page, destination: string, embedded: boolean) {
   const errors: string[] = [];
   page.setDefaultTimeout(7000);
   page.on("pageerror", error => errors.push(error.message));
+  // This fixture checks navigation and draft retention, not the continuously
+  // animated DNA preview. Keep its rendering out of WebKit's click sampling.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/*", route => {
     if (route.request().resourceType() === "document") return route.fulfill({ contentType: "text/html", body: html });
     if (route.request().url() === origin + "/icons/business-dna.svg") {
@@ -48,8 +51,11 @@ for (const engine of [chromium, webkit]) {
           await page.screenshot({ path: path.join(output, engine.name() + "-communication-" + viewport.width + ".png") });
         }
         await page.locator("#personalization-tab-analysis").click();
-        await page.locator("[data-business-dna-channel-analysis]").waitFor();
+        await overlay.locator("#personalization-tab-analysis[aria-pressed=true]").waitFor();
+        await overlay.locator('[data-ai-memory-active-tab="analysis"] [data-business-dna-channel-analysis]').waitFor();
         await page.locator("#personalization-tab-company").click();
+        await overlay.locator("#personalization-tab-company[aria-pressed=true]").waitFor();
+        await overlay.locator('[data-ai-memory-active-tab="profile"]').waitFor();
         const organization = page.locator('[data-profile-form-grid] input[autocomplete="organization"]');
         await organization.fill("Atelier en cours");
         assert.equal(page.url(), origin + destination);
