@@ -86,14 +86,16 @@ export const SITE_MEDIA_KEYS=[
   "siteMediaLead",
   "siteMediaApply"
 ];
+// Both catalogue baselines include the removal of the 40 retired site-option
+// labels and the updated history title. Every other message stays pinned.
 export const PRE_DOMAIN_UI_CATALOGUE_HASHES={
-  "fr-FR": "33ff9615e33ed8e5a97a137e52b3e1a1159368d7a128aff0304066fa9f43ef05",
-  "en-GB": "caeffaa0f3fc00deedb42302334fc40f90df15d7a41e9dd73495251b7bb46b25",
-  "de-DE": "0b095576fdea8f75eb0b83e3a65065db68f1f8a6ffaaed27841f02358d8a7db3",
-  "es-ES": "0e81dbe544e1d6d9893608d33dada813bb934e95c936492e13d7022e8386f6f0",
-  "it-IT": "25f2f99985f517d5fa6f44baa020fc7820cabf45aa799fc097b2e3948c00b244",
-  "nl-NL": "819d556248071d7390df34f74855223f6a811c9ebe0660d9af24646fcd85d0a8",
-  "pt-PT": "434e4d81e8b9faf96d41406d25241bbfbc126608235f2b954e86a5df28c23215",
-  "th-TH": "3f93a35665387008f6ca4c2eac1ac7f70295f3ecd787d17406c107aefc850659",
-  "zh-CN": "1c28025d78b07b9eb13739bf69942d378031ac8008f977a2af87c4cbf31d81a0"
+  "fr-FR": "bc2b7ab7f5a2befe52faa683e369aec240aa5d8ac9796239556bee20616228dc",
+  "en-GB": "b76741341961b4dc2b931f8f89f075d9c20e96a29160611ac9ebb3c5b3831a9d",
+  "de-DE": "5c9af26c7531d72eff9b099862b8fb918b104031bc50afcc7cd7c0815b658041",
+  "es-ES": "d0c06af5ad43ab25593fe4d30fc8db98fe9d6f500e2012a775220649a88d27ba",
+  "it-IT": "a8653b8c6fecc8db20f6760eda042aa899a9c41747ae7edaa346a628fd60d0bf",
+  "nl-NL": "48a963952b25818ab6bcde70d129f61cadb3272c9abaef319e7904f8f8c8959f",
+  "pt-PT": "e8bb721528115a2d68c44db797e5183abab9ada6f50dd74b397c66396db04e66",
+  "th-TH": "b1f1af2770909de770cb48b2db0433c91f1ed1b44c29cba626577d7a461e9942",
+  "zh-CN": "fb69f323c900310244043b2f8b95ed6c887cefb3ca74033e647688a14f1f2399"
 };
