@@ -103,9 +103,11 @@ test.describe('settings pages', () => {
     ).toBeVisible({ timeout: 20_000 });
     const subscription = account.getByRole('tabpanel', { name: 'Abonnement', exact: true });
     await expect(subscription).toBeVisible();
-    await expect(
-      subscription.getByRole('heading', { name: /^(?:Mon abonnement|Modifier \/ Résilier)$/i })
-    ).toBeVisible({ timeout: 20_000 });
+    for (const name of ['iNrCy Basique', 'iNrCy Standard', 'iNrCy Premium']) {
+      await expect(
+        subscription.getByRole('heading', { name, exact: true })
+      ).toBeVisible({ timeout: 20_000 });
+    }
 
     await runtime.expectNoErrors();
   });
