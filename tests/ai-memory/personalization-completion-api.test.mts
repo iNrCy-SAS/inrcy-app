@@ -86,7 +86,7 @@ test("malformed optional profile values remain empty strings instead of becoming
   for (const key of ["phone", "contactEmail", "logoPath", "logoUrl", "postalCode", "city"]) assert.equal(result.completionContext[key], "");
 });
 
-for (const edition of ["basic", "standard", "premium", "founder"]) {
+for (const edition of ["basic", "standard", "premium"]) {
   test(`score context is additive for the ${edition} edition`, async () => {
     const response = await routeFixture({ edition }).route.GET();
     assert.equal(response.status, 200);

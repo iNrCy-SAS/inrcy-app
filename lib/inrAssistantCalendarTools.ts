@@ -55,7 +55,7 @@ export function createInrAssistantCalendarTools(options: { request: Request; acc
   if (!UUID.test(options.accountId) || !UUID.test(options.actorUserId)) throw new Error("Périmètre agenda invalide");
   const { request, accountId, actorUserId, supabase, currentUserMessage } = options;
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
-  const scope = async () => { if (!["premium", "founder"].includes(options.edition) || request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId; };
+  const scope = async () => { if (!["premium"].includes(options.edition) || request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId; };
   const event = async (id: string) => { const result = await supabase.from("agenda_events").select(SELECT).eq("user_id", accountId).eq("id", id).maybeSingle(); if (result.error) throw new Error("Lecture agenda indisponible"); const row = object(result.data); return row.id === id && row.user_id === accountId ? row : null; };
   const writable = (row: Row) => { const meta = object(row.meta); return meta.readOnly !== true && meta.source !== "google_shared_calendar" && !meta.googleEventId && (!meta.source || ["manual", "inrbadge"].includes(String(meta.source))); };
   const attempts = new Map<string, Promise<Row>>();

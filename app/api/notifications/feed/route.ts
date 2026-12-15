@@ -3,6 +3,7 @@ import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { projectNotificationForEdition } from "@/lib/notificationEditionPolicy";
 import { toNotificationPayload, type NotificationRow } from "@/lib/notifications";
 
@@ -33,7 +34,9 @@ export async function GET(req: Request) {
   }
 
   try {
-    const edition = await getDashboardEditionForAccountId(activeUserId);
+    const [edition, accountingAccess] = await Promise.all([
+      getDashboardEditionForAccountId(activeUserId), hasAccountAccountingAccess(activeUserId),
+    ]);
     const eligible: NotificationRow[] = [];
     let countKnown = false;
 
@@ -52,7 +55,7 @@ export async function GET(req: Request) {
 
       const rows = (data ?? []) as NotificationRow[];
       for (const row of rows) {
-        const projected = projectNotificationForEdition(row, edition);
+        const projected = projectNotificationForEdition(row, edition, accountingAccess);
         if (projected) eligible.push(projected);
       }
       if (rows.length < SOURCE_PAGE_SIZE) {

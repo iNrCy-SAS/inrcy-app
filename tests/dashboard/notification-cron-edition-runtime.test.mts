@@ -56,7 +56,7 @@ function fixture(plan: string, options: { mail?: string; deliveryEdition?: Dashb
   const accountAccess={getActiveSubscriptionAccountIds:async(ids:string[])=>{if(options.subscriptionError)throw Error("subscriptions unavailable");return new Set(options.inactive?[]:ids);}};
   const editionAccess={getDashboardEditionsForAccountIds:async()=>{if(options.rightsError)throw Error("rights unavailable");return new Map([["account",edition]]);},getDashboardEditionForAccountId:async()=>{if(options.rightsError)throw Error("rights unavailable");return options.deliveryEdition??edition;}};
   const mailer={sendTxMail:async(mail:Row)=>{mails.push(mail);return {messageId:"smtp-fixture",accepted:[mail.to],rejected:[]};}};
-  const shared:Row={"server-only":{},"node:crypto":{createHash},"@/lib/supabaseAdmin":{supabaseAdmin:supabase},"@/lib/notifications":notifications,"@/lib/accountSubscriptionAccess":accountAccess,"@/lib/dashboardEditionServer":editionAccess,"@/lib/notificationEditionPolicy":policy,"@/lib/txMailer":mailer,"@/lib/notificationDigestEmail":digest,"@/lib/txEmailAssets":assets,"@/lib/env":{optionalEnv:(_name:string,fallback?:string)=>fallback??"fixture-configured"}};
+  const shared:Row={"@/lib/accountingAccess":{hasAccountAccountingAccess:async()=>false},"server-only":{},"node:crypto":{createHash},"@/lib/supabaseAdmin":{supabaseAdmin:supabase},"@/lib/notifications":notifications,"@/lib/accountSubscriptionAccess":accountAccess,"@/lib/dashboardEditionServer":editionAccess,"@/lib/notificationEditionPolicy":policy,"@/lib/txMailer":mailer,"@/lib/notificationDigestEmail":digest,"@/lib/txEmailAssets":assets,"@/lib/env":{optionalEnv:(_name:string,fallback?:string)=>fallback??"fixture-configured"}};
   const outbox=load<{buildNotificationDigestDeliveryKey:(accountId:string,window:string)=>string;drainNotificationDigests:()=>Promise<Row>}>("lib/notificationDigestOutbox.ts",shared);
   const route = load<{ GET: (request: Request) => Promise<Response> }>("app/api/cron/notifications/route.ts", {
     ...shared,"@/lib/notificationDigestOutbox":outbox,
@@ -80,10 +80,10 @@ function fixture(plan: string, options: { mail?: string; deliveryEdition?: Dashb
   } };
 }
 
-for (const plan of ["Basic", "Trial", "Standard", "Premium", "Founder"]) test(`${plan}: real cron and real digest never recommend an unavailable mailbox`, async () => {
+for (const plan of ["Basic", "Trial", "Standard", "Premium"]) test(`${plan}: real cron and real digest never recommend an unavailable mailbox`, async () => {
   const h = fixture(plan, { information: true }); const response = await h.run();
   assert.equal(response.ok, true); assert.deepEqual(response.errors, []);
-  const premium = ["Premium", "Founder"].includes(plan);
+  const premium = plan === "Premium";
   assert.equal(h.inserted.some(row => row.kind === "connect_channels"), premium);
   assert.equal(/Gmail|Microsoft|IMAP|iNr'Send/.test(JSON.stringify(h.mails)), premium);
   assert.equal(h.reads.includes("crm_contacts"), premium);

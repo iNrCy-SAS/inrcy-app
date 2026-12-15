@@ -35,7 +35,7 @@ function load<T>(file: string, dependencies: Record<string, unknown>): T {
 }
 const idempotency = load<typeof Idempotency>("lib/commercialMutationIdempotency.ts", { "server-only": {}, "./inrAssistantActionClause.ts": actionClauses, "node:crypto": { createHash } });
 
-function harness(options: { accountingAccess?: boolean; revoked?: boolean; edition?: "standard" | "premium" | "founder"; actualEdition?: "standard" | "premium" | "founder"; inactive?: boolean; authFailure?: boolean; foreignAuth?: boolean;
+function harness(options: { accountingAccess?: boolean; revoked?: boolean; edition?: "standard" | "premium"; actualEdition?: "standard" | "premium"; inactive?: boolean; authFailure?: boolean; foreignAuth?: boolean;
   readFailure?: boolean; errorAfterSave?: boolean; errorAfterDelete?: boolean; vatDispense?: boolean; ambiguous?: boolean; canStart?: boolean } = {}) {
   const calls: Array<{ table: string; operation: string; filters: Array<[string, unknown]>; body?: Row; select: string }> = [];
   const nativeCalls: Request[] = [];
@@ -90,7 +90,7 @@ function harness(options: { accountingAccess?: boolean; revoked?: boolean; editi
     "@/lib/observability/withApi": { withApi: (fn: unknown) => fn },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: (_error: unknown, init: ResponseInit) => Response.json({ error: "L’action est indisponible." }, init) },
     "@/lib/accountingAccess": { hasAccountAccountingAccess: async (id: string) => id === accountId && options.accountingAccess !== false && !options.revoked },
-    "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async (id: string) => { assert.equal(id, accountId); return options.actualEdition || options.edition || "founder"; } },
+    "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async (id: string) => { assert.equal(id, accountId); return options.actualEdition || options.edition || "premium"; } },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async (ids: string[]) => { assert.deepEqual(Array.from(ids), [accountId]); return new Set(options.inactive ? [] : ids); } },
     "@/lib/commercialMutationIdempotency": idempotency, "@/lib/commercialDocumentDraft": documentInput,
   };
@@ -104,7 +104,7 @@ function harness(options: { accountingAccess?: boolean; revoked?: boolean; editi
   const request = (path: string, body: unknown, idempotencyKey: string | null = key) => new Request(`https://app.inrcy.test${path}`, { method: "POST", headers: { "content-type": "application/json", ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}) }, body: JSON.stringify(body) });
   const results: Commercial.InrAssistantCommercialResult[] = [];
   const tools = (message: string, actionRequestId = "stable-turn") => runtime.createInrAssistantCommercialTools({ request: new Request("https://app.inrcy.test/api/assistant/chat", { headers: { cookie: "session=synthetic", authorization: "Bearer synthetic" } }),
-    accountId, supabase: supabase as never, edition: options.edition || "founder", accountingAccess: options.accountingAccess !== false, currentUserMessage: message, actionRequestId, canStartWork: () => options.canStart !== false, onResult: result => { results.push(result); } }) as unknown as Record<"manageCrmContact" | "prepareCommercialDocument", Tool>;
+    accountId, supabase: supabase as never, edition: options.edition || "premium", accountingAccess: options.accountingAccess !== false, currentUserMessage: message, actionRequestId, canStartWork: () => options.canStart !== false, onResult: result => { results.push(result); } }) as unknown as Record<"manageCrmContact" | "prepareCommercialDocument", Tool>;
   return { calls, tables, nativeCalls, results, tools, crm, documents, request, runtime };
 }
 
@@ -415,7 +415,7 @@ test("new invoices remain editable drafts and do not allocate an official sequen
 });
 
 test("draft APIs fail closed on missing grant, auth, ownership, subscription, invalid keys and forbidden finalization fields", async () => {
-  for (const options of [{ edition: "founder" as const, accountingAccess: false }, { edition: "premium" as const, accountingAccess: false }, { authFailure: true }, { inactive: true }]) {
+  for (const options of [{ edition: "standard" as const, accountingAccess: false }, { edition: "premium" as const, accountingAccess: false }, { authFailure: true }, { inactive: true }]) {
     const h = harness(options); assert.ok((await h.documents.POST(h.request("/api/documents/drafts", draft()))).status >= 400); assert.equal(h.tables.doc_saves.length, 0);
   }
   const h = harness();

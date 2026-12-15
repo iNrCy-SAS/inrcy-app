@@ -140,7 +140,7 @@ export function createInrAssistantAdvertisingTools(options: { request: Request; 
   let completeList = false;
   const fail = (status = "unavailable", campaignId?: string, message = "L’action n’a pas pu être confirmée. Vérifiez iNr’ADS avant de reprendre ; aucun lancement ni aucune dépense n’est annoncé."): Result => ({ ok: false, status, message, nextAction: link(campaignId), ...(campaignId ? { campaignId } : {}) });
   const access = async () => {
-    if (options.edition !== "premium" && options.edition !== "founder") return false;
+    if (options.edition !== "premium") return false;
     if (options.request.signal.aborted || options.canStartWork?.() === false) return false;
     const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId;
   };

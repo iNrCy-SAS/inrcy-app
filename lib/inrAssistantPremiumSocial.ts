@@ -2,7 +2,7 @@ import { isChannelReleased } from "./socialChannelRelease.ts";
 /** Décision du serveur pour l’établissement actif, jamais déduite du nom de l’offre. */
 export type AssistantSocialScope = { edition?: string; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean };
 export function assistantSocialEditionEligible(edition: unknown): boolean {
-  return edition === "premium" || edition === "founder";
+  return edition === "premium" ;
 }
 
 export function assistantHasSocialAccess(scope: AssistantSocialScope): boolean {

@@ -30,7 +30,7 @@ const scheduled = () => ({ id: actionId, user_id: accountId, automation_key: 'pu
   channels: ['facebook'], payload: { kind: 'manual_publish_schedule', sourceActionId: actionId, adminAutomaticPublish: structuredClone(marker),
     publishPayload: { source: 'inr_agent', channels: ['facebook'], postByChannel: { facebook: { title: 'Fixture', content: 'Contenu de test' } } } } });
 
-function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic') {
+function database(edition: 'basic' | 'standard' | 'premium' = 'basic') {
   const subscription = { edition };
   const tables: Record<string, Row[]> = {
     profiles: [{ user_id: accountId, role: 'admin' }, { user_id: actorId, role: 'admin' }],
@@ -108,7 +108,7 @@ function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic
       }
       if (name === 'inrcy_inr_agent_publication_plan_rights') {
         assert.equal(args.p_user_id, accountId);
-        return { data: [{ can_use_high_frequency: ['premium', 'founder'].includes(subscription.edition),
+        return { data: [{ can_use_high_frequency: subscription.edition === 'premium',
           can_publish_without_validation: subscription.edition !== 'basic' }], error: null };
       }
       if (name === 'inrcy_patch_app_event_payload') {
@@ -287,7 +287,7 @@ test('a lapsed plan cancels its automatic schedule once and preserves the conten
   assert.deepEqual((await (await request()).json()).results, []);
 });
 
-function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
+function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' } = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
     '@/lib/dashboardEditionServer': { getDashboardEditionForAuthUser: async () => options.edition ?? 'premium' },
@@ -459,12 +459,12 @@ test('ineligible accounts cannot save restricted options through current or lega
   }
 });
 
-for (const edition of ['standard', 'premium', 'founder', 'basic'] as const) {
+for (const edition of ['standard', 'premium', 'basic'] as const) {
   test(`non-admin ${edition}: saved cadence and validation follow the active account at read, write and execution`, async () => {
     const db = database(edition);
     db.tables.profiles.forEach(row => { row.role = 'user'; });
     const route = settingsRoute(db, { edition });
-    const highFrequency = ['premium', 'founder'].includes(edition);
+    const highFrequency = edition === 'premium';
     const automaticPublish = edition !== 'basic';
     const read = await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json();
     assert.deepEqual(read.publicationOptionAccess, { highFrequency, automaticPublish });

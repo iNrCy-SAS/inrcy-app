@@ -67,7 +67,7 @@ function harness(options: { kind?: "devis" | "facture"; payload?: Row; edition?:
   deps["@/app/api/factures/finalize/route"] = invoice; deps["@/app/api/devis/finalize/route"] = quote;
   const updateRoute=load<typeof import("../../app/api/documents/drafts/update/route.ts")>("app/api/documents/drafts/update/route.ts");deps["@/app/api/documents/drafts/update/route"]=updateRoute;
   const message = options.message || `Fige ${kind === "devis" ? "le devis" : "la facture"} de Alice.`;
-  const tools = load<DocumentRuntime>("lib/inrAssistantDocumentTools.ts").createInrAssistantDocumentTools({ request: new Request("https://app.inrcy.test/api/assistant/chat"), accountId: ACCOUNT, supabase: db, edition: options.edition ?? "founder", accountingAccess: true, currentUserMessage: message, actionRequestId: "request-documents-0001", clientContext: options.clientContext });
+  const tools = load<DocumentRuntime>("lib/inrAssistantDocumentTools.ts").createInrAssistantDocumentTools({ request: new Request("https://app.inrcy.test/api/assistant/chat"), accountId: ACCOUNT, supabase: db, edition: options.edition ?? "premium", accountingAccess: true, currentUserMessage: message, actionRequestId: "request-documents-0001", clientContext: options.clientContext });
   const read = () => tools.readCommercialDocuments.execute({ kind, documentId: ID, query: "" });
   const input = { kind, documentId: ID, expectedUpdatedAt: version, reference: "Alice", instructionQuote: message };
   const finalize = () => tools.finalizeCommercialDocument.execute(input);
@@ -118,7 +118,7 @@ for (const [label, config] of Object.entries({ "missing address": { payload: { b
 
 test("stale version, accounting entitlement and unknown account block all writes", async () => {
   const stale = harness(); assert.equal((await stale.native({ expectedUpdatedAt: "2026-10-27T00:00:00.000Z" })).status, 409);
-  const denied = harness({ edition: "founder", accountingAccess: false }); assert.equal((await denied.native()).status, 403);
+  const denied = harness({ edition: "premium", accountingAccess: false }); assert.equal((await denied.native()).status, 403);
   const account = harness({ authAccount: OTHER }); assert.equal((await account.read()).ok, false);
   for (const h of [stale,denied,account]) assert.ok(h.calls.every(call => call.operation === "read"));
 });

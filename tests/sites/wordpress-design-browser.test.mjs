@@ -62,7 +62,7 @@ test('a timed-out design write remains locked across failed reloads and never se
   let reads=0;
   const {page,requests,errors}=await openFixture(browser,site,req=>{
    if(req.path.endsWith('/design'))return {ok:false,code:'SITE_TIMEOUT'};
-   if(req.path.endsWith('/pages/12')&&++reads===2)return {ok:false,code:'SITE_TIMEOUT'};
+   if(req.path.endsWith('/pages/12')&&!req.prefetch&&++reads===2)return {ok:false,code:'SITE_TIMEOUT'};
    return base(req);
   });
   const button=name=>page.getByRole('button',{name,exact:true});

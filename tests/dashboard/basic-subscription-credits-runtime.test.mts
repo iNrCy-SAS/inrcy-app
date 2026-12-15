@@ -14,7 +14,7 @@ const nodeRequire = createRequire(import.meta.url);
 const source = ts.transpileModule(readFileSync(new URL("../../app/dashboard/settings/_components/SubscriptionComparison.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-type Comparison = Record<"SubscriptionPlanFeatures" | "SubscriptionQuotaSummary", ComponentType<{ edition: limits.AiMediaEdition }>>;
+type Comparison = Record<"SubscriptionPlanFeatures" | "SubscriptionQuotaSummary", ComponentType<{ edition: limits.AiMediaEdition; monthlyCredits?: number | null; unlimited?: boolean }>>;
 
 function comparison(locale: AppLocale): Comparison {
   const record = { exports: {} as Comparison };
@@ -40,7 +40,7 @@ for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits 
     gps("l_edition_standard_reunit_10_destinations_fc40dfbd"),
     gps("relier_les_10_destinations_de_publication_e63b94e4"),
   ]) assert.match(label, /\b10\b/u);
-  for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530], ["founder", 1390]] as const) {
+  for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530]] as const) {
     for (const Component of Object.values(components)) {
       const markup = renderToStaticMarkup(React.createElement(Component, { edition }));
       if (Component === components.SubscriptionPlanFeatures) {
@@ -56,4 +56,17 @@ for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits 
       }
     }
   }
+});
+
+test("the current offer renders its retained monthly allowance and unlimited admin access without catalogue substitution", () => {
+  const { SubscriptionPlanFeatures } = comparison("fr-FR");
+  for (const credits of [415, 1390, 0, null]) {
+    const html = renderToStaticMarkup(React.createElement(SubscriptionPlanFeatures, { edition: "premium", monthlyCredits: credits }));
+    assert.ok(html.includes(`<strong>${credits ?? "—"}</strong>`));
+    assert.ok(!html.includes("<strong>2530</strong>"));
+    assert.ok(!html.includes("+1"));
+  }
+  const html = renderToStaticMarkup(React.createElement(SubscriptionPlanFeatures, { edition: "premium", monthlyCredits: null, unlimited: true }));
+  assert.ok(html.includes("<strong>Illimité</strong>"));
+  assert.ok(!html.includes("<strong>2530</strong>"));
 });

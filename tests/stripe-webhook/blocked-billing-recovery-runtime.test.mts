@@ -301,6 +301,7 @@ async function proxyResponse(path: string, status: string) {
   const runtime = load<{ proxy(request: Request): Promise<Response> }>("proxy.ts", {
     "next/server": { NextRequest, NextResponse },
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: actor } }, error: null }) } }) },
+    "./lib/accountingAccess": { hasAccountAccountingAccess: async () => false },
     "./lib/dashboardEdition": edition, "./lib/reviewerAccess": reviewerAccess,
     "./lib/directSignupPolicy": directSignupPolicy,
     "./lib/basicNavigation": navigation,

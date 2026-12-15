@@ -5,6 +5,7 @@ import { optionalEnv } from "@/lib/env";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { projectNotificationForEdition } from "@/lib/notificationEditionPolicy";
+import { hasAccountAccountingAccess } from "@/lib/accountingAccess";
 import { readNotificationPreferences, type NotificationRow } from "@/lib/notifications";
 import { buildNotificationDigestEmail } from "@/lib/notificationDigestEmail";
 import { getInrcyLogoInlineAttachments } from "@/lib/txEmailAssets";
@@ -79,8 +80,8 @@ async function deliver(row: DigestDelivery, deadlineAt: number): Promise<Deliver
 
     // Resolve current preferences and rights after recipient/asset lookups,
     // so a queued digest is never sent using its original subscription snapshot.
-    const [{ preferences }, active, edition] = await Promise.all([
-      readNotificationPreferences(row.user_id), getActiveSubscriptionAccountIds([row.user_id]), getDashboardEditionForAccountId(row.user_id, { strict: true }),
+    const [{ preferences }, active, edition, accountingAccess] = await Promise.all([
+      readNotificationPreferences(row.user_id), getActiveSubscriptionAccountIds([row.user_id]), getDashboardEditionForAccountId(row.user_id, { strict: true }), hasAccountAccountingAccess(row.user_id),
     ]);
     if (!active.has(row.user_id)) return await finish(row, "skipped", "subscription_inactive");
     if (preferences.email_enabled === false) return await finish(row, "skipped", "email_disabled");
@@ -88,7 +89,7 @@ async function deliver(row: DigestDelivery, deadlineAt: number): Promise<Deliver
       const enabled = notice.category === "performance" ? preferences.performance_enabled
         : notice.category === "action" ? preferences.action_enabled : preferences.information_enabled;
       if (enabled === false) return [];
-      const projected = projectNotificationForEdition(notice, edition);
+      const projected = projectNotificationForEdition(notice, edition, accountingAccess);
       return projected ? [projected] : [];
     });
     if (!items.length) return await finish(row, "skipped", "no_current_eligible_items");

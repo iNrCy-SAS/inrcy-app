@@ -90,6 +90,7 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
     "./dashboardCompletion.ts": { DASHBOARD_PROFILE_COMPLETION_SELECT: "synthetic", evaluateDashboardProfileCompletion: untouched },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: untouched },
     "@/lib/accountingAccess": { hasAccountAccountingAccess: untouched },
+    "./accountingAccess": { hasAccountAccountingAccess: untouched },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: untouched },
     "./dashboardEditionServer": { getDashboardEditionForAuthUser: untouched, getDashboardEditionForAccountId: untouched },
     "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: untouched },
@@ -616,8 +617,8 @@ test("completed CRM objective releases its real mutation schema before the requi
 test("native Ads and document-template workflows fit the real provider schema budget", async t => {
   const fixtures = [
     { name: "ads-open", edition: "premium" as const, prompt: "Modifie le budget quotidien du brouillon publicitaire ouvert à 20 euros.", expected: "runScreenCommand", screen: { pathname: "/dashboard/ads", tool: "Ads", selection: { kind: "campaign" as const, id: "ads_editor" }, revision: "ads_editor_1", availableCommands: ["configure_ads_draft", "save_ads_draft"] as const } },
-    { name: "template-current", edition: "founder" as const, prompt: "Crée un modèle nommé Rénovation depuis ce devis.", expected: "prepareCurrentDocumentTemplate", screen: { pathname: "/dashboard/devis/new", tool: "Devis", selection: { kind: "quote" as const, id: "preview_quote" }, revision: "preview_1", availableCommands: ["create_document_template"] as const } },
-    { name: "template-delete", edition: "founder" as const, prompt: "Supprime le modèle de devis Rénovation.", expected: "previewCommercialTemplateAction", screen: { pathname: "/dashboard", tool: "Accueil" } },
+    { name: "template-current", edition: "premium" as const, prompt: "Crée un modèle nommé Rénovation depuis ce devis.", expected: "prepareCurrentDocumentTemplate", screen: { pathname: "/dashboard/devis/new", tool: "Devis", selection: { kind: "quote" as const, id: "preview_quote" }, revision: "preview_1", availableCommands: ["create_document_template"] as const } },
+    { name: "template-delete", edition: "premium" as const, prompt: "Supprime le modèle de devis Rénovation.", expected: "previewCommercialTemplateAction", screen: { pathname: "/dashboard", tool: "Accueil" } },
   ];
   for (const fixture of fixtures) {
     const h = harness();

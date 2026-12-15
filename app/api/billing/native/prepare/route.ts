@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
-import { type BillingCycle } from "@/lib/subscriptionOffers";
+import { hasUnsupportedBillingEdition, type BillingCycle } from "@/lib/subscriptionOffers";
 
 export const runtime = "nodejs";
 
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     if (!row) {
       return NextResponse.json({ error: "Votre abonnement n’est pas encore initialisé." }, { status: 409 });
     }
-    if (String(row.app_edition || "").trim().toLowerCase() === "founder") {
+    if (hasUnsupportedBillingEdition(row)) {
       return NextResponse.json(
         { error: "Votre forfait est géré avec l’équipe iNrCy.", code: "MANAGED_SUBSCRIPTION" },
         { status: 403 },

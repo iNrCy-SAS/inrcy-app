@@ -11,27 +11,27 @@ import { readCurrentAccountSubscription } from "@/lib/accountBillingSubscription
 import { getSubscriptionBillingPresentation } from "@/lib/subscriptionBillingPresentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import SubscriptionWorkspace from "./SubscriptionWorkspace";
-import { SubscriptionPlanFeatures, SubscriptionQuotaSummary } from "./SubscriptionComparison";
+import { SubscriptionQuotaSummary } from "./SubscriptionComparison";
 import styles from "./subscriptionWorkspace.module.css";
 
 
-type InrcyPlan = "Trial" | "Standard" | "Premium" | "Founder";
+type InrcyPlan = "Trial" | "Basic" | "Standard" | "Premium";
 type BillingCycle = "monthly" | "yearly";
 
 function normalizePlan(raw: unknown): InrcyPlan {
   const value = String(raw || "").trim();
   if (value === "Trial" || /^essai/i.test(value)) return "Trial";
+  if (value === "Basic") return "Basic";
   if (value === "Standard") return "Standard";
   if (value === "Premium") return "Premium";
-  if (/^(?:inrcy[- _])?founder$/i.test(value)) return "Founder";
   return "Trial";
 }
 
 function planShortLabel(plan: unknown, i18nT: (key: string) => string) {
   const normalized = normalizePlan(plan);
+  if (normalized === "Basic") return i18nT("subscription_basic_name");
   if (normalized === "Standard") return "Standard";
   if (normalized === "Premium") return "Premium";
-  if (normalized === "Founder") return i18nT("subscription_legacy_standard");
   return i18nT("essai_21j_2cf2287d");
 }
 
@@ -71,7 +71,6 @@ type SubData = {
   billing_provider?: "stripe" | "app_store" | "play_store" | string | null;
   native_product_id?: string | null;
   native_will_renew?: boolean | null;
-  founder_offer_enabled?: boolean | null;
 };
 
 
@@ -158,9 +157,9 @@ function statusLabel(raw: string, i18nT: (key: string) => string) {
 
 function planLabel(plan: SubData["plan"], i18nT: (key: string) => string) {
   const normalized = normalizePlan(plan);
+  if (normalized === "Basic") return i18nT("subscription_basic_name");
   if (normalized === "Standard") return "Standard";
   if (normalized === "Premium") return "Premium";
-  if (normalized === "Founder") return i18nT("subscription_legacy_standard");
   return i18nT("essai_21j_2cf2287d");
 }
 
@@ -771,40 +770,6 @@ useEffect(() => {
       </section>
   );
 
-  if (computed.planNormalized === "Founder") {
-    return <SubscriptionWorkspace className={styles.founderWorkspace} management={
-      <div className={styles.founderSidebar}>
-        {datesSummary}
-        {management}
-      </div>
-    }>
-      <section className={`${styles.planCard} ${styles.founderCard}`}>
-        <header className={styles.founderHeader}>
-          <span className={styles.founderEmblem} aria-hidden="true">
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-              <path d="m24 5 17 10v18L24 43 7 33V15L24 5Z" fill="currentColor" fillOpacity=".08" />
-              <path d="m14 20 5 4 5-10 5 10 5-4-3 13H17l-3-13Z" fill="currentColor" fillOpacity=".2" />
-              <path d="M18 37h12M24 2v3M43 14l-3 2M5 14l3 2" strokeOpacity=".6" />
-            </svg>
-          </span>
-          <div><span className={styles.planEyebrow}>{i18nT("subscription_current_plan")}</span><h2><span>{planLabel(sub.plan, i18nT)}</span></h2></div>
-          <span className={styles.statusPill} data-status={sub.status}><i aria-hidden="true" />{computed.statusText}</span>
-        </header>
-        <p className={styles.planDescription}>
-          <strong>{i18nT("subscription_standard_pitch")}</strong>
-          <span>{i18nT("subscription_bluesky_premium")}</span>
-        </p>
-        <SubscriptionPlanFeatures edition="founder" />
-        <footer className={styles.founderFooter}>
-          <div className={styles.planPrice}><span>{i18nT("subscription_offer_price")}</span><strong>{computed.priceLabel}</strong><small>{computed.pricePeriodLabel}</small></div>
-          <div className={styles.founderBadges}>
-            <span className={styles.passBadge}>{i18nT("sans_engagement_b19d4f9b")}</span>
-            <span className={styles.passBadge}>{i18nT(computed.annualPayment ? "subscription_yearly" : "subscription_monthly")}</span>
-          </div>
-        </footer>
-      </section>
-    </SubscriptionWorkspace>;
-  }
 
   return (
     <SubscriptionWorkspace management={management}>
@@ -834,7 +799,7 @@ useEffect(() => {
 
       <div className={`${styles.legacySummary} ${styles.legacyQuota}`}>
         <span className={styles.quotaEmblem}><SubscriptionSummaryIcon kind="studio" /></span>
-        <SubscriptionQuotaSummary edition={computed.planNormalized === "Premium" ? "premium" : "standard"} />
+        <SubscriptionQuotaSummary edition={computed.planNormalized === "Premium" ? "premium" : computed.planNormalized === "Basic" ? "basic" : "standard"} />
       </div>
     </div>
     </SubscriptionWorkspace>

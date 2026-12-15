@@ -27,7 +27,7 @@ export const INR_ASSISTANT_MODEL_PRICING: Readonly<Record<InrAssistantModel, {
 };
 
 export function hasInrAssistantPremiumAccess(edition: DashboardEdition): boolean {
-  return edition === "premium" || edition === "founder";
+  return edition === "premium" ;
 }
 
 function normalizedPrompt(prompt: string): string {

@@ -190,7 +190,7 @@ function harness(options: HarnessOptions = {}) {
   };
 }
 
-const variants = [{ adapter: true, edition: "standard" as const }, { edition: "premium" as const }, { edition: "founder" as const }];
+const variants = [{ adapter: true, edition: "standard" as const }, { edition: "premium" as const }, { edition: "premium" as const }];
 const basicVariants = [{ edition: "basic" as const }, { adapter: true, edition: "basic" as const }];
 
 test("Basic keeps the shared cockpit, generator, Stats overview and its own Studio edition in both renderers", () => {
@@ -464,7 +464,7 @@ test("Basic and Standard keep Premium tools locked and open the offer from Sites
 });
 
 test("Premium and Founder retain direct tool routes, settings panels and the real campaign chooser", () => {
-  for (const edition of ["premium", "founder"] as const) {
+  for (const edition of ["premium"] as const) {
     for (const [name, path] of [["sendCard", "/dashboard/mails"], ["calendarCard", "/dashboard/agenda"]]) {
       const unlocked = harness({ edition });
       click(action(unlocked.render().tree, name));
@@ -495,7 +495,7 @@ test("Premium and Founder retain direct tool routes, settings panels and the rea
 });
 
 test("the mobile campaign destination opens the chooser, preserves unrelated query values on close and follows back navigation", () => {
-  for (const edition of ["premium", "founder"] as const) {
+  for (const edition of ["premium"] as const) {
     const view = harness({ edition, query: "action=campaigns&help=1" });
     view.render();
     view.flushEffects();
@@ -515,7 +515,7 @@ test("the mobile campaign destination opens the chooser, preserves unrelated que
     back.flushEffects();
     assert.equal(elements(back.render().tree).some((node) => node.props.role === "dialog"), false);
   }
-  for (const options of [{ edition: "standard" as const }, { edition: "founder" as const, adapter: true }]) {
+  for (const options of [{ edition: "standard" as const }, { edition: "premium" as const, adapter: true }]) {
     const view = harness({ ...options, query: "action=campaigns" });
     view.render();
     view.flushEffects();
@@ -638,7 +638,7 @@ test("available Ads opens for Premium and Founder while Standard stays locked, i
 });
 
 test("the provider remains fail-closed when Standard is rendered directly or overrides a Founder preview", () => {
-  for (const options of [{ edition: "standard" as const, props: { standardMode: false } }, { edition: "founder" as const, adapter: true }]) {
+  for (const options of [{ edition: "standard" as const, props: { standardMode: false } }, { edition: "premium" as const, adapter: true }]) {
     const view = harness(options);
     const tree = view.render().tree;
     const sites = action(tree, "siteCard");
@@ -648,7 +648,7 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
     assert.deepEqual(view.calls.panels, ["abonnement"]);
     assert.deepEqual(view.calls.routes, []);
   }
-  for (const variant of [...variants, { edition: "founder" as const, adapter: true }]) {
+  for (const variant of [...variants, { edition: "premium" as const, adapter: true }]) {
     for (const accountingAccess of [false, true]) {
       const cash = harness({ ...variant, accountingAccess, query: "action=cash" });
       cash.render();

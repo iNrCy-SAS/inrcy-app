@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "4ecf0b81c4ffa87bc8e1ae5b5b6bb5034d035b52dfc52dd3c11d1799741582bb",
+  "fragmentsDigest": "e453b8ed1b3cc46d3f1c831ac19ce26a2d62e297a6a002a5f6aa90b57f85a0fb",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -18,7 +18,7 @@
     "app/api/agent/actions/actionPublishDraft.foundations.ts": "f334e5de2b19d8673d5ba888e95e1c8193a5b307a15d929aacd1599032fee33d",
     "app/api/agent/actions/execute/route.ts": "b0e3502322142b87dd635116e6b955620ff8507ac6e22d057bea3e93622ff480",
     "app/api/agent/actions/route.ts": "e1234335802d974432d1447d0bec0233f4755e9229f88f0714d90042fc2e5f7a",
-    "app/api/agent/actions/send-stats-report/route.ts": "1f692339f72ec647e841617335ea26cbe1970702f0221667dacf33237fbb93df",
+    "app/api/agent/actions/send-stats-report/route.ts": "6ba473abd8d39066c499eab20af667cd5cbcb4031d60fbcf855d742cc2e3b506",
     "app/api/agent/publication-ideas/route.ts": "b8be09259dc71dfbed09884a2f30df177f84bc076e64e5e7eb2ea5a46e8c7684",
     "app/api/agent/scheduled-actions/[id]/execute/route.ts": "1a15e39892bc2f2f50c0a48ae931b374437c0524092349733c381d52c2e4df02",
     "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
@@ -31,8 +31,8 @@
     "app/api/auth/change-password/route.ts": "90d14826bf2c70d659342468cedfa77ab0816a24f1c3353514343c6e426a5c24",
     "app/api/auth/direct-signup/status/route.ts": "70835e21d6d72001fda2c82e374897fa08ebbd14c05e0ea34cd61b71fe5903ca",
     "app/api/auth/signup-access/password/route.ts": "b89b579889ebb26ac74fd2ec3a5c41ed6e834aeee6e77298e22a54e0e8ae9217",
-    "app/api/billing/account-subscription/route.ts": "21de7bf32efcfccea909235a87b4522541302d14c843df9320cb8c7040020e0d",
-    "app/api/billing/checkout/route.ts": "c56d880cd5ead4cd71345cbe97441037012af9d2985b27f09ef6308805a8ce01",
+    "app/api/billing/account-subscription/route.ts": "da45377ef37bd330c21c801f6717bf45e8a46b573493e599742730afb9e2e220",
+    "app/api/billing/checkout/route.ts": "a509ea1d378650b03549aa42a0169ab3eefe50adaa71eab7e50a51a6b5f3ac4f",
     "app/api/billing/invoices/route.ts": "1ed75a37389b4bcf9fe2b38a26907874526dff932f8a0d5d5172f76bc9d41786",
     "app/api/booster/connected-channels/route.ts": "02c9ed97958a934a0f9ef1853e2c519df9bbb45d49b1b201d88e7a329d3c7b4e",
     "app/api/booster/events/route.ts": "e3e9fbcd6e4a9d82715d41720bba52f6523eb088457332e9f4ef58d90ed4b399",
@@ -124,7 +124,7 @@
     "app/api/media-generation/drafts/[id]/route.ts": "65e65a4d14585f74dcc5dc88c861bf09fc84d20cdc86375d7d8c197b2816bc27",
     "app/api/media-generation/generate/route.ts": "eea06a0e12524dfaa8719a367b8370355379aa27924c29bec79bedefa03ff622",
     "app/api/media-generation/preferences/route.ts": "e80fdfeef0f8ffb24e494332b69e6fc0d391f9da5b2c8d7f578bc72b34b325d1",
-    "app/api/media-generation/quota/route.ts": "5de0826e49077b47ac1442b4acfea87bd738558380c99ffef3fafd2b402dcff0",
+    "app/api/media-generation/quota/route.ts": "4dcb7fff12f9bc52afc06cbe373006430bc29231121aa1fc7baf68a707355ed6",
     "app/api/media-generation/quote/route.ts": "b00d5daa38d180148334137094712c7bbc79762cdb3c3cb671c5e93ff33cf2a5",
     "app/api/media-generation/references/route.ts": "71067e9a7e4c698b3ff2e561f28fec604d9e5e0fcf2c9ab3b8269dce4ed42c7b",
     "app/api/media-generation/status/route.ts": "be74edbe4a5c64f1eefa421d91964adb2ad0af6407cd9d98b44a3ed2f48c57b1",
@@ -136,7 +136,7 @@
     "app/api/native-channels/settings/route.ts": "9dfa80fc5dad1ccc8b30ed7666ed03865a2b2e3243a5d124c506d4de6d53128e",
     "app/api/notifications/[id]/read/route.ts": "7e122d685f4f823078d7e95a0f64c4041a432faeb8c867a12cd693b6e1d1c698",
     "app/api/notifications/[id]/route.ts": "6673cda063bfaba02ec17a67521fe29e5b1c784f6a571d14f0eb29b5e659ca6b",
-    "app/api/notifications/feed/route.ts": "5fd5c4a998aa3bedb6cbfd5e35e946de7791c8f6d5249f74fc929e30e37752a7",
+    "app/api/notifications/feed/route.ts": "1aa7b1296e4fa53c6a48dcaad9f0d2bfb331e604df79aa1f3f69eb0cda205e7d",
     "app/api/notifications/mark-all-read/route.ts": "59090a60368971bda5218d439c0b39d1a6268aba9ab8cb27798fe0018c504ebb",
     "app/api/notifications/preferences/route.ts": "d5072dbe48fb8f3e17c1ebd52b9ba6d52b759f557c5a9fa328042e7ba900bc6a",
     "app/api/preferences/general/route.ts": "d0bbd4d6bfadb0dd2e278b29df96ef157add063807e6ecf472c982bfbaaa5846",
@@ -219,7 +219,7 @@
     "app/dashboard/_components/DashboardIntlProvider.tsx": "8e9669a1b9077efcf982d7832ccd8187350dbe965de1bf56dffcffb1aa1d0989",
     "app/dashboard/_components/DashboardMobileSelect.module.css": "fa30d7dcae5c1aa1a606997481de992fb2db3e4b7160604d087679a348514d64",
     "app/dashboard/_components/DashboardMobileSelect.tsx": "d8d380d2f8e4ab715b7a40e6c293032dcedcccfcb8996b96e33f58326f252e3c",
-    "app/dashboard/_components/DashboardModulesCard.tsx": "445a7cceb50b1045b29b13206e8b7f4eba2de5e5733d3a414ba700bc410c1bb9",
+    "app/dashboard/_components/DashboardModulesCard.tsx": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
     "app/dashboard/_components/DashboardNavigationIcon.module.css": "1c2b4f906f1e114cdb5fd9f9bd80003d78a2f748a532c40a79190302aa9034ac",
     "app/dashboard/_components/DashboardNavigationIcon.tsx": "cc72ee51ddb68c3cbafbf3c9f4c85529327ec806f6c1eeebab2a13290c88684b",
     "app/dashboard/_components/DashboardPersistentImageCache.tsx": "4a34a4273045a60ceda9ae71c8329f70a806bb78eef1071b27ea955ecc8e81f3",
@@ -227,9 +227,9 @@
     "app/dashboard/_components/DashboardPremiumLockIcon.tsx": "46033a4d3f4362f47b6c066d965ae3b2563f84efa14db5f84f0de2376b2af82a",
     "app/dashboard/_components/DashboardPullToRefresh.tsx": "4407c8002b82adaf6a9dd94c2747d50a58551b49a514c212411091778e27007e",
     "app/dashboard/_components/DashboardScrollMemory.tsx": "b011787ae8613d894b439948f190bc9324712d622b2080e3265531894f5cf663",
-    "app/dashboard/_components/DashboardSettingsDrawerContent.tsx": "fca5a6bfe2e5d1b5b16ec23f8cc0045ff8f6ce5e5a367734593565c9100a39f8",
+    "app/dashboard/_components/DashboardSettingsDrawerContent.tsx": "920ef39ca7de516a262ebaaca4826030cd9b65a5c947d38f0c516321374dfdb4",
     "app/dashboard/_components/DashboardSettingsTabs.tsx": "435a1ff6157440e9d224aeb48f45ec8ba3f213cd80f98abbdd3d4016089ee6ab",
-    "app/dashboard/_components/DashboardSignatureTools.module.css": "8acfdfb019eb618a93ef57ae085b436ccb3085af9398bf5d686215fea372662b",
+    "app/dashboard/_components/DashboardSignatureTools.module.css": "9c8bddd798b1c08f826781524e473ea7555902cb9dd5d04ae8634ec4dd88790a",
     "app/dashboard/_components/DashboardStandardModulesCard.tsx": "efd8fa026b58d8fd7dc0f3f3d9e9cb79d682f7867f6dd8efc9dbcbe053a30e67",
     "app/dashboard/_components/DashboardToolArtwork.tsx": "638ef75dcc6f329149c49a11b7a13c2d1f5cb489ed999ce6a6052f7acefb9a86",
     "app/dashboard/_components/DashboardToolHeading.module.css": "15382765e7e70dd039574a658d4e3cd38abc76426d94df3a189dea5f593fad9f",
@@ -448,13 +448,13 @@
     "app/dashboard/admin/subscribers/AdminSubscribersClient.tsx": "6bca6e17bb1c6e24965061d4365ffde442431325d89ea18fd0ade4f4f8f13f69",
     "app/dashboard/admin/subscribers/page.tsx": "de9a553a509eeefc736a34719571b859d24e205ca2b79ebf332948b0c00a0b67",
     "app/dashboard/admin/subscribers/subscribers.module.css": "f117f4a24f037c6036f7234eb59f696a24156d808aa2a12c73ffb51be8896e48",
-    "app/dashboard/admin/tools/AdminToolsClient.tsx": "aa33cc825ffa9cb931bd467d25836e8ac3eaf1f42a7537ec22dfb0b28eb21d12",
+    "app/dashboard/admin/tools/AdminToolsClient.tsx": "2f3340c426e73568021c299e73e22fe1a1de0ba08ca09520586026b8c8d4e35e",
     "app/dashboard/admin/tools/page.tsx": "5792b29936d14c980161c9e698457633cdf4b66eed9cac803b019fa172debef7",
     "app/dashboard/admin/tools/tools.module.css": "2f0fc3c7d213f0eef92e9d0b8c54ca2a1568326be9506b3a9a96e41a06ec395f",
     "app/dashboard/admin/trials/AdminTrialsClient.tsx": "fef64ceddb252045c87418d52c1f87a3144bfbfe8856d6d0d9e992e9161c300a",
     "app/dashboard/admin/trials/page.tsx": "5a1892a4d927dbd47fc6a8e9a2198e7af2ec700c7f83fcd06b7dafaf1ca99acd",
     "app/dashboard/admin/trials/trials.module.css": "97155c16b09c05ad4016e5f1b42975de9c1015691ccd186df3a7be44ac62629f",
-    "app/dashboard/admin/users/AdminUsersClient.tsx": "bb36d0447f5a9c252828556c9f3633244dac07b9d9e54f225a32672197b6ace2",
+    "app/dashboard/admin/users/AdminUsersClient.tsx": "b23edefe4bd4b62d84bb710a6b06f3d7af4c486aa80fd3455bfec25336bcf238",
     "app/dashboard/admin/users/page.tsx": "bb5921891abff856f401446568bb407a8781b0dc80708217d2f294610b33c77e",
     "app/dashboard/admin/users/users.module.css": "2ef64a7b6950e55f9663022df7a959d31a43404da5f53a5f96df2dd23ccc1343",
     "app/dashboard/ads/AdsCampaignTracking.module.css": "e4899125eee7e67de284538d26c55584433876e4abdbdae4d05214eb9bb25460",
@@ -663,9 +663,8 @@
     "app/dashboard/personnalisation/PersonalizationSectionIcon.tsx": "27460ea70ca8ccc27127d1db4aeb43e3a2cdd85698ccbf7b598bd0dec27a2e37",
     "app/dashboard/personnalisation/PersonalizationWorkspace.tsx": "1ccf01b441493031123fec907bd919045c3f079dec3ab07b5f36a26e294d2b75",
     "app/dashboard/personnalisation/personalization.module.css": "d3a6475b3f691d0385b72c4999e36771bf06cf5658ff1c7dfeb22d432813db6e",
-    "app/dashboard/settings/_components/AbonnementContent.tsx": "19416a1347aa0064b99e39a11c682d6e5cac04d1bcac40bf258264a2484ae470",
     "app/dashboard/settings/_components/AccountContent.module.css": "0883ba56e36c553f2e61b4d5b22df48722bad6fd89c0c63cc79fcaea595ea9e9",
-    "app/dashboard/settings/_components/AccountContent.tsx": "1f6bc9f62ef29ea241db8fbb178b72e4e4ee36a9478ad760e44536d352977f22",
+    "app/dashboard/settings/_components/AccountContent.tsx": "83085a570e33507b9418f114fdc9e514101efd4e547b3c310a0f9d20a2b11d2f",
     "app/dashboard/settings/_components/ActivityContent.tsx": "df5b40abedb82a3eedc8fd3dda6c6d4cd9b690e7bc78c93ea81f7109db0b5c40",
     "app/dashboard/settings/_components/AgendaSettingsContent.tsx": "5995586d6fa94e6e8ed7f29e629b496c32ee5421f2e30310ee34e2e0a900d208",
     "app/dashboard/settings/_components/AiChannelCtaPanel.module.css": "5ce0207cbd9f67726fe997a1228ee9c6c4f70bd0fe114fe623121a5419a62cba",
@@ -674,7 +673,7 @@
     "app/dashboard/settings/_components/AiConfigurationContent.tsx": "2c353075097002e9b1d240ddbc1fe9af83e606e4cdc24f32cec3c3a558a17e02",
     "app/dashboard/settings/_components/AiMemoryContent.tsx": "8d606358510496b5286ab6c20655558ee67e26b30e7bfb615732043981be1387",
     "app/dashboard/settings/_components/AppAppearancePicker.tsx": "5408ba8f4f0e04bdb74dc46acb350b56d4193a16cb41d21c0c47fc3fd616a3dc",
-    "app/dashboard/settings/_components/BasicSubscriptionCard.tsx": "03d4f8680a98466f32c949014eed1514aabb17685cb770053af58d16d86a753e",
+    "app/dashboard/settings/_components/BasicSubscriptionCard.tsx": "7171e20f1b602bd0f4872f0ef69f2fa409055901fe2e0837fb717d1eb46fe80c",
     "app/dashboard/settings/_components/BoutiqueContent.module.css": "05577d1070a0808741bccf666620fc77ee21afa2dbb839a12089508c82486c3b",
     "app/dashboard/settings/_components/BoutiqueContent.tsx": "df002fd9f645e56fe9843e58708d3c33db014ad8c545d92be4025168729fd606",
     "app/dashboard/settings/_components/BusinessDnaAnalysisScheduleModal.module.css": "1acfc5864f1036687f6948e13307019d9997422cf175797f63f17a0a16703b62",
@@ -713,14 +712,14 @@
     "app/dashboard/settings/_components/ProfilContent.tsx": "6b1d2a806a1e8818bf45291373f9d7769b351edff48591e4c62108ed9368715a",
     "app/dashboard/settings/_components/RgpdContent.tsx": "bfee52c465c031825afd91d929d874e480bcc12456c0048c7f2bd0568e5f10fb",
     "app/dashboard/settings/_components/SettingsSections.module.css": "987037bf684e3084cb3b451d46edf2f174349fabe17e371dde29affce28b78fb",
-    "app/dashboard/settings/_components/StandardSubscriptionContent.tsx": "daaaeec08f23212954e1767e032c4c39ac951aeeb845650d15ff067c515465b9",
-    "app/dashboard/settings/_components/SubscriptionComparison.tsx": "6105cfd6b1a03fff0e2714e7c82fb6c8f11c86fa910aedfefdf213f2922bd638",
+    "app/dashboard/settings/_components/StandardSubscriptionContent.tsx": "c4656ef455921f705ccc13791575231cdbb2cf58a074dc2e9ab58da3a7b53eaf",
+    "app/dashboard/settings/_components/SubscriptionComparison.tsx": "a9ba9423431f6aad00ab666c2a94d932f8a70af81126007b638edeba7ec1e9c1",
     "app/dashboard/settings/_components/SubscriptionInvoicesPanel.tsx": "4ef8d202df37c5735d70efa4bf7bb170eb66fb0cac84178553618271f1658bde",
     "app/dashboard/settings/_components/SubscriptionWorkspace.tsx": "06e41b0b5f5f4d0d93341204efa3a6e8dc02b77f73b64faea36ca42e9651cd93",
     "app/dashboard/settings/_components/XSettingsContent.tsx": "a147539766ce3e768ec942dc5d142ab9e9b16b3b72900ab078b702d224475172",
     "app/dashboard/settings/_components/YoutubeShortsSettingsContent.tsx": "f894283509e9dfc022fbaf5a463737c63368a08e93839cb56fd930522528c537",
     "app/dashboard/settings/_components/settingsContentLayout.module.css": "7e176eeb239ad406b883b69f8376fed54aedeaa2b1bed916424a28ccfabcd014",
-    "app/dashboard/settings/_components/subscriptionWorkspace.module.css": "04c101d74ba0868fa5220a46f155b9f427cfe719a7c2ab0b5b9d7f6448363c79",
+    "app/dashboard/settings/_components/subscriptionWorkspace.module.css": "2575a25eb789c0c1386e68252aac202e819345150b4de097c48361aa960bc26b",
     "app/dashboard/sites/DomainRegistrationPanel.module.css": "04c5b6d722ac11db18e581159577c1a7832846773e0abc53df03fc1bc5798cdf",
     "app/dashboard/sites/DomainRegistrationPanel.tsx": "e8000d38272f05e5b3242a0b58c2a7bb1ed686c9838a226a463366b7a9e50822",
     "app/dashboard/sites/DomainSelection.module.css": "d587d7e04730c5477e81ea30bdc6db10de416df4cd2012d3d599cf06dc2776dc",
@@ -761,30 +760,30 @@
     "app/dashboard/sites/SiteWorkspaceOverview.module.css": "9dadabae76970f7669cbcdd5e061d6df1d4491b1640c3d459155f1ba37bcc302",
     "app/dashboard/sites/SiteWorkspaceOverview.tsx": "b1738830a595ab4edd5eb0f9bcfa516093da7b51350579451209a5a915191b51",
     "app/dashboard/sites/SitesClient.tsx": "c7418637103af62e2224cede3d9d35e1113ae963f8f94fa3b1822f43edf63887",
-    "app/dashboard/sites/WordPressCanvas.tsx": "222fe788fa03d1f6eac255d496e1acc45e3c28ef4fc31c153eea6cf631ba4f41",
+    "app/dashboard/sites/WordPressCanvas.tsx": "62450e8e3e4a6680f95b3c782827ff02ab5911dc1978480a346f8bea956ff89f",
     "app/dashboard/sites/WordPressCompanionSetup.tsx": "88597012896a00ea3bdf88054c20a138bbe38111f4b56f6b1156992835e81a7a",
-    "app/dashboard/sites/WordPressConnectionPanel.tsx": "7e148f856f8700c193c421c97578e4ca094272c6a40a26968e8c0a066bfad704",
+    "app/dashboard/sites/WordPressConnectionPanel.tsx": "7cc4b6953da0f61fec7ab3ebd540c033e396503a8978d1298c6ac9eb13c3cbb8",
     "app/dashboard/sites/WordPressDesign.module.css": "74b886c0c3259ecac8db978526d2f210dbb98a3212e7edfe9389672ab3de5847",
-    "app/dashboard/sites/WordPressDesign.tsx": "73167dfd84e2fb45d10838421354bff071fc9f619b31d427b8a9ccece1402c8a",
+    "app/dashboard/sites/WordPressDesign.tsx": "2e07dc81cc8729453b671d4dd51beb4839e2034faf2632bdb77a1e3072bbba26",
     "app/dashboard/sites/WordPressDictation.module.css": "9f7354dfd8514e29a8dfa688d03aee3b317f09dbc69c50660888aaaf3bfb4da9",
     "app/dashboard/sites/WordPressDictation.tsx": "f88da8f2e5a40a61156104029e923c1bb3a4ce2562e5a3335a10c199cd1c2147",
-    "app/dashboard/sites/WordPressManagement.module.css": "28be884d440992b922244afa2439c04a77d8ff24b2ce56f1392992140d5c08f7",
-    "app/dashboard/sites/WordPressManagement.tsx": "3fa36a3b6e69920fc4475a400fe7358a768afdecac39a0e800311f36f9a62129",
+    "app/dashboard/sites/WordPressManagement.module.css": "b08993397da24136602d5a4be57541e684e63ec9f0dbb0154f1b237dece970a2",
+    "app/dashboard/sites/WordPressManagement.tsx": "de1549e0bc27dd54d41d1f0d94f25adb914e03674e0944254e56f3f214fd3b29",
     "app/dashboard/sites/WordPressRankMath.module.css": "91cb5ba6e71c002a8fe9231421ce832e4a92cfe76266eaa1698f05dde53fcbf3",
     "app/dashboard/sites/WordPressRankMath.tsx": "ae31a6a8fdcc9ad850c0d1f3ae2feaddd0322d852e158daf314a8ddab7d979b5",
     "app/dashboard/sites/WordPressSeo.module.css": "b74a6f944ce40499f802df525099386b9a3bf4d1a35fc4d5b9b97842f599b4ad",
-    "app/dashboard/sites/WordPressSeo.tsx": "b29868b70b27bbc041041f051ad26b11f8d0602fbeeada98b8036f152718780d",
+    "app/dashboard/sites/WordPressSeo.tsx": "d6db9e9379af3e0d82da106d52f1d01a592458dc5bcb4915650e1d67f1d208dc",
     "app/dashboard/sites/domainRegistrationClient.ts": "7998009bec3dad04e56c3099ca38f29cd774670f03d03fa90f47a59191d9c0cd",
     "app/dashboard/sites/domainSelectionClient.ts": "7d8a95a826f5934d065b4e9514d195b895bf51b318f94bd19ab0af59142e156d",
     "app/dashboard/sites/domainTransferGuide.ts": "a946d78b550952bfcf12315ef628cf544802ec39728fa615bf0f48a9669f81a5",
     "app/dashboard/sites/generatedSiteSeoCopy.ts": "fff759098e06c6a487bed2fefe7f3d4241f4a0ce3d724e2676784c996b8899d6",
     "app/dashboard/sites/page.tsx": "daec751c8a8a6b6c4576ed7c30901751e8dfb46bb8b0779cb702af2176cbd9f7",
-    "app/dashboard/sites/siteConnectionClient.ts": "94a4772b41510260e267c73f0abf521dfeda638d5ac83cb10a07aac245bab899",
+    "app/dashboard/sites/siteConnectionClient.ts": "4b2e780fd1b303ae297ffde2ad59098f0e0927861f79f5f91de1c58b7f953f4e",
     "app/dashboard/sites/siteCreateClient.ts": "23aa346f06aced73fd10c4a255f6f4b36e30187f773c089e19301e6893ab6505",
     "app/dashboard/sites/siteCreateMediaClient.ts": "4db6ef5db39f2e4236ce021a0154685d6dbe8febe779e6fa7bdbafe3d9c32562",
     "app/dashboard/sites/siteCreationDraft.ts": "b8eb2c1c70e7ea22f85e9944eddcad876a82747b7521157d955f9734a146599f",
     "app/dashboard/sites/siteCreationStartup.ts": "9543d84a959a9de2149ed40695e62f47e4cadd0dcc113d46aa997f503cb4c3df",
-    "app/dashboard/sites/siteDirectAvailabilityClient.ts": "1bc93561b468d7b84b7972f1052ba1046b7b7ab4e952a33d6e0128b526f87152",
+    "app/dashboard/sites/siteDirectAvailabilityClient.ts": "cac31c2f4eb9343ffbfdedb455c985b1a84a3caf475a3e3d32fa1f0165ea1943",
     "app/dashboard/sites/siteDirectClient.ts": "6f2432d5e176686199755a106dbda584a9e1cf36ac30af0f1eb7e47bde71b968",
     "app/dashboard/sites/siteDomainLaunchClient.ts": "d6f620afaf7ab4ff127ce183bbcbec1c5de2f30642d55704498eb04fee6db90c",
     "app/dashboard/sites/siteDraftRecoveryClient.ts": "937ca521e5d9a07f64379877f7a872f6c987fa710b0d15b485d1357bd8cc003f",
@@ -795,13 +794,15 @@
     "app/dashboard/sites/sitePreparation.ts": "400a76d94bbaa5ae2eb038224153ab558fd38a8cc141f62b6d892290b0c54c0a",
     "app/dashboard/sites/sitePreview.ts": "95c25876f0c892ec814f47942bf23b8cbc2d019e29ba5b6ca3d08e56950524b8",
     "app/dashboard/sites/siteQuickCreateDraft.ts": "5cb022f4a2bfffa25a03b78882c16401d843f77e76654de6a0051993d6899cc2",
+    "app/dashboard/sites/siteReadDeadline.ts": "5cf7dfa2735bd22c6763912d6699dae86b77314fff4f335bc24722eaf3e4e3df",
     "app/dashboard/sites/siteUsage.ts": "3ca4fddea511658f0ff51bf0a8f2372b751603def4663f54acf2780386ad3e38",
     "app/dashboard/sites/sites.module.css": "ab9729a25883c8c52e4f7bc2f22caac2d5527c98b62113173fa8be571b4432f6",
     "app/dashboard/sites/wordPressDesignCopy.ts": "42b8e98242f47f7b74ed73232f4618a182cedba85c5bf464fa2ce45781a660b4",
     "app/dashboard/sites/wordPressElementorCopy.ts": "ebc7a38631dcbc3e1c14605255e659da1073ae9bfd91f4e54b34e64b8ece1105",
     "app/dashboard/sites/wordPressRankMathCopy.ts": "bc42931e7ea73dda7386aec2f1ff34235527c04423d2145e6d94cc470d5d6051",
-    "app/dashboard/sites/wordPressReads.ts": "f9b9d6bb3aab9cf94a86238398be47fcb26164549f68ac59cdb6273aaed6e60b",
+    "app/dashboard/sites/wordPressReads.ts": "dbe9c33eb775b1765e2f23e86a6a415c70340cf790abbfd3bc4e654759ac233a",
     "app/dashboard/sites/wordPressSeoCopy.ts": "6e3dc6f9218386246674c11b42d9464462fd963048483571f7863faf260db930",
+    "app/dashboard/sites/wordPressSeoScores.ts": "9a6d752cd61f047b8b05a6695298574f8a10fcb8427177559dd2c98290b21b98",
     "app/dashboard/sites/wordPressText.ts": "821a508fa895b095b87afa87c106de25b58054db86016eeb0a98c839ee50faaf",
     "app/dashboard/stats/StatsClient.tsx": "96a873659d1dde7938adcd49769fff9fca30b19f6f02c91c05982f084cf320be",
     "app/dashboard/stats/StatsEvolution.tsx": "e5920b9d203b7ba8226c531734488cae309021b262184446b95238e77a7ef11f",
@@ -959,7 +960,7 @@
     "lib/aiGeneratedMediaRegistry.ts": "12da63d35a438f35a93bc8cdcaa707184626cf8f3022a6a3922675fd15e46c0d",
     "lib/aiGeneratedTextSafety.ts": "7b69e13f91117735387854a13881032214cfc2ff51dff03a3e0f2483bca25ba2",
     "lib/aiGenerationFallback.ts": "9c353bb9b1a12d48bdcad97dda2c57c5dd0b2a1154e183d9202319d5142eb807",
-    "lib/aiGenerationProfile.ts": "340281846b711effa14f3c878ca2888a8505a21f59cb52b4ee7ba53d70fbe8e2",
+    "lib/aiGenerationProfile.ts": "cf07bf832c0ed83557fe932574ab8da444d593fbb6e237fcc580a8a7f0ef2934",
     "lib/aiInstructionSections.ts": "190371c83839fe88f47767c7a6e9276a4303873b10b5b97658d019541d5d2c28",
     "lib/aiJsonResponseNormalization.ts": "695bf10e7e9ad94502ec4aa0fbc306c720ef1b0a8eea3622f0a526c1f4ed8796",
     "lib/aiJsonSchemaValidation.ts": "4b1288e0a26108470ad9e60b3aad01ee5c9569b34cc9913f5f4c038f0ede7c21",
@@ -1033,7 +1034,7 @@
     "lib/aiMediaNormalizer.ts": "87416bad68df2812acaba8ad2fc0a70d68cddb150447b05920d70f7fcfdd616f",
     "lib/aiMediaPendingVideo.ts": "3b26759abc6ed9ffffe0e53a5deba5b4d527614667d1d7dd9bc86e9bff5af2e2",
     "lib/aiMediaPendingVideoWorker.ts": "bbfc377b13a0f555bfdae5da3d7deed7c37ede18d23c04d95a9ddb870e759456",
-    "lib/aiMediaPlanLimits.ts": "c39c152c4c8a45a20791bda35aee3e6633b4ca9bc88091ad66c49da331046d75",
+    "lib/aiMediaPlanLimits.ts": "ce656a26332b4a7ef07243d52739578be7cda0507d9bfb6532fdd28c258a1127",
     "lib/aiMediaPromptOutputSpec.ts": "fa07c449f459359e0702b8b92eb69d413dc7b86f73f13d44ac3d892cbd9e4d26",
     "lib/aiMediaPromptShared.ts": "9062611243bfa21075695317799c675710bdf8c51ed46000efa7c41ee28cb2ab",
     "lib/aiMediaPronunciation.ts": "37d7f2973dbe6fcf70a9c520023a2a723bf7977b0213defad9f4e8f7efe88e8b",
@@ -1112,7 +1113,7 @@
     "lib/boosterCtaPreferences.ts": "04af6a5b30c40ba5d67ac91444cbfc327f6682201d6d68046ea7f3037e3da1af",
     "lib/boosterDocumentAttachmentPolicy.ts": "174e3f0fea6545a594dd07690bb60d6d3ae55137453fb2e7c6439afbfc50d020",
     "lib/boosterFormatting.ts": "0253f3b3e46fcf2cadee0f7807f992771a8fa287d7ab4ebe6733676936e063b5",
-    "lib/boosterGenerationContext.ts": "84cc16be4fbd4fcb507a21b7b76ac638f818c7391a13c29887fd7fc481c097e9",
+    "lib/boosterGenerationContext.ts": "117c0f2eb31449a2d35e916d85ce85d3fbda3743295efd8d008d53c6a35779e9",
     "lib/boosterGenerationContextClient.ts": "93fba84a7c94b7775c13a902547a8396e47c0592b7954dbc8fe7c5a22ece03ab",
     "lib/boosterGenerationErrorPolicy.ts": "af7c15a02db2d3a0510c950aeb7c979dc51985b40f0dc9ffc3211b778c65810c",
     "lib/boosterGenerationRecovery.ts": "d1305e54fe2d7bba0054b39d469904e58913007ae7b3b4c24cb63644a67c643f",
@@ -1135,7 +1136,7 @@
     "lib/boosterPublicationSafety.ts": "2339a2bbacab814c8dcca9106c0cde9673fbadcf27a611ab00f87a2920e505e8",
     "lib/boosterPublicationSequence.ts": "587de8e2b6709b1863facd26ad981914cfa883ce4a8e3c933fee277ab7532c09",
     "lib/boosterPublicationStatus.ts": "f5017f8dbbe75cf0ab10c5bcc74b576f33003cc371c595cff928648f0bcca13b",
-    "lib/boosterPublicationTextPreview.ts": "7e510d8e80782d27f798093b113f43f8444689aa2477e0e78906e06354c22847",
+    "lib/boosterPublicationTextPreview.ts": "17953e6acecae5164fe935c7e1e484275aa10e1b1f24f5b280bc5916aa04a30d",
     "lib/boosterPublishClient.ts": "1930297dd161909e6a2e13c9e92dd1bb9c3837293fe1bb01728d2af20b14b085",
     "lib/boosterPublishGeneration.ts": "0db966fadf1d277c9d3324a54b5518bc674f4bb98782ee9f47320bd5a320080c",
     "lib/boosterScheduleClient.ts": "d59d19c418e44e75c31faa02a517ed857625e032b8d3c9770518dc2537db2b69",
@@ -1170,7 +1171,7 @@
     "lib/bubbleAccess.ts": "d701504757a315f701bef8562c69ef68a26ee982f075fcb02c021476a825da24",
     "lib/businessDnaActivityAutofill.ts": "25504c991d0788bdd0dfce6a1917293c02ac51e42785914995bc9622be98bece",
     "lib/businessDnaAnalysisDepth.ts": "b58825a675429880c83d5c575e74aee3cb3c3cd5426205494d51ac95faed6e0b",
-    "lib/businessDnaAnalysisQuota.ts": "59e40dc21d536dceee4b5a11cdea7e3d91d4cf268ce8757741edd89b7f510257",
+    "lib/businessDnaAnalysisQuota.ts": "1e278be910c66c0d8b6ddbdd59fa6916799a350e999bdef3b942b12b803faa89",
     "lib/businessDnaAnalysisResponse.ts": "4ace69ce878e1f7c0db1d1a66f2ce5c3e6c5b0e3ec361464b7c35def04cc8c62",
     "lib/businessDnaAnalysisSelection.ts": "4a04defdc2829ffb5031955dfeee8897c853adc99e45afedc87bf8af3cfd0f65",
     "lib/businessDnaAnalysisTiming.ts": "bddd65f2cd5244b8b38b4b305e5b0bc1037ae7cf98aa1baf4c764e593b705c68",
@@ -1210,7 +1211,7 @@
     "lib/commercialMutationIdempotency.ts": "6f0f8afe6db7e26c98e6f2c22d33b07055c4b8d21f8ef46342fe3c5b5ab9e923",
     "lib/connectionVersions.ts": "52bae4ef801d778a8f4df1f69b31ae09cbd39b60e4fe6092125fb8fb7db8ee2d",
     "lib/cookieConsentPreferences.ts": "78d2bdd4d781ffd335c5251434ada4b8d570f2e9ff540e4e100e6f8311f87381",
-    "lib/crmCampaigns.ts": "4292572aea8cbb1d5a4d37a58805e4d2811892af49e6c13f538c7ca10e5acc51",
+    "lib/crmCampaigns.ts": "213f5bacea85d96802fd53e8dd3032cf492c743376e5d8afba5d4b868cb83a1b",
     "lib/crmRecipients.ts": "a09f09c7903fd458bcc4bb9392121db06559c4cddbb096a2c1f77bc925f6768e",
     "lib/cronAuth.ts": "f038e429dbdd395d8d7658f3c1517ff3687ebb109df398a5d48ffc00e0180824",
     "lib/ctaPhoneNumbers.ts": "6e730304875afbb49201952da97ed4424a63e7114db09aa5e1712ed1c8c9623b",
@@ -1225,8 +1226,8 @@
     "lib/dashboardChannelSync.ts": "387aa4b12469136afa5538b7050b1f15b0575d2f1e2bef467a0e47822aaf8969",
     "lib/dashboardChannels.ts": "e4832ca09b5e28be4445eb6b8cd807ca7cbfb3b708e203f87692e27f7362bfcd",
     "lib/dashboardCompletion.ts": "0316872cd5887902e37b71a8c6906515293bf9ab32a1834ee300e53da55cff87",
-    "lib/dashboardEdition.ts": "fcf6ba37568259fb74262990beb46e2bd1357bee86cebf13b52089f12f358417",
-    "lib/dashboardEditionServer.ts": "75ebec3e5c6fb42aa7adecbd90eb775660a546ec9080f435e5374986c5001920",
+    "lib/dashboardEdition.ts": "2207b11256e5bc5af086b7d16496f515aa270776992c90fb2da7c3cebbd737f5",
+    "lib/dashboardEditionServer.ts": "4ad81e0e207c5dbb82544777824641d628c552810ca689619164861413647269",
     "lib/dashboardRefreshOrchestrator.ts": "35cca16adb042069a1f5bf711cf51b929295480fac346bf7e4cc2195c0d5506f",
     "lib/decision/businessReadingBank.ts": "e8e26b9050cd5847bcc1b6fbbed37b006064af21960b71a88bfbb07aace9786b",
     "lib/decision/decisionEngine.ts": "a3c53ea7d0567c2821bdd84d3258a6ec058f7b12f7e99f045201e7f02924a75b",
@@ -1281,7 +1282,7 @@
     "lib/inrAgentActionId.ts": "87437729bcb8fbf24b9e6131e12fe56dfb1e930e55b3f2c6c0e27813b1047e5d",
     "lib/inrAgentActions.ts": "d9a7e24931708e1dca90d72a2e46e7a3c38e25d0e14382c69b67346ed29fa64a",
     "lib/inrAgentAdminOptionsServer.ts": "b5e3cbe7ea830a4fb997ce338f7231b02b323759d4b3a0f53b6151cd80e1fc21",
-    "lib/inrAgentAdminPublishPolicy.ts": "9a22bfe362dc909d2e7e50cdda22b4b82e22d2c0e9d7522ab407ba7a991e8045",
+    "lib/inrAgentAdminPublishPolicy.ts": "50a8333a09380a0e45e71a301c7e2263b12f8661592844dba27805f505847950",
     "lib/inrAgentAdminPublishServer.ts": "46061805b09f10a544c4332578891c1f8898fe8ed115916fa59dde505fb175a1",
     "lib/inrAgentAdminPublishWorkerServer.ts": "87041649ab6183065366bf6b67f280d0588d076e86cd63e6ada1da3b705e2256",
     "lib/inrAgentAutomationSnapshot.ts": "5e07311e5c98ef0f5f05d43ccfbe45e00159d7594c17f756957c9b25b7a0a24a",
@@ -1354,7 +1355,7 @@
     "lib/inrAssistantAccountTools.ts": "074a99263880b5605c4601d842243f352907c234fba875108f9fd5abddcc0e5b",
     "lib/inrAssistantAccountUiIntent.ts": "bde1b27d44c4e2d8d56da9c7d3c6cf1d2f687f8b8c2c77559a4b11c50eb5e70c",
     "lib/inrAssistantActionClause.ts": "180d76200a90827d0a72d9bf6084dede2f3aa56e17b1196720e7b02262b6ec1e",
-    "lib/inrAssistantActionCoverage.ts": "f5276f6a8e0615dbb8b701d3d8e1a8de7734df5ef57e22a63c92955216944a52",
+    "lib/inrAssistantActionCoverage.ts": "41cd39703bf5aea2e66231fcebffc89836bf3646003ef1f450927a381dae2f2a",
     "lib/inrAssistantActionPreview.ts": "7db3aae2f9181cd038dcfbc4fe43f37174827db040e412d132400b345b700ba4",
     "lib/inrAssistantActivity.ts": "225ca8b16daa7e92a391cf413e8dc3c741659f4922ece1d95fb9696b13a23270",
     "lib/inrAssistantAdsDraftPersistence.ts": "0d4157f6cc3577f3129e7a4198bc2d49bc2e0a9c61c9ad8888dabaa0bf74f707",
@@ -1362,7 +1363,7 @@
     "lib/inrAssistantAdsLibraryMedia.ts": "cc57b9b06a553d4121c5fba0219e057be03ad732bcb2f43d9a317da491b709d9",
     "lib/inrAssistantAdsUiCommands.ts": "6a4999d585b81ee927022956aa4c16560a04b15ad11f2cb544412b06cde5b805",
     "lib/inrAssistantAdsUiTools.ts": "cac7ff32e31b9590c6f9629b6f0dfd2b3c663dfe617534ac3f6d7cf8085b8cd9",
-    "lib/inrAssistantAdvertisingTools.ts": "b28931532833c9fdf983113df37cfac456943b4599d1bcce15bb164e606e1e71",
+    "lib/inrAssistantAdvertisingTools.ts": "8a42177dbd7fb4d6c354a7a7ba2e2bc7d0917acfaeabe447fec942bfe4a35066",
     "lib/inrAssistantAgentSettingsNavigation.ts": "44160f6dc60d20fb768a7d2949659dd712581a4f6793d2ddd3a0e415dba72a16",
     "lib/inrAssistantAgentSettingsUi.ts": "4c59986b974e65918aea8ea0b95014555cf04e3371a98dbefc44e51d2f80e12d",
     "lib/inrAssistantAgentTools.ts": "6e5e35362f8e09110e607160ff306f9e661100dc105861e88abac4f9a84183bf",
@@ -1376,14 +1377,14 @@
     "lib/inrAssistantAttachmentTools.ts": "1dad0eb13ac18ba880ddf80015fabe9448c02b6c971e0d51095fe67f79b62d21",
     "lib/inrAssistantAttachmentVideo.ts": "3a1186068e75d3284be3a5c333732c9efc7fd854175ca31f59c0407c8b953a29",
     "lib/inrAssistantAttachments.ts": "34994ae3f91888bc25785c0f144e0a648685809fae8d62f957bb6771bda1ee23",
-    "lib/inrAssistantAutoContinuation.ts": "a75251eb61d5290b57e028d3c28fc5f76ce152284dc02bac7cb788f164596e35",
+    "lib/inrAssistantAutoContinuation.ts": "2746e5a53e22e26b3eab01d2a13eb5ae2debea433256ecf5d3f46e93d941704d",
     "lib/inrAssistantBadgeIdentityTheme.ts": "12b5d4fff51695ec43da090cadbbcb613ef442d44b5edb0c8e577d9ea465a2e3",
     "lib/inrAssistantBadgeIdentityThemeUiTools.ts": "c2e7c361a3e9c499a174394e57f1c94dccaa2f8c01f5af3706dcba1f75aa9961",
     "lib/inrAssistantBadgeUiCommands.ts": "aafda4c4e6c949a5d2f8891d10c021a4a4988a24b91332d46b8cd7dfa68c2bfa",
     "lib/inrAssistantBadgeUiTools.ts": "9c1c7681b973b989503912c9c969ce5313415eb3b2b2c2a4288308c582ef1a80",
     "lib/inrAssistantBasicShopRead.ts": "54a1fb19f40c602aaaa18bdd40b111fc3a6ec762e93c6e8a7becc55ef11f1620",
     "lib/inrAssistantBasicTargetIntents.ts": "bae7f337ae15a594e62f9f3ddac5554fbcc6fafcfeff953a77d780c48190910e",
-    "lib/inrAssistantBudget.ts": "8049573026b43e27231c1b8d573b707024c7f029d0b15392bd296ffee6be0297",
+    "lib/inrAssistantBudget.ts": "b766115587989e29a935c97dc54eabffae1274b5808f908073a444bd049be1a9",
     "lib/inrAssistantBusinessDnaSourceTools.ts": "380b5bb7abd9acd3f927e130b6f3d0010ce483fcc0ef22fc48f1b8355a2f7788",
     "lib/inrAssistantBusinessFormUiCommands.ts": "fe95c8e6b99fa3487570969edbaff5d0bb50b18bbbc501d0dc64443d31a6b4c2",
     "lib/inrAssistantBusinessFormUiTools.ts": "c6673c2b88bffe4b2cf85dc90be04641f5f1a68f7751de4c708a2ac3792f0c1a",
@@ -1391,21 +1392,21 @@
     "lib/inrAssistantBusinessRichText.ts": "655d8990f1ca3a8d1662b1237d4f5f08c38f001cc10fb7af5a2046385fd2bc83",
     "lib/inrAssistantBusinessRichTextNative.ts": "c8bf4f93f62d7bfbb59ea80cdab7500d15505ea23e65fcea980eb585c71bd355",
     "lib/inrAssistantBusinessRichTextUiTools.ts": "facfc62f7d6e8ab7a4279f8dbbb375d2a56cad99f6fed39b673119e66a1058e8",
-    "lib/inrAssistantBusinessTools.ts": "f195a2b3ca2cae6229571e940af0d68f0726bd86d2351793d7455a55c3812f6e",
-    "lib/inrAssistantCalendarTools.ts": "1386929d570e35520cb60c00a4543a58a22dbf6db79beb7f11f1c450c31aa60b",
-    "lib/inrAssistantCampaignTools.ts": "9e2c480f82b31808f41b0cc7055afd6ef4b3a9d776d288a8d5c02caee2733caf",
-    "lib/inrAssistantCapabilities.ts": "3ec035a726e38580e1b78be37e2577a5e6931e66b009e5df9bdb5d4686c2b669",
+    "lib/inrAssistantBusinessTools.ts": "1899999fddcd09ad8c77b64ed1d0d071549c725547fb032d063830411eeb7f28",
+    "lib/inrAssistantCalendarTools.ts": "800a4407a55e7446cd1f20990d00e740c1c49fe67d40c1ff2297b666ff2ce601",
+    "lib/inrAssistantCampaignTools.ts": "71f26c420716860fb4197b91fe1655ce0c706c22db8d5c75ff138ea55b75af36",
+    "lib/inrAssistantCapabilities.ts": "1863b26e5204c6b198e2b3c47a0fa044428e714989d2ed3d4fc7ac5d50d68da8",
     "lib/inrAssistantChannelActionTools.ts": "adcf1db996fb9f5820a91d195ba6e5f5f0aaab23ce47743d41c869d46d0e7007",
     "lib/inrAssistantChannelConfigurationTools.ts": "58fa18490049442d19dffc85b3a960a6549224a4115814b9f03c046dd3a56d5e",
     "lib/inrAssistantChannelTools.ts": "4e363d58055b2fba012ad9beca027f484e766cbea97d33c3446e3601190e5e45",
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "71f2665ec7842a5bef1d4a65514f65ff2495026f545ec358ebf0f75b2127f527",
+    "lib/inrAssistantCodeIndex.generated.ts": "cad81d08eaaefdedb66f268f37557b50e37bf4d1dd72f12d522fea9e2b0a51de",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
-    "lib/inrAssistantCommunicationTools.ts": "bdbd4f85624e8ae5b1dceb8c4f09afcf3800eae3bdfc7fa3a1bfc6202bd2d746",
+    "lib/inrAssistantCommunicationTools.ts": "bdb3895d67a91d615b1e8ae29d80315deb747a4771d57cf53687124b3afdd6cb",
     "lib/inrAssistantContentReport.ts": "fd36e2c93fe4a91243e614d22ee46ca50ccd8287f5b30e1360595a6aab1da90f",
     "lib/inrAssistantContentReportTools.ts": "0724080fc2eba3597ad658c155a4b8f5a7b31b2ca48405d7f1afcfb3de434a08",
     "lib/inrAssistantContext.ts": "95943456dc85bd7f90849fb3acf4a24e52139892bda0e577c6fc776497aa756e",
@@ -1414,7 +1415,7 @@
     "lib/inrAssistantCookieOptions.ts": "c2f15d4a08e6ca5acb3c638757d81ae8ca46edb4a8a9cae7183b06997f671344",
     "lib/inrAssistantCreditOrderReconciliation.ts": "d394a69af3035b0551d6495990a25c82d3950495f10d5868bdf240062b4444f4",
     "lib/inrAssistantCtaTools.ts": "a11b5fa6395e7298e4a53770b82e60aab63c8e67422dd09eea9a4810e518c568",
-    "lib/inrAssistantDiagnosticsTools.ts": "30991ce0e710b315beffb2d61ec8cda3f62e1d79699fffd767f079c04afd66a8",
+    "lib/inrAssistantDiagnosticsTools.ts": "9aa569d2476d9e899127933d93f9ce0fb00556a617821aeeb6b0140927d1cbb8",
     "lib/inrAssistantDnaAnalysisTools.ts": "1d2df16db15cbecb9219243167956393157b6839f7c30ac5e0e597b826373aa6",
     "lib/inrAssistantDnaScheduleTools.ts": "66f30c60fda9df82ac357345863719fef185834c12aa27c417b2df47380e196e",
     "lib/inrAssistantDocumentFormTools.ts": "63d664d36cf2c4093578c2bd8533cfcf013e17e2b41ae69335565bfae00bfac9",
@@ -1432,10 +1433,10 @@
     "lib/inrAssistantGoogleBusinessDraftUiTools.ts": "cf6e0c4c8e0700629517bf1ab91e06387520f5d76325ad8ef05370b45a7bfa55",
     "lib/inrAssistantGoogleReviewDraftIntent.ts": "bb7a17f0441ef4b812427babe3a80b5cdc268b784867cf4a05d533ada27fd538",
     "lib/inrAssistantGoogleReviewTools.ts": "320906763262c5363b5a4072db20c6ef6f88442f5cdbe3578496f7e15c6d01bc",
-    "lib/inrAssistantGuidesAccount.ts": "0a6ba68845d028fe5a7e266617e739edc9b95657c1ec7acf06722d3674d185fe",
+    "lib/inrAssistantGuidesAccount.ts": "ecb5af065e7f97d18d2d999790dd4eb22ef7c8cf167eaec11afe31d06bce034b",
     "lib/inrAssistantGuidesBasic.ts": "ce7ec804a69aaa34ee03091214a0b38ce8b79561cb59f00535da043b540c62ed",
     "lib/inrAssistantGuidesContentLimits.ts": "6f74a16dc97cbd3909ff15c242852e40f3ddcfe2a3af38fb70c904e0d0787154",
-    "lib/inrAssistantGuidesCreation.ts": "1504932bef36e5939fac73d85853121a0512bf4053cd1149e48b43092537da01",
+    "lib/inrAssistantGuidesCreation.ts": "12309270342bdd16a83ec4e3c37dcd89b5d39eee08cb896aad09612fe85878d3",
     "lib/inrAssistantGuidesManagement.ts": "6dc37e4db5094f1b0707a54878ef363d9f179f23dcd8ef27e0494e2219f1cfad",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
@@ -1447,8 +1448,8 @@
     "lib/inrAssistantMailCompose.ts": "0487668bd35e351d38c3333d44fcd924cddc644b8f8869d792a428290cc3c6bb",
     "lib/inrAssistantMailDraftPersistence.ts": "bdc5838a730061e96fc125be717eec191024d3bdff429309a117f68cc758133a",
     "lib/inrAssistantMailLifecycle.ts": "f99a0d92f4e4bef51ee4b38299acc4c392f8a9b03ddc1c006e310d4d8224d75b",
-    "lib/inrAssistantMailboxTools.ts": "4dc1a218b74b48036f7319c0bb19d8caafaad52bac7c2740d8e7643467147bab",
-    "lib/inrAssistantManagementTools.ts": "4615d38f03c4a09dd4472aec9fc7c424d7782a91fe6b9b19e5bd0175ea19abdd",
+    "lib/inrAssistantMailboxTools.ts": "4e5e04fee6c70eb38ecffe582f9b2ed494b9e26d239f71b96e8fe94edd758e5d",
+    "lib/inrAssistantManagementTools.ts": "74b63792c0af2b61c4e8704e0f31e281a393b2def54b3dca00f77affdf65cf88",
     "lib/inrAssistantMediaAccess.ts": "d7851dafc28dad9f6a39ae404385648f8a4135e562cee2b780d5b93baa734b0a",
     "lib/inrAssistantMediaIntent.ts": "c9f487bd3310761abc829e696b6e74e407b77aacd3ad7cd85425d99c2c77be4d",
     "lib/inrAssistantMediaLibraryTools.ts": "4a08f0e1a2081ce5d21b81efdf65b1f97e3c457781eb89b79366b262e373d567",
@@ -1467,11 +1468,11 @@
     "lib/inrAssistantNavigation.ts": "96acb323ded82a11ee75e4764387abb6daed00f057d07020f3179c0de908d191",
     "lib/inrAssistantNavigationForm.ts": "3702145f5b03cd545767c07ecefbbd433db21dffd7127db3094d4c9a5168aadc",
     "lib/inrAssistantNotificationNavigation.ts": "5a60b7d5dc7dc8154f7d9026faf307f69350d8f023f6038989001a689d492a66",
-    "lib/inrAssistantNotificationNavigationTools.ts": "2edbf3e39442ce04cee562aea0a935281b2c07bb608eaf28905f5515677cb6b4",
+    "lib/inrAssistantNotificationNavigationTools.ts": "4ec3ac0c5bdf1082e6b37ab6cbf47891ed2c9fac0c1c7b6f053ece826a94808c",
     "lib/inrAssistantObjectives.ts": "afaddbdc3ccd88baf8951271160a777dd3ef8312a97874c79f07edcb13cf83e2",
     "lib/inrAssistantPinterestBoardTools.ts": "1705d5d157cac45104e16cbe1298a0a6a1f6375efe1b2df1ab05801976618ece",
-    "lib/inrAssistantPolicy.ts": "8d20cec0920228c4ab4a9f6267aa2eaf5efba812dfb998571005cb824e544f9a",
-    "lib/inrAssistantPremiumSocial.ts": "188aef2fb1253cac6e8ea997b0e1d5a0c7cbe90bb40699baa769f612176e8cb3",
+    "lib/inrAssistantPolicy.ts": "7479534dd20668d14f258dd4d6444541b1910b703a113bab1602741b8ed6159c",
+    "lib/inrAssistantPremiumSocial.ts": "e4c0deec48c97de9cfca139bae074b225e370540448e003cabd3ae5c0a3da306",
     "lib/inrAssistantPromptContext.ts": "5daecb919d5c1dd9e23239af0e7336b9c8c899125bf65b1f271c7843bf3bdb4f",
     "lib/inrAssistantProviderCost.ts": "71068595c95cf0309b4b222a455ae857640bca35635dad0f3a473b67d4223061",
     "lib/inrAssistantPublicationCtaPatch.ts": "0d80b728c0a9ee85567cbb5bdb8b75e7bcd1f6cb8b1deddde9744e82e2d5da1a",
@@ -1487,7 +1488,7 @@
     "lib/inrAssistantReplyReplay.ts": "1ec3ad01485505ce94bc2bbb0ed96369c60098f41a5c4986eab7ae0c72f69e4b",
     "lib/inrAssistantRequestClauses.ts": "c79baa28ce52fe4617e424fa69f2a3af83b71655c07e8cbfa74cc28438970533",
     "lib/inrAssistantResearchIntent.ts": "105c9435c060844caa37b1af96cba65315fdd35ca10a096401fe0d344e203ffe",
-    "lib/inrAssistantResearchTools.ts": "4a9d6998a043a5308c156bcd5e58248fe8218da196a83e26c326636508705dbc",
+    "lib/inrAssistantResearchTools.ts": "3eb73ac562a91fc7cfbd21ea27f45d4d2a5cc2cf5c22c6cf2302092cce70558d",
     "lib/inrAssistantScheduledEditorSelection.ts": "dec815d104da1d51b21a49f2693536e59e7f463a5779be1454161bb47b9adcdc",
     "lib/inrAssistantScheduledPublicationEdit.ts": "2271abc778f051b3d6d54957ccbe9c293b5a14ffabfaff27d9bef336f5691fd2",
     "lib/inrAssistantScheduledPublicationIntent.ts": "5ae1c160de4abaea90b7b67ee800bdf8b4fc5e0583a3c193c78a09b642e66cb9",
@@ -1520,8 +1521,8 @@
     "lib/inrAssistantStudioUiTools.ts": "5577958a1a966ce46f7863dba937ea4100314852e824f0675932e24d476dbb39",
     "lib/inrAssistantTaskPolicy.ts": "9932eaf18ac482596e35a731a19f1328de141253d47c68310ff1067a33f39469",
     "lib/inrAssistantToolInputRepair.ts": "0c92426851dd5460d8a10b632174024b027c18a59315528ed4e0a1335ba984c5",
-    "lib/inrAssistantToolRegistry.ts": "3a22e9f3dc811d45dfee76f020df11c848d8bba98715e5721c7fd6e5f88176f9",
-    "lib/inrAssistantToolRouting.ts": "8521f90617408fb0a83b8ada6e41be2ebf68672c82473f5c22c257443c91d42e",
+    "lib/inrAssistantToolRegistry.ts": "357891512c8c646469e1a96a041be45560ab5ba84995787522aad93edade2b07",
+    "lib/inrAssistantToolRouting.ts": "bd340897bd1b791de7fac255edc159cb0dd5c73725045fe4c17612c8160a4996",
     "lib/inrAssistantUiActions.ts": "51e495f9fa62edb916b69ca57d970c8815b6fe005385acc9538f0f9345ee25dd",
     "lib/inrAssistantUiCommands.ts": "fa12a170dceb1737ebaa5149f8602ec8a4201be4d4f77bef9e82cdc8b9e79e23",
     "lib/inrAssistantUiPostScreen.ts": "09373e5e67001c994bd214b9b918ac65749a0f3586d3ef9346e4e07c5a7bbf0f",
@@ -1534,8 +1535,8 @@
     "lib/inrAssistantWebsiteTools.ts": "2923ecf92698586f9e072b104a3b5a130088d4322109058df3b6c47b3460f5a4",
     "lib/inrAssistantWebsiteUiCommands.ts": "4cc2c1ad60407332dea02131ea85660bf22237c51437d542f0959017d1e8c32c",
     "lib/inrAssistantWebsiteUiTools.ts": "4964867af3526c60fa580bec57ab3001b92460899f05526c10c62f29f67fe4a7",
-    "lib/inrAssistantWorkspaceActionTools.ts": "b21c6d0455bcf39ea179ee4cdce94eb5e0d40bb581d7cdc815ba84f7e4593569",
-    "lib/inrAssistantWorkspaceTools.ts": "11336a38e508dbc4e0f0e744081fd5152234af8366ac71b973831bb86191e128",
+    "lib/inrAssistantWorkspaceActionTools.ts": "4fb76f0dc5668568e3f946cc6f25f18b8be6bcfc9c1e36094050a4b6b63e2958",
+    "lib/inrAssistantWorkspaceTools.ts": "b8e5649834cd2b3be83e5716fb753177b0b361f4a69c70ee0d16041b01b361d6",
     "lib/inrBadge.ts": "5d1f82363c9b2dfe4f1486e3097401852b06b4cb4a32f9024ddb5795ac13c554",
     "lib/inrBadgeAnalytics.ts": "c37d5c9e94ddac4e5ac8f1c40dc23533530c04f0b014c1b7b2a391a99aa09132",
     "lib/inrBadgeEditionPolicy.ts": "0894f3caedba25389490621c56332612334fd6da6d741e6d15cd46d345b56028",
@@ -1595,7 +1596,7 @@
     "lib/inrstats/channelBlocks.ts": "d3e5327c64494be1d0fed1eed04eee8b93a7dfe85bd4e34dcd64ee6b8765fe9e",
     "lib/inrstats/statsReportPdfLayout.ts": "d1d55f8f2baeba12733570adb4c7cbd32bc6d91391d67152582f96ef8fb1ac92",
     "lib/inrstats/visibilityIndexModel.ts": "07b81baba65908cb89e901bda5eb7b2f075b24eb3574e77235f17b1c03560bf0",
-    "lib/inrstats/visibilityIndexRewards.ts": "db0f068f6723d63a66bfa8fd259f3a9ee0516a521def417f03712bbe9a246a5d",
+    "lib/inrstats/visibilityIndexRewards.ts": "245cddd95ea464a36c8d77111ca0cfb8a923c6a919c19884d5b2c4bcad3ea690",
     "lib/inrstats/visibilityIndexSnapshots.ts": "20c44b649b9ac55e102477c403f1f448a42de52b557fc6262f0e33b5408c247e",
     "lib/inrstats/visibilityIndexStore.ts": "844a46f7f69be50cb6f1ce44ae5432c30368476f72af598325d9b43a3f24a9ba",
     "lib/inrstats/visibilityRewardBackfill.ts": "464d4e67542f0f045fa7e060c685e7336e38f8232d534402a556f6c9d748853f",
@@ -1717,7 +1718,7 @@
     "lib/nativeBillingManagement.ts": "7122412da43b4ea7f6277587bb58b1138682bf23f5b06d0de2d2381aa9c22622",
     "lib/nativeChannelActivation.ts": "13cd878cb1b500593f7af7b44929461c89616c1c281b614bb5e397667818cb2a",
     "lib/nativeChannelActivationServer.ts": "b5fe1620cc22fa64b0b571ec6930b067e51fe2a3ba60a2f0b1bc490c7dcf0ed5",
-    "lib/notificationEditionPolicy.ts": "d774a580d40b8dc95222f553044e5b6808230f93d1ac94cbcea7708c592894b2",
+    "lib/notificationEditionPolicy.ts": "900995ff4dc4458cc0c8641ad995db1adec86d3f7918dedabc2f7ae5b1833c31",
     "lib/notificationRemovalState.ts": "b4a466200987ca7258195dccfd8e82650d3a7a8cfc8313681be0d1fc5612a625",
     "lib/notificationWriter.ts": "fb227df5802d83882319b87192e5980ebd7d3be193683848765c2536825b20c2",
     "lib/notifications.ts": "9fe14aa9b5ca77144ae352b0cd76769cb90b9af2dc3e1248549c85a40ad0c993",
@@ -1746,9 +1747,9 @@
     "lib/pinterestUiSessionCache.ts": "a94c506bd1f22d3782eac30460f2809da9c3576e35f3f3fd94aefa8cd9de357a",
     "lib/pinterestVideoProtocol.ts": "f8c256155ea2e0366497af5365d3bbc298134eec9dec8784db787408b1b828e3",
     "lib/premiumSocialAccess.ts": "558a471c0350c1c31d68942853e2a060de84776c5b5fc9bd6b4e113c4ce4ae39",
-    "lib/premiumSocialPolicy.ts": "b40559210b16f9d2da87aaa09ee97304a4b8dde580754e3360d7ad8011c18651",
+    "lib/premiumSocialPolicy.ts": "45980424e2e9eb8c21a003bcc99d49b23a551950d4de843a757dc8f20096f981",
     "lib/premiumSocialTypes.ts": "5a33857ce1d4041e8b93221392ef30ffe8c05df5fa19ffd96468f99d4e7d5e34",
-    "lib/productNavigation.ts": "1028967106fb9c7b83848601c3c29d1986655c2fef1fc1c65fcf5eb116b86a1b",
+    "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
     "lib/professionalBusinessIdentity.ts": "6ee089cd09aa4f3f4345ddc8bab749ffec650cef26ea74d0351e59ee8ba8647a",
     "lib/profileLogo.ts": "5e00c3f8b8e82552738016c568587c770bcdb49ca5a6172fe5a2235b16ebbe10",
     "lib/profileVersioning.ts": "78ad0fa4341407b3e9dc08c230d1135fed1cec7ca25d1c676fdd1f066d95fd0d",
@@ -1846,7 +1847,7 @@
     "lib/sites/siteCreationPlan.ts": "12bd8d51f0138f77f8d370d97d576da06acf0ae6ff3783c6631d5251f87ecbdf",
     "lib/sites/siteCreationPrograms.ts": "d975a1a84a06ca0d977c51ff9af0b4495dfbfa50b69402952aef025f6776f2c2",
     "lib/sites/siteCreditPricing.ts": "37045a81e11b04948e26cfdbb937ad839b4a52dcae3218508f38214ee977b792",
-    "lib/sites/siteDecisionLink.ts": "1dbdddd289df7d51f0c0786a42ac083a47088eb96c82cb0867efa17792b7eb03",
+    "lib/sites/siteDecisionLink.ts": "d941ca9e98b6f9a5420d8ac455c8b4b1bad0991625d2ce8a645489481d32407d",
     "lib/sites/siteDesignIdentity.ts": "7c72ce83fc4b5c02de2619f7a2af080d6721955efa121ba30e0927c53dd34877",
     "lib/sites/siteDesignIdentityStyles.ts": "91433cce1dd755451ae325fe916dfdcfe8fe9ff105c84c4057b66ed2db06652b",
     "lib/sites/siteDesignSystems.ts": "e5c3f4a1563f01cdd366733f775817ca2cea275aa134b51c43449d0387111045",
@@ -1892,7 +1893,7 @@
     "lib/sites/siteProjectLimits.ts": "a577f054715892c98716ae52496fe10ae345e718cb95f42e5351ac2ae466cb2e",
     "lib/sites/siteReadingComposition.ts": "e827458ca22b5f766be359ed5d6c8b474998ff4ed7eb4bd1f1c503cdfe4ed670",
     "lib/sites/siteReadingLists.ts": "fa2d6f7d71da02b90363177c61f34c2a05565d9337c9e8c7df9c9a8bf42a23df",
-    "lib/sites/siteRelatedPages.ts": "ee3da2634128d9b6083c562e7bbeeea03accccad391801776082e10454a131e6",
+    "lib/sites/siteRelatedPages.ts": "7da4c7721eeb502b8551aca892e978dcaaf472e52236a23bb675f7c67c608b5e",
     "lib/sites/siteSectionEdit.ts": "8c8402e6c131337eaaf9079c1dcefb1860044aa1f9987c7454aa507cbf114c6b",
     "lib/sites/siteSocialLinks.ts": "2a41e3213e3c308add7f77d6634cc665ad3e787382bf625d67bada397b6ea68e",
     "lib/sites/siteStaticAudit.ts": "809ec30f7015c46e488b17f93c8d30865154381ce5a12b666a8c168e23323f43",
@@ -1903,7 +1904,7 @@
     "lib/sites/siteStaticPublicUrl.ts": "c56407526d5ab8b2c662c3fe6f4e7672610138e74d7fc08fded73069d7451a27",
     "lib/sites/siteStaticRenderer.ts": "2c73c03afcb46687eca6ecb7c388fc03f1105faef5cba80f9f31bf349b503314",
     "lib/sites/siteStaticRendererV1.ts": "a8f74c9c8962339c1b0e003d5dde77d44e3896aede2a3738584af7e943f13667",
-    "lib/sites/siteStaticRendererV2.ts": "2a76723446af3f57e3d0d57c3730b85cab63a7d50334edcbd39de947e70a63b3",
+    "lib/sites/siteStaticRendererV2.ts": "7007dfbadddc29fdde65ae3d50fd0a86caf887bc94117323396e3bc0266b4a96",
     "lib/sites/siteStaticSeo.ts": "39ae13f624b25a5057f528b5b67373d13998b14b0a52061a7ae88ea7cc45f31d",
     "lib/sites/siteStaticStore.ts": "ec7c454a724ad8a4c51f945b48f50603cd99e9e473e723d504e5783b73910014",
     "lib/sites/siteStaticStyles.ts": "6498a5988c50c92280d1ef17958b73d5da5d922e32d1d1a508319ef23a859616",
@@ -1923,11 +1924,11 @@
     "lib/sites/sslPolicy.ts": "1d930e929a6ac80cfd7ca79c350a10e8c5969738dfea47e4bd5d594d9ad5c40e",
     "lib/sites/step4Contracts.ts": "4bd4e04331b3fd3203e04633fd911465711fe66caa2bd5d73521f39b512347c3",
     "lib/sites/store.ts": "7944beb9091c04d4f3f701fd43ae6cda49674048decb0dd0263a20ec79bd3084",
-    "lib/sites/wordpress.ts": "ef6c3fdc48594131afa1bbbe6ee58aae9486c628c7d0583e8ace6b265faec09f",
+    "lib/sites/wordpress.ts": "6709967e82959c1fd7c7ac885ea0be33137571fade64e24fa62861c530021cd0",
     "lib/sites/wordpressBlockAlignment.ts": "f16b38211ee0c5f9f41ca16f50b718353b992edd6fc163fc1913407eb7a2e123",
     "lib/sites/wordpressBlockMap.ts": "1e9158e5827da459d9197feb5470a3c338d20dee664c7106586daf21d4d573c2",
     "lib/sites/wordpressBlocks.ts": "d31a1f7e5d697d81a5b48f3dcc67e63536b4b4b58a3edde1ea8522d5bb3f5cf8",
-    "lib/sites/wordpressContent.ts": "417704dfa45313d5c7f608d727bb125d14f79e4eab2cdab172ceb6d9847e2cd2",
+    "lib/sites/wordpressContent.ts": "456db4d9ce4d2e0483b68a3b64dfd0376214bc3db1891808cf4aca89a2541ea7",
     "lib/sites/wordpressDesign.ts": "caffa4dab6969b8485ecec6c998bc2d7ce7062dfd3080742d93327ccb58a1c98",
     "lib/sites/wordpressElementor.ts": "30ea30cd4ccb875275e94523a2ed9d87797ae4e4867d7cd48bc8206bca567f66",
     "lib/sites/wordpressElementorAiCapabilities.ts": "4513a8c7130d6197ec220b75b6b0d1d42d9cac6020145572a665de39b6958a50",
@@ -1937,7 +1938,7 @@
     "lib/sites/wordpressPreviewDocument.ts": "ff27e4fe4bb6caf2d072eb206af77a550930d71f14b1af02cfcaac0eef255120",
     "lib/sites/wordpressPreviewText.ts": "ece7ab0a40b8d48f02a91b2263c847d14c6777ee4b234d30bbb05a5282225831",
     "lib/sites/wordpressSeo.ts": "8a3d2928d729aeb46b6a90ca433eef1d648db44f9686667255e17952394321de",
-    "lib/sites/workspaceContracts.ts": "799bc3cb0a0dc31e4f9d2d0cab6a6aafb15f9d6228b96afce8cb3b49f1eb31db",
+    "lib/sites/workspaceContracts.ts": "6a634c318e6693b7ecd000e13312d0a77833bc95e8f7d7eb1c87505b650e11e4",
     "lib/snapchat/connection.ts": "f984849425e6c3e6b598edd93872c61a45c1a179ccbe6c8b6f25805c24751060",
     "lib/snapchat/index.ts": "b9e505a5f59440b667ecf6747650547abbcaa00d2c8cff854e21cc71afaf996a",
     "lib/snapchat/media.ts": "fcd5dc6b393391f3d79d11b2a51f62158944874e8aeee20b136952a833fe9e98",
@@ -1978,10 +1979,10 @@
     "lib/studioReferencesServer.ts": "d650643127d2f6fd94fd1a427a2441554f9dc61483e5027c5ba04ecb4081b8a7",
     "lib/studioVideoRetouchPersistence.ts": "66c78b4360bc27d4441d7a27efd072a21119cccbad6867265f4fb6615c6c1702",
     "lib/subscriptionBillingPresentation.ts": "d62100ba4909259522322d7248c4f2662fd9b20d75adaf8a7713fc834c8483d7",
-    "lib/subscriptionCheckoutPolicy.ts": "ca620a276dff50b0791cd8f792ec915de4234a993111df2aaee5e513a87ec199",
+    "lib/subscriptionCheckoutPolicy.ts": "8f1892c7a29b3b03f16e88fb042987940d3e124804e603a56fd148a84e1e3725",
     "lib/subscriptionCheckoutReturn.ts": "4baab17d59d50354f6379b53a3905bf23bd0b15a350d872f717d4af91321deb7",
-    "lib/subscriptionOffers.ts": "eaa7faa7d608b6cebb0a3a6d91aa57e613d3b60506c973c9936c46532e29a151",
-    "lib/subscriptionPlanChangePolicy.ts": "c9f360966bacb2e094bafbdc8972f0a7e240ac5af1c0a3b605448a5de10384a5",
+    "lib/subscriptionOffers.ts": "30c817e475bc28c06c8140a88fe76dd2d2ea2fdd3be4a46d3c2fbe0360796c11",
+    "lib/subscriptionPlanChangePolicy.ts": "9d01d30f2c8c703cbfd8ce2e8ead38dbceb7ad503796978e8e59ba0d1de0d018",
     "lib/supabaseAdmin.ts": "5e8f3033ab604530776f5ba32629f0668cfeeffc2c7ed29a6acb7c5689660dda",
     "lib/supabaseClient.ts": "3630e6398ea7ab980aebc7a6d8c47a31acfa66b1eb2d62e1cddd836fe6c24668",
     "lib/supabaseServer.ts": "562f308c172efc27d1f6dc0d7038e3477df0299db1737f144438a5e55c735c46",
@@ -2334,6 +2335,7 @@
     "lib/templates/sectors/voyance_arts_divinatoires/tarologue.ts": "5de1b767e9afd5eaa58da4a5c164dd900088657ba4497be32e9591f4c8adf4e3",
     "lib/templates/sectors/voyance_arts_divinatoires/voyant.ts": "725b129f68cab923945c7233f7eba7173f74a9a847fefdf2af20778fd0abb7f5",
     "lib/temporaryPasswordPolicy.ts": "2fa6aa15125f617246ac996404d9e519ffaaa469ae68ba949f35f34cf271ffdd",
+    "lib/textSegmentation.ts": "03c26831125a9136463f8104c698499d772d5175eec4356941603eea7b2938c1",
     "lib/threadsGeneratedCaption.ts": "98894d2f02415c1ee252eb0815c70fd03ce67e3bd19713bf1fce024f6d56186c",
     "lib/threadsGraphApi.ts": "33d76bfa680160d233676842a15e11bc39c92a9a3f08b830ac3aa9a5d7a91589",
     "lib/threadsInsights.ts": "4f1c9da56eed5b7f90a4de73fdf5f6d62f8f95767f138dde592dfe1d5b48fb61",
@@ -2402,14 +2404,14 @@
     "tests/ai-assistant/basic-channel-lifecycle.test.mts": "02212c76841e17add35742784892e635cd46cb93e0d77086ddd9eb4f6a6ab86f",
     "tests/ai-assistant/basic-inertia-shop-read.test.mts": "bdab92463fac1c608c5eb858b0e629db06fa649a3a278a28d525384bed2cd085",
     "tests/ai-assistant/basic-local-interface.test.mts": "67cce990cd1a1a942e17042dbafd07e1d85514a91855f83bce0a12c61a57226d",
-    "tests/ai-assistant/basic-media-surfaces.test.mts": "d07801809a1083220b22e8196b55ff5f43c3d6dbd8708da20ee12808dc4c7f2e",
+    "tests/ai-assistant/basic-media-surfaces.test.mts": "7becac2fae6b9e1205004565aec71343cd55dc58d233a73a05784268a7151be6",
     "tests/ai-assistant/basic-referral-autonomy.test.mts": "54f5ad9c7c73b14f6c9fe50c9964ee417683deb409f228b2ba92f33895d9b1b8",
-    "tests/ai-assistant/basic-stats-reviews.test.mts": "64379197e2f146b49ccd88b23737073a77c80672ec35bef6d123698b7c4cfa64",
+    "tests/ai-assistant/basic-stats-reviews.test.mts": "e8fc5b1bc2573f6aed687efeb37397d13f5a6625bc16664a373aa62a55481db4",
     "tests/ai-assistant/business-dna-sources-website.test.mts": "88c6c11e44be89c2b5595b555887e2678371d2fd3bcf46ee45404771953813c0",
     "tests/ai-assistant/business-form-ui.test.mts": "31168824ae6dde8599435f01c74552f8baf9a44824785dc4035b40a04a9a466c",
     "tests/ai-assistant/business-identity.test.mts": "5844eaa57899d8ea828ce3b51a7baaf8728245d055e052f367b9567590e13c03",
     "tests/ai-assistant/business-local-controls.test.mts": "52efc9edd79a4455c5ee56a9aef9adca4b5c42f8f5d1f14de969708c150cc5e3",
-    "tests/ai-assistant/business-tools.test.mts": "092521a4fa997d88f210ca8f044aeb589208dfcff6199e178fa8e4dd522b1509",
+    "tests/ai-assistant/business-tools.test.mts": "360de7110137e84f7baaee4c62639262beafffbfaf7382c5e8ee08b2026cf51f",
     "tests/ai-assistant/channel-action-tools.test.mts": "99951fcb5c2067d4dcaaae40cbef64942e952880ed3b83fbe1eeba03d392d15d",
     "tests/ai-assistant/channel-configuration-presentation.test.mts": "65bd0d1c798cecb64023b657be97d82b68c65bca108bb5c761e262c857894f2d",
     "tests/ai-assistant/channel-verification-refresh.test.mts": "4e3c8f5ac1cbad91107d6b3c4662662cde714f62b913abb071da2f5854cf35c9",
@@ -2424,15 +2426,15 @@
     "tests/ai-assistant/message-content.test.mts": "2d74b5398c0dbb4bd54ee4bd0d6e5203f288c579fd5414882bf28ba2c8833b05",
     "tests/ai-assistant/native-local-close-controls.test.mts": "96b5ac935c5531ee13a1394cf9fd2705d5fc6167f637629505d7bfe475589120",
     "tests/ai-assistant/native-media-navigation-controls.test.mts": "22baac24163ce0e69b77f9347a4ca835917955a33f6cf3aa601a12c8f2b629d8",
-    "tests/ai-assistant/notification-navigation-tools.test.mts": "b14b89748d8da01451c513d5c809143031e5df6abf3d0ec80b75fdbb3c45fbdb",
+    "tests/ai-assistant/notification-navigation-tools.test.mts": "5b331927ec0c962d4f3612b1f137d8abdc32c623e3ce5c46dbaa37b1c2015609",
     "tests/ai-assistant/notification-removal.test.mts": "b5635e6ad02dcf93cbccce86f2bae80fbc968dfd87db722938366d15ad817840",
-    "tests/ai-assistant/publication-lifecycle-stats-tools.test.mts": "fbfe4e6a3246d1699800c64920f0254120dd2c2ad82e50a6843a0db9e3da2a36",
-    "tests/ai-assistant/publication-tools.test.mts": "2cebd11ba2c1281ecc8c413af4a76c10506ffc2d39a05b29de07711f387bd1de",
+    "tests/ai-assistant/publication-lifecycle-stats-tools.test.mts": "8244de80452de6471f56e5a190ea8472fd9ef005957f79ec3c67c600d719a21a",
+    "tests/ai-assistant/publication-tools.test.mts": "2cba369b8ebc8f4f2cefc1344aef8d6aeba129678220da95b09348c649089482",
     "tests/ai-assistant/published-publication-tools.test.mts": "1870f6a34a7de63623cb747178cf93ab9bf3571fdd95f6a8c0b41e29c8ca01ec",
     "tests/ai-assistant/resume-publication-draft-tools.test.mts": "286e5bd808d6b9f055f9494a3068cb292c2f49ced266e5060fc77dc70bd08779",
     "tests/ai-assistant/scheduled-editor-native-controls.test.mts": "3b1ae4a75fc3771b5dc685baabe3b0c7738290e6c253938566d97b288c2027a1",
     "tests/ai-assistant/scheduled-publication-autonomy.test.mts": "d421b5cbacc6709707ee43e5fecda8165e0ebe7b6a0142dad52a67935a937b09",
-    "tests/ai-assistant/settings-tools.test.mts": "e3a980f4b97c0f7e784a0491b17338f852d7dc653836d26193b839493e9bb76b",
+    "tests/ai-assistant/settings-tools.test.mts": "268b1a7252c37ee34484537e892f6dda8d835ecb96007e0bee9cc67a09d00b60",
     "tests/ai-assistant/stats-index-native-controls.test.mts": "5cf4394ebecb43f00510f02699e76667a9c4e8f2ccaf4eebca125860e8baeb29",
     "tests/ai-assistant/studio-draft-review.test.mts": "d0320b3c0e9b3bab01c64780c5c8d0d24964f0614f8619078969fc9f6de9bbfc",
     "tests/ai-assistant/studio-exact-dialogue-native-ui.test.mts": "d35113ea80f1b84122be57f07e8d73387f1f67a6e6f5dfa5d3c197107dbc1da3",
@@ -2445,7 +2447,7 @@
     "tests/ai-assistant/studio-recovery-local-controls.test.mts": "55248c08f2e3b94252ccd0b790ab092be5c8b5acfa26f85b85330760cd72d268",
     "tests/ai-assistant/studio-reference-memory-policy.test.mts": "b73e59aaa6e373b4dde8041d9862c66d7425363719191ebb3c351f3954802e72",
     "tests/ai-assistant/studio-soundtrack-controls.test.mts": "9f508626dcbbb1588bb8d53cdd05647c986b9b58fd3a8c44ba71e6e242b186cc",
-    "tests/ai-assistant/ui-tools.test.mts": "0ffb8c632ccf60235eba610dc855f2585797300a7e6fe9ad695e83cb3cdeac12",
+    "tests/ai-assistant/ui-tools.test.mts": "d8a939535fe849c2b8dfcbacb49e617515f3b8e7048b34b30672a6d0a5f7bc74",
     "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts": "7833ccc97b7b8f126fe55bc1891dcc08002632c73bb86813c14ac8f127fbb389",
     "tests/ai-media-generation/ai-media-character-voice-ui-runtime.test.mts": "cf264ebf66bfc69b9278b5bd33f127f37b058a065b52d0c9e458efdf98963af8",
     "tests/ai-media-generation/ai-media-direct-video-pipeline-runtime.test.mts": "7b1cd95a03b650480ca82cafc07519d8ca3a202bda1f45a6648fa7a454f19788",
@@ -2492,9 +2494,9 @@
     "tests/dashboard/channel-actions-hover-browser.test.mts": "94de8666974201834ec13aca15f9d08fc271879d54b2522de32af5e617813075",
     "tests/dashboard/channel-bubble-workspace-runtime.test.mts": "59d8e01a8b28d417b138240f1c42012dace67409efcb478b51c039d2059a812e",
     "tests/dashboard/channels-mobile-dock-runtime.test.mts": "0856675a280ca3d9aa1f304aaa03e08f5aabbc97fd52e90f2c7e051eb18c5dfb",
-    "tests/dashboard/contacts-edition-access.test.mts": "a9b0d78ccc3c0893c2a4b2611ff65c032f4ae40277860c10d4587c2af5a81d3b",
-    "tests/dashboard/contacts-manual-controls-runtime.test.mjs": "f7de34acf1741452a5d90b0b363353d7db55f5ab76534b6ac5d9277820f17192",
-    "tests/dashboard/crm-google-shortcuts.test.mjs": "30d724fe4e17346a69f46586812c368f52ce13f4cfbe1e99a173cf2d5c71a8bc",
+    "tests/dashboard/contacts-edition-access.test.mts": "42328ba4335ffa79427f5fdba3692faada2c98bb53f4f1953bcff140aa22596c",
+    "tests/dashboard/contacts-manual-controls-runtime.test.mjs": "66c58a616711ff08c6436a4d3f8f8d6116cf8c5b1a7f20f12925e3a89b40d4c7",
+    "tests/dashboard/crm-google-shortcuts.test.mjs": "964012f60dae18c43932a3976b9e8f06e79c5de996443480a55cdc9faefde6e8",
     "tests/dashboard/cta-phone-numbers-browser.test.mts": "c25957d125277dae2cc4e2acd6474ba23fcc0664f291f4a24cc86a6a16433d9d",
     "tests/dashboard/dashboard-assistant-chat-runtime.test.mts": "61ca967aa6e70afd2ecdcf710932de711315602af0f02135f8e7482fc24dbab9",
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "10e388d4149ad35d384908b01cfed6ee35a46c7ac43a5f636697c91d3294de98",
@@ -2502,12 +2504,12 @@
     "tests/dashboard/dashboard-assistant-ui-actions-browser.test.mts": "3d80e49c7516e1acf0061f843f12415f8eba000e14c532b30f7c1636ef219763",
     "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts": "0f83026f57f6ad409de6088cce2e845f6073dd8fb47b2009c4b1f428f42e28b5",
     "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts": "32c26afffa0c04ca658ea766b0edab4d2ebd9bf96439092dc8cc102281874833",
-    "tests/dashboard/dashboard-help-navigation-runtime.test.mts": "19b0bc7c2e07e11c3bb3bc208b8deb56dab48ac504ff213cc2aa22c8d5c65f10",
-    "tests/dashboard/dashboard-mobile-menu-runtime.test.mts": "2e2088906a97e41c562689ca01d8f7a668010e7123f680703559bcf4bf294514",
+    "tests/dashboard/dashboard-help-navigation-runtime.test.mts": "59b78b6542b6131f209e3a307c30dc969630e9bb7a682f6da8bdb0519007cb55",
+    "tests/dashboard/dashboard-mobile-menu-runtime.test.mts": "110a09cc146fee0b452ab501a54e7862ab11596b51872dbeac0dd743ec178747",
     "tests/dashboard/dashboard-notification-mutation-scope-runtime.test.mts": "901916d6a5fc3abe2f4b70175d3f578555dd9db1f7d0a02839d7ab014aacbf6e",
-    "tests/dashboard/dashboard-shared-tools-runtime.test.mts": "8faf87c6e2dd22f5a84989d5b5559a120a161bb97eb79e200bde748c0fb4abcf",
+    "tests/dashboard/dashboard-shared-tools-runtime.test.mts": "da35dd37f545b308c9f70f0392222767aa89a8893218d9f01d8e9778d6fe2a80",
     "tests/dashboard/discovery-media-button-browser.test.mts": "a4f39a8f509eeb77d768377d8123f509431a6de73145b96e7ff3bbf1b336e1d6",
-    "tests/dashboard/discovery-subscription-browser.test.mts": "2418baf840734ce410c99c71ea5c5cfeb42c83fcb3cd0e5490740b21e39aeaf8",
+    "tests/dashboard/discovery-subscription-browser.test.mts": "5e69811dacc76a1f05650c0922da296c03b47b2d737526738738d8ec8933e29b",
     "tests/dashboard/gmb-location-selection-ui.test.mts": "8afeca3ad7e456b0d6d754174f51f96813b9d197b6669d4944d3c69e7b6f9677",
     "tests/dashboard/gmb-verification-server-runtime.test.mts": "875294c877a218f16f62308695bc08a234f57dfccf55e8addbc19c605d39bea6",
     "tests/dashboard/gmb-verification-state-ui.test.mts": "bb1439a720845ec959e42a41e2026cccd60a858630a6eafbbd6122fa15a3a02a",
@@ -3211,27 +3213,27 @@
           "gateAnchor": "disabled={standardMode}"
         },
         "app/dashboard/_components/DashboardModulesCard.tsx#button:762bf5d4caa48f50:1": {
-          "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+          "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
           "gateAnchor": "!standardMode"
         },
         "app/dashboard/_components/DashboardModulesCard.tsx#button:f8064412d67f9ee8:1": {
-          "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+          "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
           "gateAnchor": "!standardMode"
         },
         "app/dashboard/_components/DashboardModulesCard.tsx#button:1274e5794074fb86:1": {
-          "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+          "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
           "gateAnchor": "!standardMode"
         },
         "app/dashboard/_components/DashboardModulesCard.tsx#button:581e04f9c6aca90f:1": {
-          "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+          "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
           "gateAnchor": "!standardMode"
         },
         "app/dashboard/_components/DashboardModulesCard.tsx#button:a662a4e674d1f2a6:1": {
-          "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+          "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
           "gateAnchor": "!standardMode"
         }
       },
-      "sourceDigest": "445a7cceb50b1045b29b13206e8b7f4eba2de5e5733d3a414ba700bc410c1bb9",
+      "sourceDigest": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
       "controlIds": [
         "app/dashboard/_components/DashboardModulesCard.tsx#DashboardAgentLogoButton:3a49c174caa1d7d0:1",
         "app/dashboard/_components/DashboardModulesCard.tsx#button:7275b105d1462c56:1",
@@ -3257,7 +3259,7 @@
         "app/dashboard/_components/DashboardSettingsDrawerContent.tsx"
       ],
       "gateAnchor": "\"use client\";\n\nimport type { DashboardPanelName } from \"../_hooks/useDashboardPa",
-      "sourceDigest": "fca5a6bfe2e5d1b5b16ec23f8cc0045ff8f6ce5e5a367734593565c9100a39f8",
+      "sourceDigest": "920ef39ca7de516a262ebaaca4826030cd9b65a5c947d38f0c516321374dfdb4",
       "controlIds": [
         "app/dashboard/_components/DashboardSettingsDrawerContent.tsx#ReferralPanel:c1609ccea3df0bdd:1"
       ]
@@ -3278,7 +3280,7 @@
     },
     "app/dashboard/_components/DashboardTopbar.tsx": {
       "disposition": "basic",
-      "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser toujours Founder et administration toujours rôle confirmé. La cloche est déplacée sans modification de ses droits.",
+      "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser soumis au droit comptable explicite de l’établissement quel que soit le forfait et administration réservée aux rôles habilités. La cloche est déplacée sans modification de ses droits.",
       "gateFiles": [
         "app/dashboard/_components/DashboardTopbar.tsx",
         "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
@@ -4935,7 +4937,7 @@
         "lib/roles.ts"
       ],
       "gateAnchor": "if (!isAdmin)",
-      "sourceDigest": "aa33cc825ffa9cb931bd467d25836e8ac3eaf1f42a7537ec22dfb0b28eb21d12",
+      "sourceDigest": "2f3340c426e73568021c299e73e22fe1a1de0ba08ca09520586026b8c8d4e35e",
       "controlIds": [
         "app/dashboard/admin/tools/AdminToolsClient.tsx#button:b4decfbeebc3bee3:1",
         "app/dashboard/admin/tools/AdminToolsClient.tsx#Link:48b718db911fbe06:1",
@@ -4980,7 +4982,7 @@
         "lib/roles.ts"
       ],
       "gateAnchor": "if (!isAdmin)",
-      "sourceDigest": "bb36d0447f5a9c252828556c9f3633244dac07b9d9e54f225a32672197b6ace2",
+      "sourceDigest": "b23edefe4bd4b62d84bb710a6b06f3d7af4c486aa80fd3455bfec25336bcf238",
       "controlIds": [
         "app/dashboard/admin/users/AdminUsersClient.tsx#button:b4decfbeebc3bee3:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#Link:48b718db911fbe06:1",
@@ -5001,7 +5003,6 @@
         "app/dashboard/admin/users/AdminUsersClient.tsx#option:e3dbdd661feed1b2:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#select:18365042475d6843:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#option:85aa93e9eeff1b84:1",
-        "app/dashboard/admin/users/AdminUsersClient.tsx#option:c79d042108650ea3:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#option:61a4e794c95b3e06:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#option:ad770acb7b8b0fe5:1",
         "app/dashboard/admin/users/AdminUsersClient.tsx#option:f45f042974d30ee5:1",
@@ -7993,7 +7994,7 @@
           "gateAnchor": "communicationEnabled ?"
         },
         "app/dashboard/crm/_components/CRMContactsView.tsx#button:2ced9cfe041a70a7:1": {
-          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
           "gateFiles": [
             "app/dashboard/crm/_components/CRMContactsView.tsx",
             "app/dashboard/crm/CRMClient.tsx",
@@ -8002,7 +8003,7 @@
           "gateAnchor": "documentsEnabled ?"
         },
         "app/dashboard/crm/_components/CRMContactsView.tsx#button:da8257bb339355bc:1": {
-          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
           "gateFiles": [
             "app/dashboard/crm/_components/CRMContactsView.tsx",
             "app/dashboard/crm/CRMClient.tsx",
@@ -8105,7 +8106,7 @@
           "gateAnchor": "communicationEnabled ?"
         },
         "app/dashboard/crm/_components/CRMToolbar.tsx#button:9c257f7fbfe0e525:1": {
-          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
           "gateFiles": [
             "app/dashboard/crm/_components/CRMToolbar.tsx",
             "app/dashboard/crm/CRMClient.tsx",
@@ -8114,7 +8115,7 @@
           "gateAnchor": "documentsEnabled ?"
         },
         "app/dashboard/crm/_components/CRMToolbar.tsx#button:26c2a0a4dad9e3c1:1": {
-          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
           "gateFiles": [
             "app/dashboard/crm/_components/CRMToolbar.tsx",
             "app/dashboard/crm/CRMClient.tsx",
@@ -8268,7 +8269,7 @@
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
       "exclusions": {
         "app/dashboard/e-reputation/EReputationHeader.tsx#Link:c761d09a49fb05b6:1": {
-          "reason": "Demande d’avis par campagne réservée Premium/Founder ; absente en Basique.",
+          "reason": "La demande d’avis par campagne nécessite le forfait Premium.",
           "gateAnchor": "const canAskForReviews = hasPremiumDashboardAccess(dashboardEdition);"
         }
       },
@@ -8679,7 +8680,7 @@
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:045143b4b20e97de:1": {
-          "reason": "Dans la branche send_items, la projection native mapSendItems fournit reopenHref uniquement vers devis/factures source. canReopenDetailsItem refuse ces href quand documentsEnabled est faux ; ce contrôle comptable Founder ne fait pas partie de l’historique Publications Basic.",
+          "reason": "Pour send_items, mapSendItems renvoie les liens reopenHref des devis et factures sources. canReopenDetailsItem les refuse sans droit comptable explicite sur l’établissement (documentsEnabled), quel que soit le forfait.",
           "gateAnchor": "documentsEnabled || !isAccountingDashboardHref(detailsItem?.reopenHref)",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
@@ -8687,77 +8688,77 @@
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:47fed9a89a77d5aa:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "documentsEnabled &&",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:b2de55afbadc3e01:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:8c2a62f7422281dc:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:9775e38183dfca8c:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:56208ade8f44205c:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:045143b4b20e97de:2": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:813669ae170ad91e:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:1a1eed952a38cb93:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:fcd6454c12c76973:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:92ac308619bca678:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
           ]
         },
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:185e2c100c0a89e9:1": {
-          "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+          "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
           "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
           "gateFiles": [
             "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
@@ -9213,13 +9214,17 @@
       ]
     },
     "app/dashboard/settings/_components/AbonnementContent.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Variante abonnement Founder ; le Basique monte StandardSubscriptionContent.",
+      "disposition": "infrastructure",
+      "reason": "Composant d’abonnement non importé ni monté dans les routes actuelles. Le tiroir Compte utilise StandardSubscriptionContent pour les trois forfaits. Ses contrôles actifs sont inventoriés séparément.",
       "gateFiles": [
         "app/dashboard/_components/DashboardSettingsDrawerContent.tsx"
       ],
-      "gateAnchor": "subscriptionEdition === \"founder\"",
-      "sourceDigest": "19416a1347aa0064b99e39a11c682d6e5cac04d1bcac40bf258264a2484ae470",
+      "gateAnchor": "<StandardSubscriptionContent onOpenContact={() => openPanel(\"contact\")} />",
+      "structuralProof": {
+        "kind": "unmounted_component",
+        "exportName": "AbonnementContent"
+      },
+      "sourceDigest": "3dcca472f5ddbc6061fbbcf766261f9ef68e5251c3794d06546d0b2850f38ab1",
       "controlIds": [
         "app/dashboard/settings/_components/AbonnementContent.tsx#button:d4853524ed11c241:1",
         "app/dashboard/settings/_components/AbonnementContent.tsx#button:6cb81e5d30b1f22c:1",
@@ -9257,7 +9262,7 @@
           "gateAnchor": "<input id={`${accountId}-email`} className={accountStyles.input} value={email} readOnly />"
         }
       },
-      "sourceDigest": "1f6bc9f62ef29ea241db8fbb178b72e4e4ee36a9478ad760e44536d352977f22",
+      "sourceDigest": "83085a570e33507b9418f114fdc9e514101efd4e547b3c310a0f9d20a2b11d2f",
       "controlIds": [
         "app/dashboard/settings/_components/AccountContent.tsx#button:8d88442491beb40b:1",
         "app/dashboard/settings/_components/AccountContent.tsx#input:8fa2c63149047d01:1",
@@ -9512,7 +9517,7 @@
         "app/dashboard/settings/_components/BasicSubscriptionCard.tsx"
       ],
       "gateAnchor": "{panel === \"preferences\" && <GeneralPreferencesContent mode=\"drawer\" onUnsavedChange={onUnsavedChange} />}",
-      "sourceDigest": "03d4f8680a98466f32c949014eed1514aabb17685cb770053af58d16d86a753e",
+      "sourceDigest": "7171e20f1b602bd0f4872f0ef69f2fa409055901fe2e0837fb717d1eb46fe80c",
       "controlIds": [
         "app/dashboard/settings/_components/BasicSubscriptionCard.tsx#button:bfa1abe673fdb13b:1",
         "app/dashboard/settings/_components/BasicSubscriptionCard.tsx#button:f090d5372d1eafd0:1",
@@ -10051,9 +10056,9 @@
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx"
       ],
       "gateAnchor": "{panel === \"preferences\" && <GeneralPreferencesContent mode=\"drawer\" onUnsavedChange={onUnsavedChange} />}",
-      "sourceDigest": "daaaeec08f23212954e1767e032c4c39ac951aeeb845650d15ff067c515465b9",
+      "sourceDigest": "c4656ef455921f705ccc13791575231cdbb2cf58a074dc2e9ab58da3a7b53eaf",
       "controlIds": [
-        "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:6d6e03638af3d661:1",
+        "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:bc50f94c5026d307:1",
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:10f184c4cefc4eed:1",
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:bb1391d6f3bf6cca:1",
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:71205a539d8d1f56:1",
@@ -10737,7 +10742,7 @@
         "lib/sites/adminPilotAccess.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "7e148f856f8700c193c421c97578e4ca094272c6a40a26968e8c0a066bfad704",
+      "sourceDigest": "7cc4b6953da0f61fec7ab3ebd540c033e396503a8978d1298c6ac9eb13c3cbb8",
       "controlIds": [
         "app/dashboard/sites/WordPressConnectionPanel.tsx#form:85fd570cc67627d9:1",
         "app/dashboard/sites/WordPressConnectionPanel.tsx#input:9d3e488add9887f2:1",
@@ -10748,7 +10753,7 @@
         "app/dashboard/sites/WordPressConnectionPanel.tsx#button:4b80d5c8f709065b:1",
         "app/dashboard/sites/WordPressConnectionPanel.tsx#button:8a6dfd5a97e7ab98:1",
         "app/dashboard/sites/WordPressConnectionPanel.tsx#a:45d0c9dde91c5bd0:1",
-        "app/dashboard/sites/WordPressConnectionPanel.tsx#button:1f7caea7958d1cac:1",
+        "app/dashboard/sites/WordPressConnectionPanel.tsx#button:95f82168125ba498:1",
         "app/dashboard/sites/WordPressConnectionPanel.tsx#ConnectionForm:af0c56c2010d3d7d:1"
       ]
     },
@@ -10761,7 +10766,7 @@
         "lib/sites/adminPilotAccess.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "73167dfd84e2fb45d10838421354bff071fc9f619b31d427b8a9ccece1402c8a",
+      "sourceDigest": "2e07dc81cc8729453b671d4dd51beb4839e2034faf2632bdb77a1e3072bbba26",
       "controlIds": [
         "app/dashboard/sites/WordPressDesign.tsx#button:61fa9957549a3c0b:1",
         "app/dashboard/sites/WordPressDesign.tsx#button:93ab7ab03e9546b8:1",
@@ -10811,7 +10816,7 @@
         "lib/sites/adminPilotAccess.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "3fa36a3b6e69920fc4475a400fe7358a768afdecac39a0e800311f36f9a62129",
+      "sourceDigest": "de1549e0bc27dd54d41d1f0d94f25adb914e03674e0944254e56f3f214fd3b29",
       "controlIds": [
         "app/dashboard/sites/WordPressManagement.tsx#button:773a0978b1451809:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:31dd45a2664fea29:1",
@@ -10824,7 +10829,7 @@
         "app/dashboard/sites/WordPressManagement.tsx#button:1b48a5f0fd754e80:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:761ef989e3745e55:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:48e8a81001b0f684:1",
-        "app/dashboard/sites/WordPressManagement.tsx#button:86fad06b58a8b72d:1",
+        "app/dashboard/sites/WordPressManagement.tsx#button:ba090af3cde46e61:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:31450621cf58425f:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:1f9f578d407dd279:1",
         "app/dashboard/sites/WordPressManagement.tsx#button:46ee08fa6cc051c5:1",
@@ -10919,7 +10924,7 @@
         "lib/sites/adminPilotAccess.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "b29868b70b27bbc041041f051ad26b11f8d0602fbeeada98b8036f152718780d",
+      "sourceDigest": "d6db9e9379af3e0d82da106d52f1d01a592458dc5bcb4915650e1d67f1d208dc",
       "controlIds": [
         "app/dashboard/sites/WordPressSeo.tsx#button:885cd85e51604d7a:1",
         "app/dashboard/sites/WordPressSeo.tsx#button:9d7d0fce58845d53:1",

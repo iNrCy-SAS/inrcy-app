@@ -11,6 +11,8 @@ import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabaseClient";
+import { readCurrentAccountSubscription } from "@/lib/accountBillingSubscriptionClient";
+import { resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { canStartSubscriptionCheckout } from "@/lib/subscriptionCheckoutPolicy";
 import { isCheckoutReturnSynchronized, parseCheckoutReturnTarget } from "@/lib/subscriptionCheckoutReturn";
 import { canPreviewSubscriptionPlanChange, currentSubscriptionBillingPlan } from "@/lib/subscriptionPlanChangePolicy";
@@ -40,9 +42,13 @@ type Props = {
 };
 
 type SubscriptionData = {
+  account_id?: string | null;
   app_edition?: string | null;
   plan?: string | null;
   scheduled_plan?: string | null;
+  monthly_price_eur?: number | null;
+  monthly_price_tax_behavior?: "inclusive" | "exclusive" | null;
+  billing_charge_net_eur?: number | null;
   status?: string | null;
   trial_end_at?: string | null;
   next_renewal_date?: string | null;
@@ -72,8 +78,6 @@ type BillingChangeQuote = {
   renewalAt?: number | string | null;
 };
 
-const SUBSCRIPTION_SELECT =
-  "app_edition,plan,scheduled_plan,status,trial_end_at,next_renewal_date,cancel_requested_at,end_date,stripe_customer_id,stripe_subscription_id,stripe_price_id,billing_cycle,billing_provider,native_product_id,native_will_renew";
 
 
 
@@ -99,6 +103,20 @@ function formatEur(value: number, locale: string): string {
   }).format(value);
 }
 
+function subscriptionContractPrice(subscription: SubscriptionData | null, locale: string, i18nT: (key: string) => string) {
+  const monthly = subscription?.monthly_price_eur;
+  const annual = subscription?.billing_charge_net_eur;
+  const tax = subscription?.monthly_price_tax_behavior;
+  const verifiedAnnual = subscription?.billing_cycle === "yearly" && tax === "exclusive" && typeof annual === "number" && Number.isFinite(annual) && annual >= 0;
+  const amount = verifiedAnnual ? annual : monthly;
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) return null;
+  const taxLabel = tax === "exclusive" ? i18nT("standard_tax_exclusive_short") : tax === "inclusive" ? i18nT("standard_tax_inclusive_short") : "";
+  return [
+    `${formatEur(amount, locale)} €`, taxLabel,
+    `/ ${i18nT(verifiedAnnual ? "standard_per_year" : "standard_per_month")}`,
+  ].filter(Boolean).join(" ");
+}
+
 function statusPresentation(subscription: SubscriptionData | null, i18nT: (key: string) => string) {
   const status = normalizeStatus(subscription?.status);
   if (getSubscriptionBillingPresentation(subscription).cancellationScheduled) return { label: i18nT("resiliation_programmee_09802990"), color: "#ffd38f" };
@@ -118,15 +136,33 @@ async function responseError(response: Response, fallback: string): Promise<stri
 export default function StandardSubscriptionContent({ onOpenContact }: Props) {
   const i18nT = useTranslations("settings");
   const directSignupT = useTranslations("auth.directSignup");
-  const { paidActionsLocked } = useDashboardViewerAccess();
+  const { paidActionsLocked, activeAccountId } = useDashboardViewerAccess();
   const locale = useLocale();
   const searchParams = useSearchParams();
   const checkoutState = searchParams.get("checkout");
   const checkoutPlan = searchParams.get("checkout_plan");
   const checkoutBilling = searchParams.get("billing");
-  const [subscription, setSubscription] = useState<SubscriptionData | null>(null);
+  const accountScope = activeAccountId || "";
+  const [subscriptionSnapshot, setSubscriptionSnapshot] = useState<{ accountId: string; row: SubscriptionData | null } | null>(null);
+  const subscription = subscriptionSnapshot?.accountId === accountScope ? subscriptionSnapshot.row : null;
+  const subscriptionRequest = useRef(0);
+  const [monthlyAllowance, setMonthlyAllowance] = useState<{ accountId: string; credits: number | null; unlimited: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!activeAccountId || paidActionsLocked) return;
+    const controller = new AbortController();
+    void fetch("/api/media-generation/quota", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((body) => {
+        const quota = body?.quota;
+        if (controller.signal.aborted || !body?.ok || quota?.accountId !== activeAccountId) return;
+        const credits = Number.isSafeInteger(quota.monthlyCredits) && quota.monthlyCredits >= 0 ? quota.monthlyCredits : null;
+        setMonthlyAllowance({ accountId: activeAccountId, credits, unlimited: quota.unlimited === true });
+      }).catch(() => undefined);
+    return () => controller.abort();
+  }, [activeAccountId, paidActionsLocked]);
   const [billingCycles, setBillingCycles] = useState<Record<"Standard" | "Premium", BillingCycle>>({ Standard: "monthly", Premium: "monthly" });
-  const billingCycleInitialized = useRef(false);
+  const billingCycleInitialized = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<"checkout" | "portal" | "cancel" | "uncancel" | "quote" | "change-plan" | null>(null);
   const [message, setMessage] = useState("");
@@ -150,24 +186,23 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
   }, [premiumActivationOpen]);
 
   const loadSubscription = useCallback(async () => {
+    const request = ++subscriptionRequest.current;
     const supabase = createClient();
     const { data: authData, error: authError } = await supabase.auth.getUser();
     if (authError) throw authError;
     if (!authData.user) return null;
-    const { data, error: queryError } = await supabase
-      .from("subscriptions")
-      .select(SUBSCRIPTION_SELECT)
-      .eq("user_id", authData.user.id)
-      .maybeSingle();
-    if (queryError) throw queryError;
-    if (!billingCycleInitialized.current && data) {
+    const expectedAccountId = accountScope || authData.user.id;
+    if (resolveActiveBrowserUserId(authData.user.id) !== expectedAccountId) return null;
+    const data = await readCurrentAccountSubscription<SubscriptionData>(authData.user.id);
+    if (request !== subscriptionRequest.current || resolveActiveBrowserUserId(authData.user.id) !== expectedAccountId) return null;
+    if (billingCycleInitialized.current !== accountScope && data) {
       const activePlan = currentSubscriptionBillingPlan(data) === "Premium" ? "Premium" : "Standard";
       setBillingCycles((cycles) => ({ ...cycles, [activePlan]: data.billing_cycle === "yearly" ? "yearly" : "monthly" }));
-      billingCycleInitialized.current = true;
+      billingCycleInitialized.current = accountScope;
     }
-    setSubscription((data as SubscriptionData | null) ?? null);
-    return (data as SubscriptionData | null) ?? null;
-  }, []);
+    setSubscriptionSnapshot({ accountId: accountScope, row: data });
+    return data;
+  }, [accountScope]);
 
   const onSubscriptionLoadFailed = useEffectEvent(() => {
     setError(i18nT("impossible_de_charger_votre_abonnement_01091210"));
@@ -179,6 +214,10 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setUpgradeQuote(null);
+    setPremiumActivationOpen(false);
+    setError("");
+    setMessage("");
     loadSubscription()
       .catch(() => {
         if (active) onSubscriptionLoadFailed();
@@ -290,6 +329,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
       status,
       hasStripeSubscription,
       hasNativeSubscription,
+      managedContract: Boolean(subscription?.account_id),
       billingProvider,
       cancellationScheduled,
       finalChargeBeforeEnd: billingPresentation.finalChargeBeforeEnd,
@@ -307,7 +347,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
   }, [subscription, locale, i18nT, paidActionsLocked]);
 
   useEffect(() => {
-    if (view.edition !== "premium" || !view.hasStripeSubscription || view.status !== "active") {
+    if (view.edition !== "premium" || !view.hasStripeSubscription || view.status !== "active" || view.managedContract) {
       setDowngradeScheduled(false);
       setScheduledDowngrade(null);
       return;
@@ -326,7 +366,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
       })
       .catch(() => { if (active) { setDowngradeScheduled(false); setScheduledDowngrade(null); } });
     return () => { active = false; };
-  }, [view.edition, view.hasStripeSubscription, view.status]);
+  }, [view.edition, view.hasStripeSubscription, view.status, view.managedContract]);
 
   const standardOffer = currentSubscriptionOffer("Standard");
   const premiumOffer = currentSubscriptionOffer("Premium");
@@ -598,7 +638,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
         const canOfferBasic = clientBillingPlatform === "web"
           && (view.edition === "standard" || view.edition === "premium")
           && (view.status === "active" || view.status === "trialing")
-          && !subscription?.native_product_id && !subscription?.cancel_requested_at;
+          && !view.managedContract && !subscription?.native_product_id && !subscription?.cancel_requested_at;
 
         if (canOfferBasic) {
           const choice = await chooseInrcy({
@@ -622,6 +662,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
         }
       }
 
+      if (accountScope && resolveActiveBrowserUserId(accountScope) !== accountScope) return;
       const response = await fetch(`/api/billing/${action}`, { method: "POST" });
       if (!response.ok) throw new Error(await responseError(response, i18nT("l_operation_n_a_pas_pu_2eda8de6")));
       const body = (await response.json().catch(() => ({}))) as {
@@ -629,13 +670,17 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
         next_renewal_date?: string | null;
         cancellation_policy?: string;
       };
+      if (accountScope && resolveActiveBrowserUserId(accountScope) !== accountScope) return;
       if (action === "cancel" && body.end_date) {
-        setSubscription((current) => current && ({
+        setSubscriptionSnapshot((current) => current?.accountId === accountScope && current.row ? {
           ...current,
-          cancel_requested_at: current.cancel_requested_at || new Date().toISOString(),
-          end_date: body.end_date,
-          next_renewal_date: body.next_renewal_date,
-        }));
+          row: {
+            ...current.row,
+            cancel_requested_at: current.row.cancel_requested_at || new Date().toISOString(),
+            end_date: body.end_date,
+            next_renewal_date: body.next_renewal_date,
+          },
+        } : current);
       }
       setMessage(
         action === "cancel"
@@ -667,6 +712,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
     cursor: busyAction ? "wait" : "pointer",
     padding: "10px 15px",
   };
+  const currentAllowance = monthlyAllowance?.accountId === activeAccountId && !paidActionsLocked ? monthlyAllowance : null;
   const secondaryButton: React.CSSProperties = {
     ...primaryButton,
     background: "rgba(255,255,255,.06)",
@@ -684,7 +730,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
       {(["monthly", "yearly"] as const).map((cycle) => <button key={cycle} type="button" aria-pressed={billingCycles[plan] === cycle} onClick={() => {
         setBillingCycles((cycles) => ({ ...cycles, [plan]: cycle }));
         setUpgradeQuote((quote) => quote?.targetPlan === plan ? null : quote);
-      }} disabled={busyAction !== null}>
+      }} disabled={busyAction !== null || view.managedContract && view.edition === plan.toLowerCase()}>
         <span>{i18nT(cycle === "monthly" ? "subscription_cycle_monthly" : "subscription_cycle_yearly")}</span>
         {cycle === "yearly" && clientBillingPlatform === "web" && savingRate > 0 ? <small className={styles.savingsPill}>≈ −{savingPercent}</small> : null}
       </button>)}
@@ -708,7 +754,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
     {view.edition === "premium" ? <div className={styles.managementActions}>
       <h3>iNrCy Standard</h3>
       <p className={styles.finePrint}>{i18nT("premium_standard_description")}</p>
-      {!downgradeScheduled && view.hasStripeSubscription && view.status === "active" && !view.cancellationScheduled ? <>
+      {!view.managedContract && !downgradeScheduled && view.hasStripeSubscription && view.status === "active" && !view.cancellationScheduled ? <>
         {cycleOptions("Standard")}
         <p className={styles.finePrint}>{i18nT("subscription_downgrade_cycle_notice", {
           cycle: i18nT(billingCycles.Standard === "yearly" ? "subscription_yearly" : "subscription_monthly"),
@@ -722,7 +768,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
           date: formatDate(scheduledDowngrade.renewalAt, locale) || view.renewalLabel || i18nT("premium_next_renewal_placeholder"),
         })}</p> : null}
         <button type="button" onClick={() => changeDowngrade("undo")} style={secondaryButton} disabled={busyAction !== null}>{i18nT("premium_downgrade_cancel_button")}</button>
-      </> : view.hasStripeSubscription && view.status === "active" && !view.cancellationScheduled ? <button type="button" onClick={() => changeDowngrade("schedule")} style={secondaryButton} disabled={busyAction !== null}>{i18nT("premium_downgrade_button")}</button>
+      </> : !view.managedContract && view.hasStripeSubscription && view.status === "active" && !view.cancellationScheduled ? <button type="button" onClick={() => changeDowngrade("schedule")} style={secondaryButton} disabled={busyAction !== null}>{i18nT("premium_downgrade_button")}</button>
       : view.hasNativeSubscription ? <button type="button" onClick={openPortal} style={secondaryButton} disabled={busyAction !== null}>{i18nT("premium_native_change_button")}</button>
       : <button type="button" onClick={onOpenContact} style={secondaryButton}>{i18nT("premium_contact_change_button")}</button>}
     </div> : null}
@@ -763,14 +809,16 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
     const offer = plan === "Standard" ? standardOffer : premiumOffer;
     const monthlyLabel = plan === "Standard" ? standardMonthlyLabel : premiumMonthlyLabel;
     const yearlyLabel = plan === "Standard" ? standardYearlyLabel : premiumYearlyLabel;
+    const currentContract = view.edition === plan.toLowerCase() && view.status !== "trialing" && displayCycle === (view.billingCycle === "yearly" ? "yearly" : "monthly");
+    const contractPrice = currentContract ? subscriptionContractPrice(subscription, locale, i18nT) : null;
     return <div className={styles.priceBlock}>
-      <div className={styles.planPrice}><span>{i18nT("subscription_offer_price")}</span><strong>{displayCycle === "yearly" ? yearlyLabel : monthlyLabel}</strong>
-        {displayCycle === "yearly" && clientBillingPlatform === "web" ? <small>{i18nT("subscription_monthly_equivalent", { amount: `${formatEur(offer.yearlyPriceEur / 12, locale)} € ${plan === "Standard" ? standardTaxLabel : premiumTaxLabel}` })}</small> : null}
+      <div className={styles.planPrice}><span>{i18nT(currentContract ? "subscription_current_plan" : "subscription_offer_price")}</span><strong>{currentContract ? contractPrice ?? "—" : displayCycle === "yearly" ? yearlyLabel : monthlyLabel}</strong>
+        {!currentContract && displayCycle === "yearly" && clientBillingPlatform === "web" ? <small>{i18nT("subscription_monthly_equivalent", { amount: `${formatEur(offer.yearlyPriceEur / 12, locale)} € ${plan === "Standard" ? standardTaxLabel : premiumTaxLabel}` })}</small> : null}
       </div>
       {cycleOptions(plan)}
     </div>;
   };
-  const canPreviewPlanChange = (plan: "Standard" | "Premium") => canPreviewSubscriptionPlanChange(subscription, plan, billingCycles[plan]);
+  const canPreviewPlanChange = (plan: "Standard" | "Premium") => !view.managedContract && canPreviewSubscriptionPlanChange(subscription, plan, billingCycles[plan]);
   const selectedCycleDiffers = (plan: "Standard" | "Premium") => billingCycles[plan] !== (view.billingCycle === "yearly" ? "yearly" : "monthly");
 
   return <><SubscriptionWorkspace layout="offers" notice={<div role="status" aria-live="polite">
@@ -793,7 +841,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
           {view.edition === "standard" ? <span className={styles.currentBadge}>{i18nT(view.status === "trialing" && view.hasStripeSubscription ? "subscription_selected_plan" : "subscription_current_plan")}</span> : null}
         </header>
         <p className={styles.planDescription}><strong>{i18nT("subscription_standard_benefit")}</strong><span>{i18nT("subscription_standard_pitch")}</span></p>
-        <SubscriptionPlanFeatures edition="standard" />
+        <SubscriptionPlanFeatures edition="standard" monthlyCredits={view.edition === "standard" ? currentAllowance?.credits ?? null : undefined} unlimited={view.edition === "standard" && currentAllowance?.unlimited === true} />
         <footer className={styles.planFooter}>
           {priceDetails("Standard")}
           {currentStandardWithoutBilling ? <p className={styles.accessNotice}>{i18nT("subscription_access_unchanged")}</p> : null}
@@ -815,7 +863,7 @@ export default function StandardSubscriptionContent({ onOpenContact }: Props) {
           {view.edition === "premium" ? <span className={styles.currentBadge}>{i18nT(view.status === "trialing" && view.hasStripeSubscription ? "subscription_selected_plan" : "subscription_current_plan")}</span> : null}
         </header>
         <p className={styles.planDescription}><strong>{i18nT("subscription_premium_benefit")}</strong><span className={styles.standardIncluded}>{i18nT("subscription_standard_plus")}</span></p>
-        <SubscriptionPlanFeatures edition="premium" />
+        <SubscriptionPlanFeatures edition="premium" monthlyCredits={view.edition === "premium" ? currentAllowance?.credits ?? null : undefined} unlimited={view.edition === "premium" && currentAllowance?.unlimited === true} />
         <footer className={styles.planFooter}>
           {priceDetails("Premium")}
           {view.canStartPremiumCheckout ? <>

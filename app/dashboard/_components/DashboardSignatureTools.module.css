@@ -792,7 +792,7 @@
 .signatureGrid .studioCard .signatureCopy h4 { display: inline-flex; align-items: center; gap: 6px; }
 .studioEdition { display: inline-flex; flex: 0 0 22px; width: 22px; height: 22px; color: #a5eaff; filter: drop-shadow(0 0 5px #58baff66); }
 .studioEdition svg { width: 22px; height: 22px; }
-.studioEdition[data-studio-edition="premium"], .studioEdition[data-studio-edition="founder"] { filter: drop-shadow(0 0 5px #ffd47866); }
+.studioEdition[data-studio-edition="premium"] { filter: drop-shadow(0 0 5px #ffd47866); }
 .signatureGrid > .signatureCard:not(.statsCard) .pilotArtwork { flex: 0 1 108px; width: 108px; min-width: 56px; height: 70px; opacity: .88; visibility: visible; }
 .premiumGrid > .signatureCard:not(.statsCard) .pilotArtwork { flex-basis: 128px; width: 128px; height: 82px; opacity: .92; }
 .signatureGrid > .signatureCard:not(.statsCard) .cardActions { align-items: flex-end; }

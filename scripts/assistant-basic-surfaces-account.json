@@ -16158,14 +16158,14 @@
   },
   {
     "id": "account-edaf726e06e1c41b",
-    "label": "StandardSubscriptionContent — button (ligne 630)",
+    "label": "StandardSubscriptionContent — button (ligne 730)",
     "domain": "account",
     "sourceFiles": [
       "app/dashboard/settings/_components/StandardSubscriptionContent.tsx"
     ],
-    "sourceAnchor": "<button key={cycle} type=\"button\" aria-pressed={billingCycles[plan] === cycle} onClick={() => {\n        setBillingCycles((cycles) => ({ ...cycles, [plan]: cycle }));\n        setUpgradeQuote((quote) => quote?.targetPlan === plan ? null : quote);\n      }} disabled={busyAction !== null}>\n        <span>{i18nT(cycle === \"monthly\" ? \"subscription_cycle_monthly\" : \"subscription_cycle_yearly\")}</span>\n        {cycle === \"yearly\" && clientBillingPlatform === \"web\" && savingRate > 0 ? <small className={styles.savingsPill}>≈ −{savingPercent}</small> : null}\n      </button>",
+    "sourceAnchor": "<button key={cycle} type=\"button\" aria-pressed={billingCycles[plan] === cycle} onClick={() => {\n        setBillingCycles((cycles) => ({ ...cycles, [plan]: cycle }));\n        setUpgradeQuote((quote) => quote?.targetPlan === plan ? null : quote);\n      }} disabled={busyAction !== null || view.managedContract && view.edition === plan.toLowerCase()}>\n        <span>{i18nT(cycle === \"monthly\" ? \"subscription_cycle_monthly\" : \"subscription_cycle_yearly\")}</span>\n        {cycle === \"yearly\" && clientBillingPlatform === \"web\" && savingRate > 0 ? <small className={styles.savingsPill}>≈ −{savingPercent}</small> : null}\n      </button>",
     "controlIds": [
-      "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:6d6e03638af3d661:1"
+      "app/dashboard/settings/_components/StandardSubscriptionContent.tsx#button:bc50f94c5026d307:1"
     ],
     "capabilityId": "account.subscription",
     "toolNames": [
@@ -16185,7 +16185,7 @@
     },
     "coverageStatus": "human_required",
     "status": "intentional_handoff",
-    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur."
+    "notes": "Sélecteur natif mensuel/annuel du titulaire. Le contrat personnalisé approuvé désactive uniquement son propre cycle; le choix Basique et le libre-service des contrats classiques restent disponibles. Les engagements et paiements restent un parcours personnel. La preuve liée démontre le handoff du domaine, sans revendiquer une exécution navigateur spécifique de ce contrôle."
   },
   {
     "id": "account-6616534bfbee9d80",

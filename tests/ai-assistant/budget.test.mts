@@ -31,7 +31,7 @@ function harness(options: { unavailable?: boolean; missing?: boolean; corrupt?: 
 }
 const input = { accountId: "account-a", edition: "basic" as const, estimatedCostMicroUsd: 1_000_000, now: new Date("2026-12-31T23:59:59Z") };
 test("budget caps match the approved packs and conversion cannot silently reduce protection", () => {
-  const h = harness(); assert.deepEqual(JSON.parse(JSON.stringify(h.runtime.INR_ASSISTANT_MONTHLY_BUDGET_MICRO_EUR)), { basic: 5_000_000, standard: 7_500_000, premium: 10_000_000, founder: 10_000_000 });
+  const h = harness(); assert.deepEqual(JSON.parse(JSON.stringify(h.runtime.INR_ASSISTANT_MONTHLY_BUDGET_MICRO_EUR)), { basic: 5_000_000, standard: 7_500_000, premium: 10_000_000 });
   for (const factor of [undefined, "0", "-1", "oops", "1", "Infinity"]) assert.equal(harness({ factor }).runtime.assistantCostMicroEur(10), 13);
   assert.equal(harness({ factor: "2" }).runtime.assistantCostMicroEur(10), 20);
   for (const value of [-1, NaN, Infinity, 0.1]) assert.throws(() => h.runtime.assistantCostMicroEur(value));

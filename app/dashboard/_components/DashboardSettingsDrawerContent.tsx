@@ -7,7 +7,6 @@ import { DrawerHeaderTabsContext } from "../DrawerHeaderTabs";
 import ContactContent from "../settings/_components/ContactContent";
 import AccountContent from "../settings/_components/AccountContent";
 import GeneralPreferencesContent from "../settings/_components/GeneralPreferencesContent";
-import AbonnementContent from "../settings/_components/AbonnementContent";
 import SubscriptionInvoicesPanel from "../settings/_components/SubscriptionInvoicesPanel";
 import { isDashboardAccountPanel } from "./DashboardAccountTabs";
 import LegalContent from "../settings/_components/LegalContent";
@@ -98,8 +97,7 @@ export default function DashboardSettingsDrawerContent({
       )}
       {panel === "preferences" && <GeneralPreferencesContent mode="drawer" onUnsavedChange={onUnsavedChange} />}
       {panel === "abonnement" && (
-        paidActionsLocked ? <DirectSignupPlans email="" checkout={null} mode="panel" /> : subscriptionEdition === "founder"
-          ? <AbonnementContent mode="drawer" />
+paidActionsLocked ? <DirectSignupPlans email="" checkout={null} mode="panel" />
           : <StandardSubscriptionContent onOpenContact={() => openPanel("contact")} />
       )}
       {panel === "factures" && <SubscriptionInvoicesPanel />}

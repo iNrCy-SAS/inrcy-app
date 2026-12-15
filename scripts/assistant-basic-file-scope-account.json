@@ -598,12 +598,16 @@
     "gateAnchor": "{panel === \"documents\" && accountingAccess ? ("
   },
   "app/dashboard/settings/_components/AbonnementContent.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Variante abonnement Founder ; le Basique monte StandardSubscriptionContent.",
+    "disposition": "infrastructure",
+    "reason": "Composant d’abonnement non importé ni monté dans les routes actuelles. Le tiroir Compte utilise StandardSubscriptionContent pour les trois forfaits. Ses contrôles actifs sont inventoriés séparément.",
     "gateFiles": [
       "app/dashboard/_components/DashboardSettingsDrawerContent.tsx"
     ],
-    "gateAnchor": "subscriptionEdition === \"founder\""
+    "gateAnchor": "<StandardSubscriptionContent onOpenContact={() => openPanel(\"contact\")} />",
+    "structuralProof": {
+      "kind": "unmounted_component",
+      "exportName": "AbonnementContent"
+    }
   },
   "app/dashboard/settings/_components/MailsSettingsContent.tsx": {
     "disposition": "out_of_pack",

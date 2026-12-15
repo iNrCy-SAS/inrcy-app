@@ -57,6 +57,33 @@ async function setOptions(page,open) {
  if(await button.isVisible() && await button.getAttribute('aria-expanded')!==String(open))await button.click();
 }
 
+test('the actual generated preview mounts without Intl.Segmenter on legacy browsers',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const model=compositionProject('graphic',true),page=await newOfflineSitePage(browser,{viewport:{width:1280,height:800}}),errors=[];
+  const program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(6,2);
+  const pages=model.pages,sections=model.artDirection.sections;
+  model.pages=program.pages.map(entry=>({...structuredClone(pages.find(item=>item.id===entry.id)||pages[1]),id:entry.id}));
+  model.artDirection.sections=program.pages.map(entry=>({...structuredClone(sections.find(item=>item.pageId===entry.id)||sections[1]),pageId:entry.id}));
+  model.creationProgram={version:2,id:program.id};model.designIdentity='luxury';model.designSystem='luxe-6';model.editorialVolume='long-form-v1';
+  model.pages[0].sections[1].body='Une phrase entière sur la création sur mesure. '.repeat(30);
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({content:`Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});${previewRuntime()}`});
+  await page.evaluate(model=>{
+   const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+   load('react-dom/client').createRoot(document.querySelector('#root')).render(React.createElement(Preview,{
+    project:model,busy:false,domain:null,technicalUrl:null,error:null,publicationMatchesPreview:true,
+    onChooseDomain(){},onRefine(){},onClose(){},onPublish(){}
+   }));
+  },model);
+  await page.locator('#inrcy-site-main h1').waitFor();
+  assert.equal(await page.locator('#inrcy-site-main h1').textContent(),model.pages[0].title);
+  assert.equal(await page.evaluate(()=>typeof Intl.Segmenter),'undefined');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
 test('social profiles are visible in the actual preview and editor, follow Canaux on return and stay isolated across accounts', {timeout:120000},async()=>{
  const legacy=project(),signed=compositionProject('graphic',true);
  const recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);

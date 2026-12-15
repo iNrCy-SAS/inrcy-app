@@ -116,7 +116,7 @@ export function createInrAssistantMailboxTools(options: {
   const { request, accountId, actorUserId, supabase, edition, currentUserMessage } = options;
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
   const scope = async () => {
-    if (!["premium", "founder"].includes(edition) || options.canStartWork?.() === false) return false;
+    if (!["premium"].includes(edition) || options.canStartWork?.() === false) return false;
     try {
       const auth = await requireUser();
       return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId;

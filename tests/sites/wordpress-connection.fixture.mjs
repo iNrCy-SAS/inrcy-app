@@ -28,9 +28,9 @@ for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/S
   'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',
   'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
+  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressSeoScores.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
-  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
+  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/siteReadDeadline.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','lib/textSegmentation.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
     jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 }
@@ -84,16 +84,17 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
         : {accountId:ACCOUNT,actorAuthUserId:ACCOUNT,canPurchase:true,packs:[50,100,200,500].map(n=>({key:'video_'+n,available:true})),orders:[]}});
     }
     assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT,url.pathname);
-    const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON()};
+    const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON(),prefetch:req.headers().purpose==='prefetch'};
     requests.push(entry);
     const reply = url.pathname.endsWith('/workspace-path') ? {ok:true,accountId:ACCOUNT,path:'connect',revision:1}
       : url.pathname.endsWith('/creation-access') ? {ok:true,accountId:ACCOUNT,aiEdits:quota} : await response(entry, route, requests);
     if (reply === false) return;
     const payload = reply ?? (url.pathname === '/api/sites/wordpress' && req.method() === 'GET'
       ? {ok:true,accountId:ACCOUNT,connection:initial,persistence:{ready:true}}
-      : url.pathname.endsWith('/content') ? {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:Number(entry.query.get("perPage"))||6,totalPages:1,
+      : url.pathname.endsWith('/seo-scores') ? {ok:true,accountId:ACCOUNT,kind:entry.path.includes('/posts/')?'posts':'pages',connectionId:entry.query.get('connectionId'),connectionVersion:Number(entry.query.get('connectionVersion')),scores:[]}
+      : url.pathname.endsWith('/content') ? {ok:true,accountId:ACCOUNT,kind:entry.query.get('kind')||'pages',page:1,perPage:Number(entry.query.get("perPage"))||6,totalPages:1,
         items:[{id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}]}
-      : url.pathname.endsWith('/pages/12') ? {ok:true,accountId:ACCOUNT,document:doc}
+      : /\/content\/(?:pages|posts)\/\d+$/.test(url.pathname) ? {ok:true,accountId:ACCOUNT,document:{...doc,kind:url.pathname.includes('/posts/')?'posts':'pages',id:Number(url.pathname.split('/').at(-1))}}
       : url.pathname.endsWith('/proposals') ? {ok:true,accountId:ACCOUNT,change:proposal}
       : url.pathname.endsWith('/companion') ? {ok:true,accountId:ACCOUNT,action:'manual'} : null);
     assert.ok(payload,req.method()+' '+url.pathname);

@@ -38,7 +38,7 @@ test("media surface scope keeps paid controls excluded and finite visibility-ind
     assert.ok(sources.some(file => normalized(readFileSync(resolve(root, file), "utf8")).includes(exclusion.gateAnchor)), exclusion.file + " " + exclusion.gateAnchor);
   }
   assert.ok(excluded.some(exclusion => /bilan.*Basique/.test(exclusion.reason)));
-  assert.ok(excluded.some(exclusion => /Premium\/Founder/.test(exclusion.reason)));
+  assert.ok(excluded.some(exclusion => /Premium/.test(exclusion.reason)));
   assert.equal(scopes["app/dashboard/_components/MediaReferenceInputs.tsx"].disposition, "out_of_pack", "the single Agent settings reference consumer is gated upstream for Basic");
   for (const months of [1, 3, 6, 12]) {
     const row = rows.find(row => row.id === `basic.stats.index-period-${months}`);

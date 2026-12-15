@@ -54,7 +54,7 @@ function fixture(): Record<string, Row[]> {
 
 function harness(options: {
   rows?: Record<string, Row[]>; errors?: string[]; throwing?: string[]; stalled?: string[]; events?: Event[]; journalAvailable?: boolean;
-  dna?: Row | null; dnaThrows?: boolean; edition?: "basic" | "standard" | "premium" | "founder";
+  dna?: Row | null; dnaThrows?: boolean; edition?: "basic" | "standard" | "premium";
 } = {}) {
   const queries: Query[] = [], journalAccounts: string[] = [], dnaAccounts: string[] = [];
   const tables = options.rows ?? fixture();

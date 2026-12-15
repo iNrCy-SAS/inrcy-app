@@ -35,7 +35,7 @@ const PROFILE_SELECT_FALLBACK =
   "user_id,admin_email,contact_email,first_name,last_name,company_legal_name,phone,updated_at";
 
 const SUB_SELECT =
-  "user_id,contact_email,plan,status,trial_end_at,next_renewal_date,stripe_subscription_id,founder_offer_enabled";
+  "user_id,contact_email,plan,status,trial_end_at,next_renewal_date,stripe_subscription_id";
 
 const TOOL_LABELS: Record<AppBubbleKey, { label: string; group: string; description: string; default_enabled: boolean }> = {
   inrbadge: { label: "iNr’Badge", group: "Entrée", description: "QR code public et prise de contact.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.inrbadge },

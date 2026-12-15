@@ -75,7 +75,7 @@ function harness(message: string, options: { accountingAccess?: boolean; revoked
     const query = { select() { return query; }, eq(key: string, value: unknown) { filters[key] = value; return query; }, async maybeSingle() { assert.equal(filters.user_id, "active"); assert.equal(filters.type, "devis"); return { error: null, data: { id: filters.id, type: "devis", user_id: options.documentOwner } }; } };
     return query;
   } } as unknown as Parameters<typeof Runtime.createInrAssistantUiTools>[0]["supabase"];
-  return moduleRecord.exports.createInrAssistantUiTools({ accountId: activeId, edition: options.edition ?? "founder", accountingAccess: options.accountingAccess ?? false, currentUserMessage: message, canStartWork: () => !options.expired, ...(options.documentOwner || options.mediaRows ? { supabase: db } : {}),
+  return moduleRecord.exports.createInrAssistantUiTools({ accountId: activeId, edition: options.edition ?? "premium", accountingAccess: options.accountingAccess ?? false, currentUserMessage: message, canStartWork: () => !options.expired, ...(options.documentOwner || options.mediaRows ? { supabase: db } : {}),
     clientContext: { source: "untrusted_client", screen: options.screen ?? { pathname: "/dashboard/devis/new", tool: "Créer un devis", selection: { kind: "quote", id: options.preview ? "preview_local" : "quote-123" }, ...(options.preview ? { revision: "preview_local_2", pendingChanges: true } : {}), ...(options.available === false ? {} : { availableCommands: ["export_document_pdf"] }) } } });
 }
 const execution = { context: {}, toolCallId: "test", messages: [] };
@@ -267,9 +267,9 @@ test("native agent settings navigation preserves edition scope and the exact nam
   const request = "Ouvre iNr’CRM pour consulter la liste. Ne crée et ne modifie aucune fiche.";
   assert.equal(toolResultRow(await harness(request, { edition: "premium", realSdk: true }).navigateApplication.execute!({ destination: "crm", instructionQuote: request, documentId: null }, execution)).ok, true);
 });
-test("a mounted document or Founder edition cannot grant access to customer documents", async () => {
+test("a mounted document or Premium edition cannot grant access to customer documents", async () => {
   const request = "Ouvre le devis puis exporte son PDF";
-  const tools = harness(request, { edition: "founder", documentOwner: "active" });
+  const tools = harness(request, { edition: "premium", documentOwner: "active" });
   const open = await tools.navigateApplication.execute!({ destination: "quotes", documentId: "11111111-1111-4111-8111-111111111111", instructionQuote: request }, execution);
   assert.equal(toolResultRow(open).ok, false);
   const pdf = await tools.runScreenCommand.execute!({ command: "export_document_pdf", instructionQuote: request }, execution);

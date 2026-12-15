@@ -9,6 +9,9 @@ import ts from "typescript";
 type FixtureWindow = Window & {
   fixtureLocked: boolean;
   fixtureSubscription: Record<string, unknown>;
+  fixtureQuota: Record<string, unknown>;
+  fixtureActiveAccountId: string;
+  renderSubscription: () => void;
   errors: string[];
 };
 
@@ -55,7 +58,7 @@ function load(id){if(loaded[id])return loaded[id].exports;const module=loaded[id
  if(name.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
  if(name==='next-intl')return {useTranslations:ns=>translate(ns),useLocale:()=> 'fr-FR'};
  if(name==='next/navigation')return {useSearchParams:()=>new URLSearchParams(),useRouter:()=>({push(){}}),usePathname:()=>'/dashboard'};
- if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({paidActionsLocked:window.fixtureLocked})};
+ if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({paidActionsLocked:window.fixtureLocked,activeAccountId:window.fixtureActiveAccountId})};
  if(name.endsWith('useInrAssistantLocalInterface'))return {useInrAssistantLocalInterface:()=>{}};
  if(name==='@/lib/supabaseClient')return {createClient:()=>client};
  if(name==='@capacitor/core')return {Capacitor:{isNativePlatform:()=>false,getPlatform:()=> 'web'}};
@@ -63,12 +66,23 @@ function load(id){if(loaded[id])return loaded[id].exports;const module=loaded[id
  const target=links[id]?.[name]??name;if(!sources[target])throw Error('Unexpected fixture dependency '+name+' from '+id);return load(target);
  };new Function('require','module','exports','process',sources[id])(localRequire,module,module.exports,process);return module.exports}
 const React=load('react'),Component=load(panel).default,DialogProvider=load(dialogProvider).default,root=load('react-dom/client').createRoot(document.getElementById('root'));
-root.render(React.createElement(React.Fragment,null,React.createElement(DialogProvider),React.createElement(Component,{onOpenContact:()=>{throw Error('unexpected contact')}})));
+window.renderSubscription=()=>root.render(React.createElement(React.Fragment,null,React.createElement(DialogProvider),React.createElement(Component,{onOpenContact:()=>{throw Error('unexpected contact')}})));window.renderSubscription();
 `;
-async function mount(page: Page, locked: boolean, subscription: Record<string, unknown>) {
+async function mount(page: Page, locked: boolean, subscription: Record<string, unknown>, quota: Record<string, unknown> = { accountId: "synthetic-account", monthlyCredits: 1390, unlimited: false }) {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
   await page.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
+    if (url.pathname === "/api/media-generation/quota") {
+      const quota = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureQuota);
+      await route.fulfill({ json: { ok: true, quota } }); return;
+    }
+    if (url.pathname === "/api/billing/account-subscription") {
+      const payload = await page.evaluate(() => {
+        const fixture = window as unknown as FixtureWindow;
+        return { accountId: fixture.fixtureActiveAccountId, subscription: fixture.fixtureSubscription };
+      });
+      await route.fulfill({ json: { ok: true, ...payload } }); return;
+    }
     if (url.pathname === "/api/billing/checkout") {
       requests.push({ path: url.pathname, method: request.method(), body: JSON.parse(request.postData() || "null") });
       await route.fulfill({ json: { url: "https://checkout.stripe.com/synthetic" } }); return;
@@ -102,7 +116,13 @@ async function mount(page: Page, locked: boolean, subscription: Record<string, u
     await route.fulfill({ contentType: "text/html", body: "<html><body><div id='root'></div></body></html>" });
   });
   await page.goto("https://subscription.fixture.invalid/dashboard?panel=abonnement");
-  await page.evaluate(({ locked, subscription }) => { (window as unknown as FixtureWindow).fixtureLocked = locked; (window as unknown as FixtureWindow).fixtureSubscription = subscription; }, { locked, subscription });
+  await page.evaluate(({ locked, subscription, quota }) => {
+    const fixture = window as unknown as FixtureWindow;
+    fixture.fixtureLocked = locked;
+    fixture.fixtureSubscription = subscription;
+    fixture.fixtureQuota = quota;
+    fixture.fixtureActiveAccountId = "synthetic-account";
+  }, { locked, subscription, quota });
   await page.addScriptTag({ content: script });
   await page.getByRole("heading", { name: "iNrCy Basique" }).waitFor();
   return requests;
@@ -128,6 +148,35 @@ test("discovery incomplete can subscribe to Basic without claiming a current pla
     assert.equal(await paidCard.getByRole("button", { name: /S’abonner/ }).count(), 0);
     assert.equal(paidRequests.filter(r => r.path === "/api/billing/checkout").length, 0);
     assert.deepEqual(await paid.evaluate(() => (window as unknown as FixtureWindow).errors), []);
+  } finally { await browser.close(); }
+});
+
+test("the active subscription card displays retained price and allowance instead of replacing either with catalogue defaults", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const fixture of [
+      { plan: "Premium", monthly: 58, annual: null, cycle: "monthly", credits: 1390, price: "58 € HT / mois" },
+      { plan: "Standard", monthly: 0, annual: null, cycle: "monthly", credits: 415, price: "0 € HT / mois" },
+      { plan: "Premium", monthly: 107.83, annual: 1294, cycle: "yearly", credits: 1390, price: "1 294 € HT / an" },
+    ]) {
+      const page = await browser.newPage();
+      await mount(page, false, {
+        plan: fixture.plan, status: "active", stripe_subscription_id: "sub_synthetic", billing_provider: "stripe", billing_cycle: fixture.cycle,
+        monthly_price_eur: fixture.monthly, monthly_price_tax_behavior: "exclusive", billing_charge_net_eur: fixture.annual,
+      }, { accountId: "synthetic-account", monthlyCredits: fixture.credits, unlimited: false });
+      const card = page.locator(fixture.plan === "Premium" ? ".premiumCard" : ".standardCard");
+      await card.locator(".planPrice strong").filter({ hasText: fixture.price }).waitFor();
+      await card.locator(".studioMetrics strong").filter({ hasText: String(fixture.credits) }).waitFor();
+      assert.equal(await card.locator(".studioMetrics strong").innerText(), String(fixture.credits));
+      assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureWindow).errors), []);
+      await page.close();
+    }
+    const wrongAccount = await browser.newPage();
+    await mount(wrongAccount, false, { plan: "Premium", status: "active", billing_cycle: "monthly", monthly_price_eur: 0 }, {
+      accountId: "another-account", monthlyCredits: 9999, unlimited: true,
+    });
+    await wrongAccount.locator(".premiumCard .studioMetrics strong").filter({ hasText: "—" }).waitFor();
+    assert.equal(await wrongAccount.locator(".premiumCard .studioMetrics strong").innerText(), "—");
   } finally { await browser.close(); }
 });
 
@@ -173,4 +222,66 @@ test("Standard can choose Basic, and Premium can directly confirm cancellation w
   } finally {
     await browser.close();
   }
+});
+
+test("switching establishments refreshes the contract and rejects a late previous account response", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await mount(page, false, { plan: "Premium", status: "active", billing_cycle: "monthly", monthly_price_eur: 58, monthly_price_tax_behavior: "exclusive" });
+    await page.locator(".premiumCard .planPrice strong").filter({ hasText: "58 € HT / mois" }).waitFor();
+    const secondary = "11111111-1111-4111-8111-111111111111", next = "22222222-2222-4222-8222-222222222222";
+    let release!: () => void, observed!: () => void;
+    const released = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { observed = resolve; });
+    await page.route("**/api/billing/account-subscription", async route => {
+      const payload = await page.evaluate(() => {
+        const fixture = window as unknown as FixtureWindow;
+        return { accountId: fixture.fixtureActiveAccountId, subscription: fixture.fixtureSubscription };
+      });
+      if (payload.accountId === secondary) { observed(); await released; }
+      await route.fulfill({ json: { ok: true, ...payload } });
+    });
+    const switchTo = async (accountId: string, plan: string, price: number, credits: number) => {
+      await page.evaluate(({ accountId, plan, price, credits }) => {
+        const fixture = window as unknown as FixtureWindow;
+        document.cookie = `inrcy_uid=${accountId}; path=/; SameSite=Lax`;
+        fixture.fixtureActiveAccountId = accountId;
+        fixture.fixtureSubscription = { plan, status: "active", billing_cycle: "monthly", monthly_price_eur: price, monthly_price_tax_behavior: "exclusive" };
+        fixture.fixtureQuota = { accountId, monthlyCredits: credits, unlimited: false };
+        fixture.renderSubscription();
+      }, { accountId, plan, price, credits });
+    };
+    await switchTo(secondary, "Premium", 69, 1390);
+    await started;
+    await switchTo(next, "Standard", 0, 415);
+    await page.locator(".standardCard .planPrice strong").filter({ hasText: "0 € HT / mois" }).waitFor();
+    await page.locator(".standardCard .studioMetrics strong").filter({ hasText: "415" }).waitFor();
+    const oldResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/billing/account-subscription");
+    release(); await oldResponse;
+    assert.equal(await page.locator(".standardCard .planPrice strong").innerText(), "0 € HT / mois");
+    assert.equal(await page.locator(".standardCard .studioMetrics strong").innerText(), "415");
+    assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureWindow).errors), []);
+  } finally { await browser.close(); }
+});
+
+test("negotiated contracts retain cancellation and billing while catalogue changes stay with the team", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const requests = await mount(page, false, {
+      account_id: "synthetic-account", plan: "Premium", status: "active", stripe_subscription_id: "sub_approved",
+      billing_cycle: "monthly", monthly_price_eur: 58, monthly_price_tax_behavior: "exclusive",
+    });
+    await page.locator(".premiumCard .planPrice strong").filter({ hasText: "58 € HT / mois" }).waitFor();
+    const basicCard = page.getByRole("region", { name: "iNrCy Basique" });
+    assert.equal(await basicCard.getByRole("button", { name: messages.settings.subscription_basic_change }).count(), 0);
+    await page.getByRole("button", { name: messages.settings.gerer_ma_facturation_dc5027ac }).click();
+    await page.getByRole("button", { name: messages.settings.programmer_ma_resiliation_d074ca2d }).click();
+    const confirmation = page.getByRole("dialog", { name: messages.settings.confirmer_la_resiliation_893151df });
+    await confirmation.getByRole("button", { name: messages.settings.resilier_1b922dae, exact: true }).waitFor();
+    assert.equal(await confirmation.getByRole("button", { name: messages.settings.subscription_cancel_view_basic }).count(), 0);
+    assert.equal(requests.filter(request => request.path === "/api/billing/change-plan").length, 0);
+    assert.equal(requests.filter(request => request.method === "POST").length, 0);
+  } finally { await browser.close(); }
 });

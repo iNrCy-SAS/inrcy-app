@@ -24,7 +24,6 @@ type AdminToolUser = {
     plan?: string | null;
     status?: string | null;
     trial_end_at?: string | null;
-    founder_offer_enabled?: boolean | null;
   } | null;
   access_map: Record<string, boolean>;
   enabled_count: number;

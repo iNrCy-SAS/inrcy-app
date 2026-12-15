@@ -9,10 +9,10 @@ export type VisibilityRewardTier = "basic" | "standard" | "premium";
 export function visibilityRewardTier(plan: unknown, edition: unknown): VisibilityRewardTier | null {
   const normalized = String(plan || "").trim().toLowerCase().replace(/^inrcy[ _-]+/, "");
   if (["basic", "basique"].includes(normalized)) return "basic";
-  if (["premium", "founder", "starter", "accel", "speed"].includes(normalized)) return "premium";
+  if (["premium", "starter", "accel", "speed"].includes(normalized)) return "premium";
   if (["standard", "trial"].includes(normalized)) return "standard";
   const appEdition = String(edition || "").trim().toLowerCase();
-  return appEdition === "basic" || appEdition === "basique" ? "basic" : appEdition === "standard" ? "standard" : appEdition === "premium" || appEdition === "founder" ? "premium" : null;
+  return appEdition === "basic" || appEdition === "basique" ? "basic" : appEdition === "standard" ? "standard" : appEdition === "premium" ? "premium" : null;
 }
 export function visibilityRewardMultiplier(tier: VisibilityRewardTier): number { return tier === "basic" ? 0.5 : tier === "premium" ? 1.5 : 1; }
 

@@ -315,12 +315,12 @@ test("invoice status and event reminder goals expose only their native scoped co
   assert.deepEqual(routing.inrAssistantRequiredTools("Désactive les rappels de ce rendez-vous"), ["updateCalendarAppointment"]);
   assert.deepEqual(routing.inrAssistantRequiredTools("Désactive les rappels par défaut de tous les rendez-vous"), ["updateToolSettings"]);
   assert.deepEqual(routing.inrAssistantRequiredTools("Ajoute alice@example.test aux invités du rendez-vous"), ["updateCalendarAppointment"]);
-  for (const edition of ["basic", "standard", "premium", "founder"] as const) for (const accountingAccess of [false, true]) {
+  for (const edition of ["basic", "standard", "premium"] as const) for (const accountingAccess of [false, true]) {
     const registry = h.build({ args: { ...h.context.args, edition, accountingAccess }, latestRequest: message, requiredTools: ["applyCommercialDocumentAction"], families: new Set(["commercial"]) });
     assert.equal(Object.hasOwn(registry.additionalTools, "previewCommercialDocumentAction"), accountingAccess);
     assert.equal(Object.hasOwn(registry.additionalTools, "applyCommercialDocumentAction"), false);
   }
-  const approved = h.build({ args: { ...h.context.args, accountingAccess: true, edition: "founder" }, latestRequest: message, spokenRequest: "Confirme IA-123456ABCDEF", requiredTools: ["applyCommercialDocumentAction"] });
+  const approved = h.build({ args: { ...h.context.args, accountingAccess: true, edition: "premium" }, latestRequest: message, spokenRequest: "Confirme IA-123456ABCDEF", requiredTools: ["applyCommercialDocumentAction"] });
   assert.ok(Object.hasOwn(approved.additionalTools, "applyCommercialDocumentAction"));
   assert.deepEqual(h.executions, []);
 });
@@ -348,7 +348,7 @@ test("a resolved CRM replacement goal exposes its native writer without a second
 });
 
 test("document templates expose a bounded reader while form preparation retains explicit goal, edition and actor gates", () => {
-  const h = harness(), args = { ...h.context.args, accountingAccess: true, edition: "founder" as const };
+  const h = harness(), args = { ...h.context.args, accountingAccess: true, edition: "premium" as const };
   const base = { args, families: new Set<Parameters<typeof h.build>[0] extends never ? never : "commercial">(["commercial"]), latestRequest: "Liste mes modèles de devis" };
   const read = h.build({ ...base, canExecute: false });
   assert.ok(Object.hasOwn(read.additionalTools, "readCommercialTemplates"));
@@ -364,7 +364,7 @@ test("document templates expose a bounded reader while form preparation retains 
 });
 
 test("saved template mutations use their own signed preview while current form templates use a browser handoff", () => {
-  const h = harness(), args = { ...h.context.args, accountingAccess: true, edition: "founder" as const };
+  const h = harness(), args = { ...h.context.args, accountingAccess: true, edition: "premium" as const };
   for (const instruction of ["Crée un modèle nommé Rénovation depuis le devis DEV-001.", "Supprime le modèle de devis Rénovation."])
     assert.deepEqual(routing.inrAssistantRequiredTools(instruction), ["applyCommercialTemplateAction"]);
   const preview = h.build({ args, families: new Set(["commercial"]), requiredTools: ["applyCommercialTemplateAction"] });

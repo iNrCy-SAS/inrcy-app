@@ -87,16 +87,16 @@ test("Reviewer role adds no company membership or global-account bypass", () => 
 
 test("Full commercial tool access needs the exact approved account and reviewer role", async () => {
   const approved = FULL_PRODUCT_REVIEWER_ACCOUNT_ID;
-  assert.equal(editions.resolveDashboardEditionForRole("premium", "reviewer", approved), "founder");
+  assert.equal(editions.resolveDashboardEditionForRole("standard", "reviewer", approved), "premium");
   for (const [role, accountId] of [["user", approved], ["admin", approved], ["reviewer", "another-account"], ["reviewer", undefined]] as const) {
-    assert.equal(editions.resolveDashboardEditionForRole("premium", role, accountId), "premium");
+    assert.equal(editions.resolveDashboardEditionForRole("standard", role, accountId), "standard");
   }
-  for (const [accountRole, readError, expected] of [["reviewer", false, "founder"], ["user", false, "premium"], ["reviewer", true, "premium"]] as const) {
+  for (const [accountRole, readError, expected] of [["reviewer", false, "premium"], ["user", false, "standard"], ["reviewer", true, "standard"]] as const) {
     const calls:string[]=[];
     const database={from:(table:string)=>{
       calls.push(table);
-      const query={ select(){return this;},eq(){return this;},in(){return this;},async maybeSingle(){return table==="subscriptions"?{data:{plan:"Premium"},error:null}:{data:{role:accountRole},error:readError?{message:"Role denied"}:null};},then(resolve:(result:unknown)=>unknown){
-        return Promise.resolve(table==="inrcy_account_subscriptions"?{data:[],error:null}:table==="inrcy_account_members"?{data:[{account_id:approved,auth_user_id:approved,role:"owner"}],error:null}:table==="subscriptions"?{data:[{user_id:approved,plan:"Premium"}],error:null}:{data:[{user_id:approved,role:accountRole}],error:readError?{message:"Role denied"}:null}).then(resolve);
+      const query={ select(){return this;},eq(){return this;},in(){return this;},async maybeSingle(){return table==="subscriptions"?{data:{plan:"Standard"},error:null}:{data:{role:accountRole},error:readError?{message:"Role denied"}:null};},then(resolve:(result:unknown)=>unknown){
+        return Promise.resolve(table==="inrcy_account_subscriptions"?{data:[],error:null}:table==="inrcy_account_members"?{data:[{account_id:approved,auth_user_id:approved,role:"owner"}],error:null}:table==="subscriptions"?{data:[{user_id:approved,plan:"Standard"}],error:null}:{data:[{user_id:approved,role:accountRole}],error:readError?{message:"Role denied"}:null}).then(resolve);
       }};return query;
     }};
     const billing=load("lib/accountBillingSubscriptionServer.ts",{

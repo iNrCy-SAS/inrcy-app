@@ -59,7 +59,7 @@ test("a downgrade to Basic blocks queued publication notices and validation emai
   assert.deepEqual(h.calls, ["edition", "edition"]);
 });
 
-for (const edition of ["standard", "premium", "founder"] as const) {
+for (const edition of ["standard", "premium"] as const) {
   test(`${edition} keeps publication notifications available`, async () => {
     const h = harness(edition);
     assert.equal((await h.editorial.notifyReadyInrAgentEditorialBatch(h.args)).status, "not_ready");
@@ -107,7 +107,7 @@ test("non-Premium statistics emails discard mailbox recommendations and keep inc
   const premiumInsights = { recommendations: forbidden.slice(0, 5) };
   assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(premiumInsights, "premium").recommendations as string[]), forbidden.slice(0, 5));
   const founderInsights = { recommendations: forbidden };
-  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder", true), founderInsights);
+  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "premium", true), founderInsights);
 });
 
 test("reports preserve quote conversions and only recommend accounting tools with the explicit grant", () => {
@@ -121,7 +121,7 @@ test("reports preserve quote conversions and only recommend accounting tools wit
   const result = runtime.sanitizeStatsInsightsForEdition({ recommendations: [...forbidden, ...allowed] }, "premium");
   assert.deepEqual(Array.from(result.recommendations as string[]), allowed);
   const founderInsights = { recommendations: forbidden };
-  assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder").recommendations as string[]), []);
+  assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(founderInsights, "premium").recommendations as string[]), []);
   assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "premium", true), founderInsights);
-  assert.equal(runtime.sanitizeStatsInsightsForEdition(founderInsights, "founder", true), founderInsights);
+  assert.deepEqual(Array.from(runtime.sanitizeStatsInsightsForEdition(founderInsights, "standard", true).recommendations as string[]), forbidden);
 });

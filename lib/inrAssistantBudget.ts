@@ -4,8 +4,8 @@ import { Redis } from "@upstash/redis";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import { shouldBypassUpstashInCurrentEnv } from "./upstashMode.ts";
 
-/** Cost ceilings, not customer credits. Founder shares the Premium ceiling. */
-export const INR_ASSISTANT_MONTHLY_BUDGET_MICRO_EUR: Readonly<Record<DashboardEdition, number>> = Object.freeze({ basic: 5_000_000, standard: 7_500_000, premium: 10_000_000, founder: 10_000_000 });
+/** Cost ceilings, not customer credits. Premium uses the highest public ceiling. */
+export const INR_ASSISTANT_MONTHLY_BUDGET_MICRO_EUR: Readonly<Record<DashboardEdition, number>> = Object.freeze({ basic: 5_000_000, standard: 7_500_000, premium: 10_000_000 });
 // Deliberately conservative bookkeeping conversion, NOT an exchange-rate quote.
 // At implementation ECB 2026-10-29: 1 EUR = 1.1130 USD. Charging each estimated
 // USD as 1.25 EUR also retains room for FX/payment costs. Deployment can only

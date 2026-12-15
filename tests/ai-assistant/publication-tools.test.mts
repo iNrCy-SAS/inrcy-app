@@ -31,7 +31,7 @@ const storedPayload = (channels = ["facebook"]): Row => ({ status: "draft", titl
   assistantMediaIds: [], imageDrafts: [], videoDraft: null });
 
 function harness(options: {
-  edition?: "basic" | "standard" | "premium" | "founder"; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
+  edition?: "basic" | "standard" | "premium"; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
   message?: string; inactive?: boolean; wrongScope?: boolean; drafts?: boolean; disconnected?: boolean;
   throwPublish?: boolean; throwEdit?: boolean; rejectEdit?: boolean; failDb?: string;
   payload?: Row; mediaRows?: Row[]; status?: Row; deadlineAfterConnection?: boolean;
@@ -184,7 +184,7 @@ test("provider strict object schemas require every declared key while native opt
 const publish = { draftId: DRAFT, mode: "publish", scheduledAt: null, timezone: null };
 
 test("Restricted social channels are absent from schemas and rejected on direct calls and mixed draft replays", async () => {
-  for (const edition of ["basic","standard","founder","premium"] as const) {
+  for (const edition of ["basic","standard","premium"] as const) {
     const h = harness({ edition, premiumSocialAccess: edition === "basic" || edition === "standard", payload: storedPayload(["facebook","bluesky"]) });
     for (const tool of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(tool.inputSchema.schema), /snapchat|bluesky|dailymotion/i);
     for (const channel of ["snapchat","bluesky","dailymotion"]) {
@@ -212,8 +212,9 @@ test("X can be prepared by an entitled existing Standard subscriber but not by a
   }
 });
 
-test("A withheld provider is absent even for verified Premium and admin Founder and cannot be replayed via a draft", async () => {
-  for (const edition of ["founder","premium"] as const) for (const channel of ["snapchat", "dailymotion"]) {
+test("A withheld provider is absent even for verified Premium and cannot be replayed via a draft", async () => {
+  const edition = "premium";
+  for (const channel of ["snapchat", "dailymotion"]) {
     const h = harness({ edition, premiumSocialAccess:true, payload:storedPayload(["facebook",channel]) });
     for (const command of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(command.inputSchema.schema), /snapchat|dailymotion/i);
     assert.equal((await h.tools.preparePublication.execute({ ...prepare, posts:[{ ...post, channel }] })).status, "blocked");
@@ -260,20 +261,18 @@ function enableFutureSnapchat(t: TestContext) {
   });
 }
 
-test("Verified Premium and admin Founder publish a Bluesky post and a Snapchat Spotlight through the real native payload contract", async t => {
+test("Premium subscribers publish a Bluesky post and a Snapchat Spotlight through the real native payload contract", async t => {
   enableFutureSnapchat(t);
-  for (const edition of ["founder","premium"] as const) {
-    const h = harness({ edition, premiumSocialAccess:true, message:"Prépare un post sur Snapchat et Bluesky et publie-le maintenant" });
-    const result = await h.tools.preparePublication.execute({ ...prepare, mediaIds: [VIDEO],
-      posts: [{ ...post, channel:"bluesky", content:"🎥".repeat(220) },{ ...post, channel:"snapchat", content:"" }],
-      channelChanges:[{ channel:"snapchat", field:"snapchatMode", valueJson:JSON.stringify("spotlight") }] });
-    assert.equal(result.status, "draft");
-    assert.equal((await h.tools.executePublication.execute({ ...publish, draftId: result.draftId })).status, "queued");
-    const body = h.calls.find(call => call.action === "publish")!.body!;
-    assert.equal(body.snapchatMode, "spotlight");
-    assert.deepEqual(body.channels, ["bluesky","snapchat"]);
-    assert.equal(record(record(body.postByChannel).bluesky).content,"🎥".repeat(220));
-  }
+  const h = harness({ edition: "premium", premiumSocialAccess:true, message:"Prépare un post sur Snapchat et Bluesky et publie-le maintenant" });
+  const result = await h.tools.preparePublication.execute({ ...prepare, mediaIds: [VIDEO],
+    posts: [{ ...post, channel:"bluesky", content:"🎥".repeat(220) },{ ...post, channel:"snapchat", content:"" }],
+    channelChanges:[{ channel:"snapchat", field:"snapchatMode", valueJson:JSON.stringify("spotlight") }] });
+  assert.equal(result.status, "draft");
+  assert.equal((await h.tools.executePublication.execute({ ...publish, draftId: result.draftId })).status, "queued");
+  const body = h.calls.find(call => call.action === "publish")!.body!;
+  assert.equal(body.snapchatMode, "spotlight");
+  assert.deepEqual(body.channels, ["bluesky","snapchat"]);
+  assert.equal(record(record(body.postByChannel).bluesky).content,"🎥".repeat(220));
 });
 
 test("A Spotlight cannot send an image and a Bluesky draft rejects more than 300 graphemes", async t => {

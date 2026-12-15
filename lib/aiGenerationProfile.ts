@@ -475,9 +475,7 @@ export function buildNormalizedAiGenerationProfile(
   const mediaCount = Math.max(0, Math.min(10, Number(args.media?.count || 0) || 0));
   const lengthEdition =
     firstValue(preferenceSources, ["ai_premium_enabled", "premium_enabled"]) === true ||
-    ["premium", "founder"].includes(
-      cleanText(firstValue(preferenceSources, ["dashboard_edition", "edition"]), 30).toLowerCase(),
-    )
+    cleanText(firstValue(preferenceSources, ["dashboard_edition", "edition"]), 30).toLowerCase() === "premium"
       ? "premium"
       : "standard";
   const generalLength = enforceAiContentLengthForEdition(

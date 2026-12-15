@@ -16,8 +16,13 @@ export type SubscriptionOffer = {
 
 export const PRICING_V2_CUTOVER_ENV = "NEXT_PUBLIC_INRCY_PRICING_V2_CUTOVER_AT";
 
-/** Catalogue display only: existing Founder billing remains managed by its contract. */
-export const FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR = 58;
+// An absent field can be resolved from its counterpart. Never bill an unknown explicit offer.
+export function hasUnsupportedBillingEdition(row: { app_edition?: string | null; plan?: string | null }): boolean {
+  const edition = String(row.app_edition ?? "").trim().toLowerCase();
+  const plan = String(row.plan ?? "").trim().toLowerCase();
+  return (edition !== "" && !["basic", "standard", "premium"].includes(edition)) ||
+    (plan !== "" && !["trial", "basic", "standard", "premium"].includes(plan));
+}
 
 // Contrats historiques : ne jamais modifier ces montants.
 export const STANDARD_SUBSCRIPTION_OFFER: SubscriptionOffer = {

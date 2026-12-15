@@ -8,7 +8,7 @@ type Row = Record<string, unknown>;
 const ACCOUNT = "10000000-0000-4000-8000-000000000001", ID = "20000000-0000-4000-8000-000000000001", NOTICE = "30000000-0000-4000-8000-000000000001";
 const notice = (patch: Row = {}): Row => ({ id: NOTICE, user_id: ACCOUNT, category: "action", kind: "launch_booster", title: "Publiez", body: "Contenu utile", cta_label: "Booster", cta_url: "/dashboard?action=publish", meta: {}, read_at: null, created_at: new Date().toISOString(), ...patch });
 
-function fixture(options: { notices?: Row[]; smtpErrors?: unknown[]; failSentWrite?: boolean; preflightFailure?: boolean; editionFailure?: boolean } = {}) {
+function fixture(options: { notices?: Row[]; smtpErrors?: unknown[]; failSentWrite?: boolean; preflightFailure?: boolean; editionFailure?: boolean; accountingAccess?: boolean } = {}) {
   const delivery: Row = { id: ID, user_id: ACCOUNT, delivery_key: `v1:${"a".repeat(64)}`, notification_ids: [NOTICE], status: "queued", retry_at: "2020-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", attempt_count: 0 };
   const rows: Record<string, Row[]> = { notification_digest_deliveries: [delivery], notifications: options.notices ?? [notice()], profiles: [{ user_id: ACCOUNT, contact_email: "pro@example.invalid", first_name: "Pro", last_active_at: "2026-11-01T00:00:00Z" }], inrcy_account_members: [{ account_id: ACCOUNT, auth_user_id: "owner", role: "owner" }] };
   let edition: DashboardEdition = "premium", active = true;
@@ -50,6 +50,7 @@ function fixture(options: { notices?: Row[]; smtpErrors?: unknown[]; failSentWri
   };
   const load = runtimeModules({
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (id: string) => { assert.equal(id, ACCOUNT); return options.accountingAccess ?? false; } },
     "@/lib/notifications": { readNotificationPreferences: async (id: string) => { assert.equal(id,ACCOUNT); if(options.preflightFailure) throw Error("preflight unavailable"); return { preferences: structuredClone(preferences) }; } },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async (ids: string[]) => { assert.deepEqual(ids,[ACCOUNT]); return new Set(active ? ids : []); } },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async (id: string,config:{strict?:boolean}) => { assert.equal(id,ACCOUNT); assert.equal(config.strict,true); if(options.editionFailure)throw Error("rights unavailable"); lookups.push(id); return edition; } },
@@ -95,6 +96,22 @@ test("a downgrade before retry suppresses an obsolete mailbox recommendation and
   const h=fixture({notices:[source],smtpErrors:[{code:"TX_MAIL_FALLBACK_DEFERRED"}]});
   assert.equal((await h.outbox.drainNotificationDigests()).deferred,1); h.setEdition("standard"); h.ready();
   assert.equal((await h.outbox.drainNotificationDigests()).skipped,1); assert.equal(h.sends.length,1); assert.deepEqual(h.rows.notifications,[source]);
+});
+
+test("client document digests reread the establishment grant, including after a deferred send", async () => {
+  const source = notice({ kind: "accounting_recommendation", cta_url: "/dashboard/factures" });
+  for (const accountingAccess of [false, true]) {
+    const h = fixture({ notices: [source], accountingAccess }); h.setEdition("standard");
+    const result = await h.outbox.drainNotificationDigests();
+    assert.equal(result.sent, accountingAccess ? 1 : 0); assert.equal(h.accepted.length, accountingAccess ? 1 : 0);
+    assert.deepEqual(h.rows.notifications, [source]);
+  }
+  const options = { notices: [source], accountingAccess: true, smtpErrors: [{ code: "TX_MAIL_FALLBACK_DEFERRED" }] };
+  const deferred = fixture(options); deferred.setEdition("standard");
+  assert.equal((await deferred.outbox.drainNotificationDigests()).deferred, 1);
+  options.accountingAccess = false; deferred.ready();
+  assert.equal((await deferred.outbox.drainNotificationDigests()).skipped, 1);
+  assert.equal(deferred.sends.length, 1); assert.equal(deferred.accepted.length, 0);
 });
 
 test("current email/category preferences, activation, subscription and read state govern queued delivery",async () => {

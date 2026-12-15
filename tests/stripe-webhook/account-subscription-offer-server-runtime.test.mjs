@@ -136,6 +136,21 @@ test('live Standard Stripe terms update only the exact secondary contract and pr
   }
 });
 
+test('only configured Stripe price IDs classify commercial plans, never a negotiated monthly amount',()=>{
+  const ids={STRIPE_PRICE_BASIC_29HT_MONTHLY_ID:'price_Basic29',STRIPE_PRICE_STANDARD_58HT_MONTHLY_ID:'price_Standard58'};
+  const load=runtimeModules({'@/lib/env':{optionalEnv:key=>ids[key]}});
+  const {commercialPriceFromId}=load('lib/billingCatalog.ts');
+  const {stripeAdminSubscriberSnapshot}=load('lib/adminSubscriberStripe.ts');
+  assert.equal(commercialPriceFromId(ids.STRIPE_PRICE_BASIC_29HT_MONTHLY_ID).plan,'Basic');
+  for(const [id,amount,expectedPlan] of [['price_Custom29',29,null],['price_Custom39',39,null],['price_Standard58',58,'Standard']]) {
+    const live=liveSubscription();
+    Object.assign(live.items.data[0].price,{id,unit_amount:amount*100});
+    const snapshot=stripeAdminSubscriberSnapshot(live);
+    assert.equal(snapshot.net_amount_eur,amount);
+    assert.equal(commercialPriceFromId(snapshot.price_id)?.plan??null,expectedPlan);
+  }
+});
+
 test('shared names or customer ids do not authorize a different contract, and conflicts never write',async()=>{
   const f=fixture(),before=clone(f.rows);
   assert.equal(await f.api.syncApprovedAccountSubscriptionFromStripe(liveSubscription({id:'sub_UnapprovedSameCustomer'})),null);
@@ -205,4 +220,42 @@ test('a concurrent contract update consumes the compare-and-swap without splitti
   assert.equal(f.rows[1].status,'active');assert.equal(f.rows[1].cancel_requested_at,null);
   assert.equal(f.calls.filter(call=>call.operation==='update').length,1);
   assert.ok(f.calls.find(call=>call.operation==='update').filters.some(([,key,value])=>key==='updated_at'&&value==='2026-11-16T15:00:01Z'));
+});
+
+test('the legacy subscription API preserves the explicit edition and exact negotiated price for the verified payer',async()=>{
+  for(const edition of ['basic','standard','premium']) {
+    const row={user_id:OWNER,plan:'Trial',app_edition:edition,status:'trialing',monthly_price_eur:39.5,monthly_price_tax_behavior:'exclusive'};
+    const calls=[];
+    const db={from(table) {
+      assert.equal(table,'subscriptions');
+      let columns='',payer='';
+      return {
+        select(value){columns=value;return this;},
+        eq(key,value){assert.equal(key,'user_id');payer=value;return this;},
+        async maybeSingle(){
+          calls.push({columns,payer});
+          return {data:Object.fromEntries(columns.split(',').filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]])),error:null};
+        },
+      };
+    }};
+    const load=runtimeModules({
+      'next/server':{NextResponse:Response},
+      '@/lib/requireUser':{requireUser:async()=>({user:{id:OWNER},activeUserId:SECONDARY})},
+      '@/lib/supabaseAdmin':{supabaseAdmin:db},
+      '@/lib/accountBillingSubscriptionServer':{getApprovedAccountSubscription:async(account,payer)=>{
+        assert.equal(account,SECONDARY);assert.equal(payer,OWNER);return null;
+      }},
+    });
+    const response=await load('app/api/billing/account-subscription/route.ts').GET();
+    const body=await response.json();
+    assert.equal(response.status,200);
+    assert.equal(body.accountId,SECONDARY);
+    assert.equal(body.subscription.plan,'Trial');
+    assert.equal(body.subscription.app_edition,edition);
+    assert.equal(body.subscription.monthly_price_eur,39.5);
+    assert.equal(body.subscription.monthly_price_tax_behavior,'exclusive');
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].payer,OWNER,'the selected establishment cannot choose another payer contract');
+    assert.match(response.headers.get('Cache-Control'),/private, no-store/);
+  }
 });

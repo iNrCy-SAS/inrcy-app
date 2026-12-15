@@ -1,9 +1,9 @@
 "use client";
 
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useTranslations} from "next-intl";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
-import {readWordPressTheme, type WordPressTheme as Theme} from "./wordPressReads";
+import {recentWordPressTheme,readWordPressTheme, type WordPressTheme as Theme} from "./wordPressReads";
 import {sitePreviewDocument} from "./sitePreview";
 import {previewMatches, type TextPart} from "./wordPressText";
 import css from "./WordPressManagement.module.css";
@@ -138,21 +138,24 @@ function connectCanvas(html:string) {
 export default function WordPressCanvas({accountId,target,page,parts,selection,draft,onSelect,onText,onImage,image,disabled,lockedField}:Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const frame = useRef<HTMLIFrameElement>(null);
-  const [theme,setTheme] = useState<Theme | null>(null);
-  const [loading,setLoading] = useState(Boolean(page.url && page.status==="publish"));
+  const [theme,setTheme] = useState<Theme | null>(()=>recentWordPressTheme(page,target,accountId));
   const [ready,setReady] = useState(false);
+  const draftInProgress=selection!==null || image!==null || Object.entries(draft).some(([index,value])=>value!==parts[Number(index)]?.text);
+  const editing=useRef(draftInProgress);
+  useLayoutEffect(()=>{editing.current=draftInProgress;},[draftInProgress]);
   useEffect(()=>{
     if (!page.url || page.status !== "publish") return;
     const controller = new AbortController();
     readWordPressTheme(page,target,accountId,controller.signal).then(preview=>{
-      if (!controller.signal.aborted) setTheme(preview);
-    }).catch(()=>{if (!controller.signal.aborted) setTheme(null);}).finally(()=>{if (!controller.signal.aborted) setLoading(false);});
+      if (!controller.signal.aborted && !editing.current) setTheme(preview);
+    }).catch(()=>{if (!controller.signal.aborted && !recentWordPressTheme(page,target,accountId)) setTheme(null);});
     return ()=>controller.abort();
   },[accountId,page,target]);
   const emptyLabel=t("wpEmptyField"), label=t("wpText");
   const preview=useMemo(()=>theme ?? fallback(page,emptyLabel),[theme,page,emptyLabel]);
   const matches = useMemo(()=>previewMatches(parts,preview.elements),[parts,preview]);
-  const source = useMemo(()=>connectCanvas(preview.html),[preview]);
+  const source = useMemo(()=>connectCanvas(preview.html),[preview.html]);
+  useLayoutEffect(()=>setReady(false),[source]);
 
   const media=useMemo(()=>{
     const list=page.content.blockMap?.media ?? [];
@@ -186,7 +189,6 @@ export default function WordPressCanvas({accountId,target,page,parts,selection,d
     }
     frame.current?.contentWindow?.postMessage({kind:"inrcy-wp-select",id,values,media,image,disabled,label},"*");
   },[selection,draft,ready,matches,parts,media,image,disabled,label,lockedField]);
-  if (loading) return <p role="status" className={css.loading}>{t("workspaceLoading")}</p>;
   const nativeBody = !page.editableFields.includes("content");
   return <div className={css.reader}>
     <iframe key={theme ? "theme" : "content"} ref={frame} title={t("workspacePreviewCurrent")} sandbox="allow-scripts"

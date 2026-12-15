@@ -28,7 +28,7 @@ const manage = (action: string, instructionQuote: string, changes: Row = {}) => 
 const read = (mode = "list", id: string | null = null) => ({ mode, campaignId: id, offset: 0 });
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
-function fixture(options: { current?: string; status?: string; provider?: string; rows?: Row[]; edition?: "standard" | "premium" | "founder"; denied?: boolean; commitError?: boolean; remoteError?: boolean; metrics?: unknown; conflict?: boolean } = {}) {
+function fixture(options: { current?: string; status?: string; provider?: string; rows?: Row[]; edition?: "standard" | "premium"; denied?: boolean; commitError?: boolean; remoteError?: boolean; metrics?: unknown; conflict?: boolean } = {}) {
   let activeAccount = accountId;
   let commitError = options.commitError;
   const calls: Array<{ kind: string; value?: unknown }> = [];

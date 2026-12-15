@@ -140,7 +140,7 @@ export function createInrAssistantManagementTools(options: {
   request: Request; accountId: string; actorUserId: string; edition: DashboardEdition;
   currentUserMessage: string; actionRequestId: string;
 }) {
-  if (!UUID.test(options.accountId) || !UUID.test(options.actorUserId) || !["standard", "premium", "founder"].includes(options.edition) ||
+  if (!UUID.test(options.accountId) || !UUID.test(options.actorUserId) || !["standard", "premium"].includes(options.edition) ||
     typeof options.currentUserMessage !== "string" || options.currentUserMessage.length > 4_000 || !/^[a-z0-9][a-z0-9_-]{7,179}$/i.test(options.actionRequestId)) throw new Error("Invalid management scope.");
   const operations = new Map<string, Promise<unknown>>();
   async function assertScope() {
@@ -174,7 +174,7 @@ export function createInrAssistantManagementTools(options: {
           : input.action === "manage" ? ["Mon compte → Abonnement → Gérer ma facturation, puis suivre le portail du fournisseur."]
           : ["Mon compte → Abonnement : choisir la carte du forfait et Mensuel/Annuel.", "Vérifier le récapitulatif, les taxes, l’échéance et l’activation de l’essai si proposée, puis confirmer dans le parcours existant."];
         return { ok: true, status: "requires_user_completion", action: input.action, link, selection: { plan: input.plan ?? null, billingCycle: input.billingCycle ?? null }, catalogue,
-          managedEdition: options.edition === "founder", steps, billingChanged: false,
+          managedEdition: false, steps, billingChanged: false,
           message: "Parcours préparé. Le prix et les conditions réels restent ceux du compte et du récapitulatif fournisseur ; le pro valide la dernière étape." };
       },
     }),

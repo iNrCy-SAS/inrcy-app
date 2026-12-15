@@ -13,9 +13,9 @@ import {
 const read = (path: string) => readFileSync(path, "utf8");
 
 test("Encaisser, Factures et Devis dépendent de l’établissement actif", () => {
-  assert.equal(resolveDashboardEditionFromPlan("Founder"), "founder");
-  assert.equal(resolveDashboardEditionFromPlan("iNrCy-Founder"), "founder");
-  for (const edition of ["standard", "premium", "founder"] as const) {
+  assert.equal(resolveDashboardEditionFromPlan("Founder"), "standard");
+  assert.equal(resolveDashboardEditionFromPlan("iNrCy-Founder"), "standard");
+  for (const edition of ["standard", "premium"] as const) {
     assert.equal(hasAccountingDashboardAccess(edition), false);
     for (const accountingAccess of [false, true]) {
       assert.equal(hasAccountingDashboardAccess(edition, accountingAccess), accountingAccess);

@@ -190,7 +190,8 @@
     "standardwebhooks": "^1.1.1",
     "streamdown": "2.7.1",
     "tldts": "7.6.6",
-    "twitter-text": "^3.1.0"
+    "twitter-text": "^3.1.0",
+    "unicode-segmenter": "0.14.5"
   },
   "devDependencies": {
     "@capacitor/assets": "4.0.0",

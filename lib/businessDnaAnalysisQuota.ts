@@ -55,7 +55,7 @@ function assertUuid(value: string, label: string) {
 }
 
 function normalizeEdition(value: unknown): BusinessDnaAnalysisQuotaEdition {
-  if (value === "basic" || value === "standard" || value === "premium" || value === "founder" || value === "admin") return value;
+  if (value === "basic" || value === "standard" || value === "premium" || value === "admin") return value;
   throw new BusinessDnaAnalysisQuotaError(
     "business_dna_quota_invalid_response",
     "L’édition du quota d’analyse est invalide.",
@@ -145,21 +145,7 @@ async function quotaRpc(
     edition: BusinessDnaAnalysisQuotaEdition;
   },
 ) {
-  try {
-    return await rpc(rpcName, quotaArgs(params));
-  } catch (error) {
-    // Déploiement sans interruption : tant que la ligne `admin` n'a pas encore
-    // été ajoutée par la migration, l'ancien plafond Founder (16) reste le
-    // repli réservé à un acteur déjà vérifié comme Admin par la route serveur.
-    if (
-      params.edition === "admin" &&
-      error instanceof BusinessDnaAnalysisQuotaError &&
-      error.code === "business_dna_quota_invalid_edition"
-    ) {
-      return rpc(rpcName, quotaArgs({ ...params, edition: "founder" }));
-    }
-    throw error;
-  }
+  return rpc(rpcName, quotaArgs(params));
 }
 
 function quotaFromRow(row: QuotaRow): BusinessDnaAnalysisQuota {

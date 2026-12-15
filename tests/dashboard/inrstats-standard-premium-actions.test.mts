@@ -153,7 +153,7 @@ test("les CTA dynamiques Standard ne peuvent pas ouvrir un outil Premium", () =>
   );
   assert.match(
     notificationMenuSource,
-    /isDashboardDestinationAllowedForEdition\(item\.cta_url, dashboardEdition\)/,
+    /isDashboardDestinationAllowedForEdition\(item\.cta_url, dashboardEdition, accountingAccess\)/,
   );
 });
 

@@ -90,7 +90,7 @@ export function createInrAssistantCampaignTools(options: Options) {
   const { supabase, request, accountId, actorUserId, currentUserMessage } = options;
   if (!UUID.test(accountId) || !UUID.test(actorUserId) || !options.actionRequestId) throw new Error("Périmètre campagne invalide.");
   const scope = async () => {
-    if (options.edition !== "premium" && options.edition !== "founder" || request.signal.aborted || options.canStartWork?.() === false) return false;
+    if (options.edition !== "premium" || request.signal.aborted || options.canStartWork?.() === false) return false;
     const auth = await requireUser();
     return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId;
   };

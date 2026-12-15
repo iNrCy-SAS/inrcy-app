@@ -391,7 +391,7 @@ function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: bool
   const notificationProjection = loadClosedModule("notifications.ts", { "server-only": {}, "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => { throw new Error("No notification database execution in this fixture"); } } }, "@/lib/notificationWriter": { insertNotificationOnce: () => { throw new Error("No notification write in this fixture"); } } });
   const noNativeRequest = async () => { throw new Error("No external native route is enabled for this fixture"); };
   stubs["./inrAssistantNotificationNavigationTools.ts"] = loadClosedModule("inrAssistantNotificationNavigationTools.ts", { ...localDependencies, "./dashboardEdition.ts": nativeDashboardEdition, "./inrAssistantMemory.ts": memoryRuntime, "./notificationRemovalState.ts": notificationRemovalState, "./notifications": notificationProjection,
-    "./dashboardEditionServer": { getDashboardEditionForAccountId: async () => "basic" }, "./notificationEditionPolicy": notificationEditionPolicy,
+    "./accountingAccess": { hasAccountAccountingAccess: async () => false }, "./dashboardEditionServer": { getDashboardEditionForAccountId: async () => "basic" }, "./notificationEditionPolicy": notificationEditionPolicy,
     "@/app/api/notifications/feed/route": { GET: options.nativeServices?.notificationFeed ?? noNativeRequest }, "@/app/api/notifications/[id]/read/route": { POST: options.nativeServices?.notificationMark ?? noNativeRequest } });
   stubs["./inrAssistantSendPublicationTools.ts"] = loadClosedModule("inrAssistantSendPublicationTools.ts", { ...localDependencies, "./inrAssistantMemory.ts": memoryRuntime, "@/app/api/booster/events/route": { GET: options.nativeServices?.draft ?? noNativeRequest } });
   if (options.nativeAccountServices) stubs["./inrAssistantAccountServiceTools.ts"] = loadClosedModule("inrAssistantAccountServiceTools.ts", { ...localDependencies, "./inrAssistantMemory.ts": memoryRuntime, "./inrAssistantRequestClauses.ts": requestClauses,
@@ -2030,7 +2030,7 @@ test("paid invoice preview stays private and its exact current approval complete
   const inputSchema = jsonSchema({ type: "object", properties: {}, additionalProperties: false });
   const first = harness({ plan: [{ tool: "previewCommercialDocumentAction" }], documentNativeFactory: () => ({ previewCommercialDocumentAction: tool({ inputSchema, execute: async () => ({ ok: true, status: "preview_ready", reference, token, approvalKind: "commercial_document", message: `Confirme ${reference} pour marquer la facture payée, aucun encaissement.` }) }) }) });
   const initial = "Marque la facture F-42 comme payée.";
-  const preview = await first.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: initial }] });
+  const preview = await first.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: initial }] });
   assert.equal(preview.outcome, "needs_input"); assert.equal(preview.taskState?.receipts[0].approvalKind, "commercial_document");
   assert.equal(preview.taskState?.receipts[0].approvalToken, token); assert.doesNotMatch(JSON.stringify(first.generations), /PRIVATE-INVOICE/);
   const confirmation = `Confirme ${reference}`, effective = taskPolicy.continueInrAssistantTask(confirmation, preview.taskState)!;
@@ -2039,7 +2039,7 @@ test("paid invoice preview stays private and its exact current approval complete
     assert.equal(args.currentApprovalMessage, confirmation); assert.equal((args.resolvePreview as (value: string) => string | null)(reference), token);
     executions++; return { ok: true, status: "updated", paymentCollected: false, message: "Statut manuel payé enregistré, sans encaissement." };
   } }) }) });
-  const done = await next.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: confirmation }], taskContext: preview.taskState, actionInstruction: effective });
+  const done = await next.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: confirmation }], taskContext: preview.taskState, actionInstruction: effective });
   assert.equal(done.outcome, "completed"); assert.equal(executions, 1); assert.doesNotMatch(JSON.stringify(next.generations), /PRIVATE-INVOICE/);
 });
 
@@ -2069,7 +2069,7 @@ test("a pure natural-language navigation executes its authenticated tool once wi
 });
 
 test("Premium channel navigation is denied before tool and model selection without the active contract", async () => {
-  for (const edition of ["basic", "standard", "founder", "premium"] as const) {
+  for (const edition of ["basic", "standard", "premium"] as const) {
     const h = harness({ premiumSocialAccess: edition === "basic" || edition === "standard", noCredential: true });
     for (const message of ["Ouvre Snapchat","Publie sur Bluesky","Reconnecte mon compte Bsky","Connecte Dailymotion","Statistiques Daily Motion","Remplace mon lien Dailymotion"]) {
       const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId:basic.accountId, edition, messages: [{ role: "user", content: message }] });
@@ -2082,10 +2082,10 @@ test("Premium channel navigation is denied before tool and model selection witho
   }
 });
 
-test("A Founder account does not grant admin access to a missing actor or another member", async () => {
+test("A Premium account does not grant admin access to a missing actor or another member", async () => {
   const h = harness({ premiumSocialAccess: true, noCredential: true });
   for (const actorUserId of [undefined, "another-member"]) {
-    const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId, edition: "founder", messages: [{ role: "user", content: "Connecte mon compte Bluesky" }] });
+    const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId, edition: "premium", messages: [{ role: "user", content: "Connecte mon compte Bluesky" }] });
     assert.equal(reply.outcome, "blocked");
     assert.equal(reply.navigation, undefined);
   }
@@ -2128,7 +2128,7 @@ test("Basic full statistics page uses the real authenticated native navigation w
     assert.equal(standard.generations.length, 0);
     assert.equal(standard.reservations.length, 0);
   }
-  for (const edition of ["founder","premium"] as const) for (const destination of ["snapchat","bluesky","dailymotion"] as const) {
+  for (const edition of ["premium"] as const) for (const destination of ["snapchat","bluesky","dailymotion"] as const) {
     const content = "Connecte mon compte " + destination;
     const tools = nativeUi.createInrAssistantUiTools({ accountId: basic.accountId, edition, premiumSocialAccess:true, currentUserMessage: content });
     const paid = harness({ premiumSocialAccess:true, providerError:new Error("No provider required"), noCredential:true, extraTools:tools });
@@ -2646,7 +2646,7 @@ test("document mail preparation stays an acknowledged UI handoff without phantom
   let executions = 0;
   const definition = tool({ inputSchema: jsonSchema<{ command: string; instructionQuote: string }>({ type: "object", properties: { command: { type: "string" }, instructionQuote: { type: "string" } }, required: ["command", "instructionQuote"] }), execute: async () => { executions++; return { ok: true, status: "ui_action_requested", message: "Ouverture du composeur demandée.", uiCommand: command }; } });
   const h = harness({ extraTools: { runScreenCommand: definition }, plan: [{ tool: "runScreenCommand", input: { command: command.command, instructionQuote: instruction } }] });
-  const reply = await h.runtime.generateInrAssistantReply({ ...basic, edition: "founder", accountingAccess: true, clientContext: clientScreen.parseInrAssistantClientContext({ screen }), messages: [{ role: "user", content: instruction }] });
+  const reply = await h.runtime.generateInrAssistantReply({ ...basic, edition: "premium", accountingAccess: true, clientContext: clientScreen.parseInrAssistantClientContext({ screen }), messages: [{ role: "user", content: instruction }] });
   assert.equal(executions, 1); assert.equal(reply.uiActions?.length, 1); assert.equal(reply.outcome, "partial");
   assert.deepEqual(reply.taskState?.uiSteps?.map(step => step.command), ["prepare_document_mail"]);
   assert.ok(!reply.taskState?.requiredTools.some(name => ["sendIndividualMail", "previewIndividualMail", "prepareMediaDownload"].includes(name)));
@@ -2756,7 +2756,7 @@ test("native document prefill is a UI objective and subsequent PDF waits for its
   const screen = { pathname: "/dashboard/factures/new", tool: "Factures", selection: { kind: "invoice" as const, id: "preview_invoice" }, revision: "new_1", documentPrefill: prefill, availableCommands: ["export_document_pdf" as const] };
   const extraTools = { runScreenCommand: tool({ inputSchema: field, execute: async () => { exports++; return { ok: true, uiCommand: { command: "export_document_pdf", selection: screen.selection, revision: screen.revision } }; } }) };
   const h = harness({ documentNativeFactory, extraTools, parallelPlan: [prepare, exportCall] });
-  const initial = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: instruction }] });
+  const initial = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, messages: [{ role: "user", content: instruction }] });
   assert.equal(preparations, 1); assert.equal(exports, 0); assert.equal(initial.uiActions?.length, 1); assert.equal(initial.outcome, "partial");
   assert.deepEqual(Array.from(initial.taskState?.requiredTools ?? []), []);
   const state = structuredClone(initial.taskState!);
@@ -2764,7 +2764,7 @@ test("native document prefill is a UI objective and subsequent PDF waits for its
   for (const acknowledged of [false, true]) {
     const before: number = exports;
     const resumed = harness({ documentNativeFactory, extraTools, plan: [exportCall] });
-    const reply = await resumed.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, taskContext: state, actionInstruction: instruction, taskIntent: "continue", clientContext: { source: "untrusted_client", screen }, browserStepResults: acknowledged ? [{ stepId: state.uiSteps![0].id, status: "applied", postScreen: screen }] : [], messages: [{ role: "user", content: "Continuer" }] });
+    const reply = await resumed.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, taskContext: state, actionInstruction: instruction, taskIntent: "continue", clientContext: { source: "untrusted_client", screen }, browserStepResults: acknowledged ? [{ stepId: state.uiSteps![0].id, status: "applied", postScreen: screen }] : [], messages: [{ role: "user", content: "Continuer" }] });
     assert.equal(exports, before + (acknowledged ? 1 : 0)); assert.equal(reply.uiActions?.length ?? 0, acknowledged ? 1 : 0);
     assert.equal(reply.outcome, "partial", "a requested PDF handoff still waits for its browser result");
   }
@@ -2781,11 +2781,11 @@ test("current-document template waits for its confirmed browser result before a 
   const call = { tool: "prepareCurrentDocumentTemplate", input: { instructionQuote: clause } };
   const create = { ...contactPlan[0], input: { ...contactPlan[0].input, instructionQuote: instruction } };
   const h = harness({ documentNativeFactory, crmIds: contactIds, parallelPlan: [call, create] });
-  const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, clientContext: { source: "untrusted_client", screen }, messages: [{ role: "user", content: instruction }] });
+  const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, clientContext: { source: "untrusted_client", screen }, messages: [{ role: "user", content: instruction }] });
   assert.equal(handed, 1); assert.equal(reply.uiActions?.length, 1); assert.equal(h.crmExecutions.length, 0); assert.equal(reply.outcome, "partial");
   assert.deepEqual(Array.from(reply.taskState!.requiredTools), ["manageCrmContact"]);
   const state = structuredClone(reply.taskState!); state.uiSteps = uiTask.bindInrAssistantUiSteps(state.uiSteps!, reply.uiActions!, { turnId: randomUUID(), createdAt: new Date().toISOString() });
   const resumed = harness({ documentNativeFactory, crmIds: contactIds, plan: [create] });
-  const result = await resumed.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "founder", accountingAccess: true, supabase: {} as never, clientContext: { source: "untrusted_client", screen }, taskContext: state, actionInstruction: instruction, taskIntent: "continue", browserStepResults: [{ stepId: state.uiSteps![0].id, status: "applied", postScreen: screen }], messages: [{ role: "user", content: "Continuer" }] });
+  const result = await resumed.runtime.generateInrAssistantReply({ ...basic, actorUserId: "actor-a", edition: "premium", accountingAccess: true, supabase: {} as never, clientContext: { source: "untrusted_client", screen }, taskContext: state, actionInstruction: instruction, taskIntent: "continue", browserStepResults: [{ stepId: state.uiSteps![0].id, status: "applied", postScreen: screen }], messages: [{ role: "user", content: "Continuer" }] });
   assert.equal(resumed.crmExecutions.length, 1); assert.equal(handed, 1); assert.equal(result.outcome, "completed");
 });

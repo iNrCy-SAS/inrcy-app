@@ -55,7 +55,7 @@ class MemoryConflictError extends Error { code = "assistant_memory_conflict"; }
 class MemoryInputError extends Error { code = "assistant_memory_invalid_request"; }
 
 function harness(options: {
-  edition?: "basic" | "standard" | "premium" | "founder"; accountingAccess?: boolean; activeAccountId?: string;
+  edition?: "basic" | "standard" | "premium"; accountingAccess?: boolean; activeAccountId?: string;
   actorUserId?: string;
   authStatus?: 401 | 503; authError?: Error; gatewayError?: Error; contextError?: Error;
   gatewayActivities?: unknown[]; gatewayBeforeReply?: (args: GatewayArguments) => Promise<void> | void;
@@ -678,15 +678,16 @@ test("concurrent SSE requests isolate activities, selected accounts and fresh se
 });
 
 test("POST imposes the active server account, edition and business context despite client privilege fields", async () => {
-  for (const edition of ["standard", "premium", "founder"] as const) {
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    const forged = edition === "basic" ? "founder" : "premium";
     const h = harness({ edition, accountingAccess: edition === "standard" });
     const incoming = request({
       accountingAccess: edition !== "standard",
       messages: [{ role: "user", content: "  Aide-moi à démarrer  ", accountId: otherAccountId, model: "expensive-client-model" }],
       accountId: otherAccountId, activeUserId: otherAccountId, actorId: otherAccountId, authUserId: otherAccountId,
       userId: otherAccountId, uid: otherAccountId, UID: otherAccountId, model: "expensive-client-model",
-      plan: "premium", edition: "premium", displayName: "Autre entreprise", accountContext: { connectedChannels: 999 },
-    }, { "x-account-id": otherAccountId, "x-user-id": otherAccountId, "x-edition": "premium" });
+      plan: forged, edition: forged, displayName: "Autre entreprise", accountContext: { connectedChannels: 999 },
+    }, { "x-account-id": otherAccountId, "x-user-id": otherAccountId, "x-edition": forged });
     const response = await h.post(incoming);
     assert.equal(response.status, 200);
     const reference = assertPrivateTrace(response);

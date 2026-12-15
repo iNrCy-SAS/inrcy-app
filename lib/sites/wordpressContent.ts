@@ -204,6 +204,7 @@ function documentOf(source: Row, ref: WordPressContentRef, session: WordPressRes
 }
 
 async function readInSession(session: WordPressRestSession, ref: WordPressContentRef): Promise<WordPressContentDocument> {
+  validateRef(ref);
   const response = await session.get(`wp/v2/${ref.kind}/${ref.id}`, { context: "edit", _fields: "id,type,title,excerpt,content,status,slug,link,modified_gmt,meta,yoast_head_json,inrcy_elementor,inrcy_design,inrcy_rank_math" });
   if (response.status === 401) throw new WordPressConnectorError("WP_AUTH_FAILED");
   if (response.status === 403) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
@@ -211,6 +212,9 @@ async function readInSession(session: WordPressRestSession, ref: WordPressConten
   if (response.status !== 200) throw new WordPressContentError("WP_CONTENT_INVALID_RESPONSE");
   return documentOf(row(response.data), ref, session);
 }
+
+// List audits share one freshly authenticated session for a bounded set of reads.
+export { readInSession as readWordPressContentInSession };
 
 /** Raw/rendered are untrusted content, never safe to inject into a live DOM. */
 export async function readWordPressContent(credentials: WordPressCredentials, ref: WordPressContentRef, options: { signal?: AbortSignal } = {}): Promise<WordPressContentDocument> {

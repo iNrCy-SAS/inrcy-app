@@ -56,8 +56,7 @@ type AdminUserRow = {
     stripe_customer_id?: string | null;
     stripe_subscription_id?: string | null;
     stripe_price_id?: string | null;
-    founder_offer_enabled?: boolean | null;
-    updated_at?: string | null;
+      updated_at?: string | null;
   } | null;
   attribution: {
     form_source?: string;
@@ -135,7 +134,6 @@ function statusLabel(status?: string | null) {
 function planDisplayLabel(plan?: string | null) {
   const value = String(plan || "").trim();
   if (!value) return "Plan non renseigné";
-  if (value === "Founder") return "Standard · avantages conservés";
   if (value === "Basic") return "Basique";
   if (value === "Trial") return "Essai";
   return value;
@@ -441,12 +439,9 @@ export default function AdminUsersClient() {
                               disabled={isSaving || !subscription}
                               onChange={(event) => patchUser(user.user_id, { plan: event.target.value }, "Plan iNrCy mis à jour.")}
                             >
-                              {subscription?.plan && !["Trial", "Basic", "Standard", "Premium", "Founder"].includes(subscription.plan) ? (
+                              {subscription?.plan && !["Trial", "Basic", "Standard", "Premium"].includes(subscription.plan) ? (
                                 <option value={subscription.plan}>{subscription.plan} · ancien plan</option>
                               ) : null}
-                              {subscription?.plan === "Founder" && (
-                                <option disabled value={subscription.plan}>{planDisplayLabel(subscription.plan)}</option>
-                              )}
                               <option value="Trial">Essai</option>
                               <option value="Basic">Basique</option>
                               <option value="Standard">Standard</option>

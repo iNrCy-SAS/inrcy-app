@@ -10,7 +10,7 @@ type UserStatusFilter = "all" | "none" | string;
 type RoleFilter = "all" | "user" | "admin" | "reviewer" | "staff" | "none";
 
 const SUB_SELECT =
-  "user_id,contact_email,app_edition,plan,scheduled_plan,status,monthly_price_eur,monthly_price_tax_behavior,billing_charge_net_eur,start_date,trial_start_at,trial_end_at,next_renewal_date,cancel_requested_at,end_date,stripe_customer_id,stripe_subscription_id,stripe_price_id,founder_offer_enabled,updated_at";
+  "user_id,contact_email,app_edition,plan,scheduled_plan,status,monthly_price_eur,monthly_price_tax_behavior,billing_charge_net_eur,start_date,trial_start_at,trial_end_at,next_renewal_date,cancel_requested_at,end_date,stripe_customer_id,stripe_subscription_id,stripe_price_id,updated_at";
 
 const PROFILE_SELECT_WITH_ROLE =
   "user_id,admin_email,contact_email,first_name,last_name,company_legal_name,phone,role,last_active_at,updated_at";
@@ -18,6 +18,7 @@ const PROFILE_SELECT_WITH_ROLE =
 const PROFILE_SELECT_FALLBACK =
   "user_id,admin_email,contact_email,first_name,last_name,company_legal_name,phone,last_active_at,updated_at";
 
+const PATCH_KEYS = new Set(["user_id", "role", "subscription_status", "plan", "app_edition", "multi_account_enabled", "max_establishments"]);
 const ALLOWED_ROLES = new Set(["user", "admin", "reviewer"]);
 const ALLOWED_PLANS = new Set(["Trial", "Basic", "Standard", "Premium"]);
 const ALLOWED_SUBSCRIPTION_STATUSES = new Set([
@@ -284,11 +285,11 @@ export async function PATCH(request: NextRequest) {
 
     const updates: Record<string, unknown> = {};
 
-    // Historical benefits are retained on existing contracts. Never assign
-    // this retired offer from a stale admin client, even in a mixed patch.
-    if (normalize(body.plan) === "founder" || normalize(body.app_edition) === "founder" ||
-        Object.prototype.hasOwnProperty.call(body, "founder_offer_enabled")) {
-      return NextResponse.json({ error: "Cette offre n’est plus attribuable." }, { status: 400 });
+    // Reject stale plans and removed fields before any write, even on mixed patches.
+    if (Object.keys(body).some(key => !PATCH_KEYS.has(key)) ||
+        (Object.hasOwn(body, "plan") && !ALLOWED_PLANS.has(cleanText(body.plan, 40))) ||
+        (Object.hasOwn(body, "app_edition") && !["basic", "standard", "premium"].includes(normalize(body.app_edition)))) {
+      return NextResponse.json({ error: "Paramètres du compte invalides." }, { status: 400 });
     }
 
     if (Object.prototype.hasOwnProperty.call(body, "role")) {

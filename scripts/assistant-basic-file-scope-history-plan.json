@@ -1212,7 +1212,7 @@
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:045143b4b20e97de:1": {
-        "reason": "Dans la branche send_items, la projection native mapSendItems fournit reopenHref uniquement vers devis/factures source. canReopenDetailsItem refuse ces href quand documentsEnabled est faux ; ce contrôle comptable Founder ne fait pas partie de l’historique Publications Basic.",
+        "reason": "Pour send_items, mapSendItems renvoie les liens reopenHref des devis et factures sources. canReopenDetailsItem les refuse sans droit comptable explicite sur l’établissement (documentsEnabled), quel que soit le forfait.",
         "gateAnchor": "documentsEnabled || !isAccountingDashboardHref(detailsItem?.reopenHref)",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
@@ -1220,77 +1220,77 @@
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:47fed9a89a77d5aa:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "documentsEnabled &&",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:b2de55afbadc3e01:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:8c2a62f7422281dc:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:9775e38183dfca8c:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:56208ade8f44205c:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:045143b4b20e97de:2": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:813669ae170ad91e:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:1a1eed952a38cb93:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:fcd6454c12c76973:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:92ac308619bca678:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:185e2c100c0a89e9:1": {
-        "reason": "Campagnes mail absentes du dossier Publications Basic ; conversion de devis conditionnée au droit documentsEnabled Founder. Les anciens send_items de type publication restent inclus séparément.",
+        "reason": "Les campagnes mail nécessitent Premium. La conversion de devis dépend du droit comptable explicite de l’établissement (documentsEnabled), quel que soit le forfait. Les anciens send_items de type publication restent inclus séparément.",
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"

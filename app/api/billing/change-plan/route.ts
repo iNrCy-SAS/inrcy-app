@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/requireUser";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
 import { stripeGet, stripePost } from "@/lib/stripeRest";
 import { stripeSubscriptionPeriodEndUnix } from "@/lib/stripeSubscription";
-import { CURRENT_COMMERCIAL_PRICING_VERSION, type BillingCycle } from "@/lib/subscriptionOffers";
+import { CURRENT_COMMERCIAL_PRICING_VERSION, hasUnsupportedBillingEdition, type BillingCycle } from "@/lib/subscriptionOffers";
 import {
   downgradeScheduleParams,
   isInrcyDowngradeSchedule,
@@ -24,6 +24,7 @@ type Plan = "Basic" | "Standard" | "Premium";
 type LooseObject = Record<string, unknown>;
 
 type SubscriptionRow = {
+  plan?: string | null;
   app_edition?: string | null;
   billing_provider?: string | null;
   stripe_customer_id?: string | null;
@@ -64,13 +65,13 @@ async function loadContext() {
 
   const { data, error } = await supabase
     .from("subscriptions")
-    .select("app_edition,billing_provider,stripe_customer_id,stripe_subscription_id")
+    .select("plan,app_edition,billing_provider,stripe_customer_id,stripe_subscription_id")
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) throw error;
   const row = data as SubscriptionRow | null;
   if (!row) throw new PlanChangeError("NO_SUBSCRIPTION", "Aucun abonnement n’a été trouvé pour ce compte.");
-  if (String(row.app_edition || "").toLowerCase() === "founder") {
+  if (hasUnsupportedBillingEdition(row)) {
     throw new PlanChangeError("MANAGED_SUBSCRIPTION", "Ce forfait est géré avec l’équipe iNrCy.");
   }
   const provider = String(row.billing_provider || "").toLowerCase();

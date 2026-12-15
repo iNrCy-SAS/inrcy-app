@@ -17,7 +17,7 @@ test("legacy GPS links open unified help and search selects the matching guide",
   assert.match(guide, /onChange=\{select\}/);
   assert.match(guide, /setSelection\(next\)/);
   assert.match(guide, /headingRef\.current\?\.focus/);
-  assert.match(model, /getGpsSectionsForEdition\(edition, metaPilotEnabled\)/);
+  assert.match(model, /getGpsSectionsForEdition\(edition, metaPilotEnabled, accountingAccess\)/);
 });
 
 test("the GPS documents onboarding, legal settings, media optimization and mobile recovery", () => {

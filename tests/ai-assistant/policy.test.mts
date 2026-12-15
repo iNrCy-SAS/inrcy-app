@@ -10,8 +10,9 @@ test("Standard never receives Sol, including a forged reservation and complex fa
   }
 });
 
-test("Premium and Founder require BOTH complex work and reserved Sol allowance", () => {
-  for (const edition of ["premium", "founder"] as const) for (const complexity of ["routine", "complex"] as const) for (const solReserved of [true, false]) {
+test("Premium requires BOTH complex work and reserved Sol allowance", () => {
+  const edition = "premium";
+  for (const complexity of ["routine", "complex"] as const) for (const solReserved of [true, false]) {
     const chain = getInrAssistantModelChain({ edition, complexity, solReserved });
     const expected = complexity === "complex" && solReserved;
     assert.equal(chain.some((attempt) => attempt.model === models.sol), expected);

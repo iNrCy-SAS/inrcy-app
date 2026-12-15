@@ -1,4 +1,5 @@
 import type { PremiumSocialPublishInput, PremiumSocialChannel } from "./premiumSocialTypes.ts";
+import { countGraphemes } from "unicode-segmenter/grapheme";
 
 export function isActivePremiumContract(row: Record<string, unknown> | null, now = Date.now()): boolean {
   if (!row || row.status !== "active" || !/^(?:inrcy[- _])?premium$/i.test(String(row.plan || "").trim())) return false;
@@ -7,7 +8,6 @@ export function isActivePremiumContract(row: Record<string, unknown> | null, now
   return start <= now && end >= now;
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Story captions are rendered as an overlay. Spotlight descriptions are separate metadata.
 export function isSnapchatStoryCaptionValid(text: string): boolean {
   const caption = text.trim().normalize("NFC");
@@ -24,7 +24,7 @@ export function validatePremiumSocialPost(channel: PremiumSocialChannel, input: 
   if (channel === "bluesky") {
     if (!text && !count && !input.link) return "bluesky_empty_post";
     if (count > (input.mediaKind === "video" ? 1 : 4)) return "bluesky_media_limit";
-    if (new TextEncoder().encode(text).length > 3000 || [...segmenter.segment(text)].length > 300) return "bluesky_text_limit";
+    if (new TextEncoder().encode(text).length > 3000 || countGraphemes(text) > 300) return "bluesky_text_limit";
   } else if (channel === "dailymotion") {
     if (count !== 1 || input.mediaKind !== "video") return "dailymotion_video_required";
     if (typeof input.dailymotionForKids !== "boolean") return "dailymotion_audience_required";

@@ -7,6 +7,7 @@ import {
 } from "@/lib/boosterCta";
 import { buildPinterestPublicationText, PINTEREST_DESCRIPTION_MAX_LENGTH } from "./pinterestTextRules.ts";
 import { getXPostTextMetrics, X_POST_WEIGHTED_LENGTH_MAX } from "@/lib/xChannel";
+import { countGraphemes } from "unicode-segmenter/grapheme";
 
 export type BoosterPreviewChannel =
   | "instagram"
@@ -70,7 +71,7 @@ export function getBoosterPublicationTextPreview(
   }
   if (channel === "bluesky") {
     const text = buildBoosterMessage(channel, post, context);
-    const count = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)).length;
+    const count = countGraphemes(text);
     return { text, count, max: 300, hashtagsOmitted: false };
   }
 

@@ -11,7 +11,7 @@ const notice = (index: number, patch: Row = {}): Row => ({
   cta_label: "Ouvrir", cta_url: "/dashboard", read_at: null, meta: {}, dedupe_key: `notice:${index}`, created_at: "2026-11-15T08:00:00Z", ...patch,
 });
 
-function harness(records: Row[], options: { edition?: DashboardEdition; disabled?: boolean; preferenceFailure?: boolean; editionFailure?: boolean; scanFailure?: boolean; unauthorized?: boolean } = {}) {
+function harness(records: Row[], options: { edition?: DashboardEdition; accountingAccess?: boolean; disabled?: boolean; preferenceFailure?: boolean; editionFailure?: boolean; scanFailure?: boolean; unauthorized?: boolean } = {}) {
   const rows = structuredClone(records), calls: Array<{ table: string; start?: number; end?: number }> = [], lookups: string[] = [];
   const db = { from(table: string) {
     assert.ok(["notification_preferences", "notifications"].includes(table));
@@ -45,6 +45,7 @@ function harness(records: Row[], options: { edition?: DashboardEdition; disabled
     "next/server": { NextResponse: { json: Response.json } },
     "@/lib/requireUser": { requireUser: async () => ({ activeUserId: ACCOUNT, errorResponse: options.unauthorized ? Response.json({}, { status: 401 }) : null }) },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
+    "@/lib/accountingAccess": { hasAccountAccountingAccess: async (accountId: string) => { assert.equal(accountId, ACCOUNT); return options.accountingAccess ?? false; } },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async (id: string) => { lookups.push(id); if (options.editionFailure) throw new Error("edition unavailable"); return options.edition ?? "standard"; } },
     "@/lib/notificationWriter": { insertNotificationOnce: () => assert.fail("GET cannot initialize notifications") },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: () => Response.json({ error: "Unavailable" }, { status: 500 }) },
@@ -62,7 +63,7 @@ test("the real feed resolves the active pack, hides old Premium recommendations 
     notice(6, { kind: "onboarding_connect_gmb", cta_url: "/dashboard?panel=gmb" }),
     notice(7, { user_id: "other-account" }), notice(8, { read_at: "2026-11-15T09:00:00Z" }),
   ];
-  for (const edition of ["basic", "standard", "premium", "founder"] as const) {
+  for (const edition of ["basic", "standard", "premium"] as const) {
     const h = harness(records, { edition });
     const { response, body } = await h.get("?limit=50");
     assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
@@ -78,6 +79,19 @@ test("the real feed resolves the active pack, hides old Premium recommendations 
       const mixed = body.items.find((row: Row) => row.kind === "connect_channels");
       assert.equal(mixed.title, "1 canal encore activable"); assert.deepEqual(mixed.meta.missing_channels, ["Facebook"]);
     }
+  }
+});
+
+test("the feed uses the active establishment grant for client documents and ignores a forged query flag", async () => {
+  const record = notice(1, { kind: "accounting_recommendation", cta_url: "/dashboard/factures" });
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    const denied = harness([record], { edition });
+    const hidden = await denied.get("?accountingAccess=1");
+    assert.equal(hidden.response.status, 200); assert.equal(hidden.body.totalCount, 0);
+    const allowed = harness([record], { edition, accountingAccess: true });
+    const visible = await allowed.get();
+    assert.equal(visible.body.totalCount, 1); assert.equal(visible.body.items[0].cta_url, "/dashboard/factures");
+    assert.deepEqual(allowed.rows, [record]);
   }
 });
 

@@ -37,7 +37,7 @@ const chatgptDraft = {
 
 test("ChatGPT Ads est ouvert aux comptes Premium et Founder, avec des gardes indépendantes Active et En pause", () => {
   assert.equal(adsAccessAllowed("premium", false, "openai"), true);
-  assert.equal(adsAccessAllowed("founder", false, "openai"), true);
+  assert.equal(adsAccessAllowed("premium", false, "openai"), true);
   assert.equal(adsAccessAllowed("standard", false, "openai"), false);
   assert.equal(adsAccessAllowed("standard", true, "openai"), true);
   const gate = {

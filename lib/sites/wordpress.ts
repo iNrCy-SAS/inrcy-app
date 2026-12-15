@@ -204,11 +204,15 @@ async function readCollection<T>(session: Session, style: WordPressApiStyle, kin
  * then read one bounded page per collection. No create/update/publish/delete
  * request is implemented by this connector. Caller owns auth and persistence. */
 async function authenticate(session: Session, style: WordPressApiStyle): Promise<Row> {
-  const identityResponse = await get(session, style, "wp/v2/users/me", { context: "edit", _fields: "id,name,roles,capabilities" });
+  // Both independent reads must pass before exposing any capability or content.
+  // Sharing their network wait avoids an extra round trip on every initial read.
+  const [identityResponse, introspection] = await Promise.all([
+    get(session, style, "wp/v2/users/me", { context: "edit", _fields: "id,name,roles,capabilities" }),
+    get(session, style, "wp/v2/users/me/application-passwords/introspect", { _fields: "uuid" }),
+  ]);
   if (identityResponse.status < 200 || identityResponse.status >= 300) throw httpFailure(identityResponse.status);
   const identity = row(identityResponse.data);
   if (!Number.isSafeInteger(identity.id) || Number(identity.id) <= 0) throw new WordPressConnectorError("WP_INVALID_RESPONSE");
-  const introspection = await get(session, style, "wp/v2/users/me/application-passwords/introspect", { _fields: "uuid" });
   if (introspection.status === 401) throw new WordPressConnectorError("WP_AUTH_FAILED");
   if (introspection.status < 200 || introspection.status >= 300
     || typeof row(introspection.data).uuid !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(String(row(introspection.data).uuid))) {

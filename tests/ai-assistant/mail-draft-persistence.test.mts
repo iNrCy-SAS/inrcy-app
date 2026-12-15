@@ -75,7 +75,12 @@ test("the actual mailbox loader captures the row timestamp and changing draft id
     if (ts.isVariableDeclaration(node) && node.name.getText(tree) === "setDraftId") setter = `const ${node.getText(tree)};`;
     ts.forEachChild(node, walk);
   }; walk(tree); assert.ok(open); assert.ok(setter);
-  const state: Row = {}, scope: Row = { useCallback: (fn: unknown) => fn, inrAssistantMailDraftVersion, openWorkflowCampaignDraft: () => false,
+  const commercialSource = readFileSync(new URL("../../lib/inrsend/commercialMailAccess.ts", import.meta.url), "utf8");
+  const commercialTree = ts.createSourceFile("commercialMailAccess.ts", commercialSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const commercialFunction = commercialTree.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "isCommercialMail");
+  assert.ok(commercialFunction);
+  const isCommercialMail = vm.runInNewContext(ts.transpileModule(`(${commercialFunction.getText(commercialTree).replace(/^export /, "")})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText);
+  const state: Row = {}, scope: Row = { accountingAccess: false, isCommercialMail, useCallback: (fn: unknown) => fn, inrAssistantMailDraftVersion, openWorkflowCampaignDraft: () => false,
     inferTrackFromCampaign: () => null, normalizeCampaignAttachments: (value: unknown) => value ?? [], normalizeComposeRecipientHints: (value: unknown) => value ?? [],
     normalizeMailSubject: (value: string) => value, makeComposeSnapshot: JSON.stringify };
   for (const name of ["setSelectedId", "setComposeOpen", "setDraftIdState", "setDraftServerVersion", "setComposeType", "setComposeTemplateKey", "setComposeSourceDocSaveId", "setComposeSourceDocType", "setComposeSourceDocNumber", "setPendingTrack", "setSelectedAccountId", "setTo", "setComposeRecipientHints", "setSubject", "setComposeBody", "setComposeAttachments", "setFiles", "setLastSavedComposeSnapshot"]) scope[name] = (value: unknown) => { state[name] = value; };
@@ -84,6 +89,8 @@ test("the actual mailbox loader captures the row timestamp and changing draft id
   await actual.openItem({ id: DRAFT, source: "send_items", status: "draft", raw: { id: DRAFT, user_id: ACCOUNT, updated_at: VERSION, type: "mail", subject: "Original" } });
   assert.deepEqual(state.setDraftServerVersion, { id: DRAFT, accountId: ACCOUNT, updatedAt: VERSION });
   actual.setDraftId(null); assert.equal(state.setDraftServerVersion, null);
+  await actual.openItem({ id: "restricted-document", source: "send_items", status: "draft", raw: { id: "restricted-document", user_id: ACCOUNT, updated_at: VERSION, type: "devis" } });
+  assert.equal(state.setDraftServerVersion, null, "The loader refuses document drafts without the explicit accounting grant");
   await actual.openItem({ id: DRAFT, source: "send_items", status: "draft", raw: { id: DRAFT, user_id: ACCOUNT, type: "mail" } });
   assert.equal(state.setDraftServerVersion, null);
 });

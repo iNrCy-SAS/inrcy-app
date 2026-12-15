@@ -1,4 +1,4 @@
-export const AI_MEDIA_EDITIONS = ["basic", "standard", "premium", "founder"] as const;
+export const AI_MEDIA_EDITIONS = ["basic", "standard", "premium"] as const;
 export const AI_MEDIA_KINDS = ["image", "video"] as const;
 export const AI_MEDIA_SURFACES = ["booster", "studio"] as const;
 export const AI_MEDIA_VIDEO_MIN_DURATION_SECONDS = 4;
@@ -52,7 +52,6 @@ export const AI_MEDIA_ROLLOVER_CAPS: Readonly<
   basic: Object.freeze({ image: 0, video: 0 }),
   standard: Object.freeze({ image: 70, video: 168 }),
   premium: Object.freeze({ image: 150, video: 480 }),
-  founder: Object.freeze({ image: 70, video: 480 }),
 });
 
 export type AiMediaPlanLimits = Readonly<{
@@ -74,12 +73,6 @@ export const AI_MEDIA_MONTHLY_LIMITS: Readonly<Record<AiMediaEdition, AiMediaPla
     premium: Object.freeze({
       image: 70,
       video: 204,
-      studioEnabled: true,
-      videoMaxDurationSeconds: 30,
-    }),
-    founder: Object.freeze({
-      image: 50,
-      video: 104,
       studioEnabled: true,
       videoMaxDurationSeconds: 30,
     }),

@@ -30,7 +30,7 @@ function evaluate(expression: string, context: Record<string, unknown>): (...arg
 
 /** Executes the actual dashboard callbacks and shared dirty-form guard. The
  * isolated router records destinations without touching a browser or API. */
-function harness(options: { edition?: DashboardEdition; query?: string; agent?: boolean; meta?: boolean } = {}) {
+function harness(options: { edition?: DashboardEdition; query?: string; agent?: boolean; meta?: boolean; accountingAccess?: boolean } = {}) {
   const state = { help: true, dirty: true, channels: false, generator: false, booster: null as string | null, session: 3 };
   const history: { action: string; href: string }[] = [];
   const prompts: Array<(allowed: boolean) => void> = [];
@@ -41,7 +41,7 @@ function harness(options: { edition?: DashboardEdition; query?: string; agent?: 
   const context: Record<string, unknown> = {
     URL, URLSearchParams,
     requestNavigation: (action: () => void) => { const navigation = request(action) as Promise<boolean>; pending.push(navigation); return navigation; },
-    dashboardEdition: options.edition ?? "premium", canAccessInrAgent: options.agent ?? true, metaPilotEnabled: options.meta ?? true,
+    dashboardEdition: options.edition ?? "premium", accountingAccess: options.accountingAccess ?? false, canAccessInrAgent: options.agent ?? true, metaPilotEnabled: options.meta ?? true,
     isDashboardDestinationAllowedForEdition, searchParams, isChannelReleased, isPremiumSocialChannel,
     premiumSocialAccess: (options.edition ?? "premium") === "premium", snapchatAccess: false,
     router: { push: (href: string) => history.push({ action: "push", href }), replace: (href: string) => history.push({ action: "replace", href }) },
@@ -125,6 +125,19 @@ test("manual Contacts help navigates only after accepting the unsaved-change gua
   assert.deepEqual(h.history, [{ action: "push", href: "/dashboard/crm" }]);
   assert.equal(h.state.help, false);
 });
+
+for (const edition of ["basic", "standard", "premium"] as const) {
+  test(`${edition} help requires the establishment accounting grant before leaving a draft for documents`, async () => {
+    const denied = harness({ edition });
+    denied.navigate("/dashboard/devis/new");
+    assert.deepEqual(denied.history, []); assert.equal(denied.prompts.length, 0); assert.equal(denied.state.help, true);
+    const allowed = harness({ edition, accountingAccess: true });
+    allowed.navigate("/dashboard/devis/new");
+    assert.equal(allowed.prompts.length, 1);
+    await allowed.decide(true);
+    assert.deepEqual(allowed.history, [{ action: "push", href: "/dashboard/devis/new" }]);
+  });
+}
 
 test("help rejects Premium-only links before asking a Standard viewer to leave a dirty draft", () => {
   for (const channel of ["bluesky", "snapchat", "dailymotion"]) {

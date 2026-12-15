@@ -17,10 +17,9 @@ test("Business DNA keeps Admin at 16 and the latest migration sets every commerc
   );
 
   assert.match(quota, /DashboardEdition \| "admin"/);
-  assert.match(quota, /value === "founder" \|\| value === "admin"/);
-  assert.match(quota, /params\.edition === "admin"/);
-  assert.match(quota, /error\.code === "business_dna_quota_invalid_edition"/);
-  assert.match(quota, /edition: "founder"/);
+  assert.match(quota, /value === "admin"/);
+  assert.match(quota, /business_dna_quota_invalid_edition/);
+  assert.doesNotMatch(quota, /founder/i);
   assert.match(route, /isAdminUserForAi\(supabase, authUserId\)/);
   assert.match(route, /edition:\s*isAdmin \? "admin" : "standard"/);
   assert.match(route, /const quotaEdition: BusinessDnaAnalysisQuotaEdition = isAdmin \? "admin" : "standard"/);

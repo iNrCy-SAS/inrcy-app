@@ -70,6 +70,8 @@ test("existing contracts, payment recovery, native references and managed accoun
     { native_product_id: "native_product" },
     { billing_provider: "manual" },
     { app_edition: "founder", plan: "Founder" },
+    { plan: "Founder" },
+    { app_edition: "founder" },
     ...["past_due", "unpaid", "paused", "incomplete"].map((status) => ({ status })),
   ]) assert.equal(canStartSubscriptionCheckout({ ...freeStandard, ...change }, "Premium"), false);
 });
