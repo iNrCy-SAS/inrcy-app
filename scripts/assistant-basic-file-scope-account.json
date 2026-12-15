@@ -276,11 +276,11 @@
     ],
     "gateAnchor": "{panel === \"preferences\" && <GeneralPreferencesContent mode=\"drawer\" onUnsavedChange={onUnsavedChange} />}"
   },
-  "app/dashboard/personnalisation/page.tsx": {
+  "app/dashboard/personnalisation/PersonalizationWorkspace.tsx": {
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -304,7 +304,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;",
@@ -323,7 +323,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -332,7 +332,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -341,7 +341,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -383,7 +383,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -392,7 +392,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -401,7 +401,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -410,7 +410,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -419,7 +419,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -437,7 +437,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"
@@ -532,7 +532,7 @@
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
     "gateFiles": [
-      "app/dashboard/personnalisation/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/settings/_components/AiMemoryContent.tsx"
     ],
     "gateAnchor": "const strategyEnabled = true;"

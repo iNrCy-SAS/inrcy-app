@@ -7,17 +7,31 @@ function bad():never{throw new DomainPurchaseError("SITE_DOMAIN_REGISTRATION_NOT
 export function exactRegistrarCart(q:DomainQuoteRow,cart:unknown,item:unknown,configurations:unknown){
  if(!registrationObject(cart)||cart.cartId!==q.cart_id||!Array.isArray(cart.items)||cart.items.length!==1||cart.items[0]!==q.item_id||!registrationObject(item)||item.cartId!==q.cart_id||item.itemId!==q.item_id||item.duration!=="P1Y"
   ||!registrationObject(item.settings)||item.settings.domain!==q.domain||item.settings.quantity!==1||!["default","create-default"].includes(String(item.settings.pricingMode))||!Array.isArray(item.options)||item.options.length
-  ||!Array.isArray(item.configurations)||item.configurations.length!==2||new Set(item.configurations).size!==2||!Array.isArray(configurations)||configurations.length!==2)bad();
+  ||!Array.isArray(item.configurations)||![2,3].includes(item.configurations.length)||new Set(item.configurations).size!==item.configurations.length||!Array.isArray(configurations)||configurations.length!==item.configurations.length)bad();
  const ids=item.configurations;
- const facts=configurations.map(c=>{if(!registrationObject(c)||!ids.includes(c.id)||!['OWNER_CONTACT','OWNER_LEGAL_AGE'].includes(String(c.label))||c.value!==(c.label==='OWNER_CONTACT'?'/me/contact/'+q.contact_id:'true'))bad();return{label:String(c.label),value:String(c.value)};}).sort((a,b)=>a.label.localeCompare(b.label));
- if(new Set(facts.map(v=>v.label)).size!==2)bad();
+ // OVH may insert the domain itself as a third, read-only configuration.
+ const expected=new Map([["OWNER_CONTACT","/me/contact/"+q.contact_id],["OWNER_LEGAL_AGE","true"]]);
+ if(ids.length===3)expected.set("domain",q.domain);
+ const seenIds=new Set<number>();
+ const facts=configurations.map(c=>{
+  if(!registrationObject(c)||typeof c.id!=="number"||!ids.includes(c.id)||seenIds.has(c.id)
+   ||typeof c.label!=="string"||!expected.has(c.label)||c.value!==expected.get(c.label))bad();
+  seenIds.add(c.id);
+  return{label:c.label,value:String(c.value)};
+ }).sort((a,b)=>a.label.localeCompare(b.label));
+ if(new Set(facts.map(v=>v.label)).size!==expected.size)bad();
  return{cartId:q.cart_id,itemId:q.item_id,domain:q.domain,duration:"P1Y",quantity:1,pricingMode:item.settings.pricingMode,options:[],configurations:facts};
 }
 export const registrationCheckoutHash=(v:unknown)=>{if(!registrationObject(v))bad();return domainHash({contracts:v.contracts,details:v.details,prices:v.prices});};
 export function registrationContracts(v:unknown){
  if(!registrationObject(v)||!Array.isArray(v.contracts)||v.contracts.length<1||v.contracts.length>16)bad();
  return v.contracts.map(x=>{if(!registrationObject(x)||typeof x.name!=="string"||!x.name.trim()||x.name.length>255||/[\u0000-\u001f<>]/u.test(x.name)||typeof x.url!=="string"||x.url.length>2048)bad();
-  let url:URL;try{url=new URL(x.url);}catch{bad();}if(url.protocol!=="https:"||url.username||url.password||url.port||url.hash||!["ovh.com","ovhcloud.com"].some(h=>url.hostname===h||url.hostname.endsWith("."+h)))bad();return{name:x.name,url:url.href};});
+  let url:URL;try{url=new URL(x.url);}catch{bad();}
+  const ovhStorage=url.hostname==="storage.gra.cloud.ovh.net"&&!url.search&&/^\/v1\/AUTH_325716a587c64897acbef9a4a4726e38\/contracts\/[A-Za-z0-9._-]+\.pdf$/u.test(url.pathname);
+  const ovhSite=["ovh.com","ovhcloud.com"].some(h=>url.hostname===h||url.hostname.endsWith("."+h));
+  if(url.protocol!=="https:"||url.username||url.password||url.port||url.hash||(!ovhStorage&&!ovhSite))bad();
+  return{name:x.name,url:url.href};
+ });
 }
 export function standardRegistrarOffer(value:unknown){
  if(!Array.isArray(value)||value.length>32)bad();const offers=value.filter(registrationObject),good=offers.filter(o=>o.action==="create"&&o.orderable===true&&o.phase==="ga"&&["default","create-default"].includes(String(o.pricingMode)));

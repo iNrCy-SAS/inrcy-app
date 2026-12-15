@@ -76,6 +76,10 @@ test('WordPress full dashboard uses one compact header, a direct disconnect and 
     await focus.fill('menuisiers');
     await shot('seo');
     await page.getByRole('button',{name:words.wpEdit,exact:true}).click();
+    await frame.locator('[data-inrcy-ready]').first().waitFor();
+    await page.getByRole('button',{name:'Design',exact:true}).click();
+    await page.locator('iframe[data-preview-zoom]').waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/preview')).length,1,'edit and design share the same verified public snapshot');
     await page.getByRole('button',{name:words.workspaceAudit}).click();
     await focus.waitFor();
     assert.equal(await focus.inputValue(),'menuisiers');

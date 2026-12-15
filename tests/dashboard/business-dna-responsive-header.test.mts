@@ -5,15 +5,18 @@ import test from "node:test";
 const read = (relativePath: string) =>
   readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
 
-const page = read("app/dashboard/adn-entreprise/page.tsx");
+const page = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
 const header = read("app/dashboard/_components/DashboardWorkspaceHeader.tsx");
 
-test("ADN opts into the compact two-row header with the official round IA mark and close icon", () => {
-  assert.match(page, /import AiConfigurationIcon from "\.\.\/_components\/AiConfigurationIcon"/);
+test("Site Web opens the shared workspace from its only DNA shortcut on desktop and mobile", () => {
+  const sites = read("app/dashboard/sites/SitesClient.tsx");
   assert.match(page, /<DashboardWorkspaceHeader[\s\S]*?responsiveTwoRow/);
-  assert.match(page, /mobileIcon:\s*\([\s\S]*?<AiConfigurationIcon[\s\S]*?size=\{28\}[\s\S]*?border:\s*"1px solid rgba\(250,204,21,0\.42\)"[\s\S]*?background:\s*"radial-gradient/);
-  assert.match(page, /label:\s*copy\.userMenu\.ai[\s\S]*?mobileBare:\s*true[\s\S]*?mobileIcon:\s*\(/);
-  assert.match(page, /label:\s*copy\.drawer\.close[\s\S]*?mobileIcon:\s*"×"/);
+  assert.match(page, /logoSrc="\/icons\/business-dna\.svg"/);
+  assert.match(page, /mobileIcon:\s*"×"/);
+  assert.equal((sites.match(/<BusinessDnaIcon/g) || []).length, 1);
+  assert.match(sites, /hero\("personalizeApplicationLabel"\).*setPersonalizationOpen\(true\).*<BusinessDnaIcon/);
+  assert.match(sites, /<PersonalizationOverlay startSection="company"/);
+  assert.doesNotMatch(sites, /AiConfigurationIcon|adn-entreprise|configuration-ia|aiSettings|openDna/);
 });
 
 test("the responsive header keeps its small subtitle inside the title block beside the controls", () => {

@@ -44,6 +44,13 @@ for(const engine of[chromium,webkit])test(engine.name()+' admin OVH alerts show 
   await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>innerWidth===390 && document.body.scrollWidth<=innerWidth+1,null,{timeout:3000});assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);
   if(engine===chromium&&process.env.INRCY_ADMIN_DOMAIN_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_ADMIN_DOMAIN_SCREENSHOTS,'admin-domaines-mobile.png')});
   fail=true;await page.getByRole('button',{name:'Rafraîchir les alertes domaines'}).click();await page.getByRole('alert').waitFor();assert.equal(await panel.locator('li').count(),2);
-  fail=false;alerts=[];await page.getByRole('button',{name:'Rafraîchir les alertes domaines'}).click();await panel.waitFor({state:'detached'});assert.equal(calls.length,3);assert.deepEqual(errors,[]);
+  fail=false;alerts=[{...sample,status:'billing_review'}];
+  await page.getByRole('button',{name:'Rafraîchir les alertes domaines'}).click();
+  await panel.getByText('Facturation à vérifier',{exact:true}).waitFor();
+  assert.match(await panel.innerText(),/OVH a déjà livré le domaine/);
+  assert.match(await panel.innerText(),/Abonnement Stripe/);
+  assert.doesNotMatch(await panel.innerText(),/validez-le sur OVHcloud/);
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);
+  alerts=[];await page.getByRole('button',{name:'Rafraîchir les alertes domaines'}).click();await panel.waitFor({state:'detached'});assert.equal(calls.length,4);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

@@ -74,6 +74,11 @@ function rankGuides(query: string, premiumSocialAccess = false, snapchatAccess =
   const exact = visible.find(guide => guide.id === query.trim());
   if (exact) return [{ guide: exact, score: 1000, index: 0 }];
   const normalized = searchQuery(query);
+  const domainTopic = /\b(?:domaines?|ndd|ovh(?:cloud)?|epp|auth[ /-]?info)\b/.test(normalized);
+  const domainGuide = !domainTopic ? null
+    : /\b(?:transfer\w*|migrer|epp|auth(?:[ /-]?info)?|registrar)\b/.test(normalized) ? "site-domain-transfer"
+    : /\b(?:existant\w*|possede|deja|dns|txt|aaaa|raccord\w*|connect\w*|reli\w*|certificat|https)\b/.test(normalized) ? "site-domain-existing"
+    : /\b(?:nom|ndd|achet\w*|achat|commande\w*|paiement|mensualite|renouvel\w*|titulaire|disponib\w*|reserv\w*)\b/.test(normalized) ? "site-domain-included" : null;
   const tokens = normalized.split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !STOP.has(token));
   const mediaGeneration = /\b(?:generer|genere|generation|generate|generating)\b(?:(?!\b(?:post|publication|contenu|texte|legende|caption|content)\b)[^.!?;]){0,50}\b(?:image|videos?|medias?|visuels?|pictures?|photos?)\b/.test(normalized);
   const publicationGeneration = /\b(?:generer|genere|generation|generate|generating)\b(?:(?!\b(?:image|video|media|visuel|picture|photo)\b)[^.!?;]){0,50}\b(?:post|publication|caption)\b/.test(normalized);
@@ -91,6 +96,7 @@ function rankGuides(query: string, premiumSocialAccess = false, snapchatAccess =
     const interfaceLanguage = /\blangue\b/.test(normalized) && !writingLanguage;
     const receivedMail = /mail|email|message|messagerie/.test(normalized) && /recu|recep|repondre|inbox|received/.test(normalized);
     const score = (isReviewsQuery(query) && guide.id === "reputation" ? 200 : 0)
+      + (guide.id === domainGuide ? 300 : 0)
       + (mediaGeneration && guide.id === "studio-create" ? 220 : 0)
       + (publicationGeneration && guide.id === "booster" ? 220 : 0)
       + (subscriptionInvoice && guide.id === "subscription-cancel-invoices" ? 250 : 0)

@@ -355,6 +355,6 @@ export default function BusinessDnaAnalysisScheduleModal({ open, onClose, onOpen
         )}
       </section>
     </div>,
-    document.body,
+    document.querySelector("[data-personalization-overlay]") ?? document.body,
   );
 }

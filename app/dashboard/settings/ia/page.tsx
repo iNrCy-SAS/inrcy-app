@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function IaSettingsPage() {
-  redirect("/dashboard?panel=ia&panelSource=settings");
+export default function PersonalizationRedirect() {
+  redirect("/dashboard/personnalisation?section=communication");
 }

@@ -61,32 +61,31 @@ test("Business DNA strategy is available to Standard and Premium generations", (
   assert.match(configurationUi, /contentLengthPremiumPillStyle/);
 });
 
-test("profile is embedded in Business DNA while AI settings remains a dedicated tool", () => {
+test("company and communication share one personalization workspace", () => {
   const menu = read("app/dashboard/_components/DashboardTopbar.tsx");
   const drawer = read("app/dashboard/_components/DashboardSettingsDrawerContent.tsx");
   const routing = read("app/dashboard/_hooks/useDashboardPanelRouting.ts");
-  const dnaPage = read("app/dashboard/adn-entreprise/page.tsx");
+  const dnaPage = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
   const profilePage = read("app/dashboard/mon-profil/page.tsx");
   const configurationPage = read("app/dashboard/configuration-ia/page.tsx");
   const profile = read("app/dashboard/settings/_components/AiMemoryContent.tsx");
   const configuration = read("app/dashboard/settings/_components/AiConfigurationContent.tsx");
 
   assert.doesNotMatch(menu, /openPanel\("ai_memory"\)/);
-  assert.match(read("lib/mobileShortcutPolicy.ts"), /id: "business_dna", href: "\/dashboard\/adn-entreprise"/);
+  assert.match(read("lib/mobileShortcutPolicy.ts"), /id: "personalization", href: "\/dashboard\/personnalisation\?section=company"/);
   assert.doesNotMatch(drawer, /panel === "ai_memory"/);
   assert.match(routing, /name === "ai_memory" \|\| name === "ia"/);
-  assert.match(routing, /"\/dashboard\/adn-entreprise"/);
-  assert.match(routing, /"\/dashboard\/configuration-ia"/);
-  assert.match(dnaPage, /data-business-dna-page/);
+  assert.match(routing, /personnalisation\?section=company/);
+  assert.match(routing, /personnalisation\?section=communication/);
+  assert.match(dnaPage, /data-personalization-page/);
   assert.match(dnaPage, /<AiMemoryContent/);
   assert.match(dnaPage, /business-dna\.svg/);
-  assert.match(profilePage, /redirect\(`\/dashboard\/adn-entreprise\?tab=\$\{tab\}`\)/);
+  assert.match(profilePage, /personnalisation\?section=company&tab=/);
   assert.match(dnaPage, /"profile"/);
   assert.match(dnaPage, /"activity"/);
-  assert.match(configurationPage, /data-ai-configuration-page/);
-  assert.match(configurationPage, /<AiConfigurationIcon/);
-  assert.doesNotMatch(configurationPage, /ai-configuration\.svg/);
-  assert.match(configurationPage, /<AiConfigurationContent/);
+  assert.match(configurationPage, /personnalisation\?section=communication/);
+  assert.doesNotMatch(configurationPage, /AiConfigurationIcon|AiConfigurationContent/);
+  assert.match(dnaPage, /<AiConfigurationContent/);
   assert.doesNotMatch(profile, /onOpenAiMemory/);
   assert.match(read("app/dashboard/settings/_components/AiMemoryContent.tsx"), /data-ai-memory-tab="profile"/);
   assert.match(read("app/dashboard/settings/_components/AiMemoryContent.tsx"), /data-ai-memory-tab="activity-foundation"/);
@@ -109,15 +108,17 @@ test("the two length controls cover the requested channel families", () => {
 });
 
 test("Business DNA and AI settings protect unsaved work while the legacy profile route only redirects", () => {
-  const dnaPage = read("app/dashboard/adn-entreprise/page.tsx");
+  const dnaPage = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
   const profilePage = read("app/dashboard/mon-profil/page.tsx");
   const configurationPage = read("app/dashboard/configuration-ia/page.tsx");
   const dashboard = read("app/dashboard/DashboardClient.tsx");
-  for (const page of [dnaPage, configurationPage]) {
-    assert.match(page, /useUnsavedExitGuard/);
-    assert.match(page, /shouldBlock: hasUnsavedChanges/);
-    assert.match(page, /requestNavigation/);
-    assert.match(page, /onUnsavedChange=\{setHasUnsavedChanges\}/);
+  assert.match(dnaPage, /useUnsavedExitGuard/);
+  assert.match(dnaPage, /shouldBlock: companyDirty \|\| communicationDirty \|\| voiceBusy/);
+  assert.match(dnaPage, /onUnsavedChange=\{setCompanyDirty\}/);
+  assert.match(dnaPage, /onUnsavedChange=\{setCommunicationDirty\}/);
+  for (const legacy of [read("app/dashboard/adn-entreprise/page.tsx"), configurationPage]) {
+    assert.match(legacy, /redirect\([\s\S]*?personnalisation/);
+    assert.doesNotMatch(legacy, /AiMemoryContent|AiConfigurationContent|useUnsavedExitGuard/);
   }
   assert.doesNotMatch(profilePage, /useUnsavedExitGuard/);
   assert.match(profilePage, /redirect\(/);

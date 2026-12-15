@@ -61,7 +61,10 @@ export async function requireSiteAccess(request: Request, adminOnly = false): Pr
   const path = new URL(request.url).pathname;
   const pilot = await isSiteAdminPilotIdentityAllowed(accountId, actorId);
   const professionalRoute = path === "/api/sites/workspace-path" || path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
-    || professionalSiteCreationEnabled() && (creationPaths.has(path) || publicationPaths.has(path) && siteProfessionalPublicationEnabled());
+    || professionalSiteCreationEnabled() && (creationPaths.has(path) || publicationPaths.has(path) && siteProfessionalPublicationEnabled()
+      // Registration also serves order tracking. Its service separately gates new purchases.
+      || (path === "/api/sites/direct/domains" || path === "/api/sites/direct/domains/registration")
+        && (await import("./siteProfessionalDomains")).siteProfessionalDomainsEnabled());
   if (!pilot && (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal))) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   const access = {accountId, actorId, canManageInfrastructure:pilot};
   if (request.method === "GET" && (path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/"))) {

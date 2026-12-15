@@ -5,7 +5,8 @@ import {confirmInrcy} from "@/lib/inrcyDialog";
 import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import type {SeoDraft} from "./WordPressSeo";
-import {requestSiteJson,siteRequestErrorCode} from "./siteConnectionClient";
+import {siteRequestErrorCode} from "./siteConnectionClient";
+import {requestWordPressJson} from "./wordPressReads";
 import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
 import css from "./WordPressRankMath.module.css";
 
@@ -35,12 +36,12 @@ export default function WordPressRankMath(props:Props){
    if(!alive.current||pending.signal.aborted)return;
    const base={connectionId:props.connection.id,connectionVersion:props.connection.version,kind:page.kind,contentId:page.id,revision:page.revision,seoRevision:active.revision,operation};
    if(operation==="suggest"){
-    const result=await requestSiteJson<{title:string;description:string}>("/api/sites/wordpress/rank-math",props.accountId,pending.signal,"POST",{...base,requestId:crypto.randomUUID(),locale,focus:props.focus.trim().slice(0,120)});
+    const result=await requestWordPressJson<{title:string;description:string}>("/api/sites/wordpress/rank-math",props.accountId,pending.signal,"POST",{...base,requestId:crypto.randomUUID(),locale,focus:props.focus.trim().slice(0,120)});
     if(!alive.current||pending.signal.aborted)return;
     if(!validRankMathPair(result))throw Error("INVALID_PAIR");
     props.onDraftChange({revision:page.revision,title:result.title,description:result.description});props.onSpent();setMessage("suggested");
    }else{
-    const result=await requestSiteJson<{rankMath:State}>("/api/sites/wordpress/rank-math",props.accountId,pending.signal,"POST",{...base,confirm:true,...(operation==="apply"?{title:draft.title,description:draft.description}:{})});
+    const result=await requestWordPressJson<{rankMath:State}>("/api/sites/wordpress/rank-math",props.accountId,pending.signal,"POST",{...base,confirm:true,...(operation==="apply"?{title:draft.title,description:draft.description}:{})});
     if(!alive.current||pending.signal.aborted)return;
     if(!validState(result.rankMath)||result.rankMath.revision===active.revision||operation==="apply"&&(result.rankMath.title!==draft.title||result.rankMath.description!==draft.description)){setUncertain(true);return;}
     props.onWritten(result.rankMath);setMessage("saved");await props.onRefresh();

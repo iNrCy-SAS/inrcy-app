@@ -29,9 +29,15 @@
  .page[data-analysis-view="true"] :global([data-business-dna-channel-analysis]) { height:100% !important; min-height:0 !important; }
 }
 @media (min-width:1101px) {
+ /* The desktop workspace has no mobile dock to reserve space for. */
+ .page[data-personalization-page] { padding-block:12px max(12px,var(--inrcy-safe-area-bottom,0px)) !important; }
  .page > :global([data-dashboard-workspace-header]) { grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr) !important; }
  .page :global([data-dashboard-workspace-navigation]) { width:100%; justify-self:center; }
  .page > :global([data-dashboard-workspace-header]) > nav { justify-self:end; }
+}
+@media (min-width:1101px) and (max-height:850px) {
+ .page:not([data-analysis-view]) > :global([data-dashboard-workspace-header]) { padding-block:7px !important; margin-bottom:10px !important; }
+ .page:not([data-analysis-view]) > .content { gap:10px; }
 }
 @media (max-width:1100px) { .sectionButton { min-height:36px; font-size:12px; } }
 @media (max-width:650px) { .sections { gap:3px; padding:4px; } .sectionButton { padding:7px 5px; min-height:35px; font-size:11px; } .subsections button { flex-basis:calc(50% - 6px); font-size:12px; } }

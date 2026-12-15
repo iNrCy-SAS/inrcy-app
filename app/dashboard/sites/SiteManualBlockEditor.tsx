@@ -14,6 +14,7 @@ type Props = {
   heading: string;
   longForm: boolean;
   busy: boolean;
+  onDirtyChange?: (dirty:boolean)=>void;
   onSave: (fields: Pick<SiteGeneratedSection, "title" | "body" | "items" | "cta">) => Promise<boolean>;
 };
 
@@ -24,14 +25,14 @@ const destinations = {
   booking: "creationOption_book",
 } as const;
 
-export default function SiteManualBlockEditor({ section, heading, longForm, busy, onSave,canvas,selector,source,onCommand,canUp,canDown,canAdd,canRemove,canColor }: Props) {
+export default function SiteManualBlockEditor({ section, heading, longForm, busy, onSave,onDirtyChange,canvas,selector,source,onCommand,canUp,canDown,canAdd,canRemove,canColor }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const [title, setTitle] = useState(heading);
   const [body, setBody] = useState(section.body);
   const [items, setItems] = useState(section.items.join("\n"));
   const [label, setLabel] = useState(section.cta?.label ?? "");
   const [action, setAction] = useState<SiteGeneratedCtaAction>(section.cta?.action ?? "contact");
-  const [status, setStatus] = useState<"working" | "error" | null>(null);
+  const [status, setStatus] = useState<"working" | "error" | "saved" | null>(null);
   const lines = items.split("\n").map(line => line.trim()).filter(Boolean);
   const valid = title.length<=120 && label.length<=60 && body.length<=(longForm?SITE_LONG_FORM_SECTION_LIMITS.body:1200) && title.trim().length > 0 && lines.length <= 6 && lines.every(line => line.length <= (longForm ? SITE_LONG_FORM_SECTION_LIMITS.item : 180));
   const changed = title !== heading || body !== section.body || items !== section.items.join("\n") || label !== (section.cta?.label ?? "") || Boolean(label.trim() && action !== section.cta?.action);
@@ -90,15 +91,20 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
   });
   const [change,setChange]=useState<"color"|"remove"|"add"|null>(null);
   const [newTitle,setNewTitle]=useState(""), [newBody,setNewBody]=useState("");
+  const pending=changed&&status!=="saved" || change==="add"&&Boolean(newTitle.trim()||newBody.trim());
+  useLayoutEffect(()=>{
+    onDirtyChange?.(pending);
+    return ()=>onDirtyChange?.(false);
+  },[pending,onDirtyChange]);
   const [shade,setShade]=useState("#3745bd");
   const [colorTarget,setColorTarget]=useState<"headingColor"|"bodyColor"|"ctaColor"|"background">("headingColor");
   const exec=async (op:SectionCommand)=>{
     if(!onCommand || changed || busy || status==="working")return;
     setStatus("working");
-    try{const saved=await onCommand(op);setStatus(saved?null:"error");if(saved)setChange(null);}
+    try{const saved=await onCommand(op);setStatus(saved?null:"error");if(saved){setChange(null);setNewTitle("");setNewBody("");}}
     catch{setStatus("error");}
   };
-  return <fieldset className={css.manualFields} disabled={busy || status === "working"} onChange={() => setStatus(null)}>
+  return <fieldset className={css.manualFields} data-unsaved={pending||undefined} disabled={busy || status === "working"} onChange={() => setStatus(null)}>
     {onCommand && <div className={css.sectionTools}>
       <button type="button" disabled={changed || !canAdd} title={canAdd?t("wpAnotherBlock"):t("wpSectionLimit")} aria-pressed={change==="add"} onClick={()=>setChange(change==="add"?null:"add")}>＋ {t("wpAddBlock")}</button>
       {canColor && <button type="button" disabled={changed} aria-pressed={change==="color"} onClick={()=>setChange(change==="color"?null:"color")}>{t("wpColor")}</button>}
@@ -129,11 +135,11 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
       <label>{t("siteManualActionLink")}<select value={action} onChange={event => setAction(event.target.value as SiteGeneratedCtaAction)}>{(Object.keys(destinations) as SiteGeneratedCtaAction[]).map(key => <option key={key} value={key}>{t(destinations[key])}</option>)}</select></label>
     </details>
     {status === "error" && <p role="alert">{t("workspaceErrorContent")}</p>}
-    <button type="button" className={css.primary} disabled={!changed || !valid} onClick={async () => {
+    <button type="button" className={css.primary} disabled={!changed || !valid || status==="saved"} onClick={async () => {
       setStatus("working");
       try {
         const saved = await onSave({title:title.trim(), body, items:lines, cta:label.trim() ? {label:label.trim(),action} : null});
-        setStatus(saved ? null : "error");
+        setStatus(saved ? "saved" : "error");
       } catch {
         setStatus("error");
       }

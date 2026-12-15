@@ -12,12 +12,13 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 const require = createRequire(import.meta.url);
 const dashboardMessages = JSON.parse(read("messages/fr-FR/dashboard.json"));
 const shellMessages = JSON.parse(read("messages/fr-FR/shell.json"));
-const localeMessages = new Map([["fr-FR", { dashboard: dashboardMessages, shell: shellMessages, agent: JSON.parse(read("messages/fr-FR/agent.json")) }]]);
+const localeMessages = new Map([["fr-FR", { dashboard: dashboardMessages, shell: shellMessages, agent: JSON.parse(read("messages/fr-FR/agent.json")), settings: JSON.parse(read("messages/fr-FR/settings.json")) }]]);
 function messagesFor(locale: string) {
   if (!localeMessages.has(locale)) localeMessages.set(locale, {
     dashboard: JSON.parse(read(`messages/${locale}/dashboard.json`)),
     shell: JSON.parse(read(`messages/${locale}/shell.json`)),
     agent: JSON.parse(read(`messages/${locale}/agent.json`)),
+    settings: JSON.parse(read(`messages/${locale}/settings.json`)),
   });
   return localeMessages.get(locale)!;
 }
@@ -423,7 +424,7 @@ test("Standard Send opens publication history only without any settings control 
   }
 });
 
-test("Basic and Standard keep all Premium tools disabled and open only the offer through the section lock", () => {
+test("Basic and Standard keep Premium tools locked and open the offer from Sites or the section lock", () => {
   for (const variant of [...basicVariants, variants[0], { edition: "standard" as const }]) {
     const view = harness({ ...variant, query: "action=campaigns", props: { adsPilotEnabled: true } });
     view.render();
@@ -431,8 +432,8 @@ test("Basic and Standard keep all Premium tools disabled and open only the offer
     const tree = view.render().tree;
     const premium = find(tree, node => node.props["data-dashboard-premium-tools"] === "true");
     assert.equal(premium.type, "fieldset");
-    assert.equal(premium.props.disabled, true);
-    for (const name of ["adsCard", "calendarCard", "siteCard", "campaignCard"]) {
+    assert.ok(!premium.props.disabled);
+    for (const name of ["adsCard", "calendarCard", "campaignCard"]) {
       const button = action(premium, name);
       assert.equal(button.props.disabled, true, name);
       assert.doesNotMatch(content(button), /Premium/);
@@ -447,8 +448,11 @@ test("Basic and Standard keep all Premium tools disabled and open only the offer
     assert.deepEqual(view.calls.panels, []);
     const unlock = find(tree, node => node.props["data-testid"] === "dashboard-premium-unlock");
     assert.equal(unlock.props["aria-label"], dashboardMessages.helpCenter.viewOffers);
-    assert.equal(elements(premium).includes(unlock), false, "the offer button is outside the disabled group");
-    click(unlock);
+    const sites = action(premium, "siteCard");
+    assert.equal(sites.props.disabled, false);
+    assert.match(content(sites), /Premium/);
+    assert.equal(elements(premium).includes(unlock), false, "the section lock stays outside the cards");
+    click(sites);
     click(unlock);
     assert.deepEqual(view.calls.panels, ["abonnement"]);
     assert.deepEqual(view.calls.begun, ["panel:abonnement"]);
@@ -636,8 +640,10 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
   for (const options of [{ edition: "standard" as const, props: { standardMode: false } }, { edition: "founder" as const, adapter: true }]) {
     const view = harness(options);
     const tree = view.render().tree;
-    assert.equal(action(tree, "siteCard").props.disabled, true);
-    click(find(tree, (node) => node.props["data-testid"] === "dashboard-premium-unlock"));
+    const sites = action(tree, "siteCard");
+    assert.equal(sites.props.disabled, false);
+    assert.match(content(sites), /Premium/);
+    click(sites);
     assert.deepEqual(view.calls.panels, ["abonnement"]);
     assert.deepEqual(view.calls.routes, []);
   }

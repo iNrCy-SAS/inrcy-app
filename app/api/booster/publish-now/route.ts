@@ -736,8 +736,8 @@ async function publishNowHandler(req: Request) {
     if (snapchatAccess && body.snapchatMode != null && !["story", "spotlight"].includes(String(body.snapchatMode))) {
       return NextResponse.json({ ok: false, code: "snapchat_invalid_mode", retryable: false }, { status: 400 });
     }
-    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && snapchatAccess) || ch === "dailymotion");
-    if (premiumSelected.length && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, [], actorAuthUserId)) {
+    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && snapchatAccess) || (ch === "dailymotion" && isChannelReleased(ch)));
+    if (premiumSelected.length && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, premiumSelected, actorAuthUserId)) {
       const denied = { ok: false, source: "server_preflight", code: "premium_social_required", error: "Un abonnement Premium actif est requis pour ce canal.", retryable: false };
       if (premiumSelected.length === selected.length && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
       for (const channel of premiumSelected) clientPreflightFailuresByChannel[channel] = denied;

@@ -218,6 +218,7 @@
 }
 .usageStatus { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; max-width:100%; color:#cee7fa; font:600 13px/1.45 system-ui,sans-serif; }
 .usageStatus p { margin:0; }
+.quick button.rechargeLink { border:0; padding:3px; font:inherit; background:none; color:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 /* The initial creator shares the compact iNrCy workspace rhythm. These rules
    are scoped to preparation and never alter generation or published results. */
 .quick[data-site-preparation] {--preparation-line:var(--site-rim,#94a5d340);gap:14px;padding:16px;border-radius:16px;background:linear-gradient(125deg,#697bfb0c,transparent 58%),var(--site-glass,#111c34);}
@@ -435,3 +436,43 @@
 .registrationPage {width:100%;height:100%;min-height:0;min-width:0;overflow:auto;color:var(--inrcy-theme-text-primary,#eef4ff);}
 .registrationPage,.registrationPage * {box-sizing:border-box;}
 .registrationPage[hidden]{display:none;}
+
+.domainDialog {
+  position:fixed; inset:0; margin:auto; width:100%; height:100dvh;
+  max-width:none; max-height:none; min-width:0; border:0;
+  padding:clamp(12px,2vw,28px); overflow:auto; overscroll-behavior:contain;
+  color:var(--inrcy-theme-text-primary,#eef4ff);
+  background:radial-gradient(ellipse at 0 0,#197bca29,transparent 58%),radial-gradient(ellipse at 100% 30%,#9258ed1c,transparent 60%),var(--inrcy-theme-background,#0b1429);
+}
+.domainDialog,.domainDialog * { box-sizing:border-box; }
+.domainDialog[open] { display:flex; flex-direction:column; gap:12px; }
+.domainDialog::backdrop {background:#080e1f;}
+.domainDialog > [data-domain-selection] { flex:1 1 0; min-height: min(460px,80dvh); }
+.domainDialog > [data-domain-registration] {margin:auto; width:100%;}
+.domainDialog .progress {margin:auto;}
+.domainReview {display:flex;flex-direction:column;flex:1;gap:26px;}
+.domainReview header {display:flex;justify-content:space-between;align-items:center;gap:14px;padding-block:0 16px;border-bottom:1px solid var(--site-rim,#98adc642)}
+.domainReview h2,.domainCard h3,.domainCard p,.domainError {margin:0;overflow-wrap:anywhere;}
+.domainReview h2 {font-size:clamp(19px,2vw,28px)}
+.domainCard {display:grid;min-width:0;gap:20px;margin:auto;width:min(100%,760px);padding:clamp(18px,3vw,40px);border:1px solid var(--site-rim,#98adc65c);border-radius:20px;background:var(--site-glass,#13213ae0);}
+.domainCard>small,.domainCard>p,.domainCard .domainStatus>p {font-size:15px;line-height:1.55;color:var(--inrcy-theme-text-muted,#bdcae2)}
+.domainCard h3 {font-size:clamp(22px,3vw,32px);line-height:1.2}
+.domainDialog .domainStatus {padding:0;margin:0;display:grid;gap:16px;border:0;background:transparent;text-align:left;width:100%;overflow-wrap:anywhere;}
+.domainDialog .domainStatus>strong {font-size:21px;}
+.domainDialog .domainRecords,.domainDialog .domainRecords code,.domainDialog .domainRecords button {font-size:14px;line-height:1.5;}
+.domainDialog .domainRecords button {min-height:42px;padding:8px 14px;}
+.domainDialog .domainRecords dl {grid-template-columns: minmax(64px,auto) minmax(0,1fr);align-items:center;gap:12px;}
+.domainDialog .domainRecords dd {align-items:center;}
+.domainDialog .domainRecords summary {cursor:pointer;font-weight:700;margin-bottom:12px;}
+.domainActions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:8px;}
+.domainDialog .primary,.domainDialog .secondary,.technicalChoice {min-height:46px;max-width:100%;font-size:15px;overflow-wrap:anywhere;}
+.technicalChoice {align-self:center;background:transparent;border:0;color:var(--site-accent-text,#c5d8ff);text-decoration:underline;text-underline-offset:4px;padding:8px 16px;cursor:pointer;}
+.domainError {padding:12px;color:var(--inrcy-theme-text-primary,#eef4ff);background:#c64f562e;border:1px solid #e97c7e77;border-radius:12px;}
+@media(max-width:600px){
+  .domainDialog {padding:10px 10px max(10px,env(safe-area-inset-bottom));gap:8px;}
+  .domainActions {display:grid;grid-template-columns:minmax(0,1fr);}
+  .domainDialog .domainRecords dl {grid-template-columns:minmax(0,1fr);gap:8px;}
+  .domainDialog .domainRecords dd {flex-direction:column;align-items:stretch;}
+  .domainReview header .secondary {flex-shrink:0;}
+  .domainCard {grid-template-columns:minmax(0,1fr);}
+}

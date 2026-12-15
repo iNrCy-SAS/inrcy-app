@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const str = (value: unknown) => typeof value === "string" ? value : "";
 const object = (properties: Record<string, JSONSchema7>): JSONSchema7 => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-const link = { label: "ADN de l’entreprise", href: "/dashboard/adn-entreprise" };
+const link = { label: "Analyse", href: "/dashboard/personnalisation?section=analysis" };
 function fields(value: unknown, keys: string[]) { const input = row(value); if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) throw new Error("Paramètres invalides."); return input; }
 const project = (document: Row) => ({ id: str(document.id), name: str(document.name).slice(0, 180), mimeType: str(document.mimeType), size: typeof document.size === "number" ? document.size : null, status: str(document.status), createdAt: str(document.createdAt) });
 export function createInrAssistantBusinessDnaSourceTools(options: { request: Request; accountId: string; actorUserId: string; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {

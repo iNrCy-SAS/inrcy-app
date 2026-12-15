@@ -71,51 +71,36 @@
     ]
   },
   {
-    "id": "basic.media.0004",
-    "label": "Configuration IA",
-    "domain": "studio",
-    "sourceFiles": [
-      "app/dashboard/_components/DashboardBoosterModalLayer.tsx"
-    ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                className={`${styles.secondaryBtn} ${styles.aiHeaderBtn}`}\n                onClick={() => window.dispatchEvent(new CustomEvent(\"inrcy:open-ai-configuration\"))}\n                title={i18nT(\"configuration_ia_f620c8d8\")}\n                aria-label={i18nT(\"configuration_ia_f620c8d8\")}\n              >\n                <AiConfigurationIcon size={22} />\n              </button>",
-    "capabilityId": "publication.prepare",
-    "toolNames": [
-      "preparePublication",
-      "editPublication"
-    ],
-    "mode": "form",
-    "notes": "Création/édition du brouillon natif, texte et canaux explicites, champs omis conservés. L’équivalent serveur n’atteste pas le déplacement visuel entre champs du wizard. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : mode === \"publish\".",
-    "testFiles": [
-      "tests/ai-assistant/publication-tools.test.mts"
-    ],
-    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
-    "coverageStatus": "server_equivalent",
-    "controlIds": [
-      "app/dashboard/_components/DashboardBoosterModalLayer.tsx#button:2386402a6ade9b46:1"
-    ]
-  },
-  {
     "id": "basic.media.0005",
-    "label": "Action button",
+    "label": "Personnaliser — Ma communication",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/DashboardBoosterModalLayer.tsx"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                className={`${styles.secondaryBtn} ${styles.aiHeaderBtn} ${styles.dnaHeaderBtn}`}\n                onClick={() => void openBusinessDna()}\n                title={dashboardT(\"aiMemory.openTitle\")}\n                aria-label={dashboardT(\"aiMemory.openTitle\")}\n              >\n                <BusinessDnaIcon size={32} />\n              </button>",
-    "capabilityId": "publication.options",
+    "sourceAnchor": "<button\n                type=\"button\"\n                className={`${styles.secondaryBtn} ${styles.aiHeaderBtn} ${styles.dnaHeaderBtn}`}\n                onClick={() => window.dispatchEvent(new CustomEvent(\"inrcy:open-personalization\"))}\n                aria-haspopup=\"dialog\"\n                title={dashboardT(\"personalization.title\")}\n                aria-label={dashboardT(\"personalization.title\")}\n              >\n                <BusinessDnaIcon size={32} />\n              </button>",
+    "capabilityId": "navigation.screen",
     "toolNames": [
-      "readPublicationOptions",
-      "preparePublication"
+      "navigateApplication"
     ],
-    "mode": "form",
-    "notes": "Options natives par publication et canal : choix de ressources réellement listées, placements/musique/tableaux et médias compatibles ; garde les autres options. Aucun effet sur les préférences globales. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : mode === \"publish\".",
+    "mode": "navigate",
+    "notes": "En mode publication, le bouton ADN ouvre Personnaliser sur Ma communication et laisse le brouillon Booster monté. La navigation assistée vise le même onglet. Elle ne modifie aucun réglage et ne certifie pas l’ouverture de la surcouche locale.",
     "testFiles": [
-      "tests/ai-assistant/publication-tools.test.mts"
+      "tests/ai-assistant/ui-tools.test.mts"
     ],
-    "testAnchor": "native Booster options survive draft and actual dispatch, with owned channel-specific images",
-    "coverageStatus": "server_equivalent",
+    "testAnchor": "navigation validates current instruction and active account before emitting a UI command",
+    "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/DashboardBoosterModalLayer.tsx#button:f70eb874fddf499f:1"
+      "app/dashboard/_components/DashboardBoosterModalLayer.tsx#button:ceb3a16c45392544:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-ai-configuration-workspace.test.mts",
+        "testAnchor": "Booster and every composer use the same full-screen personalization workspace"
+      },
+      {
+        "file": "tests/ai-assistant/message-content.test.mts",
+        "testAnchor": "saved paths, code-formatted paths and technical link labels become public tool names"
+      }
     ]
   },
   {
@@ -8879,54 +8864,6 @@
     ]
   },
   {
-    "id": "basic.media.0368",
-    "label": "Action button",
-    "domain": "publication",
-    "sourceFiles": [
-      "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx"
-    ],
-    "sourceAnchor": "<button\n            type=\"button\"\n            onClick={openBusinessDna}\n            disabled={voiceBusy}\n            aria-label={memoryT(\"title\")}\n            title={memoryT(\"title\")}\n            style={{ display: \"inline-flex\", alignItems: \"center\", gap: 8, minHeight: 42, padding: isMobile ? 8 : \"8px 12px\", borderRadius: 13, border: \"1px solid rgba(192,160,255,0.42)\", background: \"rgba(139,92,246,0.18)\", color: \"var(--inrcy-theme-text-primary, white)\", fontWeight: 750, cursor: \"pointer\" }}\n          >\n            <BusinessDnaIcon size={26} />\n            {!isMobile ? memoryT(\"title\") : null}\n          </button>",
-    "capabilityId": "publication.prepare",
-    "toolNames": [
-      "preparePublication",
-      "editPublication"
-    ],
-    "mode": "form",
-    "notes": "Création/édition du brouillon natif, texte et canaux explicites, champs omis conservés. L’équivalent serveur n’atteste pas le déplacement visuel entre champs du wizard. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel.",
-    "testFiles": [
-      "tests/ai-assistant/publication-tools.test.mts"
-    ],
-    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
-    "coverageStatus": "server_equivalent",
-    "controlIds": [
-      "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx#button:e7511d0fac0820aa:1"
-    ]
-  },
-  {
-    "id": "basic.media.0369",
-    "label": "Fermer",
-    "domain": "publication",
-    "sourceFiles": [
-      "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx"
-    ],
-    "sourceAnchor": "<button\n            type=\"button\"\n            onClick={() => void confirmExit()}\n            style={{\n              border: \"1px solid rgba(148,183,255,0.34)\",\n              background: \"linear-gradient(135deg, rgba(56,189,248,0.13), rgba(139,92,246,0.22))\",\n              color: \"var(--inrcy-theme-text-primary, white)\",\n              boxShadow: \"0 4px 18px rgba(53,74,143,0.18), inset 0 1px 0 rgba(255,255,255,0.14)\",\n              borderRadius: 13,\n              minHeight: 42,\n              padding: isMobile ? \"8px 12px\" : \"10px 18px\",\n              fontWeight: 750,\n              cursor: \"pointer\",\n              flexShrink: 0,\n            }}\n          >\n            {i18nT(\"fermer_5ab4ec64\")} {\" \"}\n          </button>",
-    "capabilityId": "publication.prepare",
-    "toolNames": [
-      "preparePublication",
-      "editPublication"
-    ],
-    "mode": "form",
-    "notes": "Création/édition du brouillon natif, texte et canaux explicites, champs omis conservés. L’équivalent serveur n’atteste pas le déplacement visuel entre champs du wizard. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel.",
-    "testFiles": [
-      "tests/ai-assistant/publication-tools.test.mts"
-    ],
-    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
-    "coverageStatus": "server_equivalent",
-    "controlIds": [
-      "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx#button:228aebeb21f07efc:1"
-    ]
-  },
-  {
     "id": "basic.media.0370",
     "label": "Renseigner checkbox",
     "domain": "publication",
@@ -12917,25 +12854,35 @@
   },
   {
     "id": "basic.media.0551",
-    "label": "Ouvrir la Configuration IA",
+    "label": "Personnaliser — Ma communication",
     "domain": "reputation",
     "sourceFiles": [
       "app/dashboard/e-reputation/EReputationReviewsClient.tsx"
     ],
-    "sourceAnchor": "<button\n                        type=\"button\"\n                        className={`${styles.aiChip} ${styles.aiChipButton}`}\n                        onClick={() => setAiConfigurationOpen(true)}\n                        aria-label={i18nT(\"ouvrir_la_configuration_ia_a4ecd6d4\")}\n                        title={i18nT(\"configuration_ia_f620c8d8\")}\n                      >\n                        <AiConfigurationIcon size={18} />\n                      </button>",
-    "capabilityId": "business.write",
+    "sourceAnchor": "<button\n                        type=\"button\"\n                        className={`${styles.aiChip} ${styles.aiChipButton}`}\n                        onClick={() => setPersonalizationOpen(true)}\n                        aria-haspopup=\"dialog\"\n                        aria-label={personalizeT(\"title\")}\n                        title={personalizeT(\"title\")}\n                      >\n                        <BusinessDnaIcon size={24} />\n                      </button>",
+    "capabilityId": "navigation.screen",
     "toolNames": [
-      "updateAiConfiguration"
+      "navigateApplication"
     ],
-    "mode": "form",
-    "notes": "La configuration IA native est distincte de la publication d’une réponse ; valeurs explicites seulement. Le bouton ouvre un dialogue local. Contraintes UI : detailsOpen && selectedReview && typeof document !== \"undefined\".",
+    "mode": "navigate",
+    "notes": "Dans le détail d’un avis sélectionné, le bouton ADN ouvre Personnaliser sur Ma communication. Il ne publie aucune réponse. La navigation assistée vise le même onglet. Elle ne modifie aucun réglage et ne certifie pas l’ouverture de la surcouche locale.",
     "testFiles": [
-      "tests/ai-assistant/basic-media-surfaces.test.mts"
+      "tests/ai-assistant/ui-tools.test.mts"
     ],
-    "testAnchor": "media surface inventory preserves native anchors and distinguishes local forms from executed tools",
-    "coverageStatus": "server_equivalent",
+    "testAnchor": "navigation validates current instruction and active account before emitting a UI command",
+    "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/e-reputation/EReputationReviewsClient.tsx#button:c275675d05712eee:1"
+      "app/dashboard/e-reputation/EReputationReviewsClient.tsx#button:5ca7f73f21347ef5:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-ai-configuration-workspace.test.mts",
+        "testAnchor": "Booster and every composer use the same full-screen personalization workspace"
+      },
+      {
+        "file": "tests/ai-assistant/message-content.test.mts",
+        "testAnchor": "saved paths, code-formatted paths and technical link labels become public tool names"
+      }
     ]
   },
   {

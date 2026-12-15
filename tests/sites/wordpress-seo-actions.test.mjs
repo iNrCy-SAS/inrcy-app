@@ -11,6 +11,32 @@ const snapshot = {title:'Un titre public précis pour les services de Silex',des
  headings:[{level:1,text:'Services Silex'},{level:3,text:'Prestations'}],images:[{src:'/work.jpg',alt:null},{src:'/decor.jpg',alt:''}],
  links:[{href:'/contact',text:'Nous contacter'},{href:'javascript:alert(1)',text:''}],lang:'fr',status:200,finalUrl:doc.url,xRobotsTag:null};
 
+test('direct SEO returns the audited document on request only, after revalidating the active account and connection',async()=>{
+  const calls=[];
+  let allowed=true;
+  const {GET}=modules({
+    '@/lib/sites/access':{requireSiteAccess:async()=>({accountId:'account'}),siteJson:value=>Response.json(value)},
+    '@/lib/sites/workspaceAccess':{
+      siteContentId:Number,siteContentKind:kind=>kind,workspaceQueryTarget:()=>({}),
+      resolveWorkspaceConnection:async()=>({credentials:{}}),
+      revalidateWorkspaceContext:async()=>{calls.push('recheck');if(!allowed)throw Error('changed');},
+      workspaceError:()=>Response.json({ok:false,code:'SITE_ACCOUNT_CHANGED'},{status:409}),
+    },
+    '@/lib/sites/wordpressContent':{readWordPressContent:async(_credentials,target)=>{
+      assert.deepEqual(target,{id:doc.id,kind:doc.kind});calls.push('read');return doc;
+    }},
+    '@/lib/sites/wordpressPreview':{loadWordPressPublicPage:async()=>({metadata:snapshot})},
+  })('app/api/sites/wordpress/content/[kind]/[id]/audit/route.ts');
+  const call=async query=>(await GET(new Request('https://app.example/audit'+query),{params:Promise.resolve({kind:doc.kind,id:String(doc.id)})})).json();
+  const result=await call('?includeDocument=1');
+  assert.deepEqual(calls,['read','recheck']);
+  assert.deepEqual(result.document,doc);
+  assert.equal(result.audit.contentRevision,result.document.revision);
+  assert.equal((await call('')).document,undefined);
+  allowed=false;
+  assert.deepEqual(await call('?includeDocument=1'),{ok:false,code:'SITE_ACCOUNT_CHANGED'});
+});
+
 test('public HTML confirms absent metadata while a fragment keeps it unknown',()=>{
  const fragment=auditWordPressSeo(doc), full=auditWordPressSeo(doc,snapshot);
  assert.equal(fragment.findings.find(f=>f.code==='SEO_DESCRIPTION').status,'unknown');

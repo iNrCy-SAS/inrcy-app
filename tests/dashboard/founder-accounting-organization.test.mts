@@ -67,7 +67,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   const signatures = source.indexOf("{pilotTools.map");
   const relationships = source.indexOf('data-dashboard-relationship-tools="true"');
   const premium = source.indexOf('id="dashboard-premium-title"');
-  const premiumGate = source.indexOf('<fieldset disabled={standardMode && !onOpenSites}');
+  const premiumGate = source.indexOf('<fieldset aria-labelledby="dashboard-premium-title"');
   const premiumTools = source.indexOf("{premiumTools.map");
 
   assert.ok(booster >= 0 && booster < pilot);
@@ -116,7 +116,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.match(source, /const studioPath = "\/dashboard\/generer-media"/);
   assert.match(source, /const standardMode = standardModeOverride \|\| isStandardDashboardEdition\(dashboardEdition\)/);
   assert.match(source, /mobile-shortcuts\/inrcalendar-bubble\.png/);
-  assert.match(source, /glyph: "website", action: dashboardT\("siteWorkspace\.cardAction"\)/);
+  assert.match(source, /glyph: "website", action: onOpenSites \? siteT\("cardAction"\) : siteT\("premium"\)/);
   assert.match(source, /const calendarLabel = i18nT\("inr_calendar_a9473176"\)\.replace/);
   assert.match(source, /const sendLabel = i18nT\("inr_send_fd44a9fa"\)\.replace/);
   assert.match(source, /const statsLabel = i18nT\("inr_stats_881d9239"\)\.replace/);

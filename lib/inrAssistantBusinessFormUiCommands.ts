@@ -27,7 +27,7 @@ export function parseInrAssistantBusinessFormUiCommand(value: unknown): InrAssis
 }
 export function isInrAssistantBusinessFormUiCommandAvailable(command: unknown, pathname: unknown, kind: unknown) {
   return command === "configure_business_form" && kind === "business_form" && typeof pathname === "string"
-    && ["/dashboard", "/dashboard/personnalisation", "/dashboard/adn-entreprise", "/dashboard/configuration-ia", "/dashboard/settings/preferences", "/dashboard/settings/ia"].includes(pathname);
+    && ["/dashboard", "/dashboard/personnalisation", "/dashboard/settings/preferences", "/dashboard/settings/ia"].includes(pathname);
 }
 export function isInrAssistantBusinessFormUiRequest(message: string, patch?: InrAssistantBusinessFormPatch, form?: InrAssistantBusinessFormId, view?: string) {
   const text = inrAssistantUnquotedRequest(message);

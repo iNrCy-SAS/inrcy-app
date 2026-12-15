@@ -256,7 +256,7 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
               { tool: "Booster / Agent Publications", channel: "instagram", status: "blocked", message: "Ce canal refuse ce type d’appel à l’action ; son réglage est conservé." },
               { tool: "Booster / Agent Publications", channel: "gmb", status: "unknown", message: "L’enregistrement n’a pas pu être confirmé ; vérifiez le réglage." },
             ],
-            nextAction: { label: "Configuration IA — Appels à l’action", href: "/dashboard/configuration-ia" },
+            nextAction: { label: "Ma communication — CTA par canal", href: "/dashboard/personnalisation?section=communication" },
             existingContentChanged: false, externalProfilesChanged: false, privateMetadata: "PRIVATE PHONE OR TOKEN NEVER SHOW",
           }; },
         };
@@ -566,9 +566,17 @@ test("every professional page and legacy alias has a reviewed guide or an accoun
   visit(resolve(ROOT, "app/dashboard"), "/dashboard");
   assert.deepEqual(pages.sort(), [...Object.keys(registry), ...gatedPages].sort(), "Review the guide and navigation rights for each new pro page");
   const readGuide = h.guides.createInrAssistantAppGuideTool();
+  const redirects: Record<string, string> = {
+    "/dashboard/adn-entreprise": "/dashboard/personnalisation?section=company",
+    "/dashboard/configuration-ia": "/dashboard/personnalisation?section=communication",
+    "/dashboard/mon-profil": "/dashboard/personnalisation?section=company",
+    "/dashboard/settings/profil": "/dashboard/personnalisation?section=company",
+    "/dashboard/settings/activite": "/dashboard/personnalisation?section=company&tab=activity",
+    "/dashboard/settings/ia": "/dashboard/personnalisation?section=communication",
+  };
   for (const [route, guideId] of Object.entries(registry)) {
     const destination = getAssistantInternalDestination(route);
-    assert.equal(destination?.href, route); assert.ok(destination?.label && !destination.label.includes("/dashboard"), route);
+    assert.equal(destination?.href, redirects[route] ?? route); assert.ok(destination?.label && !destination.label.includes("/dashboard"), route);
     assert.ok(h.guides.INR_ASSISTANT_APP_GUIDES.some(guide => guide.id === guideId), `${route}: ${guideId}`);
     const guide = await readGuide.execute!({ topic: guideId }, { context: {}, toolCallId: `registry-${guideId}`, messages: [] });
     assert.ok(guide && typeof guide === "object" && "found" in guide, "The public guide executor returns one materialized result, never a stream");

@@ -83,7 +83,7 @@ test("the setup journey enlarges only dialogs that contain onboarding steps", ()
 });
 
 test("the business DNA workspace clears profile and activity warnings immediately then revalidates", () => {
-  const businessDnaPage = read("app/dashboard/adn-entreprise/page.tsx");
+  const businessDnaPage = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
   const completionHook = read(
     "app/dashboard/_hooks/useDashboardCompletionChecks.ts",
   );

@@ -9,6 +9,71 @@ const audit = {score:63,contentRevision:doc.revision,coverage:{known:9,total:12}
 const library = {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:10,totalPages:2,nextPage:2,
   items:Array.from({length:10},(_,i)=>({id:12+i,title:i?'Page '+i:'Accueil',slug:'page-'+i,status:'publish',modifiedAt:'2026-12-01'}))};
 
+test('returning to WordPress reuses recent lists, never editable documents or another viewer’s list',async()=>{
+  const browser=await chromium.launch();
+  try {
+    let viewer='Alice',version=1;
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/wordpress'))return {ok:true,accountId:ACCOUNT,persistence:{ready:true},connection:{...site,version}};
+      if(req.path.endsWith('/content'))return {...library,items:[{...library.items[0],title:viewer}]};
+      if(req.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:{...doc,title:field(viewer)}};
+    });
+    const count=path=>requests.filter(req=>req.path.endsWith(path)).length;
+    const action=name=>page.getByRole('button',{name,exact:true});
+    const title=name=>page.getByRole('article',{name,exact:true});
+    await title('Alice').waitFor();
+    await page.evaluate(()=>window.setQuota({...window.initialQuota,remaining:38}));
+    await page.getByText(words.siteEditsRemaining.replace('{remaining}','38').replace('{total}','50')).waitFor();
+    for(let i=0;i<2;++i){
+      await title('Alice').getByRole('button',{name:words.wpEdit,exact:true}).click();
+      await action(words.wordpressEditContent).waitFor();
+      await action(words.workspaceBack).click();
+      await title('Alice').waitFor();
+    }
+    assert.equal(await action(words.wordpressAccessTitle).count(),0);
+    await page.evaluate(()=>window.reopenSite());
+    await title('Alice').waitFor();
+    assert.equal(count('/content'),1);
+    assert.equal(count('/pages/12'),2);
+    viewer='Bob';
+    await page.evaluate(()=>window.setQuota(window.initialQuota,'another-viewer'));
+    await title('Bob').waitFor();
+    assert.equal(count('/content'),2);
+    version=2;viewer='Alice, nouveau site';
+    await page.evaluate(()=>window.setQuota(window.initialQuota));
+    await title(viewer).waitFor();
+    assert.equal(count('/content'),3);
+    await page.clock.setFixedTime(new Date(Date.now()+60_000));
+    assert.equal(await action(words.wordpressAccessTitle).count(),0);
+    await page.evaluate(()=>window.reopenSite());
+    await title(viewer).waitFor();
+    assert.equal(count('/content'),4,'expired list is refreshed');
+    await Promise.all([page.waitForResponse(response=>response.url().includes('/content?')), action(words.wordpressSearch).click()]);
+    assert.equal(count('/content'),5,'explicit refresh bypasses cache');
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('a failed detail read invalidates cached rows and a mismatched document is never editable',async()=>{
+  const browser=await chromium.launch();
+  try {
+    let reads=0;
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/pages/12'))return ++reads===1 ? {ok:false,code:'SITE_AUTH_FAILED'} : {ok:true,accountId:ACCOUNT,document:{...doc,id:13}};
+    });
+    for (const message of [words.connectionErrorAuth,words.connectionErrorUnavailable]) {
+      await page.getByRole('button',{name:/Accueil/}).click();
+      await page.getByRole('alert').getByText(message).waitFor();
+      assert.equal(await page.locator('iframe').count(),0);
+      await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
+      await page.getByRole('button',{name:/Accueil/}).waitFor();
+    }
+    assert.equal(requests.filter(req=>req.path.endsWith('/content')).length,3);
+    assert.equal(requests.filter(req=>req.method!=='GET').length,0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
 for (const engine of [chromium,webkit]) test(engine.name()+' keeps the page library and SEO audit scrollable independently, then waits for review before publishing', async()=>{
   const browser=await engine.launch();
   try {
@@ -120,7 +185,8 @@ test('the WordPress library searches the selected content type on submit and pro
     assert.equal(query.get('search'),'Été & jardin');assert.equal(query.get('kind'),'posts');assert.equal(query.get('page'),'1');
     await page.getByRole('button',{name:words.wordpressClearSearch}).click();
     await page.getByRole('button',{name:/Article .*page-0/}).waitFor();
-    assert.equal(requests.at(-1).query.has('search'),false);
+    assert.equal(requests.filter(req=>req.path.endsWith('/content')&&req.query.get('kind')==='posts'&&!req.query.has('search')).length,1,
+      'clearing search reuses the unfiltered posts without another read');
     assert.equal(requests.filter(req=>req.method==='POST').length,0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
@@ -395,12 +461,12 @@ test('a concurrent last edit returning 429 immediately locks AI submission and r
   } finally {await browser.close();}
 });
 
-test('a connection needing attention opens its connection settings before querying private content', async () => {
+test('a connection needing attention offers only disconnect without querying private content', async () => {
   const browser=await chromium.launch();
   try {
     const {page,requests}=await openFixture(browser,{...site,status:'needs_attention',lastErrorCode:'SITE_AUTH_FAILED'},async()=>{});
-    await page.getByRole('button',{name:words.connectionRetest}).waitFor();
-    assert.equal(await page.getByRole('button',{name:words.workspaceContent}).isDisabled(),true);
+    await page.getByRole('button',{name:words.wpDisconnect}).waitFor();
+    assert.equal(await page.getByRole('button',{name:words.workspaceContent}).count(),0);
     assert.equal(requests.length,1);
   } finally {await browser.close();}
 });

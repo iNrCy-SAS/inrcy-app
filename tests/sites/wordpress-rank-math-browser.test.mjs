@@ -12,7 +12,7 @@ function fixture({bridge=true,failWrite=false,status='publish'}={}) {
  let counter=1;
  return request=>{
   if(request.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:page};
-  if(request.path.endsWith('/audit'))return {ok:true,accountId:ACCOUNT,audit:auditWordPressSeo(page)};
+  if(request.path.endsWith('/audit'))return {ok:true,accountId:ACCOUNT,audit:auditWordPressSeo(page),...(request.query.get('includeDocument')==='1'?{document:page}:{})};
   if(request.path.endsWith('/preview'))return {ok:true,accountId:ACCOUNT,preview:{...sanitizeWordPressPreview('<!doctype html><html><head></head><body><h1>Atelier local</h1></body></html>',page.url),revision:page.revision,scriptsDisabled:true}};
   if(request.path.endsWith('/rank-math')){
    if(request.body.operation==='suggest')return {ok:true,accountId:ACCOUNT,title:'Artisan local — votre projet sur mesure',description:'Découvrez les prestations de notre atelier local. Contactez notre équipe pour étudier un projet adapté à vos besoins.'};
@@ -43,6 +43,7 @@ for(const engine of [chromium,webkit])test(engine.name()+' Rank Math suggests wi
   await button(page,'↶ '+c.undo).click();await page.waitForFunction(()=>dialogs.length===1);assert.equal(posts().length,2);await page.evaluate(()=>dialogs.shift().resolve(true));
   await page.waitForFunction(()=>!document.querySelector('[data-rank-math-controls] button')?.disabled);await page.getByText(c.automatic,{exact:true}).first().waitFor({state:'attached'});
   assert.equal(posts()[2].body.operation,'undo');assert.equal(posts()[2].body.confirm,true);assert.equal(posts()[2].body.seoRevision,'2'.repeat(64));
+  assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')).length,0,'opening and refreshing SEO reuse the document read for the audit');
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

@@ -17,6 +17,9 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
       ? await loadWordPressPublicPage(document, { signal: request.signal }).catch(() => null) : null;
     const audit = auditWordPressSeo(document, publicPage?.metadata);
     await revalidateWorkspaceContext(request, context);
-    return siteJson({ ok: true, accountId: access.accountId, audit });
+    // Opening SEO directly needs the editable fields as well. Use the same
+    // authenticated revision for both, without a second trip to WordPress.
+    const includeDocument = new URL(request.url).searchParams.get("includeDocument") === "1";
+    return siteJson({ ok: true, accountId: access.accountId, audit, ...(includeDocument ? { document } : {}) });
   } catch (error) { return workspaceError(error); }
 }

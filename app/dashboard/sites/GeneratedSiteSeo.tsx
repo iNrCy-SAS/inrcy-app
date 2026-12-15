@@ -1,5 +1,5 @@
 "use client";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale } from "next-intl";
 import type { SiteGeneratedPageId, SiteGeneratedProject, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import { auditGeneratedSiteSeo, withGeneratedPageSeo, withGeneratedPageHeadings, withGeneratedImageAlt, type GeneratedPageSeoAudit, type GeneratedSeoFindingCode } from "@/lib/sites/generatedSiteSeo";
@@ -9,6 +9,7 @@ import css from "./GeneratedSiteSeo.module.css";
 export type GeneratedSiteSeoProps={project:SiteGeneratedProject;initialPageId?:SiteGeneratedPageId;busy:boolean;enabled:boolean;canGenerate:boolean;
  studioCostLabel?:string;studioHint?:string;studioStatus?:ReactNode;
  baseUrl?:string|null;indexable?:boolean;topOffset?:number;onClose:()=>void;onPageChange?:(id:SiteGeneratedPageId)=>void;onEditContent?:()=>void;
+ onDirtyChange?:(dirty:boolean)=>void;
  onSave?:(source:SiteGeneratedProject,next:SiteGeneratedProject)=>Promise<boolean>;
  onRefine:(instruction:string,mode?:SiteRefinementMode)=>Promise<boolean|void>};
 const fold=(value:string)=>value.normalize("NFKD").replace(/\p{M}/gu,"").toLocaleLowerCase();
@@ -34,6 +35,10 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
  const c=props.studioCostLabel&&props.studioHint
   ? {...base,oneCredit:props.studioCostLabel,auditAiHint:props.studioHint,aiHint:props.studioHint} : base;
  const [selected,setSelected]=useState<SiteGeneratedPageId>(props.initialPageId??props.project.pages[0].id),[all,setAll]=useState(false),[tab,setTab]=useState<SeoTab>("audit"),[auditPage,setAuditPage]=useState(0),[detail,setDetail]=useState<"technical"|"links"|"content">("technical");
+ const [dirty,setDirty]=useState(false);
+ const {onDirtyChange}=props;
+ useLayoutEffect(()=>{onDirtyChange?.(dirty);return()=>onDirtyChange?.(false);},[dirty,onDirtyChange]);
+ const canLeave=()=>!dirty||window.confirm(c.discard);
  const audit=useMemo(()=>auditGeneratedSiteSeo(props.project,{...(props.baseUrl?{baseUrl:props.baseUrl}:{}),indexable:props.indexable===true}),[props.project,props.baseUrl,props.indexable]);
  const page=audit.pages.find(item=>item.id===selected)??audit.pages[0];
  const findings=[...page.findings].sort((a,b)=>({fail:0,warning:1,pass:2})[a.status]-({fail:0,warning:1,pass:2})[b.status]).filter(item=>all||item.status!=="pass");
@@ -42,14 +47,14 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
   if(["title","description","duplicateTitle","duplicateDescription"].includes(code))setTab("metadata");
   else if(code==="imageAlt")setTab("photos");
   else if(code==="h1"||code==="headingOrder")setTab("headings");
-  else if(code==="wordCount"||code==="linkText"){if(props.onEditContent)props.onEditContent();else setDetail(code==="wordCount"?"content":"links");}
+  else if(code==="wordCount"||code==="linkText"){if(props.onEditContent){if(canLeave())props.onEditContent();}else setDetail(code==="wordCount"?"content":"links");}
   else setDetail("technical");
  };
  return <section className={css.root} style={props.topOffset!==undefined?{insetBlockStart:props.topOffset}:undefined} aria-label={c.title} data-generated-site-seo>
-  <header className={css.header}><div><span className={css.kicker}>iNrCy · SEO</span><h2>{c.title}</h2></div>{props.studioStatus && <small role="status">{props.studioStatus}</small>}<button type="button" disabled={props.busy} aria-label={c.close} onClick={props.onClose}>×</button></header>
-  <div className={css.overview}><div className={css.score} title={c.quality}><strong>{page.score}</strong><span>/100</span></div><label>{c.page}<select value={page.id} disabled={props.busy} onChange={event=>{const next=event.target.value as SiteGeneratedPageId;setSelected(next);setAuditPage(0);props.onPageChange?.(next);}}>{props.project.pages.map(item=><option key={item.id} value={item.id}>{item.navLabel||item.title}</option>)}</select></label><p>{c.quality}</p></div>
+  <header className={css.header}><div><span className={css.kicker}>iNrCy · SEO</span><h2>{c.title}</h2></div>{props.studioStatus && <small role="status">{props.studioStatus}</small>}<button type="button" disabled={props.busy} aria-label={c.close} onClick={()=>{if(canLeave())props.onClose();}}>×</button></header>
+  <div className={css.overview}><div className={css.score} title={c.quality}><strong>{page.score}</strong><span>/100</span></div><label>{c.page}<select value={page.id} disabled={props.busy} onChange={event=>{if(!canLeave())return;const next=event.target.value as SiteGeneratedPageId;setSelected(next);setAuditPage(0);props.onPageChange?.(next);}}>{props.project.pages.map(item=><option key={item.id} value={item.id}>{item.navLabel||item.title}</option>)}</select></label><p>{c.quality}</p></div>
   <div className={css.tabs} role="tablist" aria-label={c.title}>{(["audit","metadata","headings","photos"] as const).map(item=><button key={item} id={`${id}-${item}-tab`} type="button" role="tab" aria-selected={tab===item} aria-controls={`${id}-${item}`} tabIndex={tab===item?0:-1} onClick={()=>setTab(item)} onKeyDown={event=>{const tabs=["audit","metadata","headings","photos"] as const,index=tabs.indexOf(item);const next=event.key==="ArrowRight"?tabs[(index+1)%4]:event.key==="ArrowLeft"?tabs[(index+3)%4]:event.key==="Home"?tabs[0]:event.key==="End"?tabs[3]:null;if(next){event.preventDefault();setTab(next);document.getElementById(`${id}-${next}-tab`)?.focus();}}}>{c[item==="metadata"?"metadataTab":item==="headings"?"headingsTab":item==="photos"?"photosTab":"auditTab"]}</button>)}</div>
-  <PageEditor key={page.id} {...props} page={page} copy={c} tab={tab} panelId={id} onReviewFix={field=>{if(field==="content")props.onEditContent?.();else setTab(field==="headings"?"headings":field==="imageAlt"?"photos":"metadata");}}>
+  <PageEditor key={page.id} {...props} onDirtyChange={setDirty} page={page} copy={c} tab={tab} panelId={id} onReviewFix={field=>{if(field==="content")props.onEditContent?.();else setTab(field==="headings"?"headings":field==="imageAlt"?"photos":"metadata");}}>
    {({optimize,locked,fixing,unsaved})=>
    <section role="tabpanel" id={`${id}-audit`} aria-labelledby={`${id}-audit-tab`} hidden={tab!=="audit"} className={css.audit}>
     <div className={css.metrics}>{[{label:c.words,value:page.wordCount},{label:"H1",value:page.h1.length},{label:c.images,value:page.images.length},{label:c.links,value:page.links.total}].map(item=><div key={item.label}><strong>{item.value}</strong><span>{item.label}</span></div>)}</div>
@@ -66,9 +71,9 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
  </section>;
 }
 
-function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onSave,onRefine,onEditContent,tab,panelId,children,onReviewFix}:GeneratedSiteSeoProps&{page:GeneratedPageSeoAudit;copy:GeneratedSiteSeoCopy;tab:SeoTab;panelId:string;onReviewFix:(field:GeneratedSeoFixField)=>void;children:(controls:{optimize:(field:GeneratedSeoFixField)=>Promise<void>;locked:boolean;fixing:GeneratedSeoFixField|null;unsaved:boolean})=>ReactNode}){
+function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,onSave,onRefine,onEditContent,tab,panelId,children,onReviewFix}:GeneratedSiteSeoProps&{page:GeneratedPageSeoAudit;copy:GeneratedSiteSeoCopy;tab:SeoTab;panelId:string;onReviewFix:(field:GeneratedSeoFixField)=>void;children:(controls:{optimize:(field:GeneratedSeoFixField)=>Promise<void>;locked:boolean;fixing:GeneratedSeoFixField|null;unsaved:boolean})=>ReactNode}){
  const original=project.pages.find(item=>item.id===page.id)!;
- const [focus,setFocus]=useState(""),[notice,setNotice]=useState<"saved"|"failed"|null>(null),[working,setWorking]=useState(false),[fixing,setFixing]=useState<GeneratedSeoFixField|null>(null),running=useRef(false);
+ const [focus,setFocus]=useState(""),[notice,setNotice]=useState<"saved"|"failed"|"invalid"|null>(null),[working,setWorking]=useState(false),[fixing,setFixing]=useState<GeneratedSeoFixField|null>(null),running=useRef(false);
  const [lastFix,setLastFix]=useState<GeneratedSeoFixField|null>(null);
  const metadataBase=JSON.stringify([page.title.value,page.description.value]);
  const [metadata,setMetadata]=useState({base:metadataBase,title:page.title.value,description:page.description.value});
@@ -84,6 +89,7 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onSave,onRefin
  const headingsDirty=head.h1!==(page.h1[0]??original.title)||head.sections.some((title,index)=>title!==original.sections[index].title);
  const imagesDirty=images.some(image=>alts[image.id]?.original===image.alt&&alts[image.id].value!==image.alt);
  const unsaved=metaDirty||headingsDirty||imagesDirty;
+ useLayoutEffect(()=>{onDirtyChange?.(unsaved);return()=>onDirtyChange?.(false);},[unsaved,onDirtyChange]);
  const valid=(value:string,max:number)=>Boolean(value.trim())&&value.trim().length<=max&&!/[<>\p{C}]/u.test(value.trim());
  const commit=async(next:SiteGeneratedProject|null)=>{
   if(locked||running.current||!onSave)return;
@@ -92,7 +98,7 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onSave,onRefin
   try{setNotice(await onSave(project,next)?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);}
  };
  const ai=async()=>{
-  if(locked||running.current||!canGenerate||metaDirty)return;
+  if(locked||running.current||!canGenerate||unsaved)return;
   running.current=true;setWorking(true);setNotice(null);setLastFix(null);
   try{setNotice(await onRefine(generatedSeoInstruction(page.id,focus),"seo")?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);}
  };
@@ -102,37 +108,67 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onSave,onRefin
   running.current=true;setWorking(true);setFixing(field);setLastFix(field);setNotice(null);
   try{setNotice(await onRefine(generatedSeoFindingInstruction(page.id,field),"seo")?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);setFixing(null);}
  };
- const currentPhoto=images[Math.min(photoIndex,Math.max(0,images.length-1))],currentAlt=currentPhoto?(alts[currentPhoto.id]?.original===currentPhoto.alt?alts[currentPhoto.id].value:currentPhoto.alt):"";
- const saveHeadings=()=>void commit(withGeneratedPageHeadings(project,page.id,{...(head.h1!==(page.h1[0]??original.title)?{h1:head.h1.trim()}:{}),...(head.sections.some((title,index)=>title!==original.sections[index].title)?{sections:head.sections.flatMap((title,index)=>title!==original.sections[index].title?[{index,title:title.trim()}]:[])}:{})}));
+
+ // All tabs edit a single page draft. Validate the entire set before one revision-checked save.
+ const savePage=()=>{
+  if(locked||running.current||!unsaved)return;
+  const invalid=(field:GeneratedSeoFixField,index=0)=>{
+   setNotice("invalid");
+   if(field==="headings")setHeadingIndex(index);
+   if(field==="imageAlt")setPhotoIndex(index);
+   onReviewFix(field);
+   requestAnimationFrame(()=>document.getElementById(`${panelId}-${field==="headings"?"headings":field==="imageAlt"?"photos":"metadata"}`)?.querySelector<HTMLElement>('[aria-invalid="true"]:not([hidden] *)')?.focus());
+  };
+  let next:SiteGeneratedProject|null=project;
+  if(metaDirty){
+   if(!valid(meta.title,70)||!valid(meta.description,170))return invalid("title");
+   next=withGeneratedPageSeo(next,page.id,{title:meta.title.trim(),description:meta.description.trim()});
+  }
+  if(next&&headingsDirty){
+   const h1Changed=head.h1!==(page.h1[0]??original.title);
+   const sections=head.sections.flatMap((title,index)=>title!==original.sections[index].title?[{index,title:title.trim()}]:[]);
+   if(h1Changed&&!valid(head.h1,80))return invalid("headings");
+   const issue=sections.find(section=>!valid(section.title,120));
+   if(issue)return invalid("headings",issue.index+1);
+   next=withGeneratedPageHeadings(next,page.id,{...(h1Changed?{h1:head.h1.trim()}:{}),...(sections.length?{sections}:{})});
+  }
+  for(const [index,image] of images.entries()){
+   const alt=alts[image.id];
+   if(!next||alt?.original!==image.alt||alt.value===image.alt)continue;
+   if(!valid(alt.value,200))return invalid("imageAlt",index);
+   next=withGeneratedImageAlt(next,image.id,alt.value.trim());
+  }
+  void commit(next);
+ };
  return <>
-  <div className={css.content}>
+  <div className={css.content} onChange={()=>setNotice(null)}>
    {children({optimize,locked,fixing,unsaved})}
    <section className={css.metadataGrid} id={`${panelId}-metadata`} role="tabpanel" aria-labelledby={`${panelId}-metadata-tab`} hidden={tab!=="metadata"}>
     <div className={css.card} id="generated-seo-metadata"><h3>{c.metadataTab}</h3>
-    <label>{c.seoTitle}<small>{Array.from(meta.title).length}/70 {c.characters}</small><input maxLength={70} value={meta.title} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,title:event.target.value});}}/></label>
-    <label>{c.description}<small>{Array.from(meta.description).length}/170 {c.characters}</small><textarea maxLength={170} rows={3} value={meta.description} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,description:event.target.value});}}/></label>
+    <label>{c.seoTitle}<small>{Array.from(meta.title).length}/70 {c.characters}</small><input maxLength={70} value={meta.title} aria-invalid={!valid(meta.title,70)} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,title:event.target.value});}}/></label>
+    <label>{c.description}<small>{Array.from(meta.description).length}/170 {c.characters}</small><textarea maxLength={170} rows={3} value={meta.description} aria-invalid={!valid(meta.description,170)} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,description:event.target.value});}}/></label>
     </div>
     <div className={css.previewColumn}><div className={css.google} aria-label={c.snippet}><span>{page.canonicalUrl}</span><strong>{meta.title||c.seoTitle}</strong><p>{meta.description||c.description}</p></div>
-     <div className={css.ai}><label>{c.focus}<input maxLength={120} disabled={locked} value={focus} onChange={event=>setFocus(event.target.value)}/></label><p className={css.focusHint}>{c.focusHint}</p>{focus.trim()&&<div className={css.presence}>{[{name:c.seoTitle,text:meta.title},{name:c.description,text:meta.description},{name:c.structure,text:page.headings.map(item=>item.text).join(" ")}].map(item=><span key={item.name}>{item.name}<b>{fold(item.text).includes(fold(focus.trim()))?c.present:c.absent}</b></span>)}</div>}<button type="button" disabled={locked||!canGenerate||metaDirty} title={metaDirty?c.save:undefined} onClick={()=>void ai()}>✦ {c.ai}</button><p>{c.aiHint}</p></div>
+     <div className={css.ai}><label>{c.focus}<input maxLength={120} disabled={locked} value={focus} onChange={event=>setFocus(event.target.value)}/></label><p className={css.focusHint}>{c.focusHint}</p>{focus.trim()&&<div className={css.presence}>{[{name:c.seoTitle,text:meta.title},{name:c.description,text:meta.description},{name:c.structure,text:page.headings.map(item=>item.text).join(" ")}].map(item=><span key={item.name}>{item.name}<b>{fold(item.text).includes(fold(focus.trim()))?c.present:c.absent}</b></span>)}</div>}<button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:undefined} onClick={()=>void ai()}>✦ {c.ai}</button><p>{c.aiHint}</p></div>
     </div>
    </section>
    <section className={css.card} id={`${panelId}-headings`} role="tabpanel" aria-labelledby={`${panelId}-headings-tab`} hidden={tab!=="headings"}>
     <div id="generated-seo-headings"><div className={css.panelHeading}><h3>{c.structure}</h3><Pager index={headingIndex} total={original.sections.length+1} label={c.headingsTab} copy={c} onChange={setHeadingIndex} disabled={locked}/></div><p>{c.structureHint}</p>
-     <label hidden={headingIndex!==0}>H1 · {c.h1}<input maxLength={80} value={head.h1} disabled={locked||!onSave} onChange={event=>setHeadings({...head,h1:event.target.value})}/></label>
-     {original.sections.map((section,index)=><label hidden={headingIndex!==index+1} key={index}><span className={css.level}>{section.type==="hero"?c.manual:"H2"} · {index+1}</span><input aria-label={`${c.structure} ${index+1}`} maxLength={120} value={head.sections[index]} disabled={locked||!onSave} onChange={event=>setHeadings({...head,sections:head.sections.map((title,i)=>i===index?event.target.value:title)})}/></label>)}
+     <label hidden={headingIndex!==0}>H1 · {c.h1}<input maxLength={80} value={head.h1} aria-invalid={!valid(head.h1,80)} disabled={locked||!onSave} onChange={event=>setHeadings({...head,h1:event.target.value})}/></label>
+     {original.sections.map((section,index)=><label hidden={headingIndex!==index+1} key={index}><span className={css.level}>{section.type==="hero"?c.manual:"H2"} · {index+1}</span><input aria-label={`${c.structure} ${index+1}`} maxLength={120} value={head.sections[index]} aria-invalid={!valid(head.sections[index],120)} disabled={locked||!onSave} onChange={event=>setHeadings({...head,sections:head.sections.map((title,i)=>i===index?event.target.value:title)})}/></label>)}
      <ol className={css.tree} aria-label={`${c.all} · H1–H6`}>{page.headings.slice(Math.max(0,headingIndex-1),headingIndex+3).map((item,index)=><li key={index}><b>H{item.level}</b><span>{item.text}</span></li>)}</ol>
     </div>
    </section>
    <section className={css.card} id={`${panelId}-photos`} role="tabpanel" aria-labelledby={`${panelId}-photos-tab`} hidden={tab!=="photos"}>
     <div id="generated-seo-photos"><div className={css.panelHeading}><h3>{c.photos}</h3>{images.length>0&&<Pager index={Math.min(photoIndex,images.length-1)} total={images.length} label={c.photosTab} copy={c} onChange={setPhotoIndex} disabled={locked}/>}</div><p>{c.altHint}</p>{!images.length&&<p>{c.noPhotos}</p>}
      {images.some(image=>Boolean(image.alt.trim()))&&<div className={css.photoAi}><button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:c.imageAiHint} onClick={()=>void optimize("imageAlt")}>✦ {fixing==="imageAlt"?c.optimizing:c.optimizeImages} <small>{c.oneCredit}</small></button><p>{c.imageAiHint}</p></div>}
-     {images.map((image,index)=>{const alt=alts[image.id]?.original===image.alt?alts[image.id].value:image.alt;return <div hidden={index!==Math.min(photoIndex,images.length-1)} key={image.id} className={css.photo}><div className={css.photoTop}><span aria-hidden="true" className={css.thumbnail} style={{backgroundImage:`url(${JSON.stringify(image.url)})`}}/><span>{image.alt}<small>{Array.from(alt).length}/200 {c.characters}</small></span></div><textarea aria-label={`${c.photos} ${image.alt}`} rows={3} maxLength={200} disabled={locked||!onSave} value={alt} onChange={event=>setAlts({...alts,[image.id]:{original:image.alt,value:event.target.value}})}/></div>;})}
+     {images.map((image,index)=>{const alt=alts[image.id]?.original===image.alt?alts[image.id].value:image.alt;return <div hidden={index!==Math.min(photoIndex,images.length-1)} key={image.id} className={css.photo}><div className={css.photoTop}><span aria-hidden="true" className={css.thumbnail} style={{backgroundImage:`url(${JSON.stringify(image.url)})`}}/><span>{image.alt}<small>{Array.from(alt).length}/200 {c.characters}</small></span></div><textarea aria-label={`${c.photos} ${image.alt}`} rows={3} maxLength={200} disabled={locked||!onSave} value={alt} aria-invalid={alt!==image.alt&&!valid(alt,200)} onChange={event=>setAlts({...alts,[image.id]:{original:image.alt,value:event.target.value}})}/></div>;})}
     </div>
    </section>
   </div>
   <footer className={css.actions}>
-   <p role={notice==="failed"?"alert":"status"} className={notice?css.notice:undefined}>{notice?notice==="saved"&&tab==="audit"?c.reviewHint:c[notice]:tab==="audit"?c.scopeHint:c.draftHint}</p>
-   {tab==="audit"?notice==="saved"&&lastFix&&(lastFix!=="content"||onEditContent)?<button className={css.primary} type="button" disabled={locked} onClick={()=>onReviewFix(lastFix)}>{c.reviewFix}</button>:onEditContent&&<button type="button" disabled={locked} onClick={onEditContent}>{c.editContent}</button>:<button className={css.primary} type="button" disabled={locked||!onSave||(tab==="metadata"?(!metaDirty||!valid(meta.title,70)||!valid(meta.description,170)):tab==="headings"?(!headingsDirty||!valid(head.h1,80)||head.sections.some(title=>!valid(title,120))):(!currentPhoto||currentAlt===currentPhoto.alt||!valid(currentAlt,200)))} onClick={()=>{if(tab==="metadata")void commit(withGeneratedPageSeo(project,page.id,{title:meta.title.trim(),description:meta.description.trim()}));else if(tab==="headings")saveHeadings();else if(currentPhoto)void commit(withGeneratedImageAlt(project,currentPhoto.id,currentAlt.trim()));}}>{c.save}</button>}
+   <p role={notice==="failed"||notice==="invalid"?"alert":"status"} className={notice||unsaved?css.notice:undefined}>{notice?notice==="saved"&&tab==="audit"&&lastFix?c.reviewHint:c[notice]:unsaved?c.unsaved:tab==="audit"?c.scopeHint:c.draftHint}</p>
+   {tab==="audit"&&!unsaved?notice==="saved"&&lastFix&&(lastFix!=="content"||onEditContent)?<button className={css.primary} type="button" disabled={locked} onClick={()=>onReviewFix(lastFix)}>{c.reviewFix}</button>:onEditContent&&<button type="button" disabled={locked} onClick={onEditContent}>{c.editContent}</button>:<button className={css.primary} type="button" disabled={locked||!onSave||!unsaved} onClick={savePage}>{c.save}</button>}
   </footer>
  </>;
 }

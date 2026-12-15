@@ -10,20 +10,20 @@ import {
   normalizeMobileShortcuts,
 } from "../../lib/mobileShortcutPolicy.ts";
 
-const tools = ["channels", "business_dna", "ai_configuration", "media_studio"];
+const tools = ["channels", "personalization", "media_studio"];
 
-test("existing six personal shortcuts retain their order alongside the four relocated tools", () => {
+test("existing six personal shortcuts retain their order alongside the three relocated tools", () => {
   const saved = ["reputation", "stats", "calendar", "crm", "inrsend", "agent"];
   const previous = [...saved];
   const visible = getDisplayedMobileShortcuts(saved);
   assert.deepEqual(visible, [...saved, ...tools]);
   assert.equal(visible.length, MOBILE_SHORTCUT_TOTAL_MAX);
-  assert.equal(new Set(visible).size, 10);
+  assert.equal(new Set(visible).size, 9);
   assert.deepEqual(saved, previous);
   assert.deepEqual(normalizeMobileShortcuts(saved), previous);
 });
 
-test("Standard exposes eight shortcuts without adding Premium-only destinations", () => {
+test("Standard exposes seven shortcuts without adding Premium-only destinations", () => {
   assert.deepEqual(getDisplayedMobileShortcuts(["crm", "calendar", "propulser", "fideliser"], true), [
     "agent", "inrsend", "stats", "reputation", ...tools,
   ]);
@@ -38,13 +38,13 @@ test("missing, malformed and minimal saved preferences cannot remove the relocat
 
 test("the relocated tools resolve to their existing routes", () => {
   assert.deepEqual(MOBILE_TOOL_SHORTCUT_OPTIONS.map(({id}) => getMobileShortcutOption(id).href), [
-    "/dashboard?action=channels", "/dashboard/adn-entreprise", "/dashboard/configuration-ia", "/dashboard/generer-media",
+    "/dashboard?action=channels", "/dashboard/personnalisation?section=company", "/dashboard/generer-media",
   ]);
   assert.deepEqual(MOBILE_TOOL_SHORTCUT_OPTIONS.map(({id}) => id), tools);
 });
 
-test("every supported language supplies labels for all four relocated tools", () => {
-  for (const locale of ["fr-FR", "en-US", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+test("every supported language supplies labels for all three relocated tools", () => {
+  for (const locale of ["fr-FR", "en-US", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "tr-TR", "zh-CN"]) {
     for (const {id} of MOBILE_TOOL_SHORTCUT_OPTIONS) {
       const label = getMobileShortcutLabel(id, locale);
       assert.ok(label.length > 0);

@@ -2242,7 +2242,7 @@
     "sourceFiles": [
       "app/dashboard/_components/VideoCreditRecharge.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={[styles.recharge, className].filter(Boolean).join(\" \")} disabled={disabled} data-media-kind={mediaKind}\n      aria-haspopup=\"dialog\" aria-controls={`${titleId}-dialog`}\n      aria-label={",
+    "sourceAnchor": "<button type=\"button\" ref={buttonRef} title={buttonLabel} className={[styles.recharge, className].filter(Boolean).join(\" \")} disabled={disabled} data-media-kind={mediaKind}\n      aria-haspopup=\"dialog\" aria-controls={`${titleId}-dialog`}\n      aria-label={",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -2253,7 +2253,7 @@
     ],
     "testAnchor": "Basic recharge controls open the actual native dialog and wait for its close event without purchasing",
     "controlIds": [
-      "app/dashboard/_components/VideoCreditRecharge.tsx#button:c012b19229bc447c:1"
+      "app/dashboard/_components/VideoCreditRecharge.tsx#button:210d12eadbaf9ce0:1"
     ],
     "status": "implemented",
     "notes": "Port video_recharge : showModal/close natifs, fermeture réellement reçue et committée ; achat en cours désactive le port. Ni achat ni ouverture de checkout.",

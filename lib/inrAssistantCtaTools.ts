@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 type Input = { instructionQuote: string; target: "phone" | "website"; channels: AiCtaChannel[] | null };
 type Item = { tool: string; channel?: string; status: "applied" | "unchanged" | "blocked" | "unknown"; message: string };
 type Result = { ok: boolean; status: "updated" | "unchanged" | "partial" | "needs_instruction" | "blocked" | "unknown"; message: string; items: Item[]; nextAction: { label: string; href: string }; existingContentChanged: false; externalProfilesChanged: false };
-const LINK = { label: "Configuration IA — Appels à l’action", href: "/dashboard/configuration-ia" };
+const LINK = { label: "Ma communication — CTA par canal", href: "/dashboard/personnalisation?section=communication" };
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const hasPhoneTarget = (value: string) => /\b(?:telephones?|tel|numeros?|appeler|phones?|call)\b/.test(value);
@@ -104,7 +104,7 @@ export function createInrAssistantCtaTools(options: { edition?: import("./dashbo
   const activeScope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId; };
   return {
     configureBusinessCta: tool({ strict: true,
-      description: "Configurer les futurs appels à l’action depuis le téléphone professionnel ou le site DÉJÀ enregistré, uniquement sur demande actuelle de modification. target=phone choisit Appeler ; website choisit Voir le site. Aucune valeur téléphone/URL fournie par le modèle n’est acceptée. channels=null exige une demande globale (partout/tous) ; sinon seuls les canaux nommés sont changés. Réutilise Configuration IA pour Booster/Agent et, en portée globale, la visibilité téléphone/site du Badge. Certaines plateformes refusent les liens ; retourner les résultats détaillés sans prétendre modifier les contenus déjà publiés, comptes sociaux, annonces payantes ou messages. Les questions comment faire restent du guidage, jamais une écriture.",
+      description: "Configurer les futurs appels à l’action depuis le téléphone professionnel ou le site DÉJÀ enregistré, uniquement sur demande actuelle de modification. target=phone choisit Appeler ; website choisit Voir le site. Aucune valeur téléphone/URL fournie par le modèle n’est acceptée. channels=null exige une demande globale (partout/tous) ; sinon seuls les canaux nommés sont changés. Réutilise « Ma communication » pour Booster/Agent et, en portée globale, la visibilité téléphone/site du Badge. Certaines plateformes refusent les liens ; retourner les résultats détaillés sans prétendre modifier les contenus déjà publiés, comptes sociaux, annonces payantes ou messages. Les questions comment faire restent du guidage, jamais une écriture.",
       inputSchema: jsonSchema<Input>({ type: "object", properties: { instructionQuote: { type: "string", minLength: 1, maxLength: 1200, description: "Citation exacte de la dernière demande qui ordonne cette modification, pas une ancienne mémoire." }, target: { type: "string", enum: ["phone", "website"] }, channels: { type: ["array", "null"], minItems: 1, maxItems: availableChannels.length, items: { type: "string", enum: availableChannels.map(item => item.key) } } }, required: ["instructionQuote", "target", "channels"], additionalProperties: false }, { validate: value => { try { return { success: true, value: parse(value) }; } catch { return { success: false, error: new Error("Réglages CTA invalides.") }; } } }),
       execute: async raw => {
         const input = parse(raw);
@@ -144,7 +144,7 @@ export function createInrAssistantCtaTools(options: { edition?: import("./dashbo
                 // Compare both the timestamp and JSON value: an older writer
                 // may change this JSON without updating its timestamp.
                 const previousJson = JSON.stringify(business.ai_channel_ctas ?? null);
-                if (previousJson.length > 12_000) items.push(...changes.map(channel => ({ tool: "Booster / Agent Publications", channel, status: "blocked" as const, message: "Ces réglages doivent être modifiés dans Configuration IA pour garantir leur conservation." })));
+                if (previousJson.length > 12_000) items.push(...changes.map(channel => ({ tool: "Booster / Agent Publications", channel, status: "blocked" as const, message: "Ces réglages doivent être modifiés dans « Ma communication » pour garantir leur conservation." })));
                 else {
                   const freshSource = input.target === "phone" ? await supabase.from("profiles").select("user_id,phone").eq("user_id", accountId).maybeSingle() : await supabase.from("pro_tools_configs").select("user_id,settings").eq("user_id", accountId).maybeSingle();
                   const fresh = row(freshSource.data);
@@ -156,7 +156,7 @@ export function createInrAssistantCtaTools(options: { edition?: import("./dashbo
                   update = business.ai_channel_ctas == null ? update.is("ai_channel_ctas", null) : update.eq("ai_channel_ctas", previousJson);
                   const saved = await update.select("user_id").maybeSingle();
                   const success = !saved.error && row(saved.data).user_id === accountId;
-                  items.push(...changes.map(channel => ({ tool: "Booster / Agent Publications", channel, status: success ? "applied" as const : "unknown" as const, message: success ? channel === "gmb" && input.target === "phone" ? "Mode Appeler enregistré. Le bouton Google utilise le numéro de sa fiche Google ; cette fiche n’a pas été modifiée." : "Le prochain contenu généré utilisera cet appel à l’action compatible." : "Un conflit ou une indisponibilité empêche de confirmer ce réglage. Vérifiez Configuration IA." })));
+                  items.push(...changes.map(channel => ({ tool: "Booster / Agent Publications", channel, status: success ? "applied" as const : "unknown" as const, message: success ? channel === "gmb" && input.target === "phone" ? "Mode Appeler enregistré. Le bouton Google utilise le numéro de sa fiche Google ; cette fiche n’a pas été modifiée." : "Le prochain contenu généré utilisera cet appel à l’action compatible." : "Un conflit ou une indisponibilité empêche de confirmer ce réglage. Vérifiez « Ma communication »." })));
                   if (legacyChange) items.push({ tool: "Préférence CTA générale", status: success ? "applied" : "unknown", message: success ? "La préférence générale a été alignée sur les canaux compatibles." : "La préférence générale n’a pas pu être confirmée." });
                   if (success) { const { invalidateBoosterGenerationContext } = await import("@/lib/boosterGenerationContext"); await invalidateBoosterGenerationContext(accountId, "professional").catch(() => undefined); }
                 }

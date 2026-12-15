@@ -26,7 +26,6 @@ import { useInrAssistantLocalClose } from "../_hooks/useInrAssistantLocalClose";
 import PublishModal from "../booster/publier/PublishModal";
 import { prewarmPublishChannelIcons } from "../booster/publier/components/publishChannelIdentity";
 import type { BoosterChannelIdentitySeed } from "../booster/publier/publishConnectionSnapshot";
-import AiConfigurationIcon from "./AiConfigurationIcon";
 import BusinessDnaIcon from "./BusinessDnaIcon";
 import BoosterHeaderBrand from "./BoosterHeaderBrand";
 import boosterBrandStyles from "./BoosterHeaderBrand.module.css";
@@ -256,11 +255,6 @@ export default function DashboardBoosterModalLayer({
     await confirmPublishExit();
   }, [confirmPublishExit, publishEditorOverlayOpen]);
 
-  const openBusinessDna = useCallback(async () => {
-    if (!(await confirmPublishExit())) return;
-    router.push("/dashboard/adn-entreprise");
-  }, [confirmPublishExit, router]);
-
   const trackEvent = useCallback(
     async (type: "publish", payload: Record<string, any>) => {
       const isoWeekId = () => {
@@ -483,19 +477,11 @@ export default function DashboardBoosterModalLayer({
 
               <button
                 type="button"
-                className={`${styles.secondaryBtn} ${styles.aiHeaderBtn}`}
-                onClick={() => window.dispatchEvent(new CustomEvent("inrcy:open-ai-configuration"))}
-                title={i18nT("configuration_ia_f620c8d8")}
-                aria-label={i18nT("configuration_ia_f620c8d8")}
-              >
-                <AiConfigurationIcon size={22} />
-              </button>
-              <button
-                type="button"
                 className={`${styles.secondaryBtn} ${styles.aiHeaderBtn} ${styles.dnaHeaderBtn}`}
-                onClick={() => void openBusinessDna()}
-                title={dashboardT("aiMemory.openTitle")}
-                aria-label={dashboardT("aiMemory.openTitle")}
+                onClick={() => window.dispatchEvent(new CustomEvent("inrcy:open-personalization"))}
+                aria-haspopup="dialog"
+                title={dashboardT("personalization.title")}
+                aria-label={dashboardT("personalization.title")}
               >
                 <BusinessDnaIcon size={32} />
               </button>

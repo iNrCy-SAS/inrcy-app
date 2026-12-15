@@ -21,18 +21,20 @@ function browserApp() {
  }
  for(const name of ['SitesClient','SiteWorkspaceOverview','SiteWorkspaceMark','sitePreparation'])compile('./'+name,asset('app/dashboard/sites/'+name+(name==='sitePreparation'?'.ts':'.tsx')));
  compile('../_components/DashboardWorkspaceHeader',asset('app/dashboard/_components/DashboardWorkspaceHeader.tsx'));
- for(const name of ['BusinessDnaIcon','AiConfigurationIcon'])compile('../_components/'+name,asset('app/dashboard/_components/'+name+'.tsx'));
+ compile('../_components/BusinessDnaIcon',asset('app/dashboard/_components/BusinessDnaIcon.tsx'));
  compile('@/lib/sites/siteDesignSystems',asset('lib/sites/siteDesignSystems.ts'));
  const pickers=ast.statements.filter(node=>ts.isFunctionDeclaration(node)&&['SitePageCountPicker','SiteDirectionPicker'].includes(node.name?.text));
  compile('./SiteCreationWorkspace',`import {useId,useState} from 'react'; import css from './SiteQuickCreate.module.css';import {siteDesignSystemFor} from '@/lib/sites/siteDesignSystems';import {useTranslations} from 'next-intl'; const SITE_NEW_PAGE_COUNTS=[4,6,8], SITE_DIRECTION_PRESETS=['Luxury','Dynamic','Authentic'];`+pickers.map(node=>node.getText(ast)).join('\n')+`
  export default function Choices(){const t=useTranslations(),[count,setCount]=useState(4),[choice,setChoice]=useState('authentic');return <section className={css.quick}><SitePageCountPicker count={count} disabled={false} onChange={setCount} t={t}/><SiteDirectionPicker count={count} choice={choice} disabled={false} t={t} onChange={v=>setChoice(v.toLowerCase())}/></section>}`);
  const fixtures={
+  '../_components/VideoCreditRecharge':"exports.MediaCreditRechargeButton=()=>null;",
   'next/navigation':"exports.useRouter=()=>({replace(){},push(){}});",
   'next-intl':"exports.useTranslations=()=>((key,values)=>dictionary[key]?.replace('{count}',values?.count??'')??key);",
   '@/lib/dashboardEdition':"exports.hasPremiumDashboardAccess=()=>true;",
   '../_components/DashboardEditionProvider':"exports.useDashboardEdition=()=>'premium';",
   '../_components/DashboardViewerAccessProvider':"exports.useDashboardViewerAccess=()=>({actorUserId:'local-a',activeAccountId:'local-a',paidActionsLocked:false});",
   '../_components/DashboardAssistantScreenContext':"exports.useInrAssistantScreen=()=>{};",
+  '../personnalisation/PersonalizationOverlay':"exports.default=()=>null;",
   '../_hooks/useUnsavedExitGuard':"exports.useUnsavedExitGuard=()=>({confirmExit:async()=>true});",
   '@/lib/inrcyDialog':"exports.confirmInrcy=async()=>window.confirmReset!==false;",
   './siteConnectionClient':"exports.requestSiteJson=async(url,account,signal,method,body)=>{if(url==='/api/sites/creation-access')return {accountId:account,allowed:true};if(url!=='/api/sites/workspace-path')throw Error('Unexpected request');const key='server.path.'+account,current=JSON.parse(localStorage.getItem(key))||{accountId:account,path:null,revision:0};if(method!=='POST')return current;if(current.revision!==body.expectedRevision)throw Error('conflict');const next={...current,path:body.action==='reset'?null:body.path,revision:current.revision+1};localStorage.setItem(key,JSON.stringify(next));return next;};",
@@ -56,7 +58,7 @@ test('studio path cards, formats and artistic samples remain reachable within a 
    await page.goto('https://studio.example.test/');await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0;background:#0b142c;font:14px/1.5 system-ui;color:#eff4ff}'+Object.values(styles).map(entry=>entry.css).join('\n')});
    await page.evaluate(()=>localStorage.setItem('inrcy:site-preparation:v1:local-a:local-a',JSON.stringify({version:1,path:'import',notes:'Ancien fichier du pro'})));
    await page.addScriptTag({content:code});
-   const overview=page.locator('[data-site-overview]');await overview.waitFor();
+   const overview=page.locator('[data-site-overview]');await overview.waitFor().catch(error=>{throw Error(JSON.stringify({name,width,errors}),{cause:error});});
    const cards=overview.locator('[data-site-choice]');
    assert.deepEqual(await cards.evaluateAll(elements=>elements.map(el=>el.dataset.siteChoice)),['connect','create']);
    const layout=await overview.evaluate(el=>({body:document.documentElement.scrollWidth,frame:el.clientWidth,inner:el.scrollWidth,scrollers:[...el.querySelectorAll('*')].filter(n=>/auto|scroll/u.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1).length}));

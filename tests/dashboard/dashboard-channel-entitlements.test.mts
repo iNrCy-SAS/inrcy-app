@@ -62,7 +62,9 @@ test("Mails est visible mais verrouillé uniquement en Standard", () => {
   assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*"mails"/);
   assert.match(dashboardClientSource, /standardMode: isStandardEdition/);
   assert.match(fluxBubblesSource, /const mailPremiumLocked = standardMode && m\.key === "mails";/);
-  assert.match(fluxBubblesSource, /const premiumLocked = mailPremiumLocked \|\| \(key === "x" && !args\.xChannelAccess\);/);
+  assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*"bluesky"/);
+  assert.match(fluxBubblesSource, /const blueskyPremiumLocked = key === "bluesky" && !args\.premiumSocialAccess;/);
+  assert.match(fluxBubblesSource, /const premiumLocked = mailPremiumLocked \|\| blueskyPremiumLocked \|\| \(key === "x" && !args\.xChannelAccess\);/);
   assert.match(fluxBubblesSource, /const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;/);
   assert.match(fluxBubblesSource, /mailPremiumLocked[\s\S]*copy\.status\.premiumPlan/);
   assert.match(fluxBubblesSource, /configureDisabled:[\s\S]*!accessEnabled/);

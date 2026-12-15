@@ -29,7 +29,7 @@ export const INR_ASSISTANT_NAVIGATION = {
   booster: "/dashboard?action=publish", campaigns: "/dashboard?action=campaigns",
   reputation: "/dashboard/e-reputation", stats: "/dashboard/stats", mail: "/dashboard/mails",
   ads: "/dashboard/ads", quotes: "/dashboard/devis", invoices: "/dashboard/factures",
-  dna: "/dashboard/adn-entreprise", ai: "/dashboard/configuration-ia",
+  dna: "/dashboard/personnalisation?section=company", ai: "/dashboard/personnalisation?section=communication",
   account: "/dashboard?panel=compte", subscription: "/dashboard?panel=abonnement",
   subscription_invoices: "/dashboard?panel=factures", referrals: "/dashboard?panel=parrainage",
   legal: "/dashboard?panel=legal", privacy: "/dashboard?panel=rgpd",

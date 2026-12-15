@@ -9,6 +9,45 @@ async function fixture(options={}){const f=await database(),load=modules({'./sit
  const billing={read:async()=>contract,send:async(c,o)=>{sent.push({c,o});return 'ii_987';}};
  const runtime=service.createDomainRegistrationRuntime(access,signal,async()=>{if(revoked)throw Error('LOCAL_REVOKED');},{store,provider:p,policy,billing,operator,notify:async item=>{alerts.push(item);return true;}});return{...f,alerts,sent,service,store,p,signal,runtime,revoke(){revoked=true;},async quote(key=randomUUID()){return service.buildDomainRegistrationQuote(access,f.launch,key,signal,runtime);}};}
 const approval=s=>({billingAccepted:true,nextBillingAt,amountCents:s.quote.quote.registrationInclTaxCents,quoteHash:s.quote.quote.quoteHash,policyHash:s.quote.policyHash});
+test('OVH optional zone fields and automatic domain stay read-only and bound to the quote',async()=>{
+ for(const required of [false,true]){
+  const f=await fixture();
+  try{
+   const {item,configuration}=f.p;
+   f.p.required=async()=>[{label:'zone_file',required},{label:'zone_records',required}];
+   f.p.item=async()=>({...await item(),configurations:[501,503,502]});
+   f.p.configuration=async(c,i,id)=>id===503?{id,label:'domain',value:'atelier-local.fr'}:configuration(c,i,id);
+   if(required)await assert.rejects(f.quote(),{code:'SITE_DOMAIN_REGISTRATION_CONTACT_INVALID'});
+   else{
+    const q=await f.quote();
+    assert.equal(q.quote.phase,'quoted');
+    assert.equal((await f.service.approveDomainRegistration(access,f.launch,q.quote.id,approval(q),f.signal,f.runtime)).order.phase,'registered');
+   }
+  }finally{await f.db.close();}
+ }
+});
+test('a per-domain OVH contact must match the approved company before billing, renewal and DNS',async()=>{
+ for(const valid of [true,false]){
+  const f=await fixture({automatic:true});
+  try{
+   const q=await f.quote(),originalDomain=f.p.registeredDomain,originalContact=f.p.contact;
+   let changed=!valid;
+   f.p.registeredDomain=async(...args)=>{
+    const domain=await originalDomain(...args);
+    return domain?{...domain,contactOwner:{id:'902'},whoisOwner:'902'}:null;
+   };
+   f.p.contact=async id=>({...await originalContact(id),id,...(id===902?{phone:'+33123456789'}:{}),...(id===902&&changed?{organisationName:'Autre société'}:{})});
+   const result=await f.service.approveDomainRegistration(access,f.launch,q.quote.id,approval(q),f.signal,f.runtime);
+   assert.equal(result.order.phase==='registered',valid);
+   assert.equal(f.sent.length,valid?1:0);
+   assert.equal(f.p.events.includes('manualRenew'),valid);
+   const proof=()=>f.service.readIncludedDomainAttestation(access,{launchId:f.launch,domain:'atelier-local.fr'},f.signal,f.runtime);
+   assert.equal(Boolean(await proof()),valid);
+   changed=true;
+   assert.equal(await proof(),null);
+  }finally{await f.db.close();}
+ }
+});
 const storedApproval=s=>({...approval(s),registrarApprovalSource:'operator-v1',registrantHash:s.quote.quote.registrantHash,contractsHash:s.quote.quote.contractsHash,contractsAccepted:true,waiveRetractationPeriod:true,holderConfirmed:true});
 test('real service/store/SQL accepts exact HT quote and explicit approval once, proves delivery and manual renewal',async()=>{const f=await fixture({automatic:true});try{const q=await f.quote();assert.equal(q.quote.phase,'quoted');assert.equal(q.quote.quote.registrationExclTaxCents,2000);assert.equal(q.quote.quote.registrationInclTaxCents,2400);assert(!f.p.events.includes('checkout'));assert.deepEqual(await f.store.listRecovery(),[]);
  const first=await f.service.approveDomainRegistration(access,f.launch,q.quote.id,approval(q),f.signal,f.runtime);assert.equal(first.billing.status,"scheduled");assert.equal(f.sent.length,1);assert.equal(f.sent[0].o.approval.amountCents,2400);assert.equal(first.order.phase,'registered');assert.equal(first.order.renewalReady,true);assert.equal(f.p.events.filter(x=>x==='checkout').length,1);assert.equal(f.p.events.filter(x=>x==='manualRenew').length,1);

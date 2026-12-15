@@ -173,7 +173,7 @@ test("Encaisser and the generator keep the exact historical database columns", (
 test("profile and activity live inside Business DNA without becoming an access gate", () => {
   const content = read("app/dashboard/_components/DashboardSettingsDrawerContent.tsx");
   const legacyProfilePage = read("app/dashboard/mon-profil/page.tsx");
-  const dnaPage = read("app/dashboard/adn-entreprise/page.tsx");
+  const dnaPage = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
   const dnaContent = read("app/dashboard/settings/_components/AiMemoryContent.tsx");
   const routing = read("app/dashboard/_hooks/useDashboardPanelRouting.ts");
   const activity = read("app/dashboard/settings/_components/ActivityContent.tsx");
@@ -182,14 +182,14 @@ test("profile and activity live inside Business DNA without becoming an access g
   const drawer = read("app/dashboard/SettingsDrawer.tsx");
 
   assert.doesNotMatch(content, /<ProfileAndActivityContent/);
-  assert.match(legacyProfilePage, /redirect\(`\/dashboard\/adn-entreprise\?tab=\$\{tab\}`\)/);
+  assert.match(legacyProfilePage, /redirect\(`\/dashboard\/personnalisation\?section=company&tab=\$\{tab\}`\)/);
   assert.match(dnaPage, /"profile"/);
   assert.match(dnaPage, /"activity"/);
   assert.match(dnaPage, /<AiMemoryContent/);
   assert.match(dnaPage, /onProfileSaved=/);
   assert.match(dnaPage, /onActivitySaved=/);
-  assert.match(routing, /"\/dashboard\/adn-entreprise\?tab=profile"/);
-  assert.match(routing, /"\/dashboard\/adn-entreprise\?tab=activity"/);
+  assert.match(routing, /"\/dashboard\/personnalisation\?section=company"/);
+  assert.match(routing, /"\/dashboard\/personnalisation\?section=company&tab=activity"/);
   assert.match(dnaContent, /data-ai-memory-tab="profile"/);
   assert.match(dnaContent, /data-ai-memory-tab="activity-foundation"/);
   // The mounted Business DNA workspace owns the two forms and their save lifecycle.

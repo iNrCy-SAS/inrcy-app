@@ -112,7 +112,6 @@ type PublishIntentPanelProps = {
   defaultAiPreferredEngine: AiPreferredEngine;
   onAiPreferredEngineChange: (engine: AiPreferredEngine) => void;
   onGenerate: () => void;
-  onOpenAiConfiguration: () => void;
   onVoiceBusyChange?: (busy: boolean) => void;
 };
 

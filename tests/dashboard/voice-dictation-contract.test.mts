@@ -39,7 +39,7 @@ const publishFooter = read(
   "app/dashboard/booster/publier/components/PublishFooterActions.tsx",
 );
 const transcriptionRoute = read("app/api/booster/transcribe/route.ts");
-const businessDnaPage = read("app/dashboard/adn-entreprise/page.tsx");
+const businessDnaPage = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
 const aiMemoryContent = read(
   "app/dashboard/settings/_components/AiMemoryContent.tsx",
 );
@@ -472,27 +472,13 @@ test("iNrADN verrouille la page pendant la dictée et délègue toute capture au
     "réinitialiser, annuler et enregistrer doivent être verrouillés pendant la dictée",
   );
 
-  assert.match(
-    businessDnaPage,
-    /const \[voiceBusy, setVoiceBusy\] = useState\(false\)/,
-  );
-  assert.match(
-    businessDnaPage,
-    /shouldBlock: hasUnsavedChanges \|\| voiceBusy/,
-  );
-  assert.match(
-    businessDnaPage,
-    /data-disable-pull-refresh=\{voiceBusy \? "true" : undefined\}/,
-  );
-  assert.equal(
-    (businessDnaPage.match(/disabled: voiceBusy/g) || []).length,
-    2,
-    "les deux actions du header iNrADN doivent être verrouillées",
-  );
-  assert.match(
-    businessDnaPage,
-    /onVoiceBusyChange=\{setVoiceBusy\}/,
-  );
+  assert.match(businessDnaPage, /voiceBusy = companyVoiceBusy \|\| communicationVoiceBusy/);
+  assert.match(businessDnaPage, /shouldBlock: companyDirty \|\| communicationDirty \|\| voiceBusy/);
+  assert.match(businessDnaPage, /disabled: voiceBusy/);
+  assert.match(businessDnaPage, /disabled=\{voiceBusy\}/);
+  assert.match(businessDnaPage, /onVoiceBusyChange=\{setCompanyVoiceBusy\}/);
+  assert.match(businessDnaPage, /onVoiceBusyChange=\{setCommunicationVoiceBusy\}/);
+  assert.match(businessDnaPage, /data-disable-pull-refresh=\{voiceBusy \? "true" : undefined\}/);
 });
 
 test("iNr Studio propose le même micro corrigé au brief créatif unifié", () => {

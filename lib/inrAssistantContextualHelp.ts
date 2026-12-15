@@ -1,14 +1,15 @@
 import { parseInrAssistantClientContext, type InrAssistantClientScreen } from "./inrAssistantClientContext.ts";
 
 export type InrAssistantContextualHelp = { tool: string; suggestions: readonly string[] };
-type HelpKey = "booster" | "studio" | "media" | "stats" | "ads" | "grow" | "loyalty" | "campaigns" | "mail" | "crm" | "calendar" | "dna" | "ai" | "channels" | "account" | "subscription" | "reputation" | "agents" | "agent-publications" | "agent-stats" | "agent-emailing" | "quotes" | "invoices" | "documents" | "shop" | "generator";
+type HelpKey = "booster" | "studio" | "media" | "stats" | "ads" | "grow" | "loyalty" | "campaigns" | "mail" | "crm" | "calendar" | "dna" | "ai" | "analysis" | "channels" | "account" | "subscription" | "reputation" | "agents" | "agent-publications" | "agent-stats" | "agent-emailing" | "quotes" | "invoices" | "documents" | "shop" | "generator";
 type Entry = readonly [tool: string, first: string, second: string, third: string];
 
 // Product names come from reviewed navigation, never arbitrary browser text.
 const TOPICS: Readonly<Record<string, HelpKey>> = {
   Booster: "booster", iNrStudio: "studio", "Mes médias": "media", "iNr’Stats": "stats", "iNr’ADS": "ads",
   Propulser: "grow", Fidéliser: "loyalty", "Campagnes mails": "campaigns", "iNr’Send": "mail", Messagerie: "mail",
-  "iNr’CRM": "crm", "iNr’Calendar": "calendar", "ADN de l’entreprise": "dna", "Configuration IA": "ai",
+  "iNr’CRM": "crm", "iNr’Calendar": "calendar", "Mon entreprise": "dna", "Mon activité": "dna", "Ma communication": "ai",
+  Personnaliser: "analysis", Analyse: "analysis",
   "Mes canaux": "channels", "Mon compte": "account", Préférences: "account", "Infos légales": "account", "Données RGPD": "account", Parrainage: "account",
   "Mon abonnement": "subscription", "Factures d’abonnement": "subscription", "Avis Google": "reputation",
   "Agents IA": "agents", "Agent Publications": "agent-publications", "Agent Stats": "agent-stats", "Agent Emailings": "agent-emailing",
@@ -29,8 +30,9 @@ const FR: Readonly<Record<HelpKey, Entry>> = {
   mail: ["iNr’Send", "Aidez-moi à préparer un brouillon d’email.", "Comment retrouver un message ?", "Aidez-moi à connecter ma messagerie."],
   crm: ["iNr’CRM", "Aidez-moi à ajouter un contact.", "Aidez-moi à modifier une fiche contact.", "Comment retrouver un client ?"],
   calendar: ["iNr’Calendar", "Aidez-moi à préparer un rendez-vous.", "Comment consulter mes prochains rendez-vous ?", "Aidez-moi à modifier un évènement."],
-  dna: ["ADN de l’entreprise", "Aidez-moi à compléter l’ADN de mon entreprise.", "Analysez mes canaux pour enrichir mon ADN.", "Aidez-moi à décrire mes prestations."],
-  ai: ["Configuration IA", "Aidez-moi à adapter le ton de mes contenus.", "Comment personnaliser mes consignes IA ?", "Aidez-moi à choisir les coordonnées à afficher."],
+  dna: ["Mon entreprise", "Aidez-moi à compléter le profil de mon entreprise.", "Comment mettre à jour mes horaires ?", "Aidez-moi à décrire mes prestations."],
+  ai: ["Ma communication", "Aidez-moi à adapter le ton de mes contenus.", "Comment personnaliser mes consignes IA ?", "Aidez-moi à choisir les coordonnées à afficher."],
+  analysis: ["Analyse", "Comment choisir les canaux à analyser ?", "Comment joindre un document ?", "Où suivre ma dernière analyse ?"],
   channels: ["Mes canaux", "Aidez-moi à connecter un canal.", "Aidez-moi à reconnecter un canal.", "Comment comprendre l’état de mes connexions ?"],
   account: ["Mon compte", "Comment mettre à jour mes informations ?", "Aidez-moi à comprendre mes préférences.", "Comment retrouver mes factures d’abonnement ?"],
   subscription: ["Mon abonnement", "Aidez-moi à comprendre mon abonnement.", "Quelles différences entre Standard et Premium ?", "Comment gérer ou résilier mon abonnement ?"],
@@ -60,6 +62,7 @@ const EN: Readonly<Record<HelpKey, Entry>> = {
   calendar: ["iNr’Calendar", "Help me prepare an appointment.", "How can I view my upcoming appointments?", "Help me edit an event."],
   dna: ["Business profile", "Help me complete my business profile.", "Analyse my channels to enrich my business profile.", "Help me describe my services."],
   ai: ["AI settings", "Help me adjust the tone of my content.", "How can I customise my AI instructions?", "Help me choose which contact details to display."],
+  analysis: ["Analysis", "How do I choose which channels to analyse?", "How can I attach a document?", "Where can I check my last analysis?"],
   channels: ["My channels", "Help me connect a channel.", "Help me reconnect a channel.", "How can I understand my connection statuses?"],
   account: ["My account", "How can I update my information?", "Help me understand my preferences.", "How can I find my subscription invoices?"],
   subscription: ["My subscription", "Help me understand my subscription.", "How do Standard and Premium differ?", "How can I manage or cancel my subscription?"],
@@ -89,6 +92,7 @@ const TR: Readonly<Record<HelpKey, Entry>> = {
   calendar: ["iNr’Calendar", "Bir randevu planlamama yardımcı ol.", "Yaklaşan randevularımı nerede görebilirim?", "Bir etkinliği düzenlememe yardımcı ol."],
   dna: ["İşletme profili", "İşletme profilimi tamamlamama yardımcı ol.", "İşletme profilimi geliştirmek için kanallarımı analiz et.", "Hizmetlerimi açıklamama yardımcı ol."],
   ai: ["Yapay zekâ ayarları", "İçeriklerimin tonunu ayarlamama yardımcı ol.", "Yapay zekâ talimatlarımı nasıl özelleştirebilirim?", "Görüntülenecek iletişim bilgilerimi seçmeme yardımcı ol."],
+  analysis: ["Analiz", "Analiz edilecek kanalları nasıl seçerim?", "Nasıl belge eklerim?", "Son analizimi nereden kontrol edebilirim?"],
   channels: ["Kanallarım", "Bir kanalı bağlamama yardımcı ol.", "Bir kanalı yeniden bağlamama yardımcı ol.", "Bağlantı durumları ne anlama geliyor?"],
   account: ["Hesabım", "Bilgilerimi nasıl güncelleyebilirim?", "Tercihlerimi anlamama yardımcı ol.", "Abonelik faturalarımı nerede bulabilirim?"],
   subscription: ["Aboneliğim", "Aboneliğimi anlamama yardımcı ol.", "Standard ve Premium arasındaki fark nedir?", "Aboneliğimi nasıl yönetebilir veya iptal edebilirim?"],

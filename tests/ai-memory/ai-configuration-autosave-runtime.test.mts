@@ -89,7 +89,7 @@ async function mount(page: Page, profile?: {app_language: string, ai_language: s
     const React=load('react'),Subject=load(fixture.subject).default;
     const root=load('react-dom/client').createRoot(document.getElementById('root'));
     window.persistence={current:null};window.fetch=()=>{throw Error('Unexpected network call')};
-    root.render(React.createElement(Subject,{workspaceMode:true,hideNavigation:true,hideAiMemoryShortcut:true,initialTab:profile.app_language?'parameters':'instructions',
+    root.render(React.createElement(Subject,{workspaceMode:true,hideNavigation:true,initialTab:profile.app_language?'parameters':'instructions',
       onUnsavedChange:value=>{window.dirty=value},onSaved:()=>{window.manualSaved++},onAutoSaved:()=>{window.autoSaved++},persistenceRef:window.persistence}));
     window.flush=()=>window.persistence.current.savePendingChanges();
   ` });

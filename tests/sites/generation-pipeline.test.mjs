@@ -95,7 +95,7 @@ function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
  const options={...withVisualDirection(f,'[iNrCy design: luxury]'),creationProgramVersion:2,enableLongForm:true};
  return {f,ids,options,editorial};
 }
-test('nine signed site recipes carry three different businesses from their writing briefs through all published pages', {timeout:120000}, async()=>{
+test('nine signed site recipes carry six different businesses from their writing briefs through all published pages', {timeout:240000}, async()=>{
  await verifyTradeDesignMatrix(longFormHarness);
 });
 test('the current direction cannot split one named service to fill three offer pages',async()=>{
@@ -113,6 +113,9 @@ test('the current direction cannot split one named service to fill three offer p
 });
 test('one four-page design adapts its direction, each writing brief, SEO and visual subjects to the profession in Mon entreprise', async()=>{
   const examples = [
+    { source:'[[SECTOR:hotel_restaurant]] restaurant', profession:'Restaurant', sector:'Hôtel / Restaurant', question:'Pour quelle occasion' },
+    { source:'[[SECTOR:artisan_btp]] electricien', profession:'Électricien', sector:'BTP', question:'contraintes d’accès' },
+    { source:'[[SECTOR:sante]] kine', profession:'Kinésithérapeute', sector:'Santé', question:'sans conseil clinique personnalisé' },
     { source:'[[SECTOR:metiers_art]] ebeniste', profession:'Ébéniste', sector:'Métiers d’art / Artisanat spécialisé', question:'comparer une matière' },
     { source:'[[SECTOR:architecture_design]] architecte_interieur', profession:'Architecte d’intérieur', sector:'Architecture / Design intérieur', question:'contraintes changent le choix entre deux implantations' },
   ];

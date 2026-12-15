@@ -19,7 +19,7 @@
   },
   "app/dashboard/_components/DashboardBoosterModalLayer.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite des sorties Booster : la confirmation commune protège Fermer, Échap, retour et navigation tant que la publication est inachevée, même après enregistrement/rechargement du brouillon et à travers les surcouches. Échap reste géré par l’éditeur enfant lorsqu’il est ouvert ; les résultats terminaux conservent leurs handlers natifs. Aucun envoi ajouté.",
+    "reason": "Revue explicite des sorties Booster : la confirmation commune protège Fermer, Échap, retour et navigation tant que la publication est inachevée, même après enregistrement/rechargement du brouillon et à travers les surcouches. Échap reste géré par l’éditeur enfant lorsqu’il est ouvert ; les résultats terminaux conservent leurs handlers natifs. Aucun envoi ajouté. En mode publication, le bouton ADN ouvre Personnaliser sur Ma communication et laisse le brouillon Booster monté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -323,20 +323,6 @@
     ],
     "gateAnchor": "export function isDashboardRouteAllowedForEdition("
   },
-  "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx": {
-    "disposition": "basic",
-    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables.",
-    "gateFiles": [
-      "lib/dashboardEdition.ts"
-    ],
-    "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-    "exclusions": {
-      "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx#aside:b62cc4e087c07a16:1": {
-        "reason": "Gestion technique de propagation des événements, aucun bouton/champ/action métier indépendant.",
-        "gateAnchor": "<aside\n        ref={dialogRef}\n        role=\"dialog\"\n        aria-modal=\"true\"\n        aria-label={i18nT(\"configuration_ia_f620c8d8\")}\n        tabIndex={-1}\n        onClick={(event) => event.stopPropagation()}\n        style={{\n          width: \"100%\",\n          maxWidth: \"100%\",\n          height: \"100%\",\n          maxHeight: \"100%\",\n          minHeight: 0,\n          minWidth: 0,\n          boxSizing: \"border-box\",\n          color: \"var(--inrcy-theme-text-primary, white)\",\n          padding: 0,\n          display: \"flex\",\n          flexDirection: \"column\",\n          overflow: \"hidden\",\n          overscrollBehavior: \"contain\",\n          WebkitOverflowScrolling: \"touch\",\n        }}\n      >"
-      }
-    }
-  },
   "app/dashboard/booster/publier/components/PublishChannelSelector.tsx": {
     "disposition": "basic",
     "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue Google : publication sélectionnable seulement après validation confirmée ; la raison de blocage reste distincte du statut OAuth. Les champs, sauvegardes, confirmations et garde de sortie existants restent applicables.",
@@ -551,7 +537,7 @@
   },
   "app/dashboard/e-reputation/EReputationReviewsClient.tsx": {
     "disposition": "basic",
-    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
+    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. Dans le détail d’un avis sélectionné, le bouton ADN ouvre Personnaliser sur Ma communication. Il ne publie aucune réponse.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

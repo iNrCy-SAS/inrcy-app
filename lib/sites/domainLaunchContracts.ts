@@ -3,6 +3,7 @@ export type SiteDomainLaunchStatus = "needs_verification" | "needs_registration"
 export type SiteDomainLaunch = {
   id: string; domain: string; publicUrl: string; projectHash: string | null; publicationId: string | null; status: SiteDomainLaunchStatus; updatedAt: string;
   ownership: "unverified" | "verified"; live: boolean;
+  mode?: "existing" | "choose" | "ai"; canCancel?: boolean;
   verification: { type: "TXT"; name: string; value: string } | null;
   instructions: { type: "A" | "AAAA" | "TXT"; name: string; value: string }[];
 };

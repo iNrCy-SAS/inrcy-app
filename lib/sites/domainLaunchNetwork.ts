@@ -13,10 +13,13 @@ export async function resolveDomainOwnership(name: string,value: string,signal: 
 }
 export async function resolveDomainRouting(plan:DomainRoutingPlan,signal:AbortSignal):Promise<boolean>{
   signal.throwIfAborted();const resolver=new Resolver({timeout:3000,tries:1}),abort=()=>resolver.cancel();signal.addEventListener("abort",abort,{once:true});
-  try{const[v4,v6]=await Promise.all([resolver.resolve4(plan.target.domain).catch(()=>[]),resolver.resolve6(plan.target.domain).catch(()=>[])]);signal.throwIfAborted();
-    if(!v4.length||v4.length>8||v6.length>8||v4.some(ip=>ip!==plan.ipv4)||v6.some(ip=>ip!==plan.ipv6))return false;
+  // An absent AAAA is permitted. A resolver failure is not proof of absence.
+  try{const[v4,v6]=await Promise.all([resolver.resolve4(plan.target.domain),resolver.resolve6(plan.target.domain).catch(error=>{
+    if(error?.code==="ENODATA")return [];throw error;
+  })]);signal.throwIfAborted();
+    if(!v4.length||v4.length>8||v6.length>8||v4.some(ip=>ip!==plan.ipv4)||v6.some(ip=>!plan.ipv6||new URL(`https://[${ip}]/`).hostname!==new URL(`https://[${plan.ipv6}]/`).hostname))return false;
     if(plan.externalControl&&!await resolveDomainOwnership(plan.externalControl.name,plan.externalControl.value,signal))return false;return true;
-  }finally{signal.removeEventListener("abort",abort);}
+  }catch{signal.throwIfAborted();return false;}finally{signal.removeEventListener("abort",abort);}
 }
 /** No credentials go to the requested public origin. TLS, DNS and socket pinning are shared with WordPress transport. */
 export async function probeDomainBase(publicUrl:string,baseIdentity:string,expected:{nonce:string;publicUrl:string;proof:string},signal:AbortSignal):Promise<boolean>{

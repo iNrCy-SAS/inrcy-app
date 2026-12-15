@@ -40,6 +40,40 @@ for (const [label, communication, goal, cta] of [
   }
 });
 
+test('the website brief uses the current business description and both audience fields from Personnaliser', async () => {
+  const description = 'Cabinet de thérapie. ' + 'Description des consultations. '.repeat(85);
+  const f = fixture({ company_name: 'Cabinet du Sud', business_description: description,
+    services: ['Thérapie familiale'], customer_typologies: ['particuliers', 'professionnels'] });
+  f.rows.business_ai_memories.memory = { detailedDescription: 'Boulangerie au levain.', targetAudiences: ['Particuliers', 'Familles'] };
+  const { state } = await f.read();
+  const brief = f.prompt(state, '', ['home','services','about','contact'], undefined, true).brief;
+  assert.equal(brief.description, description.slice(0, 2400));
+  assert.deepEqual(brief.audiences, ['particuliers', 'professionnels', 'Familles']);
+  assert.doesNotMatch(JSON.stringify(brief), /boulangerie|levain/iu);
+  const explicit = await f.read({ description: 'Suivi individuel.', audiences: ['Adultes'] }, state.dnaRevision);
+  assert.deepEqual(explicit.state.questionnaire.fields.description, { value: 'Suivi individuel.', source: 'answer', confirmed: true });
+  assert.deepEqual(explicit.state.questionnaire.fields.audiences, { value: ['Adultes'], source: 'answer', confirmed: true });
+  const cleared = await f.read({ description: null, audiences: null }, state.dnaRevision);
+  assert.deepEqual(cleared.state.questionnaire.fields.description, missing);
+  assert.deepEqual(cleared.state.questionnaire.fields.audiences, missing);
+  f.rows.business_profiles.business_description = 'Cabinet de thérapie familiale.';
+  await assert.rejects(f.read({}, state.dnaRevision), error => error.code === 'SITE_CONFLICT');
+});
+
+test('blank descriptions fall back to the activity then to memory, preserving identity cleanup and audience limits', async () => {
+  const f = fixture({ business_description: '  ', activity_description: 'iNrCy propose du conseil.' });
+  f.rows.business_ai_memories.memory = { detailedDescription: 'Accompagnement individuel.', targetAudiences: ['Familles'] };
+  const { state } = await f.read();
+  assert.equal(state.questionnaire.fields.description.value, 'Atelier du Sud propose du conseil.');
+  assert.deepEqual(state.questionnaire.fields.audiences.value, ['Familles']);
+  f.rows.business_profiles.activity_description = '';
+  f.rows.business_profiles.customer_typologies = ['professionnels'];
+  f.rows.business_ai_memories.memory.targetAudiences = Array.from({ length: 14 }, (_, i) => 'Public ' + i);
+  const fallback = await f.read();
+  assert.equal(fallback.state.questionnaire.fields.description.value, 'Accompagnement individuel.');
+  assert.deepEqual(fallback.state.questionnaire.fields.audiences.value, ['professionnels', ...f.rows.business_ai_memories.memory.targetAudiences.slice(0, 11)]);
+});
+
 test('new explicit site answers take priority and both previously signed questionnaire formats reopen with their original brief', async () => {
   const f = fixture({ ai_channel_ctas: { site_web: { choice: 'devis' } } });
   const { state, editorialDna } = await f.read(), oldFields = structuredClone(state.questionnaire.fields);

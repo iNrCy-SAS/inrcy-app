@@ -138,7 +138,7 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
   } = args;
 
   const modules = [...fluxModules, ...premiumSocialModules.filter(({ key }) =>
-    key === "snapchat" || (args.premiumSocialAccess && isChannelReleased(key, args.snapchatAccess)))];
+    key === "snapchat" || key === "bluesky" || (args.premiumSocialAccess && isChannelReleased(key, args.snapchatAccess)))];
   return modules.flatMap((m) => {
     if (m.key === "threads" && !metaPilotEnabled) return [];
     const key = m.key;
@@ -149,7 +149,8 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
     const bubbleKey = normalizeAppBubbleKey(m.key);
     const storedAccessEnabled = bubbleKey ? isBubbleEnabled(bubbleAccessMap, bubbleKey, args.snapchatAccess) : true;
     const mailPremiumLocked = standardMode && m.key === "mails";
-    const premiumLocked = mailPremiumLocked || (key === "x" && !args.xChannelAccess);
+    const blueskyPremiumLocked = key === "bluesky" && !args.premiumSocialAccess;
+    const premiumLocked = mailPremiumLocked || blueskyPremiumLocked || (key === "x" && !args.xChannelAccess);
     const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;
     const displayAccessEnabled = accessEnabled;
     const channelKey = m.key as DashboardChannelKey;

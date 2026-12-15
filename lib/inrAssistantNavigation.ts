@@ -3,9 +3,6 @@ export const INR_ASSISTANT_APP_ORIGIN = "https://app.inrcy.com";
 
 const TOOL_ROUTES: Readonly<Record<string, string>> = {
   "/dashboard/personnalisation": "Personnaliser",
-  "/dashboard/adn-entreprise": "ADN de l’entreprise",
-  "/dashboard/mon-profil": "ADN de l’entreprise",
-  "/dashboard/configuration-ia": "Configuration IA",
   "/dashboard/generer-media": "iNrStudio",
   "/dashboard/mediatheque": "Mes médias",
   "/dashboard/booster": "Booster",
@@ -29,11 +26,8 @@ const TOOL_ROUTES: Readonly<Record<string, string>> = {
   "/dashboard/agent": "Agents IA",
   "/dashboard/boutique/recharges": "Crédits médias",
   "/dashboard/gps": "Aide iNrCy",
-  "/dashboard/settings/profil": "ADN de l’entreprise",
-  "/dashboard/settings/activite": "ADN de l’entreprise",
   "/dashboard/settings/abonnement": "Mon abonnement",
   "/dashboard/settings/contact": "Nous contacter",
-  "/dashboard/settings/ia": "Configuration IA",
   "/dashboard/settings/preferences": "Préférences",
   "/dashboard/settings": "Réglages",
 };
@@ -42,8 +36,7 @@ const PANEL_NAMES: Readonly<Record<string, string>> = {
   compte: "Mon compte", abonnement: "Mon abonnement", factures: "Factures d’abonnement",
   parrainage: "Parrainage", preferences: "Préférences", legal: "Infos légales", rgpd: "Données RGPD",
   boutique: "Boutique", inertie: "Mon inertie", contact: "Nous contacter", documents: "Documents", notifications: "Notifications",
-  profil: "ADN de l’entreprise", activite: "ADN de l’entreprise", ai_memory: "ADN de l’entreprise",
-  ia: "Configuration IA", agenda: "iNr’Calendar", mails: "Messagerie",
+  agenda: "iNr’Calendar", mails: "Messagerie",
   site_web: "Site web", site_inrcy: "Site web", gmb: "Google Business", facebook: "Facebook",
   instagram: "Instagram", threads: "Threads", snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion", linkedin: "LinkedIn", tiktok: "TikTok",
   youtube_shorts: "YouTube", pinterest: "Pinterest", x: "X", inr_search: "iNr’Search",
@@ -85,6 +78,27 @@ export function getSafeAssistantHref(value: string | undefined): string | undefi
   }
 }
 
+/** Saved replies can contain the former workspaces. Rebuild only supported
+ * destinations and never propagate arbitrary parameters from an old link. */
+function personalizationDestination(path: string, params: URLSearchParams) {
+  const root = "/dashboard/personnalisation";
+  const panel = path === "/dashboard" ? params.get("panel") : null;
+  const section = path === root ? params.get("section") : null;
+  const legacyDna = path === "/dashboard/adn-entreprise";
+  const tab = params.get("tab");
+  if (path === "/dashboard/configuration-ia" || path === "/dashboard/settings/ia" || panel === "ia" || section === "communication")
+    return { href: root + "?section=communication", label: "Ma communication" };
+  if (section === "analysis" || legacyDna && (tab === "analysis" || tab === "documents"))
+    return { href: root + "?section=analysis", label: "Analyse" };
+  if (legacyDna || path === "/dashboard/mon-profil" || path === "/dashboard/settings/profil" || path === "/dashboard/settings/activite"
+    || panel === "activite" || panel === "profil" || panel === "ai_memory" || section === "company" || section === "identity") {
+    const activity = path === "/dashboard/settings/activite" || panel === "activite" || path === "/dashboard/mon-profil" && params.get("section") === "activity";
+    const selected = activity ? "activity" : section === "identity" ? "identity"
+      : (legacyDna || section === "company") && tab && ["activity", "audience", "local", "identity"].includes(tab) ? tab : null;
+    return { href: root + "?section=company" + (selected ? "&tab=" + selected : ""), label: selected === "activity" ? "Mon activité" : "Mon entreprise" };
+  }
+}
+
 /** Only real dashboard destinations use the in-app navigation callback. */
 export function getAssistantInternalDestination(value: string | undefined): { href: string; label: string } | undefined {
   const safeHref = getSafeAssistantHref(value);
@@ -108,10 +122,16 @@ export function getAssistantInternalDestination(value: string | undefined): { hr
     if (!label && url.searchParams.get("generator") === "1") label = "Générateur de visibilité";
     if (!label && url.searchParams.get("stats") === "1") label = "Bilan Booster";
     if (!label && url.searchParams.get("panel") === "gmb" && url.searchParams.get("googleReviews") === "1") label = TOOL_ROUTES["/dashboard/e-reputation"];
-    if (!label) label = PANEL_NAMES[url.searchParams.get("panel") || ""];
+    if (!label) {
+      const personalized = personalizationDestination(path, url.searchParams);
+      if (personalized) return personalized;
+      label = PANEL_NAMES[url.searchParams.get("panel") || ""];
+    }
     if (!label && url.searchParams.has("panel")) return undefined;
     label ||= "Accueil";
   } else {
+    const personalized = personalizationDestination(path, url.searchParams);
+    if (personalized) return personalized;
     label = TOOL_ROUTES[path];
     if (!label) return undefined;
   }

@@ -1,7 +1,20 @@
 const keys = ["title","intro","page","focus","focusHint","snippet","seoTitle","description","save","saved","failed","draftHint","ai","aiHint","structure","structureHint","h1","photos","altHint","noPhotos","priorities","all","good","count","words","images","links","canonical","technical","quality","characters","close","manual","check","duplicate","missing","length","structureIssue","altIssue","contentIssue","linksIssue","present","absent","scopeHint","limits"] as const;
 const navigationKeys=["auditTab","metadataTab","headingsTab","photosTab","previous","next","editContent","internalLinks","externalLinks","unlabelledLinks"] as const;
 const actionKeys=["optimize","edit","optimizing","oneCredit","auditAiHint","reviewHint","optimizeImages","imageAiHint"] as const;
-export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|"reviewFix", string>;
+const editKeys = ["unsaved", "discard", "invalid"] as const;
+const editRows: Record<string, [string,string,string]> = {
+ fr:["Modifications non enregistrées","Abandonner les modifications non enregistrées ?","Vérifiez le champ signalé avant d’enregistrer."],
+ en:["Unsaved changes","Discard unsaved changes?","Check the highlighted field before saving."],
+ de:["Ungespeicherte Änderungen","Ungespeicherte Änderungen verwerfen?","Prüfen Sie vor dem Speichern das markierte Feld."],
+ es:["Cambios sin guardar","¿Descartar los cambios sin guardar?","Revisa el campo marcado antes de guardar."],
+ it:["Modifiche non salvate","Scartare le modifiche non salvate?","Controlla il campo evidenziato prima di salvare."],
+ nl:["Niet-opgeslagen wijzigingen","Niet-opgeslagen wijzigingen verwijderen?","Controleer het gemarkeerde veld voordat je opslaat."],
+ pt:["Alterações não guardadas","Descartar as alterações não guardadas?","Verifique o campo assinalado antes de guardar."],
+ tr:["Kaydedilmemiş değişiklikler","Kaydedilmemiş değişiklikler silinsin mi?","Kaydetmeden önce işaretli alanı kontrol edin."],
+ zh:["有未保存的更改","放弃未保存的更改吗？","请在保存前检查标记的字段。"],
+ th:["มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก","ต้องการละทิ้งการเปลี่ยนแปลงที่ยังไม่ได้บันทึกหรือไม่","โปรดตรวจสอบช่องที่ไฮไลต์ก่อนบันทึก"],
+};
+export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|(typeof editKeys)[number]|"reviewFix", string>;
 const reviewLabels:Record<string,string>={fr:"Relire la correction",en:"Review the change",de:"Änderung prüfen",es:"Revisar la corrección",it:"Rivedi la correzione",nl:"Wijziging bekijken",pt:"Rever a correção",tr:"Düzeltmeyi incele",zh:"审阅修改",th:"ตรวจทานการแก้ไข"};
 const actionRows:Record<string,string[]>={
  fr:["Optimiser avec l’IA","Modifier","Optimisation…","1 crédit","Corrige ce point dans le brouillon uniquement. Une retouche utilise 1 crédit. Relisez avant publication.","Brouillon mis à jour. Relisez la correction avant de publier votre site.","Optimiser les descriptifs de la page avec l’IA","L’IA améliore les descriptifs déjà renseignés des images de cette page. Elle n’analyse pas les photos et n’invente aucun détail. Les descriptifs absents se complètent manuellement."],
@@ -41,5 +54,6 @@ const rows: Record<string,string[]> = {
 };
 export function generatedSiteSeoCopy(locale:string):GeneratedSiteSeoCopy {
  const language=locale.split("-")[0],values=rows[language]??rows.en,navigation=navigationRows[language]??navigationRows.en,actions=actionRows[language]??actionRows.en;
- return Object.fromEntries([...keys.map((key,index)=>[key,values[index]]),...navigationKeys.map((key,index)=>[key,navigation[index]]),...actionKeys.map((key,index)=>[key,actions[index]]),["reviewFix",reviewLabels[language]??reviewLabels.en]]) as GeneratedSiteSeoCopy;
+ const edits=editRows[language]??editRows.en;
+ return Object.fromEntries([...keys.map((key,index)=>[key,values[index]]),...navigationKeys.map((key,index)=>[key,navigation[index]]),...actionKeys.map((key,index)=>[key,actions[index]]),...editKeys.map((key,index)=>[key,edits[index]]),["reviewFix",reviewLabels[language]??reviewLabels.en]]) as GeneratedSiteSeoCopy;
 }

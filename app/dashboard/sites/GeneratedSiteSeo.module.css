@@ -24,3 +24,17 @@
 .findingCard{min-width:0;border:1px solid #b9a2c72b;border-radius:11px;background:#192033;overflow:hidden}.root .findingCard .finding{border:0;border-radius:0;width:100%;min-height:74px}.findingActions{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 9px;border-top:1px solid #adbae01f}.root .findingActions button{min-height:28px;padding:4px 7px;font-size:10px;border-color:#adbae02b;background:#ffffff06}.root .findingActions .findingOptimize{display:flex;align-items:center;gap:7px;background:linear-gradient(115deg,#51408080,#39466c80);border-color:#a397cf55}.findingOptimize>span{white-space:nowrap}.findingOptimize small,.photoAi small{font-size:9px;color:#c5bddc;white-space:nowrap}.photoAi{display:flex;align-items:center;gap:14px;margin-top:12px;padding:10px 12px;border:1px solid #aeb8db25;border-radius:9px;background:#1a2138}.photoAi>button{flex-shrink:0;font-size:11px;background:linear-gradient(115deg,#514080,#39466c)}.photoAi>p{font-size:10px;color:#aebdd4;line-height:1.45}
 .findings{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:720px){.findings{grid-template-columns:1fr}.root .findingCard .finding{min-height:54px}.findingActions{padding:5px 8px}.photoAi{display:block;padding:9px 10px}.photoAi>button{font-size:10px;padding:6px 8px;min-height:32px;width:100%}.photoAi>p{margin-top:7px}}
+.root :is(input,textarea)[aria-invalid=true]{border-color:#ff93a7;outline-color:#ff93a7}
+.root .actions{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.findingActions,.root .findingActions .findingOptimize{flex-wrap:wrap}
+.findingActions .findingOptimize>span,.findingActions .findingOptimize small{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:720px){
+ .root :is(input,textarea,select){font-size:16px;line-height:1.28}
+ .root .tabs button,.root .actions button,.root .header>button{min-height:44px}
+ .root .header>button{width:44px}
+ .root .pager button{width:36px;min-height:36px}
+ .root .findingActions button{min-height:34px;font-size:11px}
+ .tabs button,.metrics span,.checkTabs button,.actions>button{overflow-wrap:anywhere}
+ .root .actions>p{font-size:11px}
+}
+@media(max-width:360px){.auditToolbar{flex-wrap:wrap}.auditToolbar .pager{margin-inline-start:auto}}

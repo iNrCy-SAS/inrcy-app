@@ -7,73 +7,60 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
 
 const publishModal = read("app/dashboard/booster/publier/PublishModal.tsx");
-const configurationSurface = read(
-  "app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx",
-);
+const overlay = read("app/dashboard/personnalisation/PersonalizationOverlay.tsx");
+const workspace = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
 
-test("Booster opens AI configuration as the real full-screen workspace", () => {
-  assert.match(
-    publishModal,
-    /<PublishAiConfigurationDrawer[\s\S]*?presentation="workspace"[\s\S]*?onClose=\{\(\) => setAiConfigurationOpen\(false\)\}/,
-  );
-
-  const workspace = configurationSurface.slice(
-    configurationSurface.indexOf("function PublishAiConfigurationWorkspace"),
-    configurationSurface.indexOf("function PublishAiConfigurationSideDrawer"),
-  );
-  assert.match(workspace, /createPortal\(/);
-  assert.match(workspace, /data-ai-configuration-workspace-overlay/);
-  assert.match(workspace, /role="dialog"/);
-  assert.match(workspace, /aria-modal="true"/);
-  assert.match(workspace, /position: "fixed"/);
-  assert.match(workspace, /top: viewportOffsetTop/);
-  assert.match(workspace, /right: 0/);
-  assert.match(workspace, /left: 0/);
-  assert.match(workspace, /width: "100vw"/);
-  assert.match(workspace, /height: drawerHeight/);
-  assert.match(workspace, /boxSizing: "border-box"/);
+test("Booster and every composer use the same full-screen personalization workspace", () => {
+  for (const file of [
+    "booster/publier/PublishModal.tsx", "mails/MailboxClient.tsx", "fideliser/page.tsx",
+    "propulser/page.tsx", "e-reputation/EReputationReviewsClient.tsx",
+  ]) {
+    const host = read("app/dashboard/" + file);
+    assert.match(host, /<PersonalizationOverlay[\s\S]*?onClose=\{\(\) => setPersonalizationOpen\(false\)\}/, file);
+    assert.doesNotMatch(host, /PublishAiConfigurationDrawer|AiConfigurationIcon/, file);
+  }
+  assert.match(read("app/dashboard/personnalisation/page.tsx"), /<PersonalizationWorkspace/);
+  assert.match(overlay, /<PersonalizationWorkspace onClose=\{onClose\}/);
+  assert.match(overlay, /startSection = "communication"/);
+  assert.match(overlay, /createPortal\(/);
+  assert.match(overlay, /role="dialog"/);
+  assert.match(overlay, /aria-modal="true"/);
+  assert.match(overlay, /position: "fixed"/);
+  assert.match(overlay, /window\.visualViewport\?\.height/);
+  assert.match(overlay, /height: viewportHeight/);
+  assert.match(overlay, /overflowY: "auto"/);
   assert.match(workspace, /<DashboardWorkspaceHeader/);
   assert.match(workspace, /<AiConfigurationContent[\s\S]*?workspaceMode/);
-  assert.doesNotMatch(workspace, /min\(560px, 92vw\)/);
+  assert.match(workspace, /<AiMemoryContent[\s\S]*?workspaceMode/);
 });
 
 test("the full-screen workspace explicitly returns to the mounted Booster context", () => {
-  const workspace = configurationSurface.slice(
-    configurationSurface.indexOf("function PublishAiConfigurationWorkspace"),
-    configurationSurface.indexOf("function PublishAiConfigurationSideDrawer"),
-  );
-  assert.match(workspace, /label: i18nT\("retour_dans_booster_publier"\)/);
-  assert.match(workspace, /onClick: \(\) => void confirmExit\(\)/);
+  assert.match(publishModal, /returnLabel=\{i18nT\("retour_dans_booster_publier"\)\}/);
+  assert.match(publishModal, /inrcy:open-personalization/);
+  assert.match(workspace, /if \(onClose\) void confirmExit\(\)/);
   assert.match(workspace, /onConfirmExit: onClose/);
-  assert.match(workspace, /onUnsavedChange=\{setHasUnsavedChanges\}/);
-  assert.match(workspace, /onSaved=\{\(\) => \{[\s\S]*?setHasUnsavedChanges\(false\);[\s\S]*?onClose\(\)/);
-  assert.match(workspace, /openBusinessDna = \(\) => void requestNavigation/);
-  assert.match(workspace, /router\.push\("\/dashboard\/adn-entreprise"\)/);
-  assert.match(workspace, /onClick: openBusinessDna,[\s\S]*?disabled: voiceBusy/);
+  assert.match(workspace, /onUnsavedChange=\{setCompanyDirty\}/);
+  assert.match(workspace, /onUnsavedChange=\{setCommunicationDirty\}/);
+  assert.match(workspace, /shouldBlock: companyDirty \|\| communicationDirty \|\| voiceBusy/);
+  assert.match(workspace, /if \(!onClose\) \{[\s\S]*window\.history\.replaceState/);
+  assert.match(workspace, /exclusiveBack: Boolean\(onClose\)/);
 });
 
-test("AI configuration surfaces are modal and keep the page stationary", () => {
-  assert.match(configurationSurface, /presentation = "drawer"/);
-  assert.match(configurationSurface, /presentation === "workspace"/);
-  assert.match(configurationSurface, /previousFocusRef\.current\?\.focus/);
-  assert.match(configurationSurface, /getElementById\("inrcy-dialog-title"\)/);
-  assert.match(configurationSurface, /globalDialog\?\.contains\(target\)/);
-  assert.match(configurationSurface, /event\.key === "Escape"/);
-  assert.match(configurationSurface, /event\.stopPropagation\(\)/);
-  assert.match(configurationSurface, /event\.key !== "Tab"/);
-  assert.match(configurationSurface, /getFocusableElements\(workspace\)/);
-  const sharedSurface = configurationSurface.slice(
-    configurationSurface.indexOf("function PublishAiConfigurationSideDrawer"),
-    configurationSurface.indexOf("export default function PublishAiConfigurationDrawer"),
-  );
-  assert.match(sharedSurface, /createPortal\(/);
-  assert.match(sharedSurface, /document\.documentElement\.style\.overflow = "hidden"/);
-  assert.match(sharedSurface, /previousFocus\?\.focus\(\{ preventScroll: true \}\)/);
-  assert.match(sharedSurface, /window\.visualViewport\?\.height/);
-  assert.match(sharedSurface, /data-ai-configuration-fullscreen-header[\s\S]*?flex: "0 0 auto"/);
-  assert.match(sharedSurface, /data-ai-configuration-fullscreen-scroll[\s\S]*?minHeight: 0[\s\S]*?overflowY: "auto"/);
-  assert.match(sharedSurface, /<AiConfigurationContent[\s\S]*?workspaceMode/);
-  assert.doesNotMatch(sharedSurface, /MOBILE_DOCK_HEIGHT|min\(560px, 92vw\)/);
+test("personalization restores focus and keeps the editor underneath stationary", () => {
+  assert.match(overlay, /previousFocusRef\.current\?\.focus/);
+  assert.match(overlay, /document\.body\.style\.overflow = previousOverflow/);
+  assert.match(overlay, /#inrcy-dialog-title, #business-dna-schedule-title/);
+  assert.match(workspace, /event\.key !== "Escape"/);
+  assert.match(workspace, /event\.stopPropagation\(\)/);
+  assert.match(overlay, /event\.key !== "Tab"/);
+  assert.match(overlay, /getFocusableElements\(workspace\)/);
+});
+
+test("the preferred engine is scoped to the same account and a late read cannot override a new preference", () => {
+  assert.match(publishModal, /readAccountCacheValue\(AI_CONFIGURATION_STORAGE_KEY, accountId\)/);
+  assert.doesNotMatch(publishModal, /localStorage\.getItem\(AI_CONFIGURATION_STORAGE_KEY/);
+  assert.match(publishModal, /!updatedWhileLoading && data\?\.ai_preferred_engine/);
+  assert.match(publishModal, /updatedWhileLoading = true;[\s\S]*applyIfActive\(detail\.aiPreferredEngine\)/);
 });
 
 test("every Booster catalogue exposes the explicit return label", () => {

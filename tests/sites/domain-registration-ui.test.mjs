@@ -122,7 +122,8 @@ test('localized payment-only confirmation and pending order remain full-page on 
     await p.evaluate(next=>{api.state=next;},initial);await p.getByRole('button',{name:dictionary.registrationReadState,exact:true}).click();await p.locator(suffix==='holder'?'[data-domain-quote-request]':'[data-domain-order-pending]').waitFor();
     for(const width of[1440,390]){await p.setViewportSize({width,height:width===390?844:768});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.equal(await p.locator('input,form,select,textarea,address').count(),0);assert.equal(await p.getByRole('button',{name:dictionary.registrationApprove,exact:true}).count(),0);if(suffix==='order-pending'){
       assert.equal(await p.getByRole('button',{name:dictionary.registrationGetQuote,exact:true}).count(),0);assert.equal(await p.locator('.intro').count(),0);assert.equal(await p.getByRole('heading',{name:dictionary.registrationOrderPending,exact:true}).count(),1);assert.equal(await p.getByRole('button',{name:dictionary.registrationReviewOrder,exact:true}).count(),1);assert.equal(await p.getByRole('button',{name:dictionary.registrationReadState,exact:true}).count(),0);
-      assert.equal(await p.locator('.billing p').textContent(),dictionary.registrationBillingScheduled.replace('{amount}','12,00 €').replace('{date}',billingDate));
+      assert.equal(await p.locator('.billing p').textContent(),dictionary.registrationBillingPending.replace('{amount}','12,00 €').replace('{date}',billingDate));
+      assert.ok((await p.locator('[data-domain-order-pending]').textContent()).includes(dictionary.registrationOvhPending));
     }await p.screenshot({path:path.join(output,engine.name()+'-domain-'+suffix+'-'+width+'.png'),fullPage:true});}
    }
    assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').length),0);assert.deepEqual(errors,[]);

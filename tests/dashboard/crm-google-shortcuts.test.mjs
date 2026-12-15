@@ -7,7 +7,7 @@ import{pathToFileURL}from'node:url';
 const root=process.env.INRCY_UI_TEST_ROOT??path.resolve(import.meta.dirname,'../..'),require=createRequire(path.join(root,'package.json')),ts=require('typescript');
 const editionPolicy=await import(pathToFileURL(path.join(root,'lib/dashboardEdition.ts')));
 const dashboard=JSON.parse(fs.readFileSync(path.join(root,'messages/fr-FR/dashboard.json'),'utf8'));
-const messages=Object.fromEntries(['dashboard','crm','shell','booster','agent'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(root,`messages/fr-FR/${name}.json`),'utf8'))]));
+const messages=Object.fromEntries(['dashboard','crm','shell','booster','agent','settings'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(root,`messages/fr-FR/${name}.json`),'utf8'))]));
 function fixture(relative,{edition='premium',props={}}={}){
  let cursor=0;const slots=[],ctx={guard:null,allowed:true,closed:0,calls:[],portals:[]};
  const jsx=(type,props,key)=>({type,props:props??{},key});
@@ -57,23 +57,29 @@ test('notification host is between helper and refresh in the generator row',()=>
  assert.ok(host);assert.equal(buttons.length,2);assert.ok(list.indexOf(buttons[0])<list.indexOf(host));assert.ok(list.indexOf(host)<list.indexOf(buttons[1]));
 });
 for (const edition of ['basic', 'standard', 'premium', 'founder']) {
- for (const admin of [false, true]) test(edition + ': Sites preview and permission, admin=' + admin, () => {
+ for (const allowed of [false, true]) test(edition + ': Sites routes only server-approved accounts to the workspace, allowed=' + allowed, () => {
   let opened = 0;
-  const props = admin ? { onOpenSites() { opened++; } } : {};
-  const list = nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx', {edition, props}).render());
+  const props = allowed ? { onOpenSites() { opened++; } } : {};
+  const view = fixture('app/dashboard/_components/DashboardModulesCard.tsx', {edition, props});
+  const list = nodes(view.render());
   const premium = list.find(v => v.node.type === 'fieldset' && v.node.props['data-dashboard-premium-tools'] === 'true');
   const cards = nodes(premium.node).filter(v => v.node.type === 'article');
   assert.deepEqual(cards.map(v => v.node.key), ['/dashboard/ads', '/dashboard?action=campaigns', '/dashboard/agenda', '/dashboard/sites']);
   const siteCard = nodes(cards.at(-1).node);
   const button = siteCard.find(v => v.node.props['data-testid'] === 'dashboard-sites-open').node;
-  assert.ok(siteCard.some(v => v.node.props.className === 'comingSoonBadge' && v.node.props.children === dashboard.signatureTools.comingSoon));
-  assert.equal(button.props.disabled, !admin);
+  assert.equal(siteCard.some(v => v.node.props.children === dashboard.signatureTools.comingSoon),false);
+  assert.equal(button.props.disabled, false);
+  assert.equal(button.props['aria-label'], (allowed ? 'Ouvrir' : 'Premium') + ' — Site Web');
   assert.equal(button.props['data-dashboard-prefetch'], undefined);
-  if (admin) {
-   assert.equal(premium.node.props.disabled, false);
-   button.props.onClick();
-   assert.equal(opened, 1);
-  } else assert.equal(button.props.onClick, undefined);
+  assert.ok(!premium.node.props.disabled);
+  button.props.onClick();
+  assert.equal(opened, allowed ? 1 : 0);
+  assert.deepEqual(view.ctx.calls,allowed ? [] : [['panel','abonnement']]);
+  if (edition === 'founder') {
+   const badge = list.find(v => v.node.props['data-studio-edition'] === 'founder').node;
+   assert.equal(badge.props.title,'iNr’Studio — Standard · avantages conservés');
+   assert.equal(badge.props['aria-label'],badge.props.title);
+  }
   if (edition === 'basic' || edition === 'standard') for (const card of cards.slice(0, 3)) {
    assert.equal(nodes(card.node).find(v => v.node.type === 'button' && v.node.props.className === 'toolButton').node.props.disabled, true);
   }

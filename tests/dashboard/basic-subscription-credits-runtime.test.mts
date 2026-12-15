@@ -43,6 +43,9 @@ for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits 
   for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530], ["founder", 1390]] as const) {
     for (const Component of Object.values(components)) {
       const markup = renderToStaticMarkup(React.createElement(Component, { edition }));
+      if (Component === components.SubscriptionPlanFeatures) {
+        assert.equal(markup.includes("Bluesky"), edition === "premium", edition);
+      }
       if (Component === components.SubscriptionPlanFeatures && (edition === "basic" || edition === "standard")) {
         assert.ok(markup.includes(t("subscription_publication_channels", { count: 10 })));
       }

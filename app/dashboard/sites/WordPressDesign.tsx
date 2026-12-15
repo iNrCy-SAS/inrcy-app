@@ -7,7 +7,8 @@ import {confirmInrcy} from "@/lib/inrcyDialog";
 import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {palettes,designOptions,optionKeys,designCss,parseDesign,sameDesign,type Design,type WordPressDesignState} from "@/lib/sites/wordpressDesign";
-import {requestSiteJson,siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
+import {siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
+import {readWordPressTheme,requestWordPressJson} from "./wordPressReads";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
 import {designCopy} from "./wordPressDesignCopy";
 import css from "./WordPressDesign.module.css";
@@ -15,10 +16,9 @@ import css from "./WordPressDesign.module.css";
 type Props={
   accountId:string;connection:SiteWordPressConnection;page:SiteWordPressDocument;
   canGenerate:boolean;aiPrice?:string;quotaError:string;onSpent:()=>void;onAiEditsRefresh:()=>void;
-  onInteractionChange:(interaction:{busy:boolean;dirty:boolean})=>void;onRefresh:()=>Promise<void>;
+  onInteractionChange:(interaction:{busy:boolean;dirty:boolean})=>void;onRefresh:()=>Promise<boolean>;
 };
 type Action="apply"|"undo"|"reset";
-type Preview={html:string;revision:string;scriptsDisabled:boolean};
 
 export default function WordPressDesign(props:Props) {
   return <Studio key={[props.accountId,props.connection.id,props.connection.version,props.page.kind,props.page.id,props.page.revision].join("/")} {...props}/>;
@@ -66,14 +66,14 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
     async function read() {
       if (!page.url || page.status!=="publish") {setLoading(false);return;}
       try {
-        const {preview}=await requestSiteJson<{preview:Preview}>(`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal);
-        if (!request.signal.aborted && preview?.scriptsDisabled===true && preview.revision===page.revision && preview.html.includes('http-equiv="Content-Security-Policy"')) setTheme(preview.html);
+        const preview=await readWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal);
+        if (!request.signal.aborted) setTheme(preview.html);
       } catch { if (!request.signal.aborted) setTheme(null); }
       finally {if (!request.signal.aborted) setLoading(false);}
     }
     void read();
     return ()=>request.abort();
-  },[context,page.id,page.kind,page.revision,page.status,page.url,accountId,reload]);
+  },[context,page,accountId,reload]);
   const source=useMemo(()=>{
     if (!theme) return "";
     // Use the sanitized snapshot, disable every script and replace only our own style.
@@ -94,7 +94,7 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
       pageRevision:active?.page.revision,siteRevision:active?.site.revision};
     try {
       if (suggest) {
-        const result=await requestSiteJson<{design:Design;summary:string}>("/api/sites/wordpress/design",accountId,signal,"POST",{
+        const result=await requestWordPressJson<{design:Design;summary:string}>("/api/sites/wordpress/design",accountId,signal,"POST",{
           ...body,operation:"suggest",design:draft ?? current,instruction:brief.trim(),locale,requestId:crypto.randomUUID()});
         if (signal.aborted) return;
         const proposal=parseDesign(result.design);
@@ -105,17 +105,16 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
         const confirmLabel=operation==="undo"?c.undo:operation==="reset"?c.reset:scope==="site"?c.all:c.apply;
         if (!await confirmInrcy({title:scope==="site"?c.confirmSite:c.confirmPage,
           message:connection.siteUrl+" · "+confirmLabel+"\n"+(scope==="site"?c.whole:c.local),confirmLabel,cancelLabel:t("workspaceCancel"),variant:"warning"}) || signal.aborted) return;
-        const result=await requestSiteJson<{state:WordPressDesignState}>("/api/sites/wordpress/design",accountId,signal,"POST",{
+        const result=await requestWordPressJson<{state:WordPressDesignState}>("/api/sites/wordpress/design",accountId,signal,"POST",{
           ...body,operation,confirm:true,...(operation==="apply"?{design:draft}:{})});
         if (signal.aborted) return;
         setState(result.state);setChoice(null);setBrief("");setNotice(c.ready);
-        setReload(v=>v+1);
         await onRefresh();
       }
     } catch (reason) {
       if (signal.aborted) return;
       const code=siteRequestErrorCode(reason);
-      if (!suggest && ["SITE_RECONCILIATION_REQUIRED","SITE_REQUEST_FAILED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(code)) {
+      if (!suggest && ["SITE_RECONCILIATION_REQUIRED","SITE_REQUEST_FAILED","SITE_TIMEOUT","SITE_CONNECTION_CHANGED","SITE_ACCOUNT_CHANGED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(code)) {
         setUncertain(true);setError(c.stale);
       } else {
         if (suggest) setFolded(false);
@@ -126,10 +125,19 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
       controller.current=null;
     }
   };
+  const reloadPage=async()=>{
+    if (locked) return;
+    setBusy(true);
+    try {
+      if (!await onRefresh()) return;
+      setState(undefined);
+      if (uncertain) {setChoice(null);setUncertain(false);}
+    } finally {setBusy(false);}
+  };
   if (loading) return <p role="status">{t("workspaceLoading")}</p>;
   if (!theme) return <div className={css.empty}><p>{c.limited}</p>
     {page.status==="publish" && <button type="button" onClick={()=>{setLoading(true);setReload(v=>v+1);}}>{c.reload}</button>}
-    {active ? <p>{c.notice}</p> : <WordPressCompanionSetup design accountId={accountId} connection={connection} onRefresh={onRefresh} onInteractionChange={setInstall}/>}</div>;
+    {active ? <p>{c.notice}</p> : <WordPressCompanionSetup design accountId={accountId} connection={connection} onRefresh={reloadPage} onInteractionChange={setInstall}/>}</div>;
   const caption=operation==="undo" ? c.undo : operation==="reset" ? c.reset : scope==="site" ? c.all : c.apply;
   const frameWidth=mobile?Math.min(390,previewSize.width):previewSize.width;
   const scale=zoom/100;
@@ -198,10 +206,10 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
           {target?.current && <button type="button" onClick={()=>setChoice(null,"reset")}>{c.reset}</button>}
         </div>
       </fieldset>
-      {!active && <WordPressCompanionSetup design accountId={accountId} connection={connection} onRefresh={onRefresh} onInteractionChange={setInstall}/>}
+      {!active && <WordPressCompanionSetup design accountId={accountId} connection={connection} onRefresh={reloadPage} onInteractionChange={setInstall}/>}
       {active && !allowed && <p>{c.forbidden}</p>}
       {error && <strong role="alert">{error}</strong>}
-      {uncertain && <button type="button" onClick={async()=>{await onRefresh();setState(undefined);setChoice(null);setUncertain(false);setReload(v=>v+1);}}>{c.reload}</button>}
+      {uncertain && <button type="button" disabled={locked} onClick={()=>void reloadPage()}>{c.reload}</button>}
       {notice && <p role="status" className={css.summary}>{notice}</p>}
       {pending && <div className={css.commit}>
         <button type="button" disabled={locked} onClick={()=>setChoice(null)}>{t("workspaceCancel")}</button>

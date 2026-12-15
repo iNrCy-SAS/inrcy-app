@@ -169,6 +169,25 @@ test("questions about Instagram caption lengths retrieve reviewed generated rang
   assert.doesNotMatch(result.guides[0].content, /Instagram[^\n]*corps max 2200/);
 });
 
+test("domain questions distinguish external DNS, an optional transfer and a new purchase", async () => {
+  const tool = runtime.createInrAssistantAppGuideTool();
+  for (const [question, id, proof] of [
+    ["Où saisir le code AUTH/INFO de mon domaine ?", "site-domain-transfer", /uniquement chez OVHcloud/],
+    ["Je veux transférer mon NDD", "site-domain-transfer", /facultatif/],
+    ["Comment connecter mon domaine existant ?", "site-domain-existing", /Aucun achat ni transfert/],
+    ["Comment vérifier le TXT du domaine ?", "site-domain-existing", /zone DNS active/],
+    ["Qui est titulaire du nouveau nom de domaine ?", "site-domain-included", /iNrCy est titulaire/],
+    ["Paiement OVH en attente", "site-domain-included", /sans en créer une autre/],
+  ] as const) {
+    const result = await tool.execute!({ topic: question }, { context: {}, toolCallId: id, messages: [] });
+    assert.ok("guides" in result);
+    assert.equal(result.guides[0]?.id, id, question);
+    assert.match(result.guides[0].content, proof);
+  }
+  const transfer = runtime.getInrAssistantAppKnowledge("Mon code EPP pour le transfert OVH", 1200);
+  assert.match(transfer, /jamais dans iNrCy ni dans la conversation/);
+});
+
 test("CTA guidance follows the real mode normalizer and never invents a profile fallback", async () => {
   const cta = load("./lib/aiChannelCtaPreferences.ts") as typeof import("../../lib/aiChannelCtaPreferences.ts");
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "publication-cta")!;
@@ -321,10 +340,10 @@ test("legacy intervention and profile URLs describe their real redirect destinat
   const dna = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "business-dna")!;
   assert.match(calendar.content, /\/dashboard\/interventions est un alias/);
   assert.match(readFileSync(resolve(root, "app/dashboard/interventions/page.tsx"), "utf8"), /redirect\("\/dashboard\/agenda"\)/);
-  assert.match(dna.content, /\/dashboard\/mon-profil.*redirige/);
+  assert.match(dna.content, /\/dashboard\/personnalisation\?section=company&tab=activity/);
   const profile = readFileSync(resolve(root, "app/dashboard/mon-profil/page.tsx"), "utf8");
   assert.match(profile, /resolved\.section\) === "activity" \? "activity" : "profile"/);
-  assert.match(profile, /redirect\(`\/dashboard\/adn-entreprise\?tab=\$\{tab\}`\)/);
+  assert.match(profile, /redirect\(`\/dashboard\/personnalisation\?section=company&tab=\$\{tab\}`\)/);
 });
 
 test("personalization guide describes the unified tabs, automatic saving and document consent", () => {
@@ -337,6 +356,10 @@ test("personalization guide describes the unified tabs, automatic saving and doc
   assert.match(dna.content, /Enregistrer et fermer, Continuer l’édition ou Fermer sans enregistrer/);
   assert.match(dna.content, /sélection personnalisée[\s\S]*?outil ouvert/);
   assert.ok(dna.sourceFiles.includes("app/dashboard/personnalisation/page.tsx"));
+  for (const guide of [dna, ai]) {
+    assert.ok(guide.sourceFiles.includes("app/dashboard/personnalisation/PersonalizationWorkspace.tsx"));
+    assert.doesNotMatch(guide.content, /\/dashboard\/(?:adn-entreprise|configuration-ia)/);
+  }
   assert.match(ai.content, /Ma communication[\s\S]*?Vocabulaire/);
   assert.match(ai.content, /Les réglages de configuration IA s’enregistrent automatiquement/);
   assert.match(ai.content, /Le vocabulaire, la stratégie et les actualités suivent la sauvegarde de l’ADN/);

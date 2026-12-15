@@ -64,26 +64,25 @@ function accountPlanPresentation(
               : { label: i18nT("a_verifier_8f5f7255"), color: "#c8d3ef" };
 
   const plan = String(subscription?.plan ?? "").trim().toLowerCase();
+  const legacyStandard = edition === "founder" || /^(?:inrcy[- _])?founder$/.test(plan);
   const label =
     plan === "trial"
       ? "iNrCy Trial"
-      : plan === "founder"
-        ? "iNrCy Founder"
+      : legacyStandard
+      ? i18nT("subscription_legacy_standard")
       : edition === "basic"
       ? `iNrCy ${i18nT("subscription_basic_name")}`
       : edition === "standard"
       ? i18nT("inrcy_standard_1dd18060")
-      : edition === "founder"
-        ? "iNrCy Founder"
-        : i18nT("inrcy_premium_4c7d39c1");
+      : i18nT("inrcy_premium_4c7d39c1");
   const description =
-    edition === "basic"
+    legacyStandard
+      ? i18nT("subscription_standard_pitch")
+      : edition === "basic"
       ? i18nT("subscription_basic_pitch")
       : edition === "standard"
       ? i18nT("booster_sur_10_canaux_inr_apos_38a43414")
-      : edition === "founder"
-        ? i18nT("passez_du_pilotage_de_votre_visibilite_37fbfe56")
-        : i18nT("passez_du_pilotage_de_votre_visibilite_37fbfe56");
+      : i18nT("passez_du_pilotage_de_votre_visibilite_37fbfe56");
 
   const trialEnd = formatSubscriptionDate(subscription?.trial_end_at, locale);
   const renewal = formatSubscriptionDate(billingPresentation.nextChargeDate, locale);

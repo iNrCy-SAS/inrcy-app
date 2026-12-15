@@ -107,11 +107,32 @@ test("the global factory exposes usable social bubbles only with the account gra
   }
   assert.deepEqual(opened, ["snapchat", "bluesky"]);
   const regular = build({ ...options, viewerIsAdmin: false, premiumSocialAccess: false });
-  assert.equal(regular.length, 15);
-  assert.equal(regular.filter(isChannelCounted).length, 14);
+  assert.equal(regular.length, 16);
+  assert.equal(regular.filter(isChannelCounted).length, 15);
   const withoutGrant = build({ ...options, previewPremiumChannels: true, premiumSocialAccess: false });
   assert.deepEqual(withoutGrant.map(item => item.key), regular.map(item => item.key));
-  assert.ok(!withoutGrant.some(item => ["bluesky", "dailymotion"].includes(item.key)));
+  assert.ok(!withoutGrant.some(item => item.key === "dailymotion"));
+  for (const edition of ["basic", "standard", "premium", "founder"]) {
+    const standardMode = edition === "basic" || edition === "standard";
+    const premiumSocialAccess = edition === "premium";
+    const account = build({ ...options, standardMode, edition, viewerIsAdmin: false, premiumSocialAccess });
+    const sky = account.find(item => item.key === "bluesky")!;
+    const mail = account.find(item => item.key === "mails")!;
+    assert.equal(mail.premiumLocked, standardMode);
+    assert.equal(sky.premiumLocked, !premiumSocialAccess);
+    assert.equal(sky.configureDisabled, !premiumSocialAccess);
+    assert.equal(isChannelConnectionEstablished(sky), premiumSocialAccess);
+    assert.equal(sky.specialViewHref, premiumSocialAccess ? options.socialConnections.bluesky.url : undefined);
+    assert.deepEqual(sky.configureDestination, { kind: "panel", value: premiumSocialAccess ? "bluesky" : "abonnement" });
+    sky.onConfigure();
+    assert.equal(opened.pop(), premiumSocialAccess ? "bluesky" : "abonnement");
+    assert.equal(account.some(item => item.key === "dailymotion"), false);
+    assert.equal(isChannelComingSoon(account.find(item => item.key === "snapchat")!), true);
+  }
+  const disabled = build({ ...options, premiumSocialAccess: true, bubbleAccessMap: { bluesky: false } }).find(item => item.key === "bluesky")!;
+  assert.equal(disabled.configureDisabled, true);
+  assert.equal(disabled.specialViewHref, undefined);
+  assert.equal(isChannelConnectionEstablished(disabled), false);
   for (const account of [regular, withoutGrant, build({ ...options, standardMode: true, premiumSocialAccess: false }), build({ ...options, premiumSocialAccess: true })]) {
     const snap = account.find(item => item.key === "snapchat")!;
     assert.equal(isChannelComingSoon(snap), true); assert.equal(snap.bubbleStatusText, "À venir");
@@ -154,7 +175,7 @@ test("X uses the subscription lock despite cached credentials, while historical 
     const options = { metaPilotEnabled: true, standardMode, premiumSocialAccess: false, openPanel: (channel: string) => panels.push(channel) };
     const rows = build({ ...options, xChannelAccess: false });
     const x = rows.find(item => item.key === "x")!;
-    assert.equal(rows.length, 15); assert.equal(rows.filter(isChannelCounted).length, 13);
+    assert.equal(rows.length, 16); assert.equal(rows.filter(isChannelCounted).length, 14);
     assert.equal(x.premiumLocked, true); assert.equal(x.bubbleStatus, "coming");
     assert.equal(x.bubbleStatusText, copy.status.premiumPlan); assert.equal(x.configureDisabled, true);
     assert.equal(x.createHref, null); assert.equal(x.specialViewHref, undefined); assert.equal(x.viewAction, undefined);

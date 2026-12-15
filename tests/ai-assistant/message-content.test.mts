@@ -50,7 +50,8 @@ test("tool links stay inside the application while external web URLs open in a s
 test("saved paths, code-formatted paths and technical link labels become public tool names", () => {
   const html = render("Ouvrez /dashboard?panel=abonnement puis `/dashboard/configuration-ia`.\n\n[MediaLibraryClient.tsx](/dashboard/mediatheque)\n\nhttps://app.inrcy.com/dashboard/stats\n\n[ancien outil][media]\n\n[media]: /dashboard/generer-media");
   assert.match(html, />Mon abonnement<\/a>/);
-  assert.match(html, />Configuration IA<\/a>/);
+  assert.match(html, /href="\/dashboard\/personnalisation\?section=communication"[^>]*>Ma communication<\/a>/);
+  assert.doesNotMatch(html, /configuration-ia/);
   assert.match(html, />Mes médias<\/a>/);
   assert.match(html, />iNr’Stats<\/a>/);
   assert.match(html, />iNrStudio<\/a>/);
@@ -59,6 +60,14 @@ test("saved paths, code-formatted paths and technical link labels become public 
 });
 
 test("public tool names cover action, panel and same-app development URLs without inventing routes", () => {
+  for (const [source, section] of [
+    ["/dashboard/adn-entreprise?tab=activity", "company&tab=activity"],
+    ["/dashboard/adn-entreprise?tab=documents", "analysis"],
+    ["/dashboard/adn-entreprise?tab=private&secret=test", "company"],
+    ["/dashboard/configuration-ia", "communication"],
+    ["/dashboard?panel=ia", "communication"],
+    ["/dashboard/settings/activite", "company&tab=activity"],
+  ]) assert.equal(navigation.getAssistantInternalDestination(source)?.href, "/dashboard/personnalisation?section=" + section);
   assert.deepEqual(navigation.getAssistantInternalDestination("http://localhost:3000/dashboard?panel=abonnement"), { href: "/dashboard?panel=abonnement", label: "Mon abonnement" });
   assert.deepEqual(navigation.getAssistantInternalDestination("https://app.inrcy.com/dashboard?action=channels#facebook"), { href: "/dashboard?action=channels#facebook", label: "Mes canaux" });
   assert.deepEqual(navigation.getAssistantInternalDestination("?panel=boutique"), { href: "/dashboard?panel=boutique", label: "Boutique" });

@@ -17,7 +17,11 @@ export type DomainRegistrationApproval=DomainPaymentApproval & {registrantHash:s
 export type DomainRegistrationReceipt={version:1;domain:string;orderId:number;contactId:number;orderStatus:"delivered";observedAt:string;
   registrationExclTaxCents:number;registrationInclTaxCents:number;taxCents:number;renewalQuotedExclTaxCents:number;expiresAt:string|null;proofHash:string};
 export type DomainRegistrationBilling={nextBillingAt:string;amountCents:number;status:"quoted"|"approved"|"pending"|"scheduled"|"review"};
-export type DomainRegistrationState={ok:true;billing?:DomainRegistrationBilling|null;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:DomainRegistrationQuote|null;policyHash:string};
+export type PublicDomainQuote=Pick<DomainRegistrationQuote,
+  "version"|"id"|"accountId"|"launchId"|"domain"|"duration"|"currency"|"quotedAt"|"expiresAt"|
+  "registrationInclTaxCents"|"registrationExclTaxCents"|"taxCents"|"renewalExclTaxCents"|
+  "quoteHash"|"contractsHash"|"registrantHash">;
+export type DomainRegistrationState={ok:true;billing?:DomainRegistrationBilling|null;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:PublicDomainQuote|null;policyHash:string};
   order:null|{id:string;quoteId:string;launchId:string;domain:string;phase:DomainOrderRow["phase"];version:number;orderId:number|null;receipt:Omit<DomainRegistrationReceipt,"contactId">|null;renewalReady:boolean;renewalState:DomainOrderRow["renewal_state"]}};
 export class DomainPurchaseError extends Error{constructor(readonly code:"SITE_DOMAIN_REGISTRATION_INVALID_REQUEST"|"SITE_DOMAIN_REGISTRATION_UNAVAILABLE"|"SITE_DOMAIN_REGISTRATION_CONFLICT"|"SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE"|"SITE_DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED"|"SITE_DOMAIN_REGISTRATION_PRICE_CHANGED"|"SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",readonly status=409){super(code);}}
 export const registrationObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -30,7 +34,11 @@ export function parseDomainRegistrant(v:unknown):DomainRegistrant{
    ||!["individual","corporation","association","other"].includes(String(v.legalForm))||!["fr_FR","en_GB"].includes(String(v.language))||v.legalAge!==true||v.authorisedRepresentative!==true||v.accuracyConfirmed!==true||!registrationObject(v.address))bad();
  const source=v as Record<string,unknown>,a=source.address as Record<string,unknown>;
  if(Object.keys(a).some(k=>!["line1","line2","city","zip","country"].includes(k)))bad();
- const email=text(source.email,254),phone=text(source.phone,32),country=text(a.country,2);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)||!/^\+[1-9][0-9]{0,2}\.[0-9]{4,14}$/u.test(phone)||!/^[A-Z]{2}$/u.test(country))bad();
+ // OVH returns French numbers in E.164 as well as its dotted API format.
+ // Canonicalise both before comparing the cart and registry identities.
+ const email=text(source.email,254),country=text(a.country,2);
+ const phone=text(source.phone,32).replace(/^\+33([1-9]\d{8})$/u,"+33.$1");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)||!/^\+[1-9][0-9]{0,2}\.[0-9]{4,14}$/u.test(phone)||!/^[A-Z]{2}$/u.test(country))bad();
  const organisationName=source.organisationName==null?null:text(source.organisationName);if(source.legalForm!=="individual"&&!organisationName)bad();
  return{legalForm:source.legalForm as DomainRegistrant["legalForm"],firstName:text(source.firstName),lastName:text(source.lastName),organisationName,email,phone,language:source.language as DomainRegistrant["language"],
   address:{line1:text(a.line1),line2:a.line2==null?null:text(a.line2),city:text(a.city),zip:text(a.zip,32),country},nationalIdentificationNumber:source.nationalIdentificationNumber==null?null:text(source.nationalIdentificationNumber,128),vat:source.vat==null?null:text(source.vat,64),legalAge:true,authorisedRepresentative:true,accuracyConfirmed:true};
