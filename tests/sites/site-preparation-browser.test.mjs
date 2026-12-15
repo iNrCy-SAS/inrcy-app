@@ -7,7 +7,7 @@ const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.jso
 const existing=fs.readFileSync(choose('tests/sites/new-project-from-dna-browser.test.mjs'),'utf8');
 const harness=existing.slice(existing.indexOf('function workspaceBundle('),existing.indexOf("\ntest('the recovered dashboard"));
 const bundle=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require',harness+';return workspaceBundle(false,false,true);')(choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/SiteQuickCreate.tsx',require).replace("companyName:{value:'Exemple'}","companyName:{value:'Atelier Lorme'}");
-const sheets=['SiteQuickCreate','SiteModelGallery','SitePageSubscription','SiteCreateMedia'].map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
+const sheets=['SiteQuickCreate','WordPressDictation','SiteModelGallery','SitePageSubscription','SiteCreateMedia'].map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
 const output=path.resolve('..','preparation-qa');fs.mkdirSync(output,{recursive:true});
 const{chromium,webkit}=require('@playwright/test');
 for(const engine of[chromium,webkit])test(engine.name()+' initial preparation is compact, reversible, keyboard accessible and never orders or generates by navigation',{timeout:60000},async()=>{
@@ -57,7 +57,18 @@ for(const engine of[chromium,webkit])test(engine.name()+' initial preparation is
   assert.equal(await page.locator('[data-site-create-step="media"]').count(),1,'media can be reached directly with valid defaults');
   await page.screenshot({path:path.join(output,engine.name()+'-media-'+width+'.png')});
   await page.locator('.steps button').nth(1).click();await page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true}).check();
-  const advanced=page.locator('.preparationAdvanced');assert.equal(await advanced.getAttribute('open'),null);await advanced.locator('summary').click();await advanced.locator('textarea').fill('Des matières naturelles et des titres courts');
+  const advanced=page.locator('.preparationAdvanced');assert.equal(await advanced.getAttribute('open'),null);await advanced.locator('summary').click();await advanced.locator('textarea').fill('Des matières naturelles');
+  await page.evaluate(()=>{Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{
+   start(){window.speech=this;this.onstart();}
+   stop(){this.onend();}
+  }});});
+  const mic=advanced.locator('[data-wordpress-dictation] button');
+  await mic.click();
+  assert.ok(await next.isDisabled());
+  assert.ok(await advanced.locator('textarea').isDisabled());
+  await page.evaluate(()=>window.speech.onresult({results:[[{transcript:'et des titres courts'}]]}));
+  await mic.click();
+  assert.ok(await next.isEnabled());
   await page.screenshot({path:path.join(output,engine.name()+'-theme-'+width+'.png')});
   await page.locator('.steps button').nth(0).click();
   // Let the step's scheduled focus restoration finish before testing keyboard navigation.

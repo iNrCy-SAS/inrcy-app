@@ -1,8 +1,10 @@
 import {wordPressElementorAiTextSupported} from "@/lib/sites/wordpressElementorAiCapabilities";
+import {normalizedText} from "@/lib/sites/wordpressPreviewText";
 import type { SiteWordPressDocument, SiteWordPressPatch } from "@/lib/sites/workspaceContracts";
 
 export type TextPart = { field: keyof SiteWordPressPatch; start: number; end: number; text: string; tag: string; elementorKey?: string };
-export const normalizedText = (text: string) => text.replace(/[‘’]/gu, "'").replace(/[“”]/gu, '"').replace(/…/gu, "...").replace(/\s+/gu, " ").trim();
+export {normalizedText};
+const VOID_TAGS = new Set(["AREA","BASE","BR","COL","EMBED","HR","IMG","INPUT","LINK","META","PARAM","SOURCE","TRACK","WBR"]);
 
 // Retain source offsets rather than reserializing the DOM. Gutenberg compares
 // comments, attributes and spacing with its saved block representation.
@@ -29,7 +31,29 @@ export function editableTextParts(doc: SiteWordPressDocument): TextPart[] {
       parts.push({field, start:0, end:raw.length, text:"", tag:""});
       continue;
     }
-    let pos = 0, tag = "";
+    const append = (start:number,end:number,tag:string) => {
+      const segment = raw.slice(start,end);
+      if (!segment || /[<\[\]]|https?:\/\//iu.test(segment)) return;
+      // Input is one text token, never markup. The browser decodes HTML
+      // entities just once, like parse5 for the rendered page.
+      decoder.innerHTML = segment;
+      const text = decoder.value.trim();
+      if (text) parts.push({field,start,end,text,tag});
+    };
+    // A server-verified subset is authoritative for mixed Gutenberg documents.
+    // In particular, an empty list must never fall back to scanning the page.
+    const ranges = field === "content" ? doc.content.editableRanges : undefined;
+    if (ranges !== undefined) {
+      let previous = 0;
+      for (const {start,end,tag} of ranges) {
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < previous || end <= start || end > raw.length) break;
+        append(start,end,tag);
+        previous = end;
+      }
+      continue;
+    }
+    let pos = 0;
+    const tags:string[] = [];
     while (pos < raw.length) {
       if (raw.startsWith("<!--", pos)) {
         const end = raw.indexOf("-->", pos + 4);
@@ -44,16 +68,22 @@ export function editableTextParts(doc: SiteWordPressDocument): TextPart[] {
           else if (c === "'" || c === '"') quote = c;
           else if (c === ">") break;
         }
-        tag = /^<([a-z0-9]+)/iu.exec(raw.slice(start,pos))?.[1]?.toUpperCase() ?? "";
+        const token = raw.slice(start,pos);
+        const tag = /^<(\/?)([a-z0-9:-]+)/iu.exec(token);
+        if (tag) {
+          const name = tag[2].toUpperCase();
+          if (tag[1]) {
+            const opening = tags.lastIndexOf(name);
+            if (opening >= 0) tags.length = opening;
+          } else if (!VOID_TAGS.has(name) && !token.endsWith("/>")) tags.push(name);
+        }
       } else {
         const end = raw.indexOf("<",pos);
         const segment = raw.slice(pos,end < 0 ? raw.length : end);
         const value = segment.trim();
-        if (value && !/[\[\]]|https?:\/\//iu.test(value)) {
-          // Segments cannot contain a literal '<'. Decode character references only.
-          decoder.innerHTML = value;
+        if (value) {
           const start = pos + segment.indexOf(value);
-          parts.push({ field, start, end:start + value.length, text:decoder.value, tag });
+          append(start,start + value.length,tags.at(-1) ?? "");
         }
         pos += segment.length;
       }
@@ -69,34 +99,47 @@ export function textPatch(doc: SiteWordPressDocument, parts: TextPart[], draft: 
     if (draft[i] === undefined || draft[i] === text) continue;
     const source = patch[field] ?? doc[field].raw;
     if (source == null) continue;
-    const value = draft[i].replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    let value = draft[i].replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    if (!parts[i].elementorKey) {
+      // Retain encoded separators between inline runs even when the editor
+      // supplied only the visible label.
+      const raw = source.slice(start,end);
+      const left = /^(?:&(?:nbsp|#160|#x0*a0);)+/iu.exec(raw)?.[0] ?? "";
+      const right = /(?:&(?:nbsp|#160|#x0*a0);)+$/iu.exec(raw)?.[0] ?? "";
+      value = left + value + right;
+    }
     patch[field] = source.slice(0,start) + value + source.slice(end);
   }
   if (doc.editor.kind === "elementor" && patch.content !== undefined && (patch.title !== undefined || patch.excerpt !== undefined)) return {};
   return patch;
 }
 
-export function previewMatches(parts: TextPart[], elements: {id:string; text:string; elementorKey?: string}[]) {
+type PreviewTarget = {id:string; text:string; field?:"title"|"content"; elementorKey?:string; sourceStart?:number};
+export function previewMatches(parts: TextPart[], elements: PreviewTarget[]) {
   const candidates = new Map<string,number | null>();
+  const add = (key:string,index:number) => candidates.set(key,candidates.has(key) ? null : index);
   parts.forEach((part,index)=>{
-    const key = normalizedText(part.text);
-    if (key) candidates.set(key,candidates.has(key) ? null : index);
-  });
-  const result = new Map<string,number>();
-  const visible = new Set<string>();
-  for (const element of elements) {
-    const key = normalizedText(element.text);
-    if (visible.has(key)) candidates.set(key, null);
-    visible.add(key);
-  }
-  for (const element of elements) {
-    if (element.elementorKey) {
-      const index = parts.findIndex(part => part.elementorKey === element.elementorKey && normalizedText(part.text) === normalizedText(element.text));
-      if (index >= 0) result.set(element.id, index);
-      continue;
+    const text = normalizedText(part.text);
+    if (!text) return;
+    if (part.elementorKey) add("widget:"+part.elementorKey,index);
+    else {
+      add(part.field+":"+text,index);
+      if (part.field==="content") add("source:"+part.start,index);
+      add("*:"+text,index); // Older previews have no field discriminator.
     }
-    const index = candidates.get(normalizedText(element.text));
-    if (index != null) result.set(element.id,index);
+  });
+  const unique = new Map<number,string | null>(), ids = new Set<string>(), repeated = new Set<string>();
+  for (const element of elements) {
+    if (ids.has(element.id)) repeated.add(element.id);
+    ids.add(element.id);
+    const text = normalizedText(element.text);
+    const index = candidates.get(element.elementorKey ? "widget:"+element.elementorKey
+      : element.field==="content" && element.sourceStart!==undefined ? "source:"+element.sourceStart
+      : (element.field ?? "*")+":"+text);
+    if (index == null || !text || normalizedText(parts[index].text) !== text) continue;
+    unique.set(index,unique.has(index) ? null : element.id);
   }
+  const result = new Map<string,number>();
+  for (const [index,id] of unique) if (id && !repeated.has(id)) result.set(id,index);
   return result;
 }

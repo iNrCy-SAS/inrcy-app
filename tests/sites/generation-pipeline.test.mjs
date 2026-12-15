@@ -1049,6 +1049,50 @@ test('the accepted block patch keeps only requested fields on first run and repl
   }
 });
 
+test('adding a block inserts a single new section and matching layout tracks after the selection on first use and journal replay',async()=>{
+  const content={title:'Votre jardin',body:'Présentez votre projet de jardin pour préciser vos besoins.'};
+  const f=harness({http:()=>({durationMs:200,value:content})});
+  const source=structuredClone(f.project),blockTarget={pageId:'services',sectionIndex:1,part:'auto'};
+  source.pages[1].sections[1].presentation={headingColor:'#112233',background:'#ffffff'};
+  const previous=structuredClone(source),expected=structuredClone(source);
+  expected.pages[1].sections.splice(2,0,{type:'story',...content,items:[],cta:null});
+  const track=expected.artDirection.sections[1];
+  track.layouts.splice(2,0,'statement');track.density.splice(2,0,'balanced');track.media.splice(2,0,'none');
+  const request={source,blockTarget,instruction:'Ajoute un bloc sur les projets de jardin après cette sélection.'};
+  assert.deepEqual(await f.run(request),expected);
+  assert.deepEqual(await f.run(request),expected);
+  assert.deepEqual(source,previous);
+  assert.deepEqual(f.h.requests.map(stage),['writing']);
+  const schema=f.h.requests[0].body.text.format.schema;
+  assertStrict(schema);assert.deepEqual(schema.required,['title','body']);assert.equal(schema.properties.body.maxLength,650);
+  assert.deepEqual(JSON.parse(f.s.rows.get('writing').outputSerialized),content);
+  await assert.rejects(f.run({...request,blockTarget:{...blockTarget,sectionIndex:0}}),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');
+  assert.equal(f.h.requests.length,1);
+});
+
+test('block insertion requires explicit intent and never expands a field edit to a structural operation',()=>{
+  const {requestsSiteBlockInsertion:insert}=runtime().load('lib/sites/siteBlockRefinement.ts');
+  for(const request of ['Ajoute un bloc de texte','Peux-tu créer une nouvelle section ?','Add another block','Füge einen neuen Block ein',
+    'Añade una sección','Aggiungi un blocco','Voeg een blok toe','Adicione uma secção','Yeni bir blok ekle','เพิ่มบล็อก','添加一个新的区块']) assert.ok(insert(request),request);
+  for(const request of ['Ajoute un paragraphe au bloc','Ajoute de la couleur au bloc','Change le titre du bloc','Ne crée pas de bloc',
+    'Set the title to “Add a block”','Add a picture to this block','Ajoute une image à cette section'])assert.equal(insert(request),false,request);
+});
+
+test('block insertion refuses over-capacity pages before dispatch, and rejects invented claims or field replacement on retry',async()=>{
+  const request={blockTarget:{pageId:'home',sectionIndex:0,part:'auto'},instruction:'Ajoute une section sur le jardin.'};
+  const cap=harness(),source=structuredClone(cap.project);
+  source.pages[0].sections.push(...structuredClone(source.pages[0].sections.slice(1,3)));
+  await assert.rejects(cap.run({...request,source}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED');
+  assert.equal(cap.h.requests.length,0);assert.equal(cap.before,0);
+  for (const value of [{title:'Le jardin',body:'Depuis 1873, notre conseil vous accompagne.'},{changes:[{field:'title',value:'Remplacement'}]},
+    {title:'Le jardin',body:'Un conseil.',position:0},{title:'Le jardin',body:' '}]) {
+    const f=harness({http:()=>({durationMs:200,value})});
+    await assert.rejects(f.run({...request,source:f.project}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+    assert.equal(f.h.requests.length,2);
+    assert.equal(f.s.rows.get('writing').state,'invalid');
+  }
+});
+
 test('the visible hero title never replaces its eyebrow and returning only unrelated fields cannot succeed',async()=>{
   const title={field:'title',value:'Votre projet'},heroHeading={field:'heroHeading',value:'Un conseil pour votre projet'};
   const f=harness({http:()=>({durationMs:200,value:{changes:[title,heroHeading]}})});

@@ -1,4 +1,7 @@
 import "server-only";
+import { changeBlock, type BlockMap, type BlockProof } from "./wordpressBlocks";
+import { wordPressBlockMap } from "./wordpressBlockMap";
+import { gutenbergTextOnlyChange, gutenbergTextRanges, hasProtectedGutenbergBlock, type GutenbergTextRange } from "./wordpressGutenbergText";
 import { readElementorProjection, serializeElementorItems, elementorChanges, type ElementorProjection } from "./wordpressElementor";
 import { readDesignState, type WordPressDesignState } from "./wordpressDesign";
 import { createHash } from "node:crypto";
@@ -9,7 +12,7 @@ export type WordPressContentKind = "pages" | "posts";
 export type WordPressContentRef = { kind: WordPressContentKind; id: number };
 export type WordPressContentField = "title" | "excerpt" | "content";
 export type WordPressContentPatch = Partial<Record<WordPressContentField, string>>;
-export type WordPressTextField = { raw: string | null; rendered: string; rawTruncated: boolean; renderedTruncated: boolean };
+export type WordPressTextField = { raw: string | null; rendered: string; rawTruncated: boolean; renderedTruncated: boolean; editableRanges?: GutenbergTextRange[]; blockMap?: BlockMap };
 export type RankMathFields = {revision:string; title:string; description:string; canUndo:boolean};
 export function rankMathProjection(value:unknown):RankMathFields|undefined {
   const item=row(value);
@@ -69,7 +72,7 @@ export function wordPressAlignmentVerified(document: WordPressContentDocument, p
   return document.editor.kind === "gutenberg" && !document.content.renderedTruncated && !document.content.rawTruncated && document.content.raw !== null
     && renderedWordPressAlignmentMatches(document.content.raw, document.content.rendered, proof.operation);
 }
-export type WordPressContentWriteOptions = { signal?: AbortSignal; beforeWrite?: () => void | Promise<void>; alignment?: AlignmentProof };
+export type WordPressContentWriteOptions = { signal?: AbortSignal; beforeWrite?: () => void | Promise<void>; alignment?: AlignmentProof; blockProof?: BlockProof };
 
 const LIMITS: Record<WordPressContentField, number> = { title: 4 * 1024, excerpt: 32 * 1024, content: 256 * 1024 };
 const FIELDS: WordPressContentField[] = ["title", "excerpt", "content"];
@@ -160,10 +163,29 @@ function documentOf(source: Row, ref: WordPressContentRef, session: WordPressRes
     if (key === "content" && bridge) return !!elementor?.items.length && !redacted && source.status !== "trash";
     const sourceField = row(source[key]);
     const parsed = { title, excerpt, content }[key];
-    if (typeof sourceField.raw === "string") { try { assertStaticMarkup(sourceField.raw); } catch { return false; } }
-    return parsed.raw !== null && !parsed.rawTruncated && typeof sourceField.raw === "string" && !session.containsSecret(sourceField.raw)
-      && source.status !== "trash" && (key !== "content" || ["gutenberg", "classic"].includes(editor.kind));
+    if (parsed.raw === null || parsed.rawTruncated || typeof sourceField.raw !== "string" || session.containsSecret(sourceField.raw)
+      || source.status === "trash" || key === "content" && !["gutenberg", "classic"].includes(editor.kind)) return false;
+    const gutenberg = key === "content" && editor.kind === "gutenberg";
+    if (!gutenberg || !hasProtectedGutenbergBlock(sourceField.raw)) {
+      try { assertStaticMarkup(sourceField.raw); return true; }
+      catch { if (!gutenberg) return false; }
+    }
+    // Some Gutenberg pages combine ordinary editorial blocks with custom HTML,
+    // decorative SVG, a form or a shortcode. Never expose their internals as
+    // editable text. Avoid resubmitting markup that WP KSES would strip.
+    if (parsed.raw !== sourceField.raw || redacted
+      || (ref.kind === "pages" ? session.capabilities.editPages : session.capabilities.editPosts) !== true
+      || source.status !== "draft" && (ref.kind === "pages" ? session.capabilities.publishPages : session.capabilities.publishPosts) !== true
+      || session.capabilities.unfilteredHtml !== true && requiresUnfilteredHtml(sourceField.raw)) return false;
+    content.editableRanges = gutenbergTextRanges(sourceField.raw);
+    const map = wordPressBlockMap(sourceField.raw, content.editableRanges);
+    if (!content.editableRanges.length && !map.media.length) return false;
+    content.blockMap = map;
+    return true;
   });
+  if (editableFields.includes("content") && content.raw !== null && (editor.kind === "gutenberg" || editor.kind === "classic")) {
+    content.blockMap ??= wordPressBlockMap(content.raw, content.editableRanges);
+  }
   const date = typeof source.modified_gmt === "string" ? source.modified_gmt : "";
   const timestamp = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/u.test(date) ? date : `${date}Z`);
   const elementorDataAccessible = Object.hasOwn(meta, "_elementor_data") && (typeof meta._elementor_data === "string" || Array.isArray(meta._elementor_data));
@@ -258,10 +280,13 @@ function markupTokens(value: string): string[] {
   return tokens;
 }
 
+function requiresUnfilteredHtml(value: string) {
+  return /<\s*(?:script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|link|base|meta)\b/iu.test(value)
+    || /\s(?:on[a-z]+|srcdoc)\s*=/iu.test(value) || /(?:href|src)\s*=\s*["']?\s*(?:javascript|vbscript|data)\s*:/iu.test(value);
+}
+
 function assertStaticMarkup(value: string) {
-  if (/<\s*(?:script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|link|base|meta)\b/iu.test(value)
-    || /\s(?:on[a-z]+|srcdoc)\s*=/iu.test(value) || /(?:href|src)\s*=\s*["']?\s*(?:javascript|vbscript|data)\s*:/iu.test(value)
-    || /<!--\s*wp:(?:html|shortcode|embed|block|template-part|query)\b/iu.test(value)) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
+  if (requiresUnfilteredHtml(value) || /<!--\s*wp:(?:html|shortcode|embed|block|template-part|query)\b/iu.test(value)) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
   for (const match of value.matchAll(/\b(?:href|src|xlink:href|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu)) {
     const raw = match[1] ?? match[2] ?? match[3] ?? "";
     const decoded = raw.replace(/&#(x[0-9a-f]{1,6}|\d{1,7});?/giu, (_whole, number: string) => {
@@ -275,10 +300,12 @@ function assertStaticMarkup(value: string) {
 /** Existing HTML tags/attributes, all comments, bracket expressions and literal HTTP(S) URLs stay byte-identical.
  * This supports text corrections while preserving Gutenberg serialization.
  * A server-produced alignment proof permits only the byte-exact result of one native operation. */
-export function validateWordPressContentPatch(document: WordPressContentDocument, input: WordPressContentPatch, alignment?: AlignmentProof): WordPressContentPatch {
+export function validateWordPressContentPatch(document: WordPressContentDocument, input: WordPressContentPatch, alignment?: AlignmentProof, blockProof?: BlockProof): WordPressContentPatch {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
   const keys = Object.keys(input);
   if (!keys.length || keys.some(key => !FIELDS.includes(key as WordPressContentField))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
+  if (blockProof && (alignment || !["classic","gutenberg"].includes(document.editor.kind) || keys.length !== 1 || keys[0] !== "content"))
+    throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
   if (alignment && (document.editor.kind !== "gutenberg" || keys.length !== 1 || keys[0] !== "content")) throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
   const patch: WordPressContentPatch = {};
   for (const key of keys as WordPressContentField[]) {
@@ -293,6 +320,26 @@ export function validateWordPressContentPatch(document: WordPressContentDocument
     if (key === "content" && value.includes("data-inrcy-elementor=")) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
     if (key === "content" && !["classic", "gutenberg"].includes(document.editor.kind)) throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
     if (!document.editableFields.includes(key) || document[key].raw === null) throw new WordPressContentError("WP_CONTENT_FIELD_UNAVAILABLE");
+    if (key === "content" && blockProof) {
+      // Only a server-stored inverse may reconstruct the pre-edit source on restore.
+      const current = document.content.raw!;
+      const base = blockProof.reverse ? value : current;
+      let expected: string;
+      try { expected = changeBlock(base, wordPressBlockMap(base), document.editor.kind === "gutenberg", blockProof.operation); }
+      catch { throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED"); }
+      if (expected !== (blockProof.reverse ? current : value)) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
+      if (blockProof.operation.kind === "remove" && document.content.editableRanges
+        && !gutenbergTextRanges(value).length && !wordPressBlockMap(value).media.length)
+        throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
+      patch.content = value;
+      continue;
+    }
+    if (key === "content" && document.content.editableRanges) {
+      if (document.editor.kind !== "gutenberg" || alignment || !gutenbergTextOnlyChange(document.content.raw!, value))
+        throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
+      patch.content = value;
+      continue;
+    }
     assertStaticMarkup(value);
     if (alignment) {
       const current = document[key].raw!;
@@ -359,7 +406,7 @@ export async function updateWordPressContent(credentials: WordPressCredentials, 
     if (before.revision !== input.expectedRevision) throw new WordPressContentError("WP_CONTENT_REVISION_CONFLICT");
     if (before.status !== "draft" && input.allowPublishedUpdate !== true) throw new WordPressContentError("WP_CONTENT_PUBLICATION_CONFIRMATION_REQUIRED");
     if (!["draft", "pending", "publish", "private", "future"].includes(before.status)) throw new WordPressContentError("WP_CONTENT_FIELD_UNAVAILABLE");
-    const patch = validateWordPressContentPatch(before, input.patch, options.alignment);
+    const patch = validateWordPressContentPatch(before, input.patch, options.alignment, options.blockProof);
     if (options.alignment && !options.alignment.reverse &&
       await alignmentFormat(session, options.alignment.operation.block) !== options.alignment.operation.format) throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
     if (Object.values(patch).some(value => session.containsSecret(value))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");

@@ -517,10 +517,10 @@ test('full theme canvas selects text safely and manual edits require a proposal 
     const frame=page.locator('iframe[title="'+words.workspacePreviewCurrent+'"]');await frame.contentFrame().getByText('LE THÈME DU SITE').waitFor();
     assert.equal(await frame.getAttribute('sandbox'),'allow-scripts');assert.equal(await frame.getAttribute('credentialless'),'');
     const body=frame.contentFrame().locator('p[data-inrcy-ready]');await body.waitFor();await body.click();
-    const input=page.getByRole('textbox',{name:words.wpText,exact:true});await input.waitFor();assert.equal(await input.inputValue(),'Nos prestations');
+    const input=body;assert.equal(await input.getAttribute('contenteditable'),'plaintext-only');assert.equal(await input.textContent(),'Nos prestations');
     await input.fill('Nos prestations sur mesure');assert.equal(requests.filter(req=>req.method==='POST').length,0);
     await page.evaluate(()=>{const frame=document.querySelector('iframe');window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'https://evil.example',data:{kind:'inrcy-wp-pick',id:'wp-text-1'}}));});
-    assert.equal(await input.inputValue(),'Nos prestations sur mesure');
+    assert.equal(await input.textContent(),'Nos prestations sur mesure');
     await page.getByRole('button',{name:words.workspaceReview,exact:true}).click();
     await page.getByLabel(words.workspaceReviewed).waitFor();
     const writes=requests.filter(req=>req.method==='POST');assert.equal(writes.length,1);assert.equal(writes[0].body.mode,'manual');assert.deepEqual(writes[0].body.patch,change.patch);

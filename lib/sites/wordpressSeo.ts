@@ -143,7 +143,7 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
     const editableElementor = elementor?.items.filter(item => wordPressElementorAiTextSupported(item.text));
     const bodyAllowed = document.editor.kind === "elementor"
       ? Boolean(editableElementor?.length && editableElementor.length <= 100 && editableElementor.reduce((total, item) => total + item.text.length, 0) <= 12000)
-      : (document.content.raw?.length ?? Infinity) <= 12000;
+      : !document.content.editableRanges && (document.content.raw?.length ?? Infinity) <= 12000;
     const ai = ["SEO_WORD_COUNT", "SEO_LINK_TEXT"].includes(finding.code) && document.editableFields.includes("content") && bodyAllowed;
     finding.action = { kind: ai ? "ai" : ["SEO_CONTENT_COMPLETE"].includes(finding.code) ? "verify" : "wordpress",
       fields: ai ? ["content"] : [], instruction: ai ? finding.code === "SEO_LINK_TEXT"

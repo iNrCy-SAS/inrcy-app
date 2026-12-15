@@ -221,7 +221,7 @@ async function authenticate(session: Session, style: WordPressApiStyle): Promise
 export type WordPressRestSession = {
   siteUrl: string;
   apiStyle: WordPressApiStyle;
-  capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null; deletePages: boolean | null; deletePosts: boolean | null };
+  capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null; deletePages: boolean | null; deletePosts: boolean | null; unfilteredHtml: boolean | null };
   get(path: string, params?: Record<string, string>): Promise<SitesRemoteJsonResponse>;
   post(path: string, json: Record<string, unknown>, params?: Record<string, string>): Promise<SitesRemoteJsonResponse>;
   /** Native reversible trash only. No caller-supplied force option. */
@@ -250,7 +250,7 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
     };
     const session: WordPressRestSession = {
       siteUrl: normalized.siteUrl, apiStyle: style,
-      capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts"), deletePages: capability("delete_pages"), deletePosts: capability("delete_posts") },
+      capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts"), deletePages: capability("delete_pages"), deletePosts: capability("delete_posts"), unfilteredHtml: capability("unfiltered_html") },
       get: (path, params) => { validatePath(path); return get(internal, style, path, params); },
       post: async (path, json, params) => {
         validatePath(path);

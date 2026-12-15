@@ -64,7 +64,8 @@ async function appliedReplay(request: Request, context: SiteWorkspaceContext, ro
   // A repeated request may carry its original version. Already-applied changes never write again.
   const payload = decryptSiteChangePayload(row);
   const document = await currentDocument(request, context, row);
-  if (!patchPresent(document, row, payload.patch) || payload.alignment && (document.revision !== row.after_revision || !wordPressAlignmentVerified(document, payload.alignment))) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
+  if (!patchPresent(document, row, payload.patch) || (payload.alignment || payload.blockProof) && document.revision !== row.after_revision
+    || payload.alignment && !wordPressAlignmentVerified(document, payload.alignment)) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
   await finishRestoredOriginal(context, row);
   await revalidateWorkspaceContext(request, context);
   return result(context, row, document);
@@ -94,7 +95,7 @@ async function applyPreparedChange(request: Request, context: SiteWorkspaceConte
     const updated = await updateWordPressContent(context.credentials, {
       kind: claimed.content_kind, id: claimed.content_id, expectedRevision: claimed.base_revision,
       patch: payload.patch, allowPublishedUpdate: confirmPublished,
-    }, { signal, alignment: payload.alignment, beforeWrite: async () => {
+    }, { signal, alignment: payload.alignment, blockProof: payload.blockProof, beforeWrite: async () => {
       assertActive();
       await revalidateWorkspaceContext(request, context);
       assertActive();
@@ -146,7 +147,8 @@ export async function restoreSiteWordPressChange(request: Request, id: unknown):
   await revalidateWorkspaceContext(request, context);
   // A restoration is a new encrypted, reviewable proposal with its own before snapshot and CAS claim.
   const inverse = await insertSiteChange(context, document, payload.before, "restore", `Restauration : ${row.content_title}`, row.id,
-    payload.alignment && { operation: payload.alignment.operation, reverse: !payload.alignment.reverse });
+    payload.alignment && { operation: payload.alignment.operation, reverse: !payload.alignment.reverse }, undefined,
+    payload.blockProof && { operation: payload.blockProof.operation, reverse: !payload.blockProof.reverse });
   return applyPreparedChange(request, context, inverse, inverse.version, confirmPublished);
 }
 

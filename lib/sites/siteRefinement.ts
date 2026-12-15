@@ -3,6 +3,7 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { applyGeneratedSeoCorrection, seoCorrectionSpec } from "./generatedSeoCorrections";
 import { withGeneratedPageSeo } from "./generatedSiteSeo";
 import { generateSiteWithModels, selectedSeoPage } from "./siteGenerationMultimodel";
+import { requestsSiteBlockInsertion, siteBlockInsertion } from "./siteBlockRefinement";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
 import { siteRevisionPages, mergeSiteProjectRevision, requestsWholeSiteRebuild } from "./siteProjectRedesign";
@@ -64,6 +65,7 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}), ...(redesign ? { redesign } : {}) },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, contextAnswers, preparation.revision); },
     authorizeBeforeDebit: async (execution, newCharge) => {
+      if (blockTarget && newCharge) siteBlockInsertion(project,blockTarget,instructions);
       if (!redesign && !blockTarget && (!refinementMode || refinementMode === "auto") && requestsWholeSiteRebuild(instructions)) throw new SiteApiError("SITE_REBUILD_MODE_REQUIRED",422);
       if (redesign && !imported && newCharge) {
         const notes = editorialDna?.businessFacts.offersAndArguments;
@@ -100,7 +102,8 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;
       const sharedRegionEdit = refinementMode === "footer_surface" || refinementMode === "news_surface" || refinementMode === "news_title";
       const refined = redesign ? parseGeneratedSite(mergeSiteProjectRevision(project, redesign, generated)) : sharedRegionEdit ? parseGeneratedSite({ ...project, sharedRegions: generated.sharedRegions })
-        : blockTarget ? parseGeneratedSite({ ...project, pages: generated.pages }) : parseGeneratedSite({ ...project, ...generated, language: base.brief.language, tone: base.brief.tone,
+        : blockTarget ? parseGeneratedSite({ ...project, pages: generated.pages,
+          ...(generated.artDirection && requestsSiteBlockInsertion(instructions) ? { artDirection:generated.artDirection } : {}) }) : parseGeneratedSite({ ...project, ...generated, language: base.brief.language, tone: base.brief.tone,
         ...(!imported && (base.brief.serviceAreas.length || project.serviceAreas !== undefined) ? { serviceAreas: [...base.brief.serviceAreas] } : {}),
         contact: imported ? { ...imported.facts.contact } : { email, phone: fields.publicPhone.value },
         ...(project.visuals ? { visuals: project.visuals } : {}), publicationAllowed: false });

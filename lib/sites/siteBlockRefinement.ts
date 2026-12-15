@@ -4,12 +4,49 @@ import { assertAiJsonMatchesSchema } from "@/lib/aiJsonSchemaValidation";
 import { SiteApiError } from "./access";
 import { SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
 import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
+import { editSiteSection } from "./siteSectionEdit";
 import type { SiteBlockTarget, SiteBlockPresentation, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
 
 type FieldValue = string | string[] | number[];
 const enumeration = (values: readonly string[]) => ({ type: "string", enum: [...values] });
 const textField = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const invalid = (): never => { throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502); };
+
+// Only an explicit request to insert a block changes the page structure.
+// In particular, adding a paragraph, a colour or a photo *to* a block is
+// still handled by the existing field-level editor.
+export function requestsSiteBlockInsertion(instruction:string):boolean {
+  const command = instruction.normalize("NFC").trim().toLowerCase().replace(/\s+/gu," ");
+  if (/^(?:请)?(?:添加|插入|新增|创建)(?:一?个)?(?:新的?)?(?:区块|模块|版块|块)/u.test(command)
+    || /^(?:ช่วย)?(?:เพิ่ม|แทรก|สร้าง)(?:บล็อก|ส่วน)(?:ใหม่)?/u.test(command)) return true;
+  const normalized = command.normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i")
+    .replace(/^(?:peux[- ]tu|pourrais[- ]tu|pouvez[- ]vous|merci de|please|could you|can you|bitte|por favor|per favore|lutfen)[ ,]+/u,"");
+  return /^(?:(?:ajoute[rz]?|insere[rz]?|cree[rz]?|redige[rz]?)(?:[- ]moi)?|add|append|insert|create|write|anade|agrega|inserta|crea|aggiungi|inserisci|adicione|adiciona|insira|crie|fuge|erstelle|voeg|maak) (?:un |une |una |a |an |um |uma |ein |einen |een )?(?:nouveau |nouvelle |autre |new |another |nuev[oa] |nuov[oa] |nov[oa] |neue[nr]? |nieuw[e]? )?(?:bloc[k]?|section|bloque|seccion|blocco|sezione|bloco|secc?ao|abschnitt|blok|sectie)\b/u.test(normalized)
+    || /^(?:yeni )?(?:bir )?(?:blok|bolum) (?:ekle|olustur)\b/u.test(normalized);
+}
+
+export function siteBlockInsertion(project:SiteGeneratedProject,target:SiteBlockTarget,instruction:string) {
+  if (!requestsSiteBlockInsertion(instruction)) return null;
+  const page = project.pages.find(item=>item.id===target.pageId);
+  const anchor = page?.sections[target.sectionIndex];
+  if (!page || !anchor || (project.artDirection?.version!==2 && target.part!=="text")) throw new SiteApiError("SITE_INVALID_REQUEST");
+  if (page.sections.length>=6 || (target.part!=="auto" && target.part!=="text")) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED",422);
+  // Match the balanced layout assigned by editSiteSection.
+  const maxBody=project.artDirection?.version===2 && project.editorialVolume!=="long-form-v1" ? 650 : 1200;
+  const schema = {type:"object",additionalProperties:false,required:["title","body"],properties:{title:textField(120),body:textField(maxBody)}};
+  const context = {operation:"insert-after-v1", target, page:page.title, language:project.language,
+    after:{title:anchor.title,body:anchor.body}, nextTitle:page.sections[target.sectionIndex+1]?.title??null};
+  function apply(value:unknown,validateFragments:(strings:string[])=>void):SiteGeneratedProject {
+    try { assertAiJsonMatchesSchema(value,schema); } catch { return invalid(); }
+    const {title,body}=value as {title:string;body:string};
+    validateFragments([title,body]);
+    const normalize=(text:string)=>text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+    const paragraph=normalize(body);
+    if (!paragraph || body.length>maxBody || project.pages.some(other=>other.sections.some(item=>normalize(item.body)===paragraph))) return invalid();
+    return editSiteSection(project,target,{title,body})??invalid();
+  }
+  return {context,schema,apply};
+}
 
 /** A selected block is bound to the exact source version in the durable journal.
  * The provider never receives another editable block, a project-level property or an asset URL. */

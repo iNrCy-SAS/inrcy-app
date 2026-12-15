@@ -22,7 +22,7 @@ before(async()=>{
  oldGate=await value("SELECT pg_get_functiondef('site_admin_pilot.site_wordpress_pool_domain_launch_allowed(uuid,uuid)'::regprocedure)");
  const fixture=readFileSync(path.join(BASE,'tests/sites/admin-adaptive-queue-sql.test.mjs'),'utf8'),seed=fixture.slice(fixture.indexOf('async function seedAuthority'),fixture.indexOf('before(async()=>{'));
  seedAuthority=new Function('db','A','ADMIN','MiB','H','randomUUID','call',seed+'return seedAuthority;')(db,A,ADMIN,MiB,H,randomUUID,call);
- const load=modules({'react-dom':{createPortal:children=>children},'next-intl':{useTranslations:()=>key=>key}});
+ const load=modules({'react-dom':{createPortal:children=>children},'next-intl':{useLocale:()=>'fr-FR',useTranslations:()=>key=>key}});
  project=load('lib/sites/generatedProject.ts').parseGeneratedSite({id:'local-admission-test',generatedAt:'2026-12-10T00:00:00Z',title:'Local pilot fixture',tagline:'Local only',language:'fr',tone:'serious',palette:{background:'#ffffff',surface:'#eeeeee',text:'#222222',accent:'#445566'},pages:['home','services','about','approach','faq','contact'].map(id=>({id,title:id,sections:['hero','services','contact'].map(type=>({type,title:type,body:'Local fixture only',items:[],cta:null}))})),contact:{email:null,phone:null},publicationAllowed:false});assert(project);
  Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
 });

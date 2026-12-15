@@ -1,11 +1,12 @@
-import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes as Tree } from "parse5";
+import { defaultTreeAdapter, html as htmlSpec, parse, parseFragment, serialize, type DefaultTreeAdapterTypes as Tree } from "parse5";
+import { normalizedText } from "./wordpressPreviewText";
 
 export type WordPressPublicSeoSnapshot = {
   title: string | null; description: string | null; robots: string | null; canonicalUrl: string | null;
   headings: { level: number; text: string }[]; images: { src: string; alt: string | null }[];
   links: { href: string; text: string }[]; lang: string | null; status: number; finalUrl: string; xRobotsTag: string | null;
 };
-export type WordPressPreviewElement = { id: string; text: string; elementorKey?: string };
+export type WordPressPreviewElement = { id: string; text: string; field?: "title" | "content"; elementorKey?: string; sourceStart?:number };
 const textOf = (node: Tree.Node): string => {
   const pending = [node]; let text = "", visited = 0;
   while (pending.length && text.length < 8000 && visited++ < 50000) {
@@ -18,8 +19,133 @@ const textOf = (node: Tree.Node): string => {
 const plain = (node: Tree.Node) => textOf(node).replace(/\s+/gu, " ").trim().slice(0, 8000);
 const attr = (node: Tree.Element, key: string) => node.attrs.find(a => a.name === key)?.value ?? null;
 const element = (node: Tree.Node): node is Tree.Element => "tagName" in node;
-const DROP = new Set(["script", "iframe", "object", "embed", "base", "meta", "template", "noscript", "input", "textarea", "select", "button", "portal", "fencedframe", "animate", "animatemotion", "animatetransform", "set", "foreignobject"]);
-const TEXT_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "figcaption", "blockquote"]);
+const DROP = new Set(["script", "iframe", "object", "embed", "base", "meta", "template", "noscript", "input", "textarea", "select", "portal", "fencedframe", "animate", "animatemotion", "animatetransform", "set", "foreignobject"]);
+const TEXT_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "figcaption", "blockquote", "a", "span", "div", "section", "article", "strong", "em", "b", "i", "u", "s", "small", "mark", "sup", "sub", "cite", "q", "dt", "dd", "td", "th", "summary"]);
+const SKIP_TEXT = new Set(["head","title","style","form","nav","footer","aside","code","pre","xmp","plaintext","noembed"]);
+type PreviewSource = {editableHtml?:string; rawHtml?:string; title?:string; elementor?:{id:number;items:{key:string;text:string}[]}};
+const hasClass = (node:Tree.Element,name:string) => attr(node,"class")?.split(/\s+/u).includes(name) ?? false;
+const isCta = (node:Tree.Element) => node.tagName==="a" && hasClass(node,"inrcy-site-cta");
+const introCta = (node:Tree.Element) => isCta(node) && node.parentNode && element(node.parentNode)
+  && hasClass(node.parentNode,"inrcy-site-intro-copy");
+const sectionCta = (node:Tree.Element) => isCta(node) && node.parentNode && element(node.parentNode)
+  && hasClass(node.parentNode,"inrcy-project-section");
+
+// The iNrCy theme mirrors its main section's link in the intro. Only an
+// unambiguous source CTA inside the actual section can override this collision.
+function sectionPositions(raw:string|undefined) {
+  const positions=new Map<string,number|null>();
+  if (!raw?.includes("inrcy-project-section") || !raw.includes("inrcy-site-cta")) return positions;
+  const visit=(node:Tree.Node,depth=0)=>{
+    if (depth>128 || element(node) && (DROP.has(node.tagName) || SKIP_TEXT.has(node.tagName))) return;
+    if (element(node) && sectionCta(node)) {
+      for (const child of node.childNodes) {
+        if (child.nodeName!=="#text" || !child.sourceCodeLocation) continue;
+        const key=normalizedText((child as Tree.TextNode).value);
+        const {startOffset,endOffset}=child.sourceCodeLocation;
+        const token=raw.slice(startOffset,endOffset);
+        if (key) positions.set(key,positions.has(key) ? null : startOffset+token.indexOf(token.trim()));
+      }
+    }
+    if ("childNodes" in node) node.childNodes.forEach(child=>visit(child,depth+1));
+  };
+  visit(parseFragment(raw,{sourceCodeLocationInfo:true}));
+  return positions;
+}
+
+/** Match individual DOM text nodes across the REST rendering and the public
+ * theme. Never make a whole container editable if that would erase children.
+ * The client still needs an exact, unique match in the saved source. */
+function bindPreviewText(tree:Tree.Document, options:PreviewSource, forms:WeakSet<Tree.Element>) {
+  const elements:WordPressPreviewElement[] = [];
+  type Field = "content"|"title";
+  const editable = new Map<string,Field|null>();
+  const collect = (node:Tree.Node,field:Field,depth=0) => {
+    if (depth>128 || element(node) && (DROP.has(node.tagName) || SKIP_TEXT.has(node.tagName) || introCta(node))) return;
+    if (node.nodeName==="#text") {
+      const key=normalizedText((node as Tree.TextNode).value);
+      if (key) editable.set(key,editable.has(key) ? null : field);
+    }
+    if ("childNodes" in node) node.childNodes.forEach(child=>collect(child,field,depth+1));
+  };
+  if (options.editableHtml && !options.elementor) collect(parseFragment(options.editableHtml),"content");
+  if (options.title) collect(parseFragment(options.title),"title");
+  const widgets = new Map<string,string|null>();
+  for (const {key,text} of options.elementor?.items ?? []) {
+    const identity = key.split(":")[0]+":"+normalizedText(text);
+    widgets.set(identity,widgets.has(identity) ? null : key);
+  }
+  if (!editable.size && !widgets.size) return elements;
+  const positions=sectionPositions(options.rawHtml);
+  type Candidate = {node:Tree.TextNode; parent:Tree.Element; target:Omit<WordPressPreviewElement,"id">};
+  const candidates = new Map<string,Candidate|null>();
+  const walk = (parent:Tree.ParentNode, owner="", widget="", heading=false) => {
+    for (const child of parent.childNodes) {
+      if (element(child)) {
+        const tag = child.tagName;
+        if (child.namespaceURI!==htmlSpec.NS.HTML || SKIP_TEXT.has(tag) || forms.has(child) || introCta(child)
+            || attr(child,"hidden")!==null || attr(child,"aria-hidden")==="true"
+            || /(?:^|\s)(?:wp-block-navigation|wp-block-site-title|screen-reader-text|wp-block-query)(?:\s|$)/u.test(attr(child,"class") ?? "")) continue;
+        const docId = attr(child,"data-elementor-id") ?? owner;
+        walk(child,docId,attr(child,"data-id") ?? (docId===owner ? widget : ""),heading || /^h[1-6]$/u.test(tag));
+        continue;
+      }
+      if (child.nodeName!=="#text" || !element(parent) || !TEXT_TAGS.has(parent.tagName)) continue;
+      const node = child as Tree.TextNode;
+      const label = node.value.trim();
+      // Some versions emit the arrow as a literal suffix, others put it
+      // in an aria-hidden span. Never edit the decoration with the label.
+      const text = sectionCta(parent) && !editable.has(normalizedText(label)) ? label.replace(/\s+↗$/u,"") : label;
+      if (!text || text.length>8000) continue;
+      const key = normalizedText(text);
+      const elementorKey = options.elementor && owner===String(options.elementor.id) && widget
+        ? widgets.get(widget+":"+key) : undefined;
+      const field = !owner && (!options.elementor || !widget) ? editable.get(key) : undefined;
+      if (!elementorKey && (!field || field==="title" && !heading)) continue;
+      const identity = elementorKey ? "widget:"+elementorKey : "text:"+key;
+      const sourceStart = field==="content" && sectionCta(parent) ? positions.get(key) : undefined;
+      const target = elementorKey ? {text,elementorKey} : {text,field:field!,...(sourceStart!=null ? {sourceStart} : {})};
+      candidates.set(identity,candidates.has(identity) ? null : {node,parent,target});
+    }
+  };
+  walk(tree);
+  const mixed = new Map<Tree.Element,Map<Tree.TextNode,WordPressPreviewElement>>();
+  for (const candidate of candidates.values()) {
+    if (!candidate) continue;
+    if (elements.length >= 1000) break;
+    const {parent,node,target}=candidate;
+    const id = "wp-text-"+(elements.length+1);
+    const binding={id,...target};
+    elements.push(binding);
+    if (parent.childNodes.length===1 && target.text===node.value) parent.attrs.push({name:"data-inrcy-wp-id",value:id});
+    else {
+      const runs = mixed.get(parent) ?? new Map<Tree.TextNode,WordPressPreviewElement>();
+      runs.set(node,binding);
+      mixed.set(parent,runs);
+    }
+  }
+  // Keep the text separators outside the editable spans. These spans exist
+  // only in the sandbox. Gutenberg's serialized block remains byte-identical.
+  for (const [parent,runs] of mixed) {
+    const children:Tree.ChildNode[]=[];
+    for (const child of parent.childNodes) {
+      const node=child as Tree.TextNode;
+      const binding=runs.get(node);
+      if (!binding) { children.push(child); continue; }
+      const {id,text}=binding, offset=node.value.indexOf(text);
+      const span=defaultTreeAdapter.createElement("span",htmlSpec.NS.HTML,[{name:"data-inrcy-wp-id",value:id}]);
+      // The legacy rule .inrcy-site-cta > span hides the decorative arrow.
+      if (isCta(parent)) span.attrs.push({name:"style",value:"display:inline!important"});
+      span.parentNode=parent;
+      defaultTreeAdapter.insertText(span,text);
+      if (offset) children.push({nodeName:"#text",value:node.value.slice(0,offset),parentNode:parent});
+      children.push(span);
+      const suffix=node.value.slice(offset+text.length);
+      if (suffix) children.push({nodeName:"#text",value:suffix,parentNode:parent});
+    }
+    parent.childNodes=children;
+  }
+  return elements;
+}
 const resourceHosts = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
 function safeResource(input: string, source: URL): string | null {
   try {
@@ -51,13 +177,9 @@ function safeCss(input: string, source: URL): string {
 
 /** Parse and rebuild the full public document, retaining the theme's CSS/layout.
  * It must still be rendered inside an opaque-origin sandboxed iframe. */
-export function sanitizeWordPressPreview(html: string, sourceUrl: string, options: { status?: number; xRobotsTag?: string | null; editableHtml?: string; title?: string; elementor?: {id: number;items:{key:string;text:string}[]} } = {}) {
-  const source = new URL(sourceUrl), tree = parse(html), elements: WordPressPreviewElement[] = [];
+export function sanitizeWordPressPreview(html: string, sourceUrl: string, options: PreviewSource & { status?: number; xRobotsTag?: string | null } = {}) {
+  const source = new URL(sourceUrl), tree = parse(html);
   const metadata: WordPressPublicSeoSnapshot = { title: null, description: null, robots: null, canonicalUrl: null, headings: [], images: [], links: [], lang: null, status: options.status ?? 200, finalUrl: sourceUrl, xRobotsTag: options.xRobotsTag ?? null };
-  const editable = new Set<string>();
-  const collectEditable = (node: Tree.Node, depth = 0) => { if (depth > 128) return; if (element(node) && TEXT_TAGS.has(node.tagName)) editable.add(plain(node)); if ("childNodes" in node) node.childNodes.forEach(child => collectEditable(child, depth + 1)); };
-  if (options.editableHtml) collectEditable(parseFragment(options.editableHtml));
-  if (options.title) editable.add(plain(parseFragment(options.title)));
   const visit = (node: Tree.Node, depth = 0) => {
     if (depth > 128) return;
     if (!element(node)) { if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1)); return; }
@@ -82,13 +204,8 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
     if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1));
   };
   visit(tree);
-  const widgets = new Map<string,string | null>();
-  const widgetText = (value:string) => value.replace(/[‘’]/gu, "'").replace(/[“”]/gu, '"').replace(/…/gu, "...").replace(/\s+/gu," ").trim();
-  for (const {key,text} of options.elementor?.items ?? []) {
-    const identity = key.split(":")[0] + ":" + widgetText(text);
-    widgets.set(identity, widgets.has(identity) ? null : key);
-  }
-  const clean = (parent: Tree.ParentNode, depth = 0, owner = "", widget = "") => {
+  const forms = new WeakSet<Tree.Element>();
+  const clean = (parent: Tree.ParentNode, depth = 0) => {
     if (depth > 128) { parent.childNodes = []; return; }
     parent.childNodes = parent.childNodes.filter(node => {
       if (!element(node)) return node.nodeName !== "#comment";
@@ -96,7 +213,8 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
       if (DROP.has(tag)) return false;
       if (tag === "link" && !attr(node, "rel")?.toLowerCase().split(/\s/u).includes("stylesheet")) return false;
       if (tag === "link" && !safeResource(attr(node, "href") ?? "", source)) return false;
-      if (tag === "form") node.tagName = node.nodeName = "div";
+      if (tag === "form") { forms.add(node); node.tagName = node.nodeName = "div"; }
+      if (tag === "button") node.tagName = node.nodeName = "span";
       node.attrs = node.attrs.filter(a => {
         const key = a.name.toLowerCase();
         return !key.startsWith("on") && !key.startsWith("data-inrcy") && !["srcdoc", "nonce", "integrity", "action", "formaction", "target", "download", "ping", "autoplay", "http-equiv", "contenteditable", "is", "xmlns:xlink"].includes(key)
@@ -118,23 +236,12 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
       }
       if (["link", "img", "video", "audio"].includes(tag)) { node.attrs = node.attrs.filter(a => a.name !== "crossorigin" && a.name !== "referrerpolicy"); node.attrs.push({ name: "referrerpolicy", value: "no-referrer" }); }
       if (tag === "style") for (const child of node.childNodes) if (child.nodeName === "#text") (child as Tree.TextNode).value = safeCss((child as Tree.TextNode).value, source);
-      // Only bind an exact, unambiguous text leaf in the page's own widget.
-      // Shared templates and other documents can repeat the same widget ID.
-      const docId = attr(node, "data-elementor-id") ?? owner;
-      const widgetId = attr(node, "data-id") ?? widget;
-      const bindLeaf = options.elementor && docId === String(options.elementor.id) && widgetId
-        && node.childNodes.every(child => child.nodeName === "#text") && !["style","title"].includes(tag);
-      const value = bindLeaf || TEXT_TAGS.has(tag) ? plain(node) : "";
-      const elementorKey = bindLeaf && widgets.get(widgetId + ":" + widgetText(value));
-      if ((elementorKey || TEXT_TAGS.has(tag) && editable.has(value) && (!options.elementor || !widgetId && !docId)) && value && value.length <= 8000 && elements.length < 1000) {
-        const id = `wp-text-${elements.length + 1}`;
-        node.attrs.push({ name: "data-inrcy-wp-id", value: id }); elements.push({ id, text: value, ...(elementorKey ? {elementorKey} : {}) });
-      }
-      clean(node, depth + 1, docId, widgetId);
+      clean(node, depth + 1);
       return true;
     });
   };
   clean(tree);
+  const elements = bindPreviewText(tree,options,forms);
   const hosts = `${source.origin} https://fonts.googleapis.com https://fonts.gstatic.com`;
   const csp = `default-src 'none'; script-src 'nonce-__INRCY_INTERNAL_NONCE__'; style-src 'unsafe-inline' ${hosts}; img-src ${source.origin}; font-src ${hosts}; media-src ${source.origin}; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
   const security = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>.elementor-invisible{visibility:visible!important}[data-aos]{opacity:1!important;transform:none!important}</style>`;

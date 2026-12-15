@@ -8,7 +8,7 @@ import { siteOfferEvidence, distinctSiteOfferLabels } from "./siteOfferEvidence"
 import { siteCompositionIssues } from "./siteCompositionQuality";
 import { distinctFromPageHeading, repeatsEditorialSentence, repeatsSearchListing, SITE_IMMERSIVE_COVER_GUIDANCE, SITE_PROGRAM_EDITORIAL_GUIDANCE, validProgramHeadingsAndLinks } from "./siteEditorialReview";
 import { executeSitePipeline } from "./siteGenerationPipeline";
-import { siteBlockRefinement } from "./siteBlockRefinement";
+import { siteBlockInsertion, siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
 import { siteEditorialPageSources, siteEditorialProgram, SITE_EDITORIAL_CONTENT_GUIDANCE } from "./siteEditorialProgram";
 import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue, siteNativeBlockWritingGuidance, siteReadingListWritingGuidance } from "./siteLongFormEditorial";
@@ -181,11 +181,12 @@ export async function generateSiteWithModels(options: {
   const blockTarget = options.blockTarget;
   if (blockTarget && siteBlockNamesSharedRegion(options.instruction)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   if (blockTarget && (!options.source || options.mode && options.mode !== "auto")) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const block = blockTarget && options.source ? siteBlockRefinement(options.source, blockTarget) : null;
+  const insertion = blockTarget && options.source ? siteBlockInsertion(options.source,blockTarget,options.instruction) : null;
+  const block = !insertion && blockTarget && options.source ? siteBlockRefinement(options.source, blockTarget) : null;
   const routing = sharedMode ? resolveSiteRefinementStages("", sharedMode === "news_title" ? "text" : "design")
-    : blockTarget ? resolveSiteRefinementStages("", blockTarget.part === "text" ? "text" : "design")
+    : blockTarget ? resolveSiteRefinementStages("", insertion || blockTarget.part === "text" ? "text" : "design")
     : options.source && !options.redesign ? resolveSiteRefinementStages(options.instruction, options.mode, !!options.source.designSystem) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
-  if (!selected && options.source && !block && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+  if (!selected && options.source && !block && !insertion && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   if (!selected && !sharedMode && !options.redesign && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   const target = options.source && routing.scope === "design" ? resolveSiteRefinementTarget(options.instruction) : null;
   // Never upgrade a legacy renderer or recolour its global palette to imitate a local edit.
@@ -257,6 +258,16 @@ export async function generateSiteWithModels(options: {
             }
             return typed<Record<string, unknown>>(value);
           } };
+      }
+      if (insertion && source) {
+        const context = {insertion:redact(insertion.context), authoritative, brandHash};
+        return {stage, schema:insertion.schema, context, input:JSON.stringify({...context,instruction}),
+          system:"Rédige uniquement un nouveau bloc éditorial dans la langue du site. Il sera inséré immédiatement après le bloc fourni dans after. Donne un titre précis et un paragraphe utile qui complète la page sans répéter ses voisins. Respecte les faits du brief approuvé. Ne réécris pas le bloc existant. Ne retourne que title et body en texte brut."+guidance,
+          validate(value) {
+            const changed = insertion.apply(value,options.validateFragments);
+            latest = {...source, pages:changed.pages, ...(changed.artDirection ? {artDirection:changed.artDirection} : {})};
+            return typed<Record<string,unknown>>(value);
+          }};
       }
       if (block && blockTarget && source) {
         const context = { target: blockTarget, block: redact(block.context), authoritative, brandHash };

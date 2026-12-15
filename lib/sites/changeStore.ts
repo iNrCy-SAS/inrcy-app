@@ -5,6 +5,7 @@ import { encryptToken, decryptToken } from "@/lib/oauthCrypto";
 import { SiteApiError } from "./access";
 import { validateWordPressContentPatch, type AlignmentProof, type WordPressContentDocument } from "./wordpressContent";
 import { isWordPressAlignment } from "./wordpressBlockAlignment";
+import { isBlockOperation, type BlockProof } from "./wordpressBlocks";
 import type { SiteWorkspaceContext } from "./workspaceAccess";
 import type { SiteContentKind, SiteWordPressChange, SiteWordPressChangeStatus, SiteWordPressChangeSummary, SiteWordPressPatch } from "./workspaceContracts";
 import type { SiteErrorCode } from "./contracts";
@@ -21,7 +22,15 @@ export type SiteChangeRow = {
 const COLUMNS = "id,account_id,connection_id,site_url,content_kind,content_id,content_title,summary,source,status,base_revision,after_revision,changed_fields,before_status,version,created_at,updated_at,applied_at,last_error_code,restored_from_id";
 const FIELDS = ["title", "excerpt", "content"] as const;
 const MAX_BYTES = { title: 4096, excerpt: 32768, content: 262144 };
-export type SiteChangePayload = { before: SiteWordPressPatch; patch: SiteWordPressPatch; alignment?: AlignmentProof };
+export type SiteChangePayload = { before: SiteWordPressPatch; patch: SiteWordPressPatch; alignment?: AlignmentProof; blockProof?: BlockProof };
+function validBlockProof(value: unknown, source: SiteChangeRow["source"], patch: SiteWordPressPatch): value is BlockProof {
+  if (!value || typeof value !== "object" || Object.keys(value).sort().join() !== "operation,reverse") return false;
+  const proof = value as Record<string, unknown>;
+  return isBlockOperation(proof.operation) && typeof proof.reverse === "boolean"
+    && (source === "restore" || !proof.reverse && (source === "manual"
+      || source === "ai" && ["add","up","down","remove","color"].includes(proof.operation.kind)))
+    && Object.keys(patch).length === 1 && typeof patch.content === "string";
+}
 function dbError(error: { code?: string } | null) {
   if (!error) return;
   if (error.code === "23505") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT", 409);
@@ -53,6 +62,10 @@ export function decryptSiteChangePayload(row: SiteChangeRow): SiteChangePayload 
       || value.siteUrl !== row.site_url || value.kind !== row.content_kind || value.contentId !== row.content_id) throw new Error();
     const before = normalizeSitePatch(value.before), patch = normalizeSitePatch(value.patch);
     if (Object.keys(before).sort().join() !== Object.keys(patch).sort().join()) throw new Error();
+    if (value.blockProof !== undefined) {
+      if (value.alignment !== undefined || !validBlockProof(value.blockProof, row.source, patch)) throw new Error();
+      return { before, patch, blockProof: value.blockProof };
+    }
     if (value.alignment !== undefined) {
       if (!isWordPressAlignment(value.alignment.operation) || typeof value.alignment.reverse !== "boolean" || row.source === "manual"
         || row.source === "ai" && value.alignment.reverse || Object.keys(patch).length !== 1 || typeof patch.content !== "string") throw new Error();
@@ -66,12 +79,14 @@ export function siteChangeDto(row: SiteChangeRow): SiteWordPressChange {
   return { ...siteChangeSummary(row), before, patch, requiresPublishedConfirmation: row.before_status !== "draft" };
 }
 export async function insertSiteChange(context: SiteWorkspaceContext, document: WordPressContentDocument, input: unknown,
-  source: SiteChangeRow["source"], summary: string, restoredFromId: string | null = null, alignment?: AlignmentProof, id = randomUUID() as string): Promise<SiteChangeRow> {
+  source: SiteChangeRow["source"], summary: string, restoredFromId: string | null = null, alignment?: AlignmentProof,
+  id = randomUUID() as string, blockProof?: BlockProof): Promise<SiteChangeRow> {
   const patch = normalizeSitePatch(input);
+  if (blockProof !== undefined && (alignment !== undefined || !validBlockProof(blockProof, source, patch))) throw new SiteApiError("SITE_INVALID_PATCH", 422);
   for (const field of FIELDS) if (patch[field] === document[field].raw) delete patch[field];
   if (!Object.keys(patch).length) throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
   if (alignment && (source === "manual" || source === "ai" && alignment.reverse)) throw new SiteApiError("SITE_INVALID_PATCH", 422);
-  validateWordPressContentPatch(document, patch, alignment);
+  validateWordPressContentPatch(document, patch, alignment, blockProof);
   const before: SiteWordPressPatch = {};
   for (const field of Object.keys(patch) as (keyof SiteWordPressPatch)[]) {
     const raw = document[field].raw;
@@ -80,7 +95,8 @@ export async function insertSiteChange(context: SiteWorkspaceContext, document: 
   }
   let encrypted: string;
   try { encrypted = encryptToken(JSON.stringify({ schema: 1, subject: "wordpress-change", id, accountId: context.accountId,
-    siteUrl: context.siteUrl, kind: document.kind, contentId: document.id, before, patch, ...(alignment ? { alignment } : {}) })); }
+    siteUrl: context.siteUrl, kind: document.kind, contentId: document.id, before, patch,
+    ...(alignment ? { alignment } : {}), ...(blockProof ? { blockProof } : {}) })); }
   catch { throw new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503); }
   if (encrypted.length > 2097152) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
   const result = await siteWordPressTable(context.accountId, "changes").insert({ id, account_id: context.accountId,

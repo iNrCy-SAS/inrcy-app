@@ -172,11 +172,11 @@ const proofPage = page("about", "Comprendre le métier à partir de faits et de 
   block("values","diptych","brief","gallery","Montrer ce qui caractérise le travail à partir de détails documentés, sans inventer de réalisation."),
   block("cta","inset","brief","none","Inviter le visiteur à présenter son besoin."));
 const currentPrograms = new Map<number, SiteCreationProgram>([
-  [4, { ...programs[0], version: 2, pageCount: 4, name: "Vitrine métier", mission: "Comprendre l’offre, découvrir le métier et joindre le professionnel.",
+  [4, { ...programs[0], version: 2, pageCount: 4, name: "Visibilité essentielle", mission: "Comprendre l’offre, découvrir le métier et joindre le professionnel.",
     pages: [...programs[0].pages.slice(0, -1), proofPage, programs[0].pages.at(-1)!] }],
-  [6, { ...programs[2], version: 2, pageCount: 6, name: "Collection d’offres", mission: "Comparer trois offres, choisir celle qui correspond à son besoin, vérifier le savoir-faire et prendre contact.",
+  [6, { ...programs[2], version: 2, pageCount: 6, name: "Visibilité renforcée", mission: "Comparer trois offres, choisir celle qui correspond à son besoin, vérifier le savoir-faire et prendre contact.",
     pages: [...programs[2].pages.slice(0, -1), proofPage, programs[2].pages.at(-1)!] }],
-  [8, { ...programs[5], version: 2, name: "Édition magazine" }],
+  [8, { ...programs[5], version: 2, name: "Visibilité étendue" }],
 ]);
 export function siteCreationProgram(pageCount: number, version: 1 | 2 = 1): SiteCreationProgram | null {
   const program = version === 2 ? currentPrograms.get(pageCount) : Number.isInteger(pageCount) ? programs[pageCount - 3] : undefined;
