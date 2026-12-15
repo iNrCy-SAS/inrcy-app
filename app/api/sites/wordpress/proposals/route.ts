@@ -1,6 +1,7 @@
 import { requireSiteAccess, requireSiteMutation, readSiteBody, siteJson, SiteApiError } from "@/lib/sites/access";
 import { insertSiteChange, listSiteChanges, normalizeSitePatch, readSiteChange, siteChangeDto } from "@/lib/sites/changeStore";
 import { readWordPressAlignmentFormat, readWordPressContent, type AlignmentProof } from "@/lib/sites/wordpressContent";
+import { isBlockOperation, type BlockProof } from "@/lib/sites/wordpressBlocks";
 import { generateSiteImprovement } from "@/lib/sites/siteImprovementAi";
 import { resolveWorkspaceConnection, workspaceTarget, siteContentId, siteContentKind, siteRevision, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
 import { createHash } from "node:crypto";
@@ -16,9 +17,20 @@ export async function POST(request: Request) {
     const access = await requireSiteAccess(request);
     const limited = await requireSiteMutation(request, access);
     if (limited) return limited;
-    const body = await readSiteBody(request, 262144);
+    const body = await readSiteBody(request, 524288);
     if (body.mode !== "manual" && body.mode !== "ai") throw new SiteApiError("SITE_INVALID_REQUEST");
+    // Truncating a command could discard a qualifier or a second operation.
+    if (body.mode === "ai" && typeof body.instruction === "string" && body.instruction.trim().length>2000) throw new SiteApiError("SITE_WORDPRESS_REQUEST_UNCLEAR",422);
     if (body.objective !== undefined && (body.mode !== "ai" || body.objective !== "seo")) throw new SiteApiError("SITE_INVALID_REQUEST");
+    // The browser may request one forward operation. Only the stored history
+    // can authorize its inverse, and only the server can issue an alignment.
+    if (body.blockProof !== undefined || body.alignment !== undefined) throw new SiteApiError("SITE_INVALID_REQUEST");
+    let blockProof: BlockProof | undefined;
+    if (body.blockOperation !== undefined) {
+      if (body.mode !== "manual" || !isBlockOperation(body.blockOperation)) throw new SiteApiError("SITE_INVALID_REQUEST");
+      if (!body.patch || typeof body.patch !== "object" || Object.keys(body.patch).join() !== "content") throw new SiteApiError("SITE_INVALID_PATCH", 422);
+      blockProof = { operation: body.blockOperation, reverse: false };
+    }
     const seo = body.objective === "seo";
     const ref = { kind: siteContentKind(body.kind), id: siteContentId(body.contentId) };
     const revision = siteRevision(body.revision);
@@ -60,7 +72,7 @@ export async function POST(request: Request) {
             request.signal.throwIfAborted();
           }
         },seo ? "seo" : undefined);
-      patch = generated.patch; summary = generated.summary; alignment = generated.alignment;
+      patch = generated.patch; summary = generated.summary; alignment = generated.alignment; blockProof = generated.blockProof;
     } else patch = normalizeSitePatch(body.patch);
     // A disconnected tab can still retrieve its paid proposal. Saving this
     // review does not modify WordPress and still rechecks membership and revision.
@@ -70,7 +82,8 @@ export async function POST(request: Request) {
     const current = await readWordPressContent(context.credentials, ref, { signal: finish.signal });
     if (current.revision !== revision) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
     await revalidateWorkspaceContext(finish, context);
-    const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment,body.mode === "ai" ? proposalId : undefined);
+    const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment,
+      body.mode === "ai" ? proposalId : undefined, blockProof);
     releaseUnwritten = undefined;
     if (body.mode === "ai") await siteEditOperation(access,proposalId,inputHash,"complete");
     return siteJson({ ok: true, accountId: access.accountId, change: siteChangeDto(row) });

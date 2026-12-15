@@ -15,6 +15,8 @@ import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
 import { wordPressSeoRequest } from "./wordPressSeoCopy";
 import WordPressRankMath from "./WordPressRankMath";
 import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
+import WordPressDictation from "./WordPressDictation";
+import {canColorBlock,adjacentBlock,canReplaceSource,changeBlock,type BlockOperation} from "@/lib/sites/wordpressBlocks";
 import WordPressCanvas from "./WordPressCanvas";
 import WordPressDesign from "./WordPressDesign";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
@@ -33,6 +35,10 @@ type Props = {
 };
 const listRows = 10;
 const icons = {
+  add:"M12 5v14M5 12h14",
+  up:"M12 20V4m-7 7 7-7 7 7",
+  down:"M12 4v16m-7-7 7 7 7-7",
+  chain:"M9 15l6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3",
   pencil:"M4 20l5-1L21 7l-4-4L5 15zM13 7l4 4",
   trash:"M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7",
   optimize:"M4 20V4m0 16h16M8 14l4-5 3 2 5-7m-5 0h5v5",
@@ -96,6 +102,12 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
   const [searchText, setSearchText] = useState(""), [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
+  const [folded,setFolded]=useState(false),[speaking,setSpeaking]=useState(false);
+  const [ink,setInk]=useState("#3745bd"), [paint,setPaint]=useState<"text"|"background">("text");
+  const [inspector,setInspector]=useState<"color"|"fields"|"add"|"image"|"link"|"up"|"down"|"remove"|null>(null);
+  const [image,setImage]=useState<number|null>(null), [depth,setDepth]=useState(0);
+  const [blockType,setBlockType]=useState<"paragraph"|"heading"|"button"|"image">("paragraph");
+  const [label,setLabel]=useState(""), [address,setAddress]=useState(""), [atEnd,setAtEnd]=useState(false);
   const [draft,setDraft] = useState<Record<number,string>>({});
   const [mobile,setMobile] = useState(false), [expanded,setExpanded] = useState(false);
   const [trashInfo,setTrashInfo] = useState<string | null>(null);
@@ -125,10 +137,10 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const parts = useMemo(() => document ? editableTextParts(document) : [], [document]);
   const patch = useMemo(() => document ? textPatch(document,parts,draft) : {},[document,draft,parts]);
   const manualDirty = Object.keys(patch).length > 0;
-  const elementorMarker = /^\[ELEMENTOR:([^\]]+)\] /u.exec(instruction);
-  const targetText = elementorMarker && parts.find(part=>part.elementorKey===elementorMarker[1])?.text;
-  const dirty = manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty;
-  const busy = ["proposal","apply","restore","reconcile","trash"].includes(pending || "") || confirming || designInteraction.busy || companionInteraction.busy || rankInteraction.busy;
+  const aiMarker = /^\[(?:ELEMENTOR:([^\]]+)|WP:(title|excerpt|content):(\d+):(\d+)|BLOCK:(\d+))\] /u.exec(instruction);
+  const targetText = aiMarker?.[5] ? t("wpParent")+" · "+(document?.content.blockMap?.blocks.find(b=>b.start===Number(aiMarker[5]))?.name ?? "") : aiMarker && parts.find(part=>aiMarker[1] ? part.elementorKey===aiMarker[1] : part.field===aiMarker[2] && part.start===Number(aiMarker[3]) && part.end===Number(aiMarker[4]))?.text;
+  const dirty = manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty;
+  const busy = speaking || ["proposal","apply","restore","reconcile","trash"].includes(pending || "") || confirming || designInteraction.busy || companionInteraction.busy || rankInteraction.busy;
   const changedElementor = parts.filter((part,index)=>part.elementorKey && draft[index] !== undefined && draft[index] !== part.text);
   const elementorError = changedElementor.some(part=>new TextEncoder().encode(draft[parts.indexOf(part)]).length>8000) ? ec.tooLong : changedElementor.length>100 ? ec.tooMany : null;
   useEffect(()=>{
@@ -169,11 +181,11 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
 
   const guard = async (action: () => void, refreshingCompanion = false) => {
-    if (mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
+    if (speaking || mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
     approvalPending.current = true;
     try {
       if (dirty) { setConfirming(true); if (!await confirmInrcy({ title: t("sensitiveExitTitle"), message: t(manualDirty || rankInteraction.dirty ? "sensitiveExitMessage" : "workspaceUnsavedInstruction"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" })) return; }
-      if (!alive.current) return; setInstruction(""); setDraft({}); setSelected(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
+      if (!alive.current) return; setInstruction(""); setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
     } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
   };
   const openDocument = (id: number, view:"detail" | "audit" | "design" = "detail") => void guard(() => {
@@ -201,11 +213,11 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   };
   const recoverHistory = () => { setScreen("history"); loadHistory(1); };
   const improvementFields = document ? wordPressImprovementFields(document) : [];
-  const canImprove = improvementFields.length > 0;
+  const canImprove = improvementFields.length > 0 || Boolean(targetText);
   const prepareReview = (result: SiteChangeResult) => {
     const target = result.change;
     setChange(target);
-    setDraft({}); setSelected(null); setExpanded(false);
+    setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setExpanded(false);
     setPreviewField(target.changedFields.includes("content") ? "content" : target.changedFields[0] || "title");
     setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review");
   };
@@ -213,7 +225,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     const seo = objective === "seo";
     const priorities = audit?.findings.filter(f => f.status === "warning" || f.status === "fail").map(f => f.code) ?? [];
     const request = seo ? recommendation || wordPressSeoRequest([t("wordpressSeoInstruction"), ...priorities].join(" "), seoFocus) : instruction.trim();
-    if (!document || !request.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim() || !canImprove || !canGenerate || mutating.current || approvalPending.current || recovery?.history) return;
+    if (speaking || !document || !request.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !canGenerate || mutating.current || approvalPending.current || recovery?.history) return;
     if (seo && (!audit || audit.contentRevision !== document.revision)) return;
     const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
       ...context, kind, contentId: document.id, revision: document.revision,
@@ -225,10 +237,10 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     }
     onAiEditsRefresh();
   };
-  const prepareManual = async () => {
-    if (!document || !manualDirty || elementorError || mutating.current || approvalPending.current || recovery?.history) return;
+  const prepareManual = async (operation?:BlockOperation) => {
+    if (!document || (operation ? manualDirty || !blockResult : !manualDirty) || elementorError || mutating.current || approvalPending.current || recovery?.history) return;
     await perform<SiteChangeResult>("/api/sites/wordpress/proposals","proposal",prepareReview,{
-      ...context, kind, contentId:document.id, revision:document.revision, mode:"manual", patch,
+      ...context, kind, contentId:document.id, revision:document.revision, mode:"manual", patch:operation ? {content:blockResult} : patch, ...(operation ? {blockOperation:operation}:{}),
     }, recoverHistory);
   };
   const trash = async (item:SiteContentList["items"][number]) => {
@@ -285,17 +297,17 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     const result=await perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`,"audit",response=>setAudit(response.audit));
     return Boolean(result?.audit);
   };
-  const selectPart = (index:number) => {
+  const selectPart = (index:number,fields=false) => {
     if (busy || instruction.trim() || !parts[index]) return;
     const mixed = document?.editor.kind === "elementor" && Object.keys(patch).length>0 &&
       (parts[index].field === "content" ? patch.title !== undefined || patch.excerpt !== undefined : patch.content !== undefined);
     if (mixed) { void guard(()=>{setSelected(index);setScreen("detail");}); return; }
-    setSelected(index);setScreen("detail");
+    setSelected(index); setScreen("detail"); setImage(null); setDepth(0); setInspector(fields?"fields":null);
   };
   const startAi = () => {
-    const key = selected !== null ? parts[selected]?.elementorKey : undefined;
+    const marker=(depth>0 || picture) && block ? "[BLOCK:"+block.start+"] " : part?.elementorKey ? "[ELEMENTOR:"+part.elementorKey+"] " : part && part.text.trim() ? "[WP:"+part.field+":"+part.start+":"+part.end+"] " : "";
     void guard(()=>{
-      setScreen("proposal"); setInstruction(key ? `[ELEMENTOR:${key}] ` : "");
+      setScreen("proposal"); setInstruction(marker); setSelected(selected); setImage(image); setDepth(depth);
     });
   };
   const apply = async (restore = false) => {
@@ -399,7 +411,42 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       </div>
     </div>;
   const part = selected !== null ? parts[selected] : undefined;
-  const manual = selected !== null && part;
+  const raw=document?.content.raw ?? "";
+  const map=document?.content.blockMap;
+  const picture=map?.media.find(i=>i.start===image);
+  const position=picture?.start ?? (part?.field==="content"?part.start:-1);
+  const link=map?.links.find(l=>l.start<=position && position<l.end);
+  const path=map?.blocks.filter(b=>b.start<=position && position<b.end).reverse() ?? [];
+  const block=path[depth];
+  const anchor=path.slice(depth).find(b=>!["li","list-item","column","button"].includes(b.name));
+  const wp=document?.editor.kind==="gutenberg";
+  const editable=!!map && !!document?.editableFields.includes("content");
+  const focused=part?.text.trim();
+  const canTarget=picture ? !!block : focused ? focused.length<=8000 : canImprove;
+  const bound=picture && !canReplaceSource(raw,picture);
+  const openImage=(start:number)=>{
+    const item=map?.media.find(i=>i.start===start);
+    if(!item || busy)return;
+    setImage(start); setFolded(false); setSelected(null); setDepth(0); setInspector("image"); setAddress(item.src); setLabel(item.alt);
+  };
+  const allowInk=!!block && canColorBlock(raw,block,"text");
+  const allowBackground=!!block && canColorBlock(raw,block,"background");
+  const operation:BlockOperation|undefined=inspector==="color" && block ? {kind:"color",start:block.start,target:paint,color:ink} : inspector==="add" ? {kind:"add",type:blockType,text:label,url:address,start:atEnd?-1:anchor?.start ?? -1}
+    : inspector==="link" && link ? {kind:"link",start:link.start,url:address}
+    : inspector==="image" && picture ? {kind:"image",start:picture.start,url:address,text:label}
+    : block && (inspector==="up" || inspector==="down" || inspector==="remove") ? {kind:inspector,start:block.start} : undefined;
+  let blockResult="";
+  if(operation && map && !manualDirty) {
+    try { blockResult=changeBlock(raw,map,wp,operation); } catch { /* incomplete or unsupported input */ }
+  }
+  const actionTitle=inspector==="color"?t("wpColor"):inspector==="up"?t("wpMoveUp"):inspector==="down"?t("wpMoveDown"):inspector==="remove"?t("wpRemoveBlock")
+    :inspector==="image"?t("wpImage"):inspector==="link"?t("wpLink"):t("wpAddBlock");
+  const urlInput=inspector==="link" || inspector==="image" || inspector==="add" && (blockType==="button" || blockType==="image");
+  const blockOptions={paragraph:t("wpParagraph"),heading:t("wpHeading"),button:t("wpButton"),image:t("wpImage")};
+  const blockLabel=block && inspector ? plainSiteText(raw.slice(block.start,block.end)).trim().slice(0,100) || picture?.alt || block.name : "";
+  const draftText=(index:number,value:string)=>{
+    if(!busy && screen==="detail" && parts[index]) setDraft(current=>({...current,[index]:value}));
+  };
   return <section className={css.workspace} data-wordpress-management data-view={screen} data-expanded={expanded || undefined}>
     {trashInfo && <div role="status" className={css.workspaceAlert}>{t(trashInfo)}
       {trashInfo==="wpTrashUncertain" && recovery && <button type="button" onClick={recovery.run}>{t("connectionRetry")}</button>}
@@ -483,36 +530,112 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
         {document && (screen==="detail" || screen==="proposal") && <div className={css.editView} data-mobile={mobile}>
           {document.editor.kind === "elementor" && !document.elementor && <WordPressCompanionSetup accountId={accountId} connection={connection}
             onRefresh={async()=>{await guard(()=>{void refreshDocument();},true);}} onInteractionChange={setCompanionInteraction}/>}
+          <div className={css.directStage} data-collapsed={folded || screen==="proposal"}>
           <WordPressCanvas key={document.revision} page={document} parts={parts} accountId={accountId}
             target={`/api/sites/wordpress/content/${kind}/${document.id}/preview?${query({})}`}
-            selection={selected} draft={draft} onSelect={selectPart} />
-          {manual && part && selected !== null && <div className={css.inlineEditor}>
-            <select aria-label={t("workspaceField")} value={selected} onChange={event=>selectPart(Number(event.target.value))} disabled={busy}>
+            selection={selected} draft={draft} onSelect={selectPart} onText={draftText} onImage={openImage} image={image}
+            disabled={busy || screen!=="detail"}
+            lockedField={document.editor.kind==="elementor" && manualDirty ? patch.content!==undefined?"meta":"content":undefined} />
+
+            {screen==="detail" && <button type="button" className={css.edgeTab} aria-label={t(folded?"wpExpand":"wpCollapse")} title={t(folded?"wpExpand":"wpCollapse")}
+              aria-expanded={!folded} onClick={()=>setFolded(v=>!v)}><Icon name={folded?"back":"next"}/></button>}
+            <aside className={css.inspector} hidden={folded || screen!=="detail"} aria-label={t("wpDirect")}>
+              <strong>{t("siteEditManual")}</strong>
+              {!part && !picture && <small>{t("wpSelectHint")}</small>}
+          {screen==="detail" && <div className={css.canvasBar} role="group" aria-label={t("wpDirect")}>
+            <button type="button" aria-label={t("wpText")} title={t("wpText")} aria-pressed={inspector==="fields"} disabled={busy || !parts.length}
+              onClick={()=>inspector==="fields"?setInspector(null):selectPart(selected ?? Math.max(0,parts.findIndex(p=>p.field==="content")),true)}>
+              <Icon name="text"/><span>{part && part.tag!=="P" ? part.tag || t(`workspaceField_${part.field}`) : part?t("wpParagraph"):t("wpSelect")}</span></button>
+            {editable && <button type="button" aria-label={t("wpAddBlock")} title={t("wpAddBlock")} aria-pressed={inspector==="add"} disabled={busy}
+              onClick={()=>{setLabel("");setAddress("");setBlockType("paragraph");setAtEnd(!anchor);setInspector(inspector==="add"?null:"add");}}>
+              <Icon name="add"/><span>{t("wpAddBlock")}</span></button>}
+            {link && <button type="button" title={t("wpLink")} aria-label={t("wpLink")} aria-pressed={inspector==="link"} disabled={busy}
+              onClick={()=>{setAddress(link.href);setInspector(inspector==="link"?null:"link");}}><Icon name="chain"/><span>{t("wpLink")}</span></button>}
+            {picture && <button type="button" aria-pressed={inspector==="image"} disabled={busy} onClick={()=>openImage(picture.start)}>{t("wpImage")}</button>}
+            {(allowInk || allowBackground) && <button type="button" disabled={busy} aria-pressed={inspector==="color"} onClick={()=>{setPaint(allowInk?"text":"background");setInspector(inspector==="color"?null:"color");}}><Icon name="design"/>{t("wpColor")}</button>}
+            {map && block && <div className={css.blockActions}>
+              {path.length>1 && <select aria-label={t("wpParent")} value={depth} disabled={busy} onChange={event=>{setDepth(Number(event.target.value));setInspector(null);}}>
+                {path.map((b,i)=><option key={b.start} value={i}>{i?"↳ ":""}{b.name==="p" || b.name==="paragraph"?t("wpParagraph"):b.name==="a" || b.name==="button"?t("wpButton"):b.name.toUpperCase()}</option>)}
+              </select>}
+              {(["up","down","remove"] as const).map(action=>{
+                const name=t(action==="up"?"wpMoveUp":action==="down"?"wpMoveDown":"wpRemoveBlock");
+                return <button type="button" key={action} aria-pressed={inspector===action} title={name} aria-label={name}
+                  disabled={busy || (action==="remove" ? block.lastEditable || !map.blocks.some(b=>b.parent===block.parent && b.format===block.format && b.start!==block.start) : !adjacentBlock(raw,map,block,action))}
+                  onClick={()=>setInspector(inspector===action?null:action)}><Icon name={action==="remove"?"trash":action}/></button>;
+              })}
+            </div>}
+            {(part || picture) && <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>}
+          </div>}
+          {inspector==="fields" && part && selected!==null && <div className={css.inlineEditor}>
+            <select aria-label={t("workspaceField")} value={selected} onChange={event=>selectPart(Number(event.target.value),true)} disabled={busy}>
               {parts.map((p,i)=><option key={i} value={i}>{draft[i] !== undefined && draft[i]!==p.text ? "• " : ""}{p.tag || t(`workspaceField_${p.field}`)} · {p.text.slice(0,66) || t("workspaceField_excerpt")}</option>)}
             </select>
-            <textarea key={selected} aria-label={t("wpText")} disabled={busy} value={draft[selected] ?? part.text}
-              onChange={e=>setDraft({...draft,[selected]:e.target.value})} />
-            {part.elementorKey && <button type="button" disabled={busy || !canGenerate || !canImprove} onClick={startAi}><Icon name="spark"/>{ec.selectedAi}</button>}
-            <button type="button" title={t("workspaceRestore")} disabled={busy || draft[selected]===undefined} onClick={()=>setDraft({...draft,[selected]:part.text})}><Icon name="history" /></button>
-            <button type="button" className={css.ctaButton} disabled={busy || !manualDirty || Boolean(elementorError) || Boolean(recovery?.history)} onClick={()=>void prepareManual()}>{t("workspaceReview")}</button>
-            <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
+            <textarea key={selected} aria-label={t("wpText")} disabled={busy} value={draft[selected] ?? part.text} onChange={e=>draftText(selected,e.target.value)} />
+            <button type="button" title={t("wpDirect")} aria-label={t("wpDirect")} onClick={()=>setInspector(null)}><Icon name="clear"/></button>
           </div>}
+          {operation && <div className={css.blockPanel} role="group" aria-label={actionTitle}>
+            <div className={css.panelHead}><strong>{actionTitle}</strong><button type="button" aria-label={t("wpDirect")} disabled={busy} onClick={()=>setInspector(null)}><Icon name="clear"/></button></div>
+            {manualDirty ? <p>{t("wpBlockHint")}</p> : <>
+              {inspector==="add" && <>
+                <div className={css.blockTypes}>{(Object.keys(blockOptions) as (keyof typeof blockOptions)[]).map(type=>
+                  <button type="button" key={type} aria-pressed={blockType===type} disabled={busy}
+                    onClick={()=>{if(type!==blockType){setBlockType(type);setLabel("");setAddress("");}}}>{blockOptions[type]}</button>)}</div>
+                {anchor && <select aria-label={t("wpAfter")} value={atEnd?"end":"after"} onChange={e=>setAtEnd(e.target.value==="end")} disabled={busy}>
+                  <option value="after">{t("wpAfter")} · {anchor.name}</option><option value="end">{t("wpEnd")}</option></select>}
+              </>}
+              {inspector==="color" && <>
+                <div className={css.blockTypes}>
+                  <button type="button" disabled={busy || !allowInk} aria-pressed={paint==="text"} onClick={()=>setPaint("text")}>{t("wpTextColor")}</button>
+                  <button type="button" disabled={busy || !allowBackground} aria-pressed={paint==="background"} onClick={()=>setPaint("background")}>{t("wpBackgroundColor")}</button>
+                </div>
+                <label>{ink.toUpperCase()}<input type="color" aria-label={t("wpColor")} value={ink} disabled={busy} onChange={event=>setInk(event.target.value)}/></label>
+              </>}
+              {urlInput && <label>{inspector==="image" || inspector==="add" && blockType==="image"?t("wpImage")+" · URL":t("wpLink")}
+                <input type="text" value={address} disabled={busy || inspector==="image" && bound} maxLength={2048} placeholder="https://" onChange={e=>setAddress(e.target.value.trim())}/>
+                <small>{inspector==="image" && bound ? t("wpImageBound") : t("wpLinkHint")}</small></label>}
+              {(inspector==="image" || inspector==="add") && <label>{inspector==="image" || blockType==="image" ? t("wpAlt") : t("wpText")}
+                <input value={label} disabled={busy} maxLength={4000} onChange={e=>setLabel(e.target.value)}/></label>}
+              {(inspector==="up" || inspector==="down" || inspector==="remove") && block && <p><strong>{block.name}</strong> · {blockLabel}</p>}
+              <button type="button" className={css.ctaButton} disabled={busy || !blockResult || blockResult===raw || Boolean(recovery?.history)} onClick={()=>void prepareManual(operation)}>{t("workspaceReview")} <Icon name="next"/></button>
+            </>}
+          </div>}
+
+              {map && map.media.length>0 && <select aria-label={t("wpImage")} value={image??""} onChange={e=>openImage(Number(e.target.value))} disabled={busy}>
+                <option disabled value="">{t("wpImage")} · {map.media.length}</option>
+                {map.media.map((item,index)=><option value={item.start} key={item.start}>{index+1} · {item.alt || item.src.split("/").pop()?.slice(0,55)}</option>)}
+              </select>}
+              {!inspector && !!parts.length && <div className={css.partList} aria-label={t("wpSelect")} role="group">
+                {parts.map((p,i)=><button type="button" key={i} aria-pressed={i===selected} disabled={busy}
+                  onClick={()=>selectPart(i,true)}>
+                  <b>{p.tag || t(`workspaceField_${p.field}`)}</b>
+                  <span>{draft[i] ?? (p.text || t("wpEmptyField"))}</span>
+                </button>)}
+              </div>}
+            </aside>
+          </div>
           {elementorError && <p role="alert" className={css.elementorWarning}>{elementorError}</p>}
           {screen==="proposal" && <div className={css.aiBar}>
-            <textarea id="wordpress-ai-instruction" aria-label={t("workspaceInstruction")} aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction.slice(elementorMarker?.[0].length ?? 0)}
-              maxLength={2000-(elementorMarker?.[0].length ?? 0)} onChange={event=>setInstruction((elementorMarker?.[0] ?? "") + event.target.value)} placeholder={t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
-            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim() || !canImprove || !canGenerate} onClick={()=>void generate("content")}>
+            <textarea id="wordpress-ai-instruction" aria-label={t("workspaceInstruction")} aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction.slice(aiMarker?.[0].length ?? 0)}
+              maxLength={2000-(aiMarker?.[0].length ?? 0)} onChange={event=>setInstruction((aiMarker?.[0] ?? "") + event.target.value)} placeholder={document.content.blockMap ? t("wpAiPrompt") : t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
+            <WordPressDictation value={instruction.slice(aiMarker?.[0].length ?? 0)} onChange={text=>setInstruction((aiMarker?.[0] ?? "") + text)}
+              maxLength={2000-(aiMarker?.[0].length ?? 0)} onBusyChange={setSpeaking} disabled={busy || !canImprove} />
+            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !canGenerate} onClick={()=>void generate("content")}>
               <Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"workspaceGenerate")}{cost}
             </button>
             <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
-            <small id="wordpress-request-help">{targetText ? <strong>{ec.target} · {targetText.slice(0,100)}{targetText.length>100?"…":""} </strong> : t("wordpressReviewFlow")} {document.editor.kind==="gutenberg" && improvementFields.includes("content") ? t("wordpressGutenbergAlign") : document.elementor?.items.length && !targetText ? ec.bodyHint : null}</small>
+            <small id="wordpress-request-help">{targetText ? <strong>{aiMarker?.[1] ? ec.target : t("wpText")} · {targetText.slice(0,100)}{targetText.length>100?"…":""} </strong> : t("wordpressReviewFlow")} {document.editor.kind==="gutenberg" && improvementFields.includes("content") ? t("wordpressGutenbergAlign") : document.elementor?.items.length && !targetText ? ec.bodyHint : null}</small>
           </div>}
           <div className={css.editDock}>
-            {!manual && screen==="detail" && <>
-              <button type="button" disabled={busy || !parts.length} onClick={()=>selectPart(Math.max(0,parts.findIndex(p=>p.field==="content")))}><Icon name="text"/>{t("wpText")}</button>
-              <button type="button" aria-label={t("wordpressEditContent")} className={css.aiTrigger} disabled={busy || !canImprove || !canGenerate} aria-describedby="wordpress-capabilities"
-                onClick={startAi}><Icon name="spark"/>{t("wpAi")}</button>
+            {screen==="detail" && <>
+            <button type="button" aria-label={part?.elementorKey ? ec.selectedAi : t("wordpressEditContent")} title={t("wpAi")} className={css.aiTrigger}
+              disabled={busy || !canTarget || !canGenerate} aria-describedby="wordpress-capabilities" onClick={startAi}>
+              <Icon name="spark"/>{t("wpAi")}</button>
+            {manualDirty && <button type="button" className={css.ctaButton} disabled={busy || Boolean(elementorError) || Boolean(recovery?.history)} onClick={()=>void prepareManual()}>{t("workspaceReview")}</button>}
+            {manualDirty && <button type="button" title={t("workspaceRestore")} aria-label={t("workspaceRestore")} disabled={busy}
+              onClick={()=>{if(selected!==null && draft[selected]!==undefined && part && draft[selected]!==part.text) setDraft({...draft,[selected]:part.text});else void guard(()=>{});}}><Icon name="history"/></button>}
+
             </>}
+
             <details className={css.editInfo}><summary>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</summary>
               {capabilityHint}
             </details>

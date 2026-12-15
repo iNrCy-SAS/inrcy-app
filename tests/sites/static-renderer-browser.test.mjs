@@ -50,7 +50,7 @@ function previewRuntime(dictionary={}){
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
  Object.assign(sources,browserPreviewSources('app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'));
- return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useLocale:()=>'fr-FR',useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
 test('social profiles are visible in the actual preview and editor, follow Canaux on return and stay isolated across accounts', {timeout:120000},async()=>{
  const legacy=project(),signed=compositionProject('graphic',true);
@@ -127,7 +127,7 @@ test('exhausting Site Web credits leaves manual block editing and publishing ava
       onManualSave:async(source,target,fields)=>{calls.saved.push({target,fields});return true},
       onRefine:()=>{calls.paid++;throw Error('AI should be disabled')},onPublish:()=>calls.published++,onClose(){},onChooseDomain(){}
     }));`});
-  await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+  await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
   await page.locator('#quick-site-ai-scope').selectOption('services:1');
   await page.getByRole('button',{name:'siteEditAi'}).click();
   await page.locator('#quick-site-ai-edit').fill('Reformuler ce texte');
@@ -162,7 +162,7 @@ test('zooming another chapter in the actual preview preserves a manual edit unti
   const browser=await engine.launch();try{
    const page=await newOfflineSitePage(browser,{viewport:{width,height:900}});
    await page.setContent('<div id="root"></div>');await page.addScriptTag({content:runtime});
-   await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+   await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
    const scope=page.locator('#quick-site-ai-scope'),body=page.getByRole('textbox',{name:'workspaceField_content',exact:true});
    await body.fill('Ma rédaction en cours.');assert.equal(await scope.inputValue(),'home:0');
    const zoom=page.locator('#inrcy-section-home-2 .inrcy-detail-view');
@@ -365,13 +365,13 @@ test('the translated refinement panel keeps the verified receipt and submit acti
      overflow:el.scrollWidth>el.clientWidth+1,clipped:el.scrollHeight>el.clientHeight+1,
      labels:[...el.querySelectorAll('select,textarea')].every(input=>input.labels.length===1)};
    });
-   assert.ok(metrics.panel.width<=(width===390?390:480));assert.ok(metrics.panel.width>Math.min(width-20,400));
+   assert.ok(Math.abs(metrics.panel.width-width)<2 && metrics.preview.bottom<=metrics.panel.top+1,JSON.stringify(metrics));
    assert.ok(metrics.labels&&!metrics.overflow&&!metrics.clipped,JSON.stringify(metrics));
-   assert.ok(metrics.feedback.bottom<=metrics.submit.top);assert.ok(Math.abs(metrics.submit.right-metrics.textarea.right)<2);
-   // The block and part pickers share a row above the full-width prompt.
+   assert.ok(metrics.feedback.bottom<=metrics.submit.top+1 || metrics.feedback.right<=metrics.submit.left,JSON.stringify(metrics));assert.ok(metrics.submit.bottom<=metrics.panel.bottom+1);
+   // The bottom editor keeps the scope, instruction, mic and submit action inside the viewport.
    assert.ok(metrics.scope.right<metrics.mode.left && Math.abs(metrics.scope.bottom-metrics.mode.bottom)<2,JSON.stringify(metrics));
    for(const full of [metrics.examples,metrics.textarea]){
-    assert.ok(Math.abs(full.left-metrics.scope.left)<2 && Math.abs(full.right-metrics.mode.right)<2,JSON.stringify(metrics));
+    assert.ok(full.left>=metrics.panel.left && full.right<=metrics.panel.right+1 && full.width>110,JSON.stringify(metrics));
    }
    assert.equal(metrics.ink,'rgb(18, 57, 46)');
    if(width===390)assert.ok(metrics.preview.bottom<=metrics.panel.top+1);

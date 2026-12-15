@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import WordPressDictation from "./WordPressDictation";
 import {useLocale,useTranslations} from "next-intl";
 import {confirmInrcy} from "@/lib/inrcyDialog";
 import type {SiteWordPressConnection} from "@/lib/sites/contracts";
@@ -48,7 +49,8 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
   const sample=draft ?? current ?? palettes[0];
   const valid=!draft || !!parseDesign(draft);
   const allowed=scope==="site" ? active?.canSite && !active.page.current : active?.canPage;
-  const locked=busy || install.busy;
+  const [dictating,setDictating]=useState(false),[folded,setFolded]=useState(false);
+  const locked=busy || install.busy || dictating;
   const dirty=!!brief.trim() || pending;
   const hasCredit=aiEdits?.unlimited || (aiEdits?.remaining ?? 0)>0 && spent!==0;
   useEffect(()=>{
@@ -100,7 +102,7 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
         if (signal.aborted) return;
         const proposal=parseDesign(result.design);
         if (!proposal) throw new Error();
-        setChoice(proposal);setSummary(result.summary);setBrief("");
+        setFolded(false);setChoice(proposal);setSummary(result.summary);setBrief("");
         if (aiEdits && !aiEdits.unlimited) setSpent(Math.max(0,Math.min(spent<0?aiEdits.remaining:spent,aiEdits.remaining)-1));
       } else {
         const confirmLabel=operation==="undo"?c.undo:operation==="reset"?c.reset:scope==="site"?c.all:c.apply;
@@ -131,7 +133,7 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
   const caption=operation==="undo" ? c.undo : operation==="reset" ? c.reset : scope==="site" ? c.all : c.apply;
   const frameWidth=mobile?Math.min(390,previewSize.width):previewSize.width;
   const scale=zoom/100;
-  return <div className={css.studio}>
+  return <div className={css.studio} data-folded={folded}>
     <section className={css.canvas}>
       <div className={css.strip}>
         <div className={css.switcher}>
@@ -139,6 +141,7 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
           <button type="button" aria-pressed={after} disabled={!pending || !valid} onClick={()=>setAfter(true)}>{t("workspaceAfter")}</button>
         </div>
         <div className={css.previewTools}>
+        <button type="button" className={css.toggle} aria-label={t(folded?"wpExpand":"wpCollapse")} title={t(folded?"wpExpand":"wpCollapse")} aria-expanded={!folded} onClick={()=>setFolded(v=>!v)}>{folded?"◧":"◨"}</button>
         <div className={css.zoom} role="group" aria-label={c.zoom}>
           <button type="button" aria-label={c.zoomOut} title={c.zoomOut} disabled={zoom<=50} onClick={()=>setZoom(value=>Math.max(50,value-25))}>−</button>
           <button type="button" aria-label={c.resetZoom} title={c.resetZoom} onClick={()=>setZoom(100)}><output aria-live="polite">{zoom} %</output></button>
@@ -160,8 +163,15 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
             data-preview-zoom={zoom} style={{width:frameWidth,height:previewSize.height,transform:`scale(${scale})`}} srcDoc={after && valid?source:theme}/>
         </div>
       </div>
+      <div className={css.voiceRow}>
+        <textarea disabled={locked||uncertain} maxLength={1200} aria-label={c.brief} placeholder={c.brief} value={brief} onChange={event=>setBrief(event.target.value)} rows={2}/>
+        <WordPressDictation value={brief} onChange={setBrief} onBusyChange={setDictating} disabled={locked||uncertain} maxLength={1200}/>
+        <button type="button" className={css.ai} onClick={()=>void submit(true)} disabled={locked||uncertain||!hasCredit || !valid}>
+          <span aria-hidden="true">✦</span> {busy?t("workspaceLoading"):c.ai}
+        </button>
+      </div>
     </section>
-    <aside className={css.controls} aria-label={c.title}>
+    <aside hidden={folded} className={css.controls} aria-label={c.title}>
       <fieldset disabled={locked || uncertain}>
         <div className={css.strip}><h3>{c.title}</h3>{aiEdits && !aiEdits.unlimited && <small>{c.cost}</small>}</div>
         <div className={css.scopes} role="group" aria-label={c.scope}>
@@ -169,10 +179,6 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
           <button type="button" aria-pressed={scope==="site"} disabled={!!active?.page.current || active?.canSite===false} onClick={()=>{setScope("site");if(operation!=="apply")setChoice(null);}}>{c.site}</button>
         </div>
         <p>{scope==="site"?c.whole:active?.page.current?c.protected:c.local}</p>
-        <textarea maxLength={1200} aria-label={c.brief} placeholder={c.brief} value={brief} onChange={event=>setBrief(event.target.value)} rows={2}/>
-        <button type="button" className={css.ai} onClick={()=>void submit(true)} disabled={!hasCredit || !valid}>
-          <span aria-hidden="true">✦</span> {busy?t("workspaceLoading"):c.ai}
-        </button>
         {summary && <p className={css.summary}>{summary}</p>}
         <div className={css.cards}>{palettes.map((palette,i)=><button type="button" key={palette.ink}
           aria-pressed={sameDesign(draft,palette)} onClick={()=>setChoice(palette)} style={{background:palette.paper,color:palette.ink}}>

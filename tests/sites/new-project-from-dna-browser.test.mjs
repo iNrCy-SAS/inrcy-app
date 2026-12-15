@@ -29,7 +29,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
    else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
-   else if (target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx')) collect(target);
+   else if (target.endsWith('/WordPressDictation.tsx') || target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
    else if (target !== 'css') collect(target);
@@ -42,8 +42,8 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
  ]) sources[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',filename),'utf8');
  sources.css = 'module.exports = {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};';
  sources['next/script']=blank;
- sources['next-intl'] = "module.exports = { useLocale: () => 'fr-FR', useTranslations: ns => (key, values) => ((ns==='dashboard.siteLegal'?dictionary.siteLegal?.[key]:dictionary[key]) || key).replace(/\\{(\\w+)\\}/g,(token,name)=>values?.[name]??token) };";
- return `const sources=${JSON.stringify(sources)},aliases=${JSON.stringify(aliases)},cache={},dictionary=${JSON.stringify({...dictionary,siteLegal:JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteLegal})};
+ sources['next-intl'] = "module.exports = { useLocale: () => 'fr-FR', useTranslations: ns => (key, values) => ((ns==='booster'?dictionary.booster[key]:ns==='dashboard.siteLegal'?dictionary.siteLegal?.[key]:dictionary[key]) || key).replace(/\\{(\\w+)\\}/g,(token,name)=>values?.[name]??token) };";
+ return `const sources=${JSON.stringify(sources)},aliases=${JSON.stringify(aliases)},cache={},dictionary=${JSON.stringify({...dictionary,booster:JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),siteLegal:JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteLegal})};
  function load(id){if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing fixture module '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process','dictionary',sources[id])(m,m.exports,x=>load(aliases[id]?.[x]??x),{env:{NODE_ENV:'production'}},dictionary);return m.exports;}
  const react=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));window.dialogs=[];window.addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
  ${progressOnly ? "window.showConstruction=props=>root.render(react.createElement(load('app/dashboard/sites/SiteConstructionProgress.tsx').default,props));" : `
@@ -447,6 +447,17 @@ test('extending an existing 4 or 6 page site only offers larger formats and neve
      assert.deepEqual(writes,[{action:'quote',pages:target}]);
     }else{
      assert.ok(await apply.isEnabled());assert.equal(await review.count(),0);assert.deepEqual(writes,[]);
+     await page.evaluate(()=>{Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{
+      start(){window.speech=this;this.onstart();}
+      stop(){this.onend();}
+     }});});
+     const mic=page.locator('[data-wordpress-dictation] button');
+     await mic.click();
+     assert.ok(await apply.isDisabled());
+     await page.evaluate(()=>window.speech.onresult({results:[[{transcript:'Présenter les nouveaux services'}]]}));
+     await mic.click();
+     assert.equal(await page.getByLabel(dictionary.quickInstructions,{exact:true}).inputValue(),'Présenter les nouveaux services');
+     assert.ok(await apply.isEnabled());assert.deepEqual(writes,[]);
     }
    }
    assert.deepEqual(unexpected,[]);await page.close();
@@ -671,7 +682,7 @@ async function prepareStudioBlockEdit(page, {exhausted = false, examples = false
    await page.evaluate(()=>{window.siteAllowance={limit:50,remaining:9,nextEligibleAt:null,generationCost:40,editCost:1};});
    await page.addStyleTag({content:'body{margin:0;font:14px/1.45 system-ui,sans-serif}'});
   }
-  for(const name of ['SiteQuickCreate','SiteFullPreview'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+  for(const name of ['SiteQuickCreate','SiteFullPreview','WordPressDictation'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
   await page.addScriptTag({content:workspaceBundle(false,true)});
   await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
   await page.locator('#quick-site-ai-scope').selectOption('home:0');

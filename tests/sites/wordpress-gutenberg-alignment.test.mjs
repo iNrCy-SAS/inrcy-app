@@ -63,7 +63,8 @@ function fixture(raw=before) {
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},
     '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile,...editDatabase}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
-    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);await state.onModel?.();assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
+    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);await state.onModel?.();
+      assert.ok(options.responseSchema.schema.required.includes(Object.hasOwn(state.prompt,'action')?'action':Object.hasOwn(state.prompt,'text')?'text':'alignment'));return state.answer;}},
     './wordpressSeo':modules()('lib/sites/wordpressSeo.ts')});
   const api=load('app/api/sites/wordpress/proposals/route.ts'),content=load('lib/sites/wordpressContent.ts'), actions=load('lib/sites/changeActions.ts'),store=load('lib/sites/changeStore.ts');
   const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data),signal:state.browserSignal});
@@ -102,6 +103,140 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
   assert.equal(restored.document.content.raw,before);assert.equal(f.rows.get(change.id).status,'reverted');assert.deepEqual(f.writes,[after,before]);
   assert.equal(f.state.remaining,49);
+});
+
+test('a targeted native AI change survives encrypted review, explicit publication and restoration without touching sibling blocks',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(), start=before.indexOf('notre atelier'), end=start+'notre atelier'.length;
+  const instruction=`[WP:content:${start}:${end}] Précise le libellé.`;
+  f.state.answer={outcome:'ready',summary:'Lien de contact précisé.',text:'notre équipe'};
+  const {change}=await f.propose({instruction});
+  const improved=before.replace('notre atelier','notre équipe');
+  assert.deepEqual(change.patch,{content:improved});
+  assert.equal(f.state.prompt.text,'notre atelier');
+  assert.equal((await f.propose({instruction})).change.id,change.id);
+  assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,49);
+  assert.deepEqual(f.writes,[]);
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  const published=await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.equal(published.document.content.raw,improved);
+  const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
+  assert.equal(restored.document.content.raw,before);
+  assert.deepEqual(f.writes,[improved,before]);
+});
+
+test('targeted AI proposals reject stale revisions on both sides of the provider call and return unused credits',async()=>{
+  const f=fixture(), start=before.indexOf('services</em>');
+  const instruction=`[WP:content:${start}:${start+8}] Reformule ce mot.`;
+  f.state.answer={outcome:'ready',summary:'Terme précisé.',text:'prestations'};
+  assert.equal((await f.propose({instruction,revision:'b'.repeat(64)})).error,'SITE_CONTENT_CHANGED');
+  assert.equal(f.state.models,0);
+  f.state.onModel=()=>{f.stored.title=field('Nouvelle révision');};
+  assert.equal((await f.propose({instruction})).error,'SITE_CONTENT_CHANGED');
+  assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,50);
+  assert.equal(f.rows.size,0);
+  assert.deepEqual(f.writes,[]);
+});
+
+const firstParagraph='<!-- wp:paragraph -->\n<p>Premier paragraphe</p>\n<!-- /wp:paragraph -->';
+const secondParagraph='<!-- wp:paragraph -->\n<p>Second paragraphe</p>\n<!-- /wp:paragraph -->';
+const originalOrder=firstParagraph+'\n\n'+secondParagraph;
+const movedOrder=secondParagraph+'\n\n'+firstParagraph;
+const up={kind:'up',start:originalOrder.indexOf(secondParagraph)};
+const moveRequest={mode:'manual',patch:{content:movedOrder},instruction:'Monter le paragraphe',blockOperation:up};
+
+test('AI structural proposals are encrypted, billed once, require confirmation and roll back exactly',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const start=originalOrder.indexOf('Second paragraphe');
+  const instruction='[WP:content:'+start+':'+(start+17)+'] Monte ce paragraphe.';
+  const f=fixture(originalOrder);
+  f.state.answer={outcome:'ready',summary:'Le second paragraphe passe en premier.',action:'up',text:null,color:null};
+  const {change}=await f.propose({instruction});
+  assert.equal(change.source,'ai');
+  assert.equal(change.blockProof,undefined);
+  assert.deepEqual(change.patch,{content:movedOrder});
+  assert.equal((await f.propose({instruction})).change.id,change.id);
+  const proof=id=>f.store.decryptSiteChangePayload(f.rows.get(id)).blockProof;
+  assert.deepEqual(proof(change.id),{operation:up,reverse:false});
+  assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,49);
+  assert.deepEqual(f.writes,[]);
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  const applied=await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.equal(applied.document.content.raw,movedOrder);
+  const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
+  assert.equal(restored.document.content.raw,originalOrder);
+  assert.deepEqual(proof(restored.change.id),{operation:up,reverse:true});
+  assert.deepEqual(f.writes,[movedOrder,originalOrder]);
+  assert.equal(f.state.remaining,49);
+});
+
+test('a different AI action or stale block request never incurs a charge or writes to WordPress',async()=>{
+  const f=fixture(originalOrder);
+  f.state.answer={outcome:'ready',summary:'Suppression.',action:'remove',text:null,color:null};
+  assert.equal((await f.propose({instruction:'[BLOCK:0] Supprime ce bloc'.padEnd(2000,' ')+'sauf le titre'})).error,'SITE_WORDPRESS_REQUEST_UNCLEAR');
+  assert.equal((await f.propose({instruction:'[BLOCK:0] Déplace ce bloc vers le bas.'})).error,'SITE_AI_INVALID_RESPONSE');
+  assert.equal(f.state.remaining,50);
+  assert.equal((await f.propose({instruction:'[BLOCK:0] Supprime ce bloc.',revision:'b'.repeat(64)})).error,'SITE_CONTENT_CHANGED');
+  assert.equal(f.state.models,1);
+  f.state.onModel=()=>{f.stored.title=field('Nouvelle révision');};
+  assert.equal((await f.propose({instruction:'[BLOCK:0] Supprime ce bloc.'})).error,'SITE_CONTENT_CHANGED');
+  assert.equal(f.state.remaining,50);
+  assert.equal(f.rows.size,0);
+  assert.deepEqual(f.writes,[]);
+});
+
+test('a manual Gutenberg move is proved before saving, encrypted, applied once and reversed from history',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(originalOrder), {change}=await f.propose(moveRequest);
+  assert.equal(change.source,'manual');
+  assert.deepEqual(change.before,{content:originalOrder});
+  assert.deepEqual(change.patch,{content:movedOrder});
+  assert.equal(change.blockProof,undefined);
+  const proof=id=>f.store.decryptSiteChangePayload(f.rows.get(id)).blockProof;
+  assert.deepEqual(proof(change.id),{operation:up,reverse:false});
+  assert.deepEqual(f.writes,[]);
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  const applied=await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.equal(applied.document.content.raw,movedOrder);
+  await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.deepEqual(f.writes,[movedOrder]);
+  f.stored.title=field('Révision concurrente');
+  await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
+  await assert.rejects(f.actions.restoreSiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
+  f.stored.title=field('Accueil');
+  const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
+  assert.equal(restored.document.content.raw,originalOrder);
+  assert.deepEqual(proof(restored.change.id),{operation:up,reverse:true});
+  assert.equal(f.rows.get(change.id).status,'reverted');
+  assert.deepEqual(f.writes,[movedOrder,originalOrder]);
+  assert.equal(f.state.models,0);
+  assert.equal(f.state.remaining,50);
+});
+
+test('a Gutenberg operation cannot smuggle a second edit, a reverse proof, a different field or an AI request',async()=>{
+  const f=fixture(originalOrder);
+  for (const invalid of [{mode:'ai'},{blockOperation:null},{blockOperation:[up]},{blockOperation:{...up,start:-1}},
+    {blockProof:{operation:up,reverse:true}},{alignment},{patch:{title:'Autre'}},{patch:{title:'Accueil',content:movedOrder}},
+    {patch:{content:movedOrder.replace('Premier','Autre')}},{patch:{content:movedOrder+'<p>Autre</p>'}}]) {
+    const result=await f.propose({...moveRequest,...invalid});
+    assert.ok(['SITE_INVALID_REQUEST','SITE_INVALID_PATCH','WP_CONTENT_MARKUP_CHANGE_REFUSED','WP_CONTENT_EDITOR_UNSUPPORTED'].includes(result.error),JSON.stringify(result));
+  }
+  assert.equal(f.rows.size,0);
+  assert.equal(f.state.models,0);
+  assert.equal(f.state.remaining,50);
+  assert.deepEqual(f.writes,[]);
 });
 
 test('collaborators submitting the same revision concurrently share one credit, model call and recoverable proposal',async t=>{

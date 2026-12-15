@@ -158,6 +158,10 @@
     {
       "name": "20261214120001_dailymotion_oauth.sql",
       "sha256": "fefecf093708568ad4fc724488de640b02624a71fc013ed61e9981035677d1af"
+    },
+    {
+      "name": "20261214224204_site_domain_next_invoice.sql",
+      "sha256": "dfc5011e1a9d207e10ed695d919619556b06dcb45073eb75d8f40a688767c624"
     }
   ],
   "gitAttributesAppend": [
@@ -200,6 +204,7 @@
     "supabase/migrations/20261213103000_site_brief_editorial_contract.sql text eol=lf",
     "supabase/migrations/20261213232850_premium_social_channels.sql text eol=lf",
     "supabase/migrations/20261214010002_snapchat_oauth.sql text eol=lf",
-    "supabase/migrations/20261214120001_dailymotion_oauth.sql text eol=lf"
+    "supabase/migrations/20261214120001_dailymotion_oauth.sql text eol=lf",
+    "supabase/migrations/20261214224204_site_domain_next_invoice.sql text eol=lf"
   ]
 }

@@ -51,7 +51,11 @@ const USER_CONTENT_CALLS = new Map<string, number>([
   // Its real generation service, prompt builders and validators are exercised in
   // site-pipeline-context.test.mjs; account, persistence and HTTP boundaries are asserted.
   ["lib/sites/siteGenerationPipeline.ts", 1],
-  ["lib/sites/siteImprovementAi.ts", 1],
+  // WordPress drafts use the scoped professional profile. Native selections,
+  // block operations, Elementor texts and full editorial requests are separate.
+  ["lib/sites/siteImprovementAi.ts", 4],
+  ["lib/sites/wordpressDesignServer.ts", 1],
+  ["lib/sites/wordpressRankMath.ts", 1],
 ]);
 
 const TECHNICAL_CALLS = new Map<string, number>([

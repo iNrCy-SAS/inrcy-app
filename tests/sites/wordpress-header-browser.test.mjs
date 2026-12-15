@@ -62,7 +62,7 @@ test('WordPress full dashboard uses one compact header, a direct disconnect and 
     await frame.locator('[data-inrcy-ready]').first().waitFor();
     assert.equal(await page.locator('[data-wordpress-list]').count(),0);
     await frame.locator('p').first().click();
-    await page.getByRole('textbox',{name:words.wpText}).waitFor();
+    await frame.locator('p[contenteditable="plaintext-only"][data-inrcy-selected]').first().waitFor();
     await shot('edition');
     await page.getByRole('button',{name:words.wpFull}).click();
     assert.equal(await shell.isVisible(),false);

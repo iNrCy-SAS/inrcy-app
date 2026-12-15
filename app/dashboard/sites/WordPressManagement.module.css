@@ -293,3 +293,82 @@
   .reader .canvasHint { display:none; }
   .editView { overflow:auto; }
 }
+
+/* Keep the canvas stable while a page element is selected. */
+.canvasBar, .blockActions, .panelHead, .blockTypes {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+.canvasBar { flex-wrap:wrap; position:relative; }
+.canvasBar button { min-height:34px; padding:6px 11px; }
+.editDock button.aiTrigger {
+  color:white; background:linear-gradient(112deg,#4d49b1,#7941bc);
+  border-color:#b796ff90; box-shadow:inset 0 1px #ffffff18;
+}
+.editDock button.aiTrigger:enabled:hover { background:linear-gradient(112deg,#5b53c2,#8a4ac8); }
+.aiTrigger svg { color:#b5ffff; }
+.blockActions { border-inline-start:1px solid var(--wp-line); padding-inline-start:6px; }
+.blockActions button,.panelHead button { padding:5px; width:34px; min-height:34px; }
+.blockActions button:last-child { color:var(--inrcy-theme-danger,#f0a3b6); }
+.blockActions select,.blockPanel input,.blockPanel select {
+  font:inherit; border-radius:8px; border:1px solid var(--wp-line); padding:7px 10px;
+  min-width:0; color:inherit; background:var(--wp-inset); text-overflow:ellipsis;
+}
+.blockActions select { max-width:9em; }
+.blockActions option,.blockPanel option { color:#142340; background:white; }
+.blockPanel {
+  position:relative; width:100%;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:12px;
+  border:1px solid var(--wp-line); border-radius:16px; box-shadow:0 12px 48px #02061759;
+  background:var(--inrcy-theme-surface,#132039); overflow-wrap:anywhere;
+}
+.blockPanel label { display:grid; gap:6px; min-width:0; }
+.blockPanel label small { color:var(--wp-muted); }
+.blockTypes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.panelHead { justify-content:space-between; font-size:15px; }
+.blockPanel p { margin:0; }
+@container wordpress (max-width:900px) {
+  .canvasBar button { font-size:12px; padding:5px 8px; gap:4px; }
+  .canvasBar button span { display:none; }
+  .blockActions select { max-width:6.5em; }
+}
+@container wordpress (max-width:550px) {
+  .canvasBar { gap:4px; }
+  .editDock button.aiTrigger { margin-inline-start:0; flex:1 0 auto; }
+  .blockPanel input { font-size:16px; }
+  .blockActions { gap:3px; padding-inline-start:3px; }
+  .blockActions button { width:30px; }
+}
+
+.directStage { position:relative; display:flex; flex:1 1 0; min-height:170px; min-width:0; gap:12px; --side:clamp(284px,24%,364px); }
+.inspector:not([hidden]) { display:flex; gap:13px; flex-direction:column; flex:0 0 var(--side); overflow:auto; min-width:0; padding:16px; border:1px solid var(--wp-line); border-radius:13px; background:var(--wp-inset); }
+.inspector>* { flex-shrink:0; }
+.inspector small { color:var(--wp-muted); font-size:12px; }
+.inspector .inlineEditor>* { width:100%; flex:auto; }
+.inspector .inlineEditor textarea { min-height:122px; }
+.inspector>select { color:inherit; border-radius:8px; padding:9px; font:inherit; max-width:100%; border:1px solid var(--wp-line); background:var(--wp-layer); }
+.inspector>select option { color:#142340; background:white; }
+.inspector .blockActions { width:100%; border:0; padding:0; }
+.inspector .blockActions select { flex:1; max-width:none; }
+.inspector .canvasBar button span { display:inline; }
+.inspector .blockPanel input[type=color] { width:100%; height:44px; padding:4px; cursor:pointer; }
+.directStage .edgeTab { position:absolute; inset-inline-end:calc(var(--side) + 12px); top:12px; padding:0; width:28px; min-height:44px; border-radius:9px 0 0 9px; color:white; background:#282952; box-shadow:0 2px 6px #0002; z-index:2; }
+.directStage[data-collapsed=true] .edgeTab { inset-inline-end:0; }
+.editDock .ctaButton { margin-inline-start:4px; }
+@container wordpress (max-width:760px) {
+  .directStage { --side:min(310px,calc(100% - 42px)); }
+  .directStage { flex-direction:column; gap:4px; min-height:250px; }
+  .inspector:not([hidden]) { flex:0 1 auto; max-height:43%; width:100%; gap:6px; padding:8px; }
+  .inspector>strong,.inspector>small { display:none; }
+  .directStage .edgeTab { inset-inline-end:0; top:5px; }
+  .directStage .edgeTab svg { transform:rotate(90deg); }
+  .inspector:has(.blockPanel) .canvasBar { display:none; }
+  .editDock button.aiTrigger { flex:1 0 auto; }
+}
+
+.inspector .partList { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; flex:1 1 auto; min-height:86px; overflow:auto; align-content:start; padding-top:9px; border-top:1px solid var(--wp-line); }
+.partList button { border-color:transparent; min-width:0; justify-content:flex-start; text-align:start; background:transparent; padding:7px; font-size:12px; }
+.partList b { color:var(--wp-accent); min-width:26px; font-size:11px; }
+.partList span { overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; }
+@container wordpress (max-width:760px) {
+  .inspector .partList {display:none}
+}

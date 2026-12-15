@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
 
-const words = JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace;
+const words = {...JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace};
 const { chromium, webkit } = require('@playwright/test');
-const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressSeo','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
+const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressDictation','WordPressSeo','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
   .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
 const styleModules = Object.fromEntries(styleFiles.map(filename=>{
   const sheet=require('lightningcss').transform({filename,code:fs.readFileSync(choose(filename)),cssModules:true});
@@ -26,10 +26,10 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
 }
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx','app/dashboard/_components/AiConfigurationIcon.tsx',
-  'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
+  'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
   'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
-  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
+  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
     jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 }

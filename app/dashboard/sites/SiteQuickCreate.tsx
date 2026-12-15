@@ -11,6 +11,7 @@ import type { SiteLegalProfile } from "@/lib/sites/siteLegalProfile";
 import SitePageSubscription from "./SitePageSubscription";
 import SiteModelGallery from "./SiteModelGallery";
 import SiteConstructionProgress from "./SiteConstructionProgress";
+import WordPressDictation from "./WordPressDictation";
 import { siteDesignIdentityFromDirection, type SiteDesignIdentity } from "@/lib/sites/siteDesignIdentity";
 import { siteDesignSystemFor } from "@/lib/sites/siteDesignSystems";
 import type { SiteBlockTarget, SiteGeneratedProject, SiteGeneratedSection, SiteRefinementMode } from "@/lib/sites/generationContracts";
@@ -144,6 +145,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
   const stepProgress=useRef<HTMLOListElement>(null);
   const [revision, setRevision] = useState<SiteProjectRedesign>({ mode: "extend", pageCount: 6, designIdentity: "authentic" });
   const [revisionNotes, setRevisionNotes] = useState("");
+  const [dictating, setDictating] = useState(false), instructionId = useId();
   const [revisionMedia,setRevisionMedia] = useState(emptySiteCreateMedia);
   const [constructionRevision, setConstructionRevision] = useState<SiteProjectRedesign | null>(null);
   const [savedConstruction, setSavedConstruction] = useState<SiteGeneratedProject | null>(null);
@@ -182,7 +184,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
   const publishedDomain = domainLaunch?.live ? domainLaunch : (technicalUrl && verifiedDomain?.technicalUrl === technicalUrl ? verifiedDomain : null);
   const publishedUrl = publishedDomain?.publicUrl || technicalUrl;
   const domainMatchesPreview = Boolean(currentDomainLaunch?.live && result?.project === matchedDomainProject);
-  const operationBusy = busy || mediaBusy, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
+  const operationBusy = busy || mediaBusy || dictating, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
   const generationPending = scopeReady && pendingGeneration(draft.generationJournal);
   const imagePlan = draft.imagePolicy && siteMediaPolicyMatchesSelection(draft.imagePolicy, draft.media)
     && (draft.imagePolicy.mode === "legacy" || draft.imagePolicy.targetCount === siteCreationMediaPlan(quickPageCount(draft), draft.media).targetCount) ? siteCreationMediaPolicyPlan(draft.imagePolicy)
@@ -821,6 +823,19 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
     setPhase(constructionRevision ? "revision" : draftRef.current.result && draftRef.current.enrichmentComplete ? "result" : "form");
   };
   const firstCreation = !result && !draft.generationJournal && !draft.imagePending && !unresolvedIntent(draft.directIntent);
+  const revising = phase === "revision", instruction = revising ? revisionNotes : draft.instructions;
+  const updateInstruction = (text: string) => revising ? setRevisionNotes(text) : update({ instructions: text });
+  const instructionLocked = working || (!revising && (generationPending || Boolean(draft.imagePending)));
+  const instructions = <div className={css.instructions}>
+    <label htmlFor={instructionId}>{t("quickInstructions")}</label>
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+      <textarea id={instructionId} value={instruction} maxLength={1200} rows={revising || firstCreation ? 3 : 4}
+        placeholder={revising ? undefined : t("quickInstructionsHint")} style={{ minWidth: 0 }}
+        onChange={event => updateInstruction(event.target.value)} disabled={instructionLocked} />
+      {active && <WordPressDictation key={cacheKey} value={instruction} maxLength={1200} onChange={updateInstruction}
+        disabled={!enabled || instructionLocked} onBusyChange={setDictating} />}
+    </div>
+  </div>;
   const step = firstCreation ? draft.creationStep ?? "format" : "media";
   const selectedPages = quickPageCount(draft);
   const selectedStyle = siteDesignIdentityFromDirection(quickGenerationDirection(draft, preparation.questionnaire.fields.visualDirection?.value));
@@ -883,9 +898,9 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
         <SiteModelGallery count={revision.pageCount} choice={revision.designIdentity} maxPages={maxPages} disabled={!enabled || working}
           onChoose={(pageCount, preset) => setRevision(previous => ({ ...previous, pageCount, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} />}
       {revision.mode === "rebuild" ? <SiteDirectionPicker count={revision.pageCount} choice={revision.designIdentity} disabled={working} t={t} onChange={preset => setRevision(previous => ({ ...previous, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} /> : null}
-      <label className={css.instructions}>{t("quickInstructions")}<textarea value={revisionNotes} onChange={event => setRevisionNotes(event.target.value)} maxLength={1200} rows={3} disabled={working} /></label>
+      {instructions}
       {revision.mode === "rebuild" ? <div className={css.personalize}>
-        <SiteCreateMedia accountId={accountId} enabled={enabled && !busy} selected={revisionMedia} onChange={setRevisionMedia}
+        <SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !dictating} selected={revisionMedia} onChange={setRevisionMedia}
           reviewPhotos={projectMediaSelection(result.project).images.filter(photo=>!revisionMedia.images.some(selected=>selected.id===photo.id))}
           onBusyChange={setMediaBusy} businessContext={{title:result.project.title,description:result.project.tagline}} />
         {revisionMedia.useAi && <small>{t("siteCollectionIncluded",{count:siteCreationMediaPlan(revision.pageCount,revisionMedia).imageCount})}</small>}
@@ -926,11 +941,11 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       {!result&&(!firstCreation||step==="theme") ? <div className={css.directedBrief}>
         <SiteDirectionPicker count={selectedPages} choice={selectedStyle} disabled={!enabled || working || pendingDraftWork(draft) || Boolean(result && !draft.enrichmentComplete)} onChange={changeDirection} t={t} />
         {firstCreation ? <details className={css.preparationAdvanced} open={draft.instructions.trim() ? true : undefined}>
-          <summary>{t("quickInstructions")}</summary>
-          <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={3} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending || Boolean(draft.imagePending)} /></label>
-        </details> : <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending || Boolean(draft.imagePending)} /></label>}
+          <summary onClick={event => { if (dictating) event.preventDefault(); }}>{t("quickInstructions")}</summary>
+          {instructions}
+        </details> : instructions}
       </div> : null}
-      {step==="media"&&<div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !recoveryLoading && !recoveryPending && !generationPending && !draft.imagePending} selected={draft.media} reviewPhotos={!result && !draft.generationJournal ? draft.reviewPhotos : undefined} onChange={changeMedia} onBusyChange={setMediaBusy} businessContext={result && isLegacyFileSite(editableProject) ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div>}
+      {step==="media"&&<div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !dictating && !recoveryLoading && !recoveryPending && !generationPending && !draft.imagePending} selected={draft.media} reviewPhotos={!result && !draft.generationJournal ? draft.reviewPhotos : undefined} onChange={changeMedia} onBusyChange={setMediaBusy} businessContext={result && isLegacyFileSite(editableProject) ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div>}
       {firstCreation&&step!=="media"?<footer className={css.stepActions}>
         {step==="theme"&&<button type="button" className={css.secondary} disabled={working} onClick={()=>moveCreationStep("format")}>{t("creationPrevious")}</button>}
         <button type="button" className={css.primary} disabled={!enabled||working||quickPageCount(draft)>(maxPages??0)} onClick={()=>moveCreationStep(step==="format"?"theme":"media")}>{t("creationNext")}</button>

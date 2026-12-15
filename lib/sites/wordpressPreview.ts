@@ -15,6 +15,11 @@ export async function loadWordPressPublicPage(document: WordPressContentDocument
     || [...target.searchParams].some(([key, value]) => !["p", "page_id"].includes(key) || value !== String(document.id))) throw new WordPressContentError("WP_CONTENT_INVALID_RESPONSE");
   const page = await requestPublicHttpsText(target.href, { signal: options.signal, timeoutMs: 12000, maxBytes: 2 * 1024 * 1024 });
   if (page.status !== 200) throw new WordPressContentError("WP_CONTENT_FIELD_UNAVAILABLE");
-  const rendered = sanitizeWordPressPreview(page.text, target.href, { status: page.status, xRobotsTag: page.headers.get("x-robots-tag"), editableHtml: document.content.rendered, elementor: document.elementor && {id:document.id,items:document.elementor.items}, title: document.title.rendered });
+  const rawHtml = !document.content.rawTruncated && !document.elementor ? document.content.raw ?? undefined : undefined;
+  const rendered = sanitizeWordPressPreview(page.text, target.href, {
+    status: page.status, xRobotsTag: page.headers.get("x-robots-tag"), rawHtml,
+    editableHtml: document.content.renderedTruncated ? rawHtml : document.content.rendered || rawHtml,
+    elementor: document.elementor && {id:document.id,items:document.elementor.items}, title: document.title.rendered,
+  });
   return { ...rendered, sourceUrl: target.href, checkedAt: new Date().toISOString(), revision: document.revision, scriptsDisabled: true as const };
 }
