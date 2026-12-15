@@ -3,8 +3,20 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { runtimeModules } from "./runtime-module-loader.mts";
+import type { PublicationMediaApplication } from "../../lib/publicationMediaApplication.ts";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
+type PersistedMediaPayload = Row & {
+  media: Row | null;
+  imagesByChannel: Record<string, Row[]>;
+  videoByChannel: Record<string, Row | null>;
+  mediaModeByChannel: Record<string, string>;
+  mediaFormatVariantsByChannel: Record<string, Row>;
+  imagesByPlacement: Record<string, Record<string, Row[]>>;
+  publishPayload?: PersistedMediaPayload;
+};
+type SavedRevision = { accountId: string; payload: PersistedMediaPayload; imageAssets: unknown[] };
+type MediaResponse = Row & { mediaApplication?: PublicationMediaApplication; saved?: boolean; code?: string };
 const image = (id: string) => ({ id, kind: "image", type: "image/jpeg", url: `https://fixture.invalid/${id}.jpg` });
 const a = image("original"), b = image("second");
 const video = { id: "clip", kind: "video", type: "video/mp4", url: "https://fixture.invalid/clip.mp4" };
@@ -12,7 +24,7 @@ const video = { id: "clip", kind: "video", type: "video/mp4", url: "https://fixt
 function harness(payload: Row, channels: string[], options: { denied?: string[]; missing?: boolean; conflict?: boolean } = {}) {
   let action: Row = { id: "action", automationKey: "publish", actionType: "publication", targetTool: "booster", targetChannels: channels,
     payload: structuredClone(payload), imageAssets: payload.images || [], updatedAt: "revision-one" };
-  const saved: Row[] = [], permissions: Row[] = [], filters: Row = {};
+  const saved: SavedRevision[] = [], permissions: Row[] = [], filters: Row = {};
   const source = readFileSync(new URL("../../app/api/agent/actions/route.ts", import.meta.url), "utf8");
   const ast = ts.createSourceFile("route.ts", source, ts.ScriptTarget.Latest, true);
   const stubs: Row = {};
@@ -31,7 +43,7 @@ function harness(payload: Row, channels: string[], options: { denied?: string[];
     "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (accountId: string, target: string[], actor: string) => {
       permissions.push({ accountId, target, actor }); return !target.some(channel => options.denied?.includes(channel));
     } },
-    "@/lib/inrAgentPublicationRevisionServer": { saveInrAgentPublicationRevision: async (args: Row) => {
+    "@/lib/inrAgentPublicationRevisionServer": { saveInrAgentPublicationRevision: async (args: SavedRevision) => {
       if (options.conflict) throw Object.assign(new Error("publication changed"), { status: 409 });
       assert.equal(args.accountId, "establishment"); saved.push(args);
       action = { ...action, payload: args.payload, imageAssets: args.imageAssets, updatedAt: "revision-two" }; return action;
@@ -46,7 +58,7 @@ function harness(payload: Row, channels: string[], options: { denied?: string[];
       applyToAllChannels: true, ...body,
     }) }));
     assert.ok(response);
-    return { status: response.status, body: await response.json() as Row };
+    return { status: response.status, body: await response.json() as MediaResponse };
   } };
 }
 
@@ -60,7 +72,7 @@ test("ordinary account adds image two only to compatible publication channels, w
   const payload = h.saved[0].payload;
   assert.deepEqual(payload.imagesByChannel.site_web.map((media: Row) => media.id), ["original", "second"]);
   assert.deepEqual(payload.imagesByChannel.facebook.map((media: Row) => media.id), ["original", "second"]);
-  assert.equal(payload.videoByChannel.youtube_shorts.id, "clip");
+  assert.equal(payload.videoByChannel.youtube_shorts?.id, "clip");
   assert.equal((await h.patch()).body.saved, false); assert.equal(h.saved.length, 1);
 });
 
@@ -68,7 +80,7 @@ test("second-slot replacement keeps image one on shorter channels and preserves 
   const h = harness({ imagesByChannel: { site_web: [a, b], facebook: [a], instagram: [a, a, a] },
     mediaModeByChannel: { site_web: "images", facebook: "images", instagram: "images" } }, ["site_web", "facebook", "instagram"]);
   const result = await h.patch({ mediaOperation: "replace" }); assert.equal(result.status, 200);
-  assert.deepEqual(result.body.mediaApplication.skippedChannels, [{ channel: "facebook", code: "media_slot_missing" }]);
+  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "facebook", code: "media_slot_missing" }]);
   assert.deepEqual(h.saved[0].payload.imagesByChannel.facebook.map((media: Row) => media.id), ["original"]);
   assert.deepEqual(h.saved[0].payload.imagesByChannel.instagram.map((media: Row) => media.id), ["original", "second", "original"]);
 });
@@ -80,12 +92,13 @@ test("legacy shared video is materialized for YouTube before an explicit site vi
     publishPayload: { video, videoAsset: video, media: video, mediaType: "video", videoKey: "old-job" } };
   const h = harness(payload, ["site_web", "youtube_shorts"]);
   const result = await h.patch({ mediaOperation: "replace", mediaIndex: 0 }); assert.equal(result.status, 200);
-  assert.deepEqual(result.body.mediaApplication.appliedChannels, ["site_web"]);
-  assert.deepEqual(result.body.mediaApplication.skippedChannels, [{ channel: "youtube_shorts", code: "video_required" }]);
+  assert.deepEqual(result.body.mediaApplication?.appliedChannels, ["site_web"]);
+  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "youtube_shorts", code: "video_required" }]);
   for (const boundary of [h.saved[0].payload, h.saved[0].payload.publishPayload]) {
+    assert.ok(boundary);
     assert.equal(boundary.video, null); assert.equal(boundary.videoAsset, null); assert.equal(boundary.videoKey, null);
-    assert.equal(boundary.mediaType, "image"); assert.equal(boundary.media.id, "second");
-    assert.equal(boundary.videoByChannel.youtube_shorts.id, "clip"); assert.equal(boundary.mediaModeByChannel.youtube_shorts, "video");
+    assert.equal(boundary.mediaType, "image"); assert.equal(boundary.media?.id, "second");
+    assert.equal(boundary.videoByChannel.youtube_shorts?.id, "clip"); assert.equal(boundary.mediaModeByChannel.youtube_shorts, "video");
     assert.equal(boundary.mediaFormatVariantsByChannel.siteWeb, undefined); assert.equal(boundary.mediaFormatVariantsByChannel.youtube.kind, "video");
     assert.equal(boundary.imagesByPlacement.siteWeb, undefined); assert.equal(boundary.imagesByPlacement.youtube.classic[0].id, "clip");
   }
@@ -94,7 +107,7 @@ test("legacy shared video is materialized for YouTube before an explicit site vi
 test("protected destinations keep their access checks without blocking ordinary compatible channels", async () => {
   const h = harness({ imagesByChannel: { facebook: [a], bluesky: [a] } }, ["facebook", "bluesky"], { denied: ["bluesky"] });
   const result = await h.patch(); assert.equal(result.status, 200);
-  assert.deepEqual(result.body.mediaApplication.skippedChannels, [{ channel: "bluesky", code: "premium_required" }]);
+  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "bluesky", code: "premium_required" }]);
   assert.deepEqual(h.permissions, [{ accountId: "establishment", target: ["bluesky"], actor: "ordinary-owner" }]);
   assert.equal(h.saved[0].payload.imagesByChannel.bluesky.length, 1);
 });
@@ -103,9 +116,9 @@ test("append never converts an existing video and explicit image replacement pre
   const h = harness({ media: video, video, videoAsset: video,
     imagesByChannel: { site_web: [a], facebook: [] }, mediaModeByChannel: { site_web: "images", facebook: "video" }, videoByChannel: { facebook: video } }, ["site_web", "facebook"]);
   const result = await h.patch(); assert.equal(result.status, 200);
-  assert.deepEqual(result.body.mediaApplication.appliedChannels, ["site_web"]);
-  assert.deepEqual(result.body.mediaApplication.skippedChannels, [{ channel: "facebook", code: "media_type_conflict" }]);
-  assert.equal(h.saved[0].payload.videoByChannel.facebook.id, "clip"); assert.equal(h.saved[0].payload.mediaModeByChannel.facebook, "video");
+  assert.deepEqual(result.body.mediaApplication?.appliedChannels, ["site_web"]);
+  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "facebook", code: "media_type_conflict" }]);
+  assert.equal(h.saved[0].payload.videoByChannel.facebook?.id, "clip"); assert.equal(h.saved[0].payload.mediaModeByChannel.facebook, "video");
   const reel = harness({ video, facebookPublicationSettings: { placement: "reel" } }, ["facebook"]);
   const blocked = await reel.patch({ mediaOperation: "replace", mediaIndex: 0 });
   assert.equal(blocked.status, 409); assert.equal(blocked.body.code, "video_required"); assert.equal(reel.saved.length, 0);
