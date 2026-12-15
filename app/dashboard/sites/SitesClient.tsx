@@ -143,6 +143,10 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
         disabled={busy || !connectionEnabled} title={t("sitePathReset")} aria-label={t("sitePathReset")}
         onClick={() => void changePath(null)}><Icon kind="reset" /></button> : undefined}
       actions={[
+      ...(activePath && creationAccess?.aiEdits?.wallet==="studio" && !creationAccess.aiEdits.unlimited ? [{
+        label:t("studioRecharge"), onClick:()=>{window.open("/dashboard/boutique/recharges","_blank","noopener,noreferrer");},
+        mobileIcon:<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 9V6a3 3 0 0 1 3-3h12M9 13.5h6M12 10.5v6"/></svg>
+      }] : []),
       { label: t("openDna"), onClick: () => navigate("/dashboard/personnalisation?section=company"), disabled: busy, mobileIcon: <BusinessDnaIcon size={22} /> },
       { label: t("aiSettings"), onClick: () => navigate("/dashboard/personnalisation?section=communication"), disabled: busy, mobileIcon: <AiConfigurationIcon size={22} /> },
       ...(activePath === "create" && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),

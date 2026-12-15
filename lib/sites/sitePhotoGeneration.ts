@@ -32,7 +32,7 @@ export async function generateSitePhoto(request: Request) {
     }).abortSignal(AbortSignal.timeout(12000));
     if (result.error) {
       const code=result.error.message;
-      if (code==="SITE_AI_EDITS_EXHAUSTED") throw new PhotoJobError(code,429);
+      if (code==="SITE_EDIT_WINDOW_EXHAUSTED"||code==="SITE_AI_EDITS_EXHAUSTED") throw new PhotoJobError("SITE_AI_EDITS_EXHAUSTED",429);
       if (code==="SITE_CREATION_SLOT_UNAVAILABLE"||code==="SITE_EDIT_WINDOW_CONFLICT"||code==="SITE_WORKSPACE_PATH_CONFLICT") throw new PhotoJobError(code,409);
       if (code==="SITE_ACCESS_DENIED" || code==="SITE_ADMIN_PILOT_SCOPE_DENIED") throw new PhotoJobError(code,403);
       throw new PhotoJobError("SITE_IMAGE_UNAVAILABLE",503);

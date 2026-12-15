@@ -1,7 +1,7 @@
 /* Actual React preview, local browser only; no application/provider request. */
 import { browserPreviewSources } from './browser-preview-sources.fixture.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {createRequire} from 'node:module';
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,require=createRequire(path.join(BASE,'package.json')),{chromium,webkit}=require('@playwright/test');
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,require=createRequire(path.join(BASE,'package.json')),{chromium,webkit,expect}=require('@playwright/test');
 const choose=f=>fs.existsSync(path.join(ROOT,f))?path.join(ROOT,f):path.join(BASE,f);
 test('real preview publishes without a domain, offers the included URL, and keeps domain choice separate',{timeout:60000},async()=>{
  const {project}=await import(pathToFileURL(path.join(BASE,'tests/sites/static-renderer.fixture.mjs')).href),data=project(),dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace,sources={};
@@ -12,15 +12,38 @@ test('real preview publishes without a domain, offers the included URL, and keep
  for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});
  try{const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{requests.push(r.request().url());return r.abort();});await page.setContent('<!doctype html><html><head><style>'+css+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:code});await page.waitForFunction(()=>document.querySelector('[data-site-full-preview]')!==null);assert.deepEqual(errors,[]);
   await page.getByRole('button',{name:dictionary.quickPublish+' ↗',exact:true}).click();assert.deepEqual(await page.evaluate(()=>previewEvents),{publish:1,domain:0,close:0});
-  await page.getByRole('button',{name:dictionary.domainOpen,exact:true}).click();assert.equal(await page.evaluate(()=>previewEvents.domain),1);
+  const more=page.locator('[data-site-more][aria-expanded]');
+  const domain=page.getByRole('button',{name:dictionary.domainOpen,exact:true});
+  await expect(page.getByRole('button',{name:dictionary.quickModify,exact:true})).toBeVisible();
+  await expect(more).toHaveAttribute('aria-expanded','false');
+  await expect(domain).toBeHidden();
+  await more.press('Enter');
+  await expect(more).toHaveAttribute('aria-expanded','true');
+  await expect(domain).toBeVisible();
+  await domain.focus();
+  await page.keyboard.press('Escape');
+  await expect(more).toHaveAttribute('aria-expanded','false');
+  await expect(more).toBeFocused();
+  await expect(domain).toBeHidden();
+  assert.deepEqual(await page.evaluate(()=>previewEvents),{publish:1,domain:0,close:0});
+  await more.click();await domain.click();
+  assert.equal(await page.evaluate(()=>previewEvents.domain),1);
   await page.evaluate(()=>updatePreview({canManageDomains:false,canPublishTechnical:false}));
+  // Check access while the menu is open, otherwise a hidden domain action would also pass.
+  await expect(more).toHaveAttribute('aria-expanded','false');
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded','true');
   await page.getByText(dictionary.publicationDeploymentPending,{exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:dictionary.domainOpen,exact:true}).count(),0);
+  await expect(domain).toHaveCount(0);
   assert.equal(await page.getByRole('button',{name:dictionary.quickPublish+' ↗',exact:true}).isEnabled(),false);
   await page.evaluate(()=>updatePreview({canManageDomains:false,canPublishTechnical:true}));
   await page.getByText(dictionary.publicationDeploymentPending,{exact:true}).waitFor({state:'hidden'});
   assert.equal(await page.getByRole('button',{name:dictionary.quickPublish+' ↗',exact:true}).isEnabled(),true);
-  assert.equal(await page.getByRole('button',{name:dictionary.domainOpen,exact:true}).count(),0);
+  if(await more.getAttribute('aria-expanded')==='false')await more.click();
+  await expect(more).toHaveAttribute('aria-expanded','true');
+  await expect(domain).toHaveCount(0);
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded','false');
   const included='https://s-native-001.inrcy.fr/direct/sites/10000000-0000-4000-8000-000000000001/current/';await page.evaluate(url=>updatePreview({technicalUrl:url,publicationMatchesPreview:true}),included);assert.equal(await page.getByRole('link',{name:dictionary.launchOpen+' ↗',exact:true}).getAttribute('href'),included);
   const professional='https://atelier.example.test/';await page.evaluate(([publicUrl,technicalUrl])=>updatePreview({verifiedPublicUrl:publicUrl,technicalUrl,publicationMatchesPreview:true}),[professional,included]);
   assert.equal(await page.getByRole('link',{name:dictionary.domainLaunchOpen+' ↗',exact:true}).getAttribute('href'),professional);assert.equal(await page.locator('a[href="'+included+'"]').count(),0);

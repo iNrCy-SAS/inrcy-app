@@ -46,6 +46,23 @@ for(const engine of [chromium,webkit])test(engine.name()+' Rank Math suggests wi
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+test('iNrStudio Rank Math uses 20 credits only for suggestion, preserving manual publication at zero balance',async()=>{
+ const browser=await chromium.launch();
+ try {
+  const {page,requests,errors}=await openFixture(browser,site,fixture(),{wallet:'studio',remaining:20,limit:500,nextEligibleAt:null});
+  await button(page,words.wpOptimize).first().click();
+  const panel=page.locator('[data-rank-math-controls]');
+  const price=n=>words.studioCost.replace('{cost}','20')+' · '+words.studioBalance.replace('{remaining}',String(n));
+  await panel.getByText(price(20),{exact:true}).waitFor();
+  const suggest=button(page,'✦ '+c.suggest);
+  await suggest.click();
+  await panel.getByText(price(0),{exact:true}).waitFor();
+  assert.ok(await suggest.isDisabled());
+  assert.ok(await button(page,c.apply).isEnabled());
+  assert.equal(requests.filter(req=>req.method==='POST').length,1);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('uncertain Rank Math write blocks retries until explicit reload and does not claim saved',async()=>{
  const browser=await chromium.launch();try{
   const {page,requests,errors}=await open(browser,{failWrite:true});

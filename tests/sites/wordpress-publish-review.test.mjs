@@ -45,7 +45,9 @@ function fixture(){
     if(previous&&(previous.hash!==args.p_input_hash||previous.actor!==args.p_actor_id))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
     if(event==='reserve'&&previous)return {data:{state:previous.state,claimed:false}};
     const status=event==='reserve'?'reserved':event==='complete'?'completed':'released';
-    if(event==='reserve')state.remaining--;if(event==='release'&&previous?.state==='reserved')state.remaining++;
+    assert.equal(args.p_cost,20);
+    if(event==='reserve')state.remaining-=args.p_cost;
+    if(event==='release'&&previous?.state==='reserved')state.remaining+=args.p_cost;
     operations.set(args.p_key,{state:status,hash:args.p_input_hash,actor:args.p_actor_id});return {data:{state:status,claimed:true}};
   }};}};
   const access={SiteApiError,requireSiteAccess:async()=>area,requireSiteMutation:async()=>null,readSiteBody:request=>request.json(),siteId:value=>value,siteVersion:value=>value,siteJson:value=>Response.json(value)};
@@ -92,8 +94,8 @@ test('targeted AI SEO [SEO:title] publishes only the reviewed editorial title an
   f.events.length=0;const applied=await f.apply(change,true);assert.equal(applied.ok,true);assert.equal(applied.change.status,'applied');
   assert.equal(applied.document.title.raw,f.state.answer.patch.title);assert.equal(applied.document.content.raw,original);assert.deepEqual(f.stored.meta,meta);
   assert.deepEqual(f.writes,[{title:f.state.answer.patch.title}]);assert.deepEqual(f.events,['WP_GET','WP_POST','WP_GET']);
-  assert.equal(f.state.models,1);assert.equal(f.state.remaining,49);assert.equal((await f.content.readWordPressContent({},ref)).title.raw,f.state.answer.patch.title);
-  await f.apply(change,true);assert.equal(f.writes.length,1);assert.equal(f.state.models,1);assert.equal(f.state.remaining,49);
+  assert.equal(f.state.models,1);assert.equal(f.state.remaining,30);assert.equal((await f.content.readWordPressContent({},ref)).title.raw,f.state.answer.patch.title);
+  await f.apply(change,true);assert.equal(f.writes.length,1);assert.equal(f.state.models,1);assert.equal(f.state.remaining,30);
 });
 
 test('a title-only SEO request rejects a provider content patch, leaves no publishable proposal and releases its credit',async t=>{

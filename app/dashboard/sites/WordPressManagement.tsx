@@ -6,6 +6,7 @@ import type { SiteWordPressConnection } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import type { SiteContentKind, SiteContentList, SiteContentDetail, SiteContentAudit, SiteWordPressDocument, SiteWordPressSeoAudit, SiteWordPressChange, SiteChangeResult, SiteApplyResult, SiteHistoryResult, SiteReconcileResult } from "@/lib/sites/workspaceContracts";
 import { wordPressImprovementFields } from "@/lib/sites/wordpressImprovementCapabilities";
+import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
@@ -132,7 +133,14 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const [rankInteraction,setRankInteraction]=useState({dirty:false,busy:false});
   const remaining = quotaUpdate && aiEdits === quotaUpdate.snapshot ? quotaUpdate.remaining : aiEdits?.remaining;
   const unlimited = aiEdits?.unlimited === true;
-  const canGenerate = unlimited || typeof remaining === "number" && remaining > 0;
+  const studio = aiEdits?.wallet === "studio";
+  const editCost = studio ? SITE_EDIT_CREDITS : 1;
+  const seoCost = studio ? SITE_SEO_CREDITS : 1;
+  const canGenerate = unlimited || typeof remaining === "number" && remaining >= editCost;
+  const canOptimize = unlimited || typeof remaining === "number" && remaining >= seoCost;
+  const spent = (amount: number) => {
+    if (!unlimited && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - amount) });
+  };
   const alive = useRef(true), controller = useRef<AbortController | null>(null), sequence = useRef(0), mutating = useRef(false), approvalPending = useRef(false);
   const parts = useMemo(() => document ? editableTextParts(document) : [], [document]);
   const patch = useMemo(() => document ? textPatch(document,parts,draft) : {},[document,draft,parts]);
@@ -165,7 +173,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       if (alive.current && !request.signal.aborted && revision === sequence.current) {
         const code = siteRequestErrorCode(error);
         setErrorCode(code);
-        if (code === "SITE_AI_EDITS_EXHAUSTED") setQuotaUpdate({ snapshot: aiEdits, remaining: 0 });
+        if (code === "SITE_AI_EDITS_EXHAUSTED" && aiEdits?.wallet !== "studio") setQuotaUpdate({ snapshot: aiEdits, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
         else if (recoverHistory && (["apply", "restore"].includes(operation) || ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code))) {
           setReviewed(false);
@@ -225,16 +233,14 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     const seo = objective === "seo";
     const priorities = audit?.findings.filter(f => f.status === "warning" || f.status === "fail").map(f => f.code) ?? [];
     const request = seo ? recommendation || wordPressSeoRequest([t("wordpressSeoInstruction"), ...priorities].join(" "), seoFocus) : instruction.trim();
-    if (speaking || !document || !request.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !canGenerate || mutating.current || approvalPending.current || recovery?.history) return;
+    if (speaking || !document || !request.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !(seo ? canOptimize : canGenerate) || mutating.current || approvalPending.current || recovery?.history) return;
     if (seo && (!audit || audit.contentRevision !== document.revision)) return;
-    const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
+    const prepared = await perform<SiteChangeResult & {replayed?:boolean}>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
       ...context, kind, contentId: document.id, revision: document.revision,
       mode: "ai", instruction: request, locale, ...(seo ? { objective: "seo" } : {}),
     }, recoverHistory);
     if (!alive.current) return;
-    if (prepared?.change.status === "proposed" && !unlimited && remaining !== undefined) {
-      setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
-    }
+    if (prepared?.change.status === "proposed" && !prepared.replayed) spent(seo ? seoCost : editCost);
     onAiEditsRefresh();
   };
   const prepareManual = async (operation?:BlockOperation) => {
@@ -385,14 +391,18 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   }, [change, document, previewCurrent, previewField, screen, emptyLabel, paired]);
   const title = document ? plainSiteText(document.title.raw ?? document.title.rendered) || t("workspaceUntitled") : "";
   const displayedList = list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
-  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? (unlimited ? "workspaceErrorQuota" : "siteEditsExhausted") : errorCode ? siteConnectionErrorKey(errorCode) : null;
+  const quotaError = unlimited ? "workspaceErrorQuota" : studio ? "studioInsufficient" : "siteEditsExhausted";
+  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? quotaError : errorCode ? siteConnectionErrorKey(errorCode) : null;
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
   const status = (value: string) => t(({ publish: "workspacePublished", draft: "workspaceDraft", private: "workspacePrivate", pending: "workspacePending", future: "workspaceScheduled" } as Record<string, string>)[value] || "workspaceOtherStatus");
   const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
   const seoOutdated = Boolean(audit && document && audit.contentRevision !== document.revision);
   const reviewOutdated = Boolean(document && change && ["proposed", "failed"].includes(change.status) && change.baseRevision !== document.revision);
   const loading = pending && !busy ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null;
-  const cost = !unlimited && <span className={css.cost}>{t("siteEditCreditCost")}</span>;
+  const quote = (cost:number) => unlimited ? t("siteCreditsUnlimited") : studio && remaining !== undefined
+    ? [t("studioCost",{cost}),t("studioBalance",{remaining})].join(" · ") : undefined;
+  const seoPrice = quote(seoCost);
+  const cost = !unlimited && <span className={css.cost}>{studio ? t("studioCost",{cost:editCost}) : t("siteEditCreditCost")}</span>;
   const library = (nextKind: SiteContentKind, nextPage: number, search: string) => void guard(() => {
     controller.current?.abort(); sequence.current++;
     setPending(null); setRecovery(null); setErrorCode(null); setNotice(null);
@@ -403,7 +413,10 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   });
   const credits = <div className={css.editAccess}>
       <div role="status">
-        {unlimited ? <strong>{t("siteCreditsUnlimited")}</strong> : aiEdits && remaining !== undefined ? <>
+        {unlimited ? <strong>{t("siteCreditsUnlimited")}</strong> : studio && remaining !== undefined
+          ? <><strong>{t("studioBalance",{remaining})}</strong>
+            {!canGenerate && !errorKey && (screen==="detail" || screen==="proposal") && <span>{t("studioInsufficient")}</span>}
+          </> : aiEdits && remaining !== undefined ? <>
           <strong>{t("siteEditsRemaining", { remaining, total: aiEdits.limit })}</strong>
           {aiEdits.nextEligibleAt ? <span>{t("siteEditsRecharge", { date: date(aiEdits.nextEligibleAt) })}</span> : null}
           {remaining === 0 && !errorKey ? <span>{t("siteEditsExhausted")}</span> : null}
@@ -629,7 +642,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
             {screen==="detail" && <>
             <button type="button" aria-label={part?.elementorKey ? ec.selectedAi : t("wordpressEditContent")} title={t("wpAi")} className={css.aiTrigger}
               disabled={busy || !canTarget || !canGenerate} aria-describedby="wordpress-capabilities" onClick={startAi}>
-              <Icon name="spark"/>{t("wpAi")}</button>
+              <Icon name="spark"/>{t("wpAi")}{studio && !canGenerate && cost}</button>
             {manualDirty && <button type="button" className={css.ctaButton} disabled={busy || Boolean(elementorError) || Boolean(recovery?.history)} onClick={()=>void prepareManual()}>{t("workspaceReview")}</button>}
             {manualDirty && <button type="button" title={t("workspaceRestore")} aria-label={t("workspaceRestore")} disabled={busy}
               onClick={()=>{if(selected!==null && draft[selected]!==undefined && part && draft[selected]!==part.text) setDraft({...draft,[selected]:part.text});else void guard(()=>{});}}><Icon name="history"/></button>}
@@ -646,17 +659,17 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
           </div>
         </div>}
         {document && screen === "design" && <WordPressDesign accountId={accountId} connection={connection} page={document}
-          aiEdits={quotaUpdate?.snapshot === aiEdits && aiEdits ? {...aiEdits,remaining:quotaUpdate.remaining} : aiEdits}
+          canGenerate={canGenerate} aiPrice={quote(editCost)} quotaError={t(quotaError)} onSpent={()=>spent(editCost)}
           onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setDesignInteraction} onRefresh={refreshDocument}/>}
         {document && screen === "audit" ? <div className={css.auditView}>{audit ? <>
           <div className={css.seoScroll}>
-            <WordPressSeo audit={audit} document={document} pending={busy} canGenerate={canGenerate && (canImprove||Boolean(document.rankMath)) && !seoOutdated && !recovery?.history}
+            <WordPressSeo audit={audit} document={document} pending={busy} aiPrice={seoPrice} canGenerate={canOptimize && canImprove && !seoOutdated && !recovery?.history}
               focus={seoFocus} onFocusChange={setSeoFocus} draft={seoDraft} onDraftChange={setSeoDraft}
               rankMathControls={document.rankMath?snippet=><WordPressRankMath accountId={accountId} connection={connection} page={document}
-                draft={snippet} hasDraft={seoDraft?.revision===document.revision} focus={seoFocus} canGenerate={canGenerate&&!recovery?.history}
+                draft={snippet} hasDraft={seoDraft?.revision===document.revision} focus={seoFocus} aiPrice={seoPrice} quotaError={t(quotaError)} canGenerate={canOptimize&&!seoOutdated&&!recovery?.history}
                 blocked={Boolean(pending)||confirming||designInteraction.busy||companionInteraction.busy}
                 onDraftChange={setSeoDraft} onAiEditsRefresh={onAiEditsRefresh}
-                onSpent={()=>{if(!unlimited&&remaining!==undefined)setQuotaUpdate({snapshot:aiEdits,remaining:Math.max(0,remaining-1)});}}
+                onSpent={()=>spent(seoCost)}
                 onWritten={rankMath=>{setDocument(current=>current?.id===document.id&&current.kind===document.kind?{...current,rankMath}:current);setSeoDraft(null);}}
                 onInteractionChange={setRankInteraction} onRefresh={refreshSeoDocument}/>:undefined}
               onRecommend={instruction=>void generate("seo",instruction)}
@@ -664,8 +677,8 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
               onOpenWordPress={manualHref ? ()=>window.open(manualHref,"_blank","noopener,noreferrer") : undefined}/>
           </div>
           <footer className={css.actions}>
-            <div className={css.compactHint}>{document.rankMath?rm.active:seoOutdated ? t("workspaceErrorChanged") : canImprove ? t("wordpressSeoHint") : t("wordpressNoFields")}{!document.rankMath&&canImprove && !seoOutdated && cost}</div>
-            {document.editor.kind !== "elementor"&&!document.rankMath && <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !canImprove || !canGenerate || seoOutdated}
+            <div className={css.compactHint}>{document.rankMath?rm.active:seoOutdated ? t("workspaceErrorChanged") : canImprove ? t("wordpressSeoHint") : t("wordpressNoFields")}{!document.rankMath&&canImprove && !seoOutdated && <span className={css.cost}>{seoPrice ?? t("siteEditCreditCost")}</span>}</div>
+            {document.editor.kind !== "elementor"&&!document.rankMath && <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !canImprove || !canOptimize || seoOutdated}
               onClick={() => void generate("seo")}><Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"wordpressImproveSeo")}</button>
             }
           </footer>

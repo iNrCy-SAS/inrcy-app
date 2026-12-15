@@ -55,6 +55,35 @@ for(const engine of [chromium,webkit])test(engine.name()+' design compares a san
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+test('iNrStudio quotes site-wide style at 5 credits even if options are folded and keeps manual apply free',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const {page,requests,errors}=await openFixture(browser,site,mock(),{wallet:'studio',remaining:5,limit:500,nextEligibleAt:null});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Design').first().click();
+  const price=n=>words.studioCost.replace('{cost}','5')+' · '+words.studioBalance.replace('{remaining}',String(n));
+  const quote=page.getByText(price(5),{exact:true});
+  await quote.waitFor();
+  for(const [width,height] of [[320,568],[390,844],[1490,940]]){
+    await page.setViewportSize({width,height});
+    const bounds=await quote.evaluate(node=>{
+      const box=node.getBoundingClientRect(),canvas=node.closest('section').getBoundingClientRect();
+      return {bottom:box.bottom,right:box.right,edge:canvas.right,limit:canvas.bottom};
+    });
+    assert.ok(bounds.bottom<=bounds.limit&&bounds.right<=bounds.edge,width+'px '+JSON.stringify(bounds));
+  }
+  await button(c.site).click();
+  await button(words.wpCollapse).click();
+  await page.getByText(price(5),{exact:true}).waitFor();
+  await button(c.ai).click();
+  await page.getByText(price(0),{exact:true}).waitFor();
+  assert.ok(await button(c.ai).isDisabled());
+  assert.ok(await button(c.all).isEnabled());
+  const posts=requests.filter(req=>req.method==='POST');
+  assert.equal(posts.length,1);assert.equal(posts[0].body.scope,'site');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('on a phone without a companion the previews stay free and no publication is offered',async()=>{
  const browser=await chromium.launch();
  try{

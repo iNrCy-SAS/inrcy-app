@@ -7,6 +7,7 @@ import { generatedSiteSeoCopy, type GeneratedSiteSeoCopy } from "./generatedSite
 import css from "./GeneratedSiteSeo.module.css";
 
 export type GeneratedSiteSeoProps={project:SiteGeneratedProject;initialPageId?:SiteGeneratedPageId;busy:boolean;enabled:boolean;canGenerate:boolean;
+ studioCostLabel?:string;studioHint?:string;studioStatus?:ReactNode;
  baseUrl?:string|null;indexable?:boolean;topOffset?:number;onClose:()=>void;onPageChange?:(id:SiteGeneratedPageId)=>void;onEditContent?:()=>void;
  onSave?:(source:SiteGeneratedProject,next:SiteGeneratedProject)=>Promise<boolean>;
  onRefine:(instruction:string,mode?:SiteRefinementMode)=>Promise<boolean|void>};
@@ -29,7 +30,9 @@ function Pager({index,total,label,copy:c,onChange,disabled=false}:{index:number;
  return <nav className={css.pager} aria-label={label}><button type="button" aria-label={`${c.previous} · ${label}`} disabled={disabled||index===0} onClick={()=>onChange(index-1)}>←</button><span>{Math.min(index+1,total)} / {total}</span><button type="button" aria-label={`${c.next} · ${label}`} disabled={disabled||index+1>=total} onClick={()=>onChange(index+1)}>→</button></nav>;
 }
 export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
- const locale=useLocale(),c=generatedSiteSeoCopy(locale),id=useId();
+ const locale=useLocale(),base=generatedSiteSeoCopy(locale),id=useId();
+ const c=props.studioCostLabel&&props.studioHint
+  ? {...base,oneCredit:props.studioCostLabel,auditAiHint:props.studioHint,aiHint:props.studioHint} : base;
  const [selected,setSelected]=useState<SiteGeneratedPageId>(props.initialPageId??props.project.pages[0].id),[all,setAll]=useState(false),[tab,setTab]=useState<SeoTab>("audit"),[auditPage,setAuditPage]=useState(0),[detail,setDetail]=useState<"technical"|"links"|"content">("technical");
  const audit=useMemo(()=>auditGeneratedSiteSeo(props.project,{...(props.baseUrl?{baseUrl:props.baseUrl}:{}),indexable:props.indexable===true}),[props.project,props.baseUrl,props.indexable]);
  const page=audit.pages.find(item=>item.id===selected)??audit.pages[0];
@@ -43,7 +46,7 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
   else setDetail("technical");
  };
  return <section className={css.root} style={props.topOffset!==undefined?{insetBlockStart:props.topOffset}:undefined} aria-label={c.title} data-generated-site-seo>
-  <header className={css.header}><div><span className={css.kicker}>iNrCy · SEO</span><h2>{c.title}</h2></div><button type="button" disabled={props.busy} aria-label={c.close} onClick={props.onClose}>×</button></header>
+  <header className={css.header}><div><span className={css.kicker}>iNrCy · SEO</span><h2>{c.title}</h2></div>{props.studioStatus && <small role="status">{props.studioStatus}</small>}<button type="button" disabled={props.busy} aria-label={c.close} onClick={props.onClose}>×</button></header>
   <div className={css.overview}><div className={css.score} title={c.quality}><strong>{page.score}</strong><span>/100</span></div><label>{c.page}<select value={page.id} disabled={props.busy} onChange={event=>{const next=event.target.value as SiteGeneratedPageId;setSelected(next);setAuditPage(0);props.onPageChange?.(next);}}>{props.project.pages.map(item=><option key={item.id} value={item.id}>{item.navLabel||item.title}</option>)}</select></label><p>{c.quality}</p></div>
   <div className={css.tabs} role="tablist" aria-label={c.title}>{(["audit","metadata","headings","photos"] as const).map(item=><button key={item} id={`${id}-${item}-tab`} type="button" role="tab" aria-selected={tab===item} aria-controls={`${id}-${item}`} tabIndex={tab===item?0:-1} onClick={()=>setTab(item)} onKeyDown={event=>{const tabs=["audit","metadata","headings","photos"] as const,index=tabs.indexOf(item);const next=event.key==="ArrowRight"?tabs[(index+1)%4]:event.key==="ArrowLeft"?tabs[(index+3)%4]:event.key==="Home"?tabs[0]:event.key==="End"?tabs[3]:null;if(next){event.preventDefault();setTab(next);document.getElementById(`${id}-${next}-tab`)?.focus();}}}>{c[item==="metadata"?"metadataTab":item==="headings"?"headingsTab":item==="photos"?"photosTab":"auditTab"]}</button>)}</div>
   <PageEditor key={page.id} {...props} page={page} copy={c} tab={tab} panelId={id} onReviewFix={field=>{if(field==="content")props.onEditContent?.();else setTab(field==="headings"?"headings":field==="imageAlt"?"photos":"metadata");}}>

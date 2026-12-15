@@ -5,7 +5,6 @@ import WordPressDictation from "./WordPressDictation";
 import {useLocale,useTranslations} from "next-intl";
 import {confirmInrcy} from "@/lib/inrcyDialog";
 import type {SiteWordPressConnection} from "@/lib/sites/contracts";
-import type {SiteCreationAccessState} from "@/lib/sites/creationAccess";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {palettes,designOptions,optionKeys,designCss,parseDesign,sameDesign,type Design,type WordPressDesignState} from "@/lib/sites/wordpressDesign";
 import {requestSiteJson,siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
@@ -15,7 +14,7 @@ import css from "./WordPressDesign.module.css";
 
 type Props={
   accountId:string;connection:SiteWordPressConnection;page:SiteWordPressDocument;
-  aiEdits:SiteCreationAccessState["aiEdits"];onAiEditsRefresh:()=>void;
+  canGenerate:boolean;aiPrice?:string;quotaError:string;onSpent:()=>void;onAiEditsRefresh:()=>void;
   onInteractionChange:(interaction:{busy:boolean;dirty:boolean})=>void;onRefresh:()=>Promise<void>;
 };
 type Action="apply"|"undo"|"reset";
@@ -24,7 +23,7 @@ type Preview={html:string;revision:string;scriptsDisabled:boolean};
 export default function WordPressDesign(props:Props) {
   return <Studio key={[props.accountId,props.connection.id,props.connection.version,props.page.kind,props.page.id,props.page.revision].join("/")} {...props}/>;
 }
-function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractionChange,onRefresh}:Props) {
+function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpent,onAiEditsRefresh,onInteractionChange,onRefresh}:Props) {
   const locale=useLocale(), c=designCopy(locale), t=useTranslations("dashboard.siteWorkspace");
   const [scope,setScope]=useState<"page"|"site">("page");
   const [state,setState]=useState(page.design);
@@ -38,7 +37,6 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
   const [draft,setDraft]=useState<Design|null>(null),[operation,setOperation]=useState<Action>("apply");
   const [reload,setReload]=useState(0);
   const controller=useRef<AbortController|null>(null);
-  const [spent,setSpent]=useState(-1);
   const context=useMemo(()=>({connectionId:connection.id,connectionVersion:connection.version}),[connection.id,connection.version]);
   const active=state ?? page.design;
   const current=active?.page.current ?? active?.site.current ?? null;
@@ -52,7 +50,6 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
   const [dictating,setDictating]=useState(false),[folded,setFolded]=useState(false);
   const locked=busy || install.busy || dictating;
   const dirty=!!brief.trim() || pending;
-  const hasCredit=aiEdits?.unlimited || (aiEdits?.remaining ?? 0)>0 && spent!==0;
   useEffect(()=>{
     onInteractionChange({dirty,busy:locked});
     return ()=>onInteractionChange({dirty:false,busy:false});
@@ -89,7 +86,7 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
     setDraft(next);setOperation(op);setAfter(!!next || op!=="apply");setError("");setNotice("");setSummary("");
   };
   const submit=async(suggest:boolean)=>{
-    if (controller.current || locked || !theme || !valid || uncertain) return;
+    if (controller.current || locked || !theme || !valid || uncertain || suggest && !canGenerate) return;
     const pendingRequest=new AbortController();
     controller.current=pendingRequest; setBusy(true);setError("");setNotice("");
     const signal=pendingRequest.signal;
@@ -103,7 +100,7 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
         const proposal=parseDesign(result.design);
         if (!proposal) throw new Error();
         setFolded(false);setChoice(proposal);setSummary(result.summary);setBrief("");
-        if (aiEdits && !aiEdits.unlimited) setSpent(Math.max(0,Math.min(spent<0?aiEdits.remaining:spent,aiEdits.remaining)-1));
+        onSpent();
       } else {
         const confirmLabel=operation==="undo"?c.undo:operation==="reset"?c.reset:scope==="site"?c.all:c.apply;
         if (!await confirmInrcy({title:scope==="site"?c.confirmSite:c.confirmPage,
@@ -120,7 +117,10 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
       const code=siteRequestErrorCode(reason);
       if (!suggest && ["SITE_RECONCILIATION_REQUIRED","SITE_REQUEST_FAILED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(code)) {
         setUncertain(true);setError(c.stale);
-      } else setError(t(siteConnectionErrorKey(code)));
+      } else {
+        if (suggest) setFolded(false);
+        setError(code==="SITE_AI_EDITS_EXHAUSTED" ? quotaError : t(siteConnectionErrorKey(code)));
+      }
     } finally {
       if (!signal.aborted) {setBusy(false);if (suggest) onAiEditsRefresh();}
       controller.current=null;
@@ -166,14 +166,15 @@ function Studio({accountId,connection,page,aiEdits,onAiEditsRefresh,onInteractio
       <div className={css.voiceRow}>
         <textarea disabled={locked||uncertain} maxLength={1200} aria-label={c.brief} placeholder={c.brief} value={brief} onChange={event=>setBrief(event.target.value)} rows={2}/>
         <WordPressDictation value={brief} onChange={setBrief} onBusyChange={setDictating} disabled={locked||uncertain} maxLength={1200}/>
-        <button type="button" className={css.ai} onClick={()=>void submit(true)} disabled={locked||uncertain||!hasCredit || !valid}>
-          <span aria-hidden="true">✦</span> {busy?t("workspaceLoading"):c.ai}
+        <button type="button" className={css.ai} onClick={()=>void submit(true)} disabled={locked||uncertain||!canGenerate || !valid}
+          aria-label={busy?t("workspaceLoading"):c.ai} aria-describedby="wp-design-ai-quote">
+          <span aria-hidden="true">✦</span> <span>{busy?t("workspaceLoading"):c.ai}<br/><small id="wp-design-ai-quote">{aiPrice ?? c.cost}</small></span>
         </button>
       </div>
     </section>
     <aside hidden={folded} className={css.controls} aria-label={c.title}>
       <fieldset disabled={locked || uncertain}>
-        <div className={css.strip}><h3>{c.title}</h3>{aiEdits && !aiEdits.unlimited && <small>{c.cost}</small>}</div>
+        <div className={css.strip}><h3>{c.title}</h3></div>
         <div className={css.scopes} role="group" aria-label={c.scope}>
           <button type="button" aria-pressed={scope==="page"} onClick={()=>{setScope("page");if(operation!=="apply")setChoice(null);}}>{c.page}</button>
           <button type="button" aria-pressed={scope==="site"} disabled={!!active?.page.current || active?.canSite===false} onClick={()=>{setScope("site");if(operation!=="apply")setChoice(null);}}>{c.site}</button>

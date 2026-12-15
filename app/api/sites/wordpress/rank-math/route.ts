@@ -4,6 +4,7 @@ import { resolveWorkspaceConnection, workspaceTarget, siteContentId, siteContent
 import { readWordPressContent } from "@/lib/sites/wordpressContent";
 import { parseRankMathPair, suggestRankMath, writeRankMath } from "@/lib/sites/wordpressRankMath";
 import { siteEditOperation } from "@/lib/sites/siteEditAllowance";
+import { SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { siteWordPressTable } from "@/lib/sites/siteWordPressStorage";
 
 export const runtime="nodejs";
@@ -47,15 +48,15 @@ export async function POST(request:Request) {
       const proposal=await suggestRankMath(access.accountId,document,body.focus,body.locale,async()=>{
         await guard();
         request.signal.throwIfAborted();
-        const reservation=await siteEditOperation(access,key,hash,"reserve");
+        const reservation=await siteEditOperation(access,key,hash,"reserve",SITE_SEO_CREDITS);
         if (!reservation.claimed || reservation.state!=="reserved") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
-        release=()=>siteEditOperation(access,key,hash,"release");
+        release=()=>siteEditOperation(access,key,hash,"release",SITE_SEO_CREDITS);
         request.signal.throwIfAborted();
       });
       await guard();
       request.signal.throwIfAborted();
       release=undefined;
-      await siteEditOperation(access,key,hash,"complete");
+      await siteEditOperation(access,key,hash,"complete",SITE_SEO_CREDITS);
       return siteJson({...ok,...proposal});
     }
     await guard();

@@ -46,14 +46,15 @@ function fixture(raw=before) {
   const profile={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},maybeSingle(){return {data:{},error:null};}};
   const operations=new Map();state.models=0;state.remaining=50;
   const editDatabase={rpc(name,args){assert.equal(name,'inrcy_site_workspace_edit_operation');assert.equal(args.p_account_id,area.accountId);return {abortSignal:async()=>{
-    const old=operations.get(args.p_key),event=args.p_event;
-    if(old&&(old.hash!==args.p_input_hash||old.actor!==args.p_actor_id))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
+    const old=operations.get(args.p_key),event=args.p_event,cost=args.p_cost;
+    assert.ok(cost===5||cost===20);
+    if(old&&(old.hash!==args.p_input_hash||old.actor!==args.p_actor_id||old.cost!==cost))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
     if(event==='reserve'&&old)return {data:{state:old.state,claimed:false}};
-    if(event==='reserve'&&!state.remaining)return {error:{message:'SITE_EDIT_WINDOW_EXHAUSTED'}};
+    if(event==='reserve'&&state.remaining<cost)return {error:{message:'SITE_EDIT_WINDOW_EXHAUSTED'}};
     const value=event==='reserve'?'reserved':event==='complete'?'completed':'released';
-    if(!old)state.remaining--;
-    if(event==='release'&&old?.state==='reserved')state.remaining++;
-    operations.set(args.p_key,{state:value,hash:args.p_input_hash,actor:args.p_actor_id});
+    if(!old)state.remaining-=cost;
+    if(event==='release'&&old?.state==='reserved')state.remaining+=cost;
+    operations.set(args.p_key,{state:value,hash:args.p_input_hash,actor:args.p_actor_id,cost});
     if(event==='reserve')state.onReserve?.();
     return {data:{state:value,claimed:true}};
   }};}};
@@ -85,7 +86,7 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   f.state.actor='second authorized member';
   assert.equal((await f.propose()).change.id,change.id);
   f.state.actor=area.actorId;
-  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
   assert.deepEqual(change.patch,{content:after});assert.deepEqual(change.before,{content:before});assert.equal(change.alignment,undefined);
   assert.deepEqual(f.store.decryptSiteChangePayload(f.rows.get(change.id)).alignment,alignment);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
@@ -102,7 +103,7 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
   const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
   assert.equal(restored.document.content.raw,before);assert.equal(f.rows.get(change.id).status,'reverted');assert.deepEqual(f.writes,[after,before]);
-  assert.equal(f.state.remaining,49);
+  assert.equal(f.state.remaining,45);
 });
 
 test('a targeted native AI change survives encrypted review, explicit publication and restoration without touching sibling blocks',async t=>{
@@ -118,7 +119,7 @@ test('a targeted native AI change survives encrypted review, explicit publicatio
   assert.equal(f.state.prompt.text,'notre atelier');
   assert.equal((await f.propose({instruction})).change.id,change.id);
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,49);
+  assert.equal(f.state.remaining,45);
   assert.deepEqual(f.writes,[]);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
@@ -166,7 +167,7 @@ test('AI structural proposals are encrypted, billed once, require confirmation a
   const proof=id=>f.store.decryptSiteChangePayload(f.rows.get(id)).blockProof;
   assert.deepEqual(proof(change.id),{operation:up,reverse:false});
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,49);
+  assert.equal(f.state.remaining,45);
   assert.deepEqual(f.writes,[]);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
@@ -176,7 +177,7 @@ test('AI structural proposals are encrypted, billed once, require confirmation a
   assert.equal(restored.document.content.raw,originalOrder);
   assert.deepEqual(proof(restored.change.id),{operation:up,reverse:true});
   assert.deepEqual(f.writes,[movedOrder,originalOrder]);
-  assert.equal(f.state.remaining,49);
+  assert.equal(f.state.remaining,45);
 });
 
 test('a different AI action or stale block request never incurs a charge or writes to WordPress',async()=>{
@@ -239,7 +240,7 @@ test('a Gutenberg operation cannot smuggle a second edit, a reverse proof, a dif
   assert.deepEqual(f.writes,[]);
 });
 
-test('collaborators submitting the same revision concurrently share one credit, model call and recoverable proposal',async t=>{
+test('collaborators submitting the same revision concurrently share one charge, model call and recoverable proposal',async t=>{
   const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
   t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
   const f=fixture(), started=Promise.withResolvers(), finish=Promise.withResolvers();
@@ -251,7 +252,7 @@ test('collaborators submitting the same revision concurrently share one credit, 
   finally { finish.resolve(); }
   const {change}=await first;
   assert.equal((await f.propose()).change.id,change.id);
-  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
   assert.equal(f.rows.size,1);assert.deepEqual(f.writes,[]);
 });
 
@@ -264,7 +265,7 @@ test('exhaustion refuses the WordPress provider while manual proposal creation r
   assert.equal(saved.change.patch.title,'Un titre manuel');assert.equal(f.state.models,0);assert.equal(f.rows.size,1);
 });
 
-test('a definitive refusal releases the credit, while a lost provider reply retains its reservation and never dispatches twice',async()=>{
+test('a definitive refusal releases the credits, while a lost provider reply retains its reservation and never dispatches twice',async()=>{
   for(const [outcome,code] of [['clarify','SITE_WORDPRESS_REQUEST_UNCLEAR'],['unsupported','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],['unchanged','SITE_NOTHING_TO_APPLY']]){
     const f=fixture();f.state.answer={outcome,alignment:null,summary:'Une précision est nécessaire.',patch:empty};
     assert.equal((await f.propose()).error,code);
@@ -273,10 +274,10 @@ test('a definitive refusal releases the credit, while a lost provider reply reta
   const f=fixture();f.state.onModel=()=>{throw Error('response lost after dispatch');};
   assert.equal((await f.propose()).error,'SITE_AI_UNAVAILABLE');
   assert.equal((await f.propose()).error,'SITE_CHANGE_STATE_CONFLICT');
-  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
 });
 
-test('a proved browser cancellation before dispatch releases the credit; a lost browser after dispatch can recover the same stored proposal',async t=>{
+test('a proved browser cancellation before dispatch releases the credits; a lost browser after dispatch can recover the same stored proposal',async t=>{
   const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
   t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
   const early=fixture(),earlyBrowser=new AbortController();early.state.browserSignal=earlyBrowser.signal;early.state.onReserve=()=>earlyBrowser.abort();
@@ -284,7 +285,7 @@ test('a proved browser cancellation before dispatch releases the credit; a lost 
   const late=fixture(),lateBrowser=new AbortController();late.state.browserSignal=lateBrowser.signal;late.state.onModel=()=>lateBrowser.abort();
   const accepted=await late.propose();late.state.browserSignal=undefined;
   assert.ok(accepted.change);assert.equal((await late.propose()).change.id,accepted.change.id);
-  assert.equal(late.state.remaining,49);assert.equal(late.state.models,1);assert.equal(late.writes.length,0);
+  assert.equal(late.state.remaining,45);assert.equal(late.state.models,1);assert.equal(late.writes.length,0);
 });
 
 test('the typed adapter supports legacy blocks, a modern block with a width, and native headings inside groups',()=>{
@@ -347,7 +348,7 @@ test('a failed preflight reuses the saved edit and its credit, checks the new ve
   assert.deepEqual(f.writes,[]);
   assert.equal((await apply(saved.version)).change.status,'applied');
   await apply(saved.version);
-  assert.deepEqual(f.writes,[after]);assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+  assert.deepEqual(f.writes,[after]);assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
 });
 
 test('a provider filter that strips the class in rendered HTML prevents verification even when the saved source matches',async t=>{
@@ -378,10 +379,13 @@ test('SEO uses the current audit, requires user review and posts only the verifi
   assert.equal(f.state.prompt.pageSignals.links.internal,1);
   assert.equal(change.status,'proposed');
   assert.deepEqual(change.patch,{content:improved});
-  assert.equal((await f.propose({instruction,objective:'seo'})).change.id,change.id);
+  const replay=await f.propose({instruction,objective:'seo'});
+  assert.equal(replay.change.id,change.id);
+  assert.equal(replay.replayed,true);
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,49);
+  assert.equal(f.state.remaining,30);
   assert.notEqual((await f.propose({instruction})).change.id,change.id);
+  assert.equal(f.state.remaining,25);
   assert.deepEqual(f.writes,[]);
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1,confirmPublished:false}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
   assert.deepEqual(f.writes,[]);
@@ -405,6 +409,11 @@ test('SEO never changes prices, links, layout or plugin settings, and releases u
   const f=fixture();
   assert.equal((await f.propose({mode:'manual',objective:'seo'})).error,'SITE_INVALID_REQUEST');
   assert.equal((await f.propose({objective:'theme'})).error,'SITE_INVALID_REQUEST');
+  assert.equal((await f.propose({objective:'seo',cost:5})).error,'SITE_INVALID_REQUEST');
+  assert.equal((await f.propose({instruction:'[SEO:title] Améliore le titre'})).error,'SITE_INVALID_REQUEST');
+  f.state.remaining=19;
+  assert.equal((await f.propose({objective:'seo',instruction:'[SEO:title] Améliore le titre'})).error,'SITE_AI_EDITS_EXHAUSTED');
+  assert.equal(f.state.remaining,19);
   assert.equal(f.state.models,0);
 });
 

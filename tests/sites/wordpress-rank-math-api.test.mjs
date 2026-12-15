@@ -28,7 +28,7 @@ async function fixture(options={}){
   './access':access,'@/lib/sites/access':access,'./wordpress':wordpress,'@/lib/sites/wordpress':wordpress,
   '@/lib/sites/workspaceAccess':{resolveWorkspaceConnection:async()=>context,workspaceTarget:b=>b,siteContentId:v=>v,siteContentKind:v=>v,siteRevision:v=>v,
    revalidateWorkspaceContext:async()=>{},workspaceError:e=>Response.json({code:e.code},{status:e.status??409})},
-  '@/lib/sites/siteEditAllowance':{siteEditOperation:async(a,k,h,operation)=>{credits.push(operation);return {claimed:true,state:'reserved'};}},
+  '@/lib/sites/siteEditAllowance':{siteEditOperation:async(a,k,h,operation,cost)=>{assert.equal(cost,20);credits.push(operation);return {claimed:true,state:'reserved'};}},
   '@/lib/sites/siteWordPressStorage':{siteWordPressTable:()=>table},
   './siteImprovementAi':{loadWordPressAiProfile:async()=>({preferences:{engine:'local'}})},
   '@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({})},

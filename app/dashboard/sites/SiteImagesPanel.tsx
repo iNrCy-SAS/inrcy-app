@@ -4,15 +4,18 @@ import { useTranslations } from "next-intl";
 import type { SiteGeneratedImage, SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { SiteImageLibraryResult, SiteImagePreparationResult, SiteImageSlot } from "@/lib/sites/imageContracts";
 import { SITE_CREATE_MEDIA_IMAGES_LIMIT, SITE_IMAGE_GALLERY_LIMIT, suggestedSiteImageAlt } from "@/lib/sites/siteImagePolicy";
+import { SITE_EDIT_CREDITS } from "@/lib/sites/siteCreditPricing";
+import type { SiteUsageProps } from "./siteUsage";
 import { fetchSiteImageLibrary, generateSiteImageClient, parseSiteImagePreparation, prepareSiteImageClient,
   promoteSiteGalleryImage, removeSiteImage, replaceSiteImage, selectSiteImageClient, siteImagePendingKey, SiteImagesRequestError, uploadSiteImageClient } from "./siteImagesClient";
 import css from "./SiteImagesPanel.module.css";
 import WordPressDictation from "./WordPressDictation";
 
-export type SiteImagesPanelProps = { accountId: string; project: SiteGeneratedProject; enabled: boolean; unlimited?: boolean; onClose: () => void;
+export type SiteImagesPanelProps = { accountId: string; project: SiteGeneratedProject; enabled: boolean; unlimited?: boolean; aiEdits?: SiteUsageProps["aiEdits"]; onClose: () => void;
   onProjectChange: (project: SiteGeneratedProject) => void; onBusyChange: (busy: boolean) => void };
 type Pending = { preparation: SiteImagePreparationResult; slot: SiteImageSlot; generatedAt: string; imageId?: string };
-export default function SiteImagesPanel({ accountId, project, enabled, unlimited = false, onClose, onProjectChange, onBusyChange }: SiteImagesPanelProps) {
+export default function SiteImagesPanel({ accountId, project, enabled, aiEdits, unlimited = aiEdits?.unlimited === true, onClose, onProjectChange, onBusyChange }: SiteImagesPanelProps) {
+  const studio = aiEdits?.wallet === "studio";
   const t = useTranslations("dashboard.siteWorkspace"), headingId = useId(), inputId = useId();
   const [tab, setTab] = useState<"photos" | "ai">("photos"), [slot, setSlot] = useState<SiteImageSlot>("hero");
   const [processing, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
@@ -46,8 +49,9 @@ export default function SiteImagesPanel({ accountId, project, enabled, unlimited
   const savePending = (value: Pending | null) => { setPending(value); try { if (value) localStorage.setItem(pendingKey, JSON.stringify(value)); else localStorage.removeItem(pendingKey); } catch { /* Server idempotency still owns this mounted attempt. */ } };
   const messageFor = (cause: unknown) => {
     const code = cause instanceof SiteImagesRequestError ? cause.code : "SITE_IMAGE_UNAVAILABLE";
-    if (code === "SITE_AI_EDITS_EXHAUSTED") return unlimited ? "imagesError" : "siteEditsExhausted";
-    if (/QUOTA_REACHED|quota_exceeded|insufficient.*credit/iu.test(code)) return "imagesErrorCredits";
+    if (code === "SITE_AI_EDITS_EXHAUSTED") return unlimited ? "imagesError" : studio ? "studioInsufficient" : "siteEditsExhausted";
+    if (code === "SITE_IMAGE_QUOTE_CHANGED") return "mediaCollectionPriceChanged";
+    if (/QUOTA_REACHED|quota_exceeded|insufficient.*credit/iu.test(code)) return studio && !unlimited ? "studioInsufficient" : "imagesErrorCredits";
     if (/TOO_LARGE/iu.test(code)) return "imagesErrorSize";
     if (/INVALID_FILE/iu.test(code)) return "imagesErrorFormat";
     if (/ACCOUNT_CHANGED/iu.test(code)) return "imagesErrorAccount";
@@ -95,6 +99,9 @@ export default function SiteImagesPanel({ accountId, project, enabled, unlimited
   const quote = pending?.preparation.quote;
   const freeEdit = quote?.funding === "edits" && (quote.unlimited === true || unlimited);
   const recoveryOnly = unlimited && pending && !quote?.funding;
+  const studioImage = studio && !unlimited && !freeEdit && (!quote || quote.funding === "edits");
+  const insufficient = studioImage && !pending && aiEdits.remaining < SITE_EDIT_CREDITS;
+  const priceChanged = studioImage && quote && !pending?.imageId && quote.credits !== SITE_EDIT_CREDITS;
   const photo = (image: SiteGeneratedImage, main = false) => <figure key={image.id} className={main ? css.heroPhoto : css.galleryPhoto}>
     <img src={image.url} alt={image.alt} width={image.width} height={image.height} />
     <figcaption><span>{image.source === "ai" ? t("imagesSourceAi") : t("imagesSourceUpload")}</span><button type="button" onClick={() => remove(image)} disabled={!canAct} aria-label={t("imagesRemoveNamed", { name: image.alt })}>×</button></figcaption>
@@ -119,7 +126,26 @@ export default function SiteImagesPanel({ accountId, project, enabled, unlimited
                 <WordPressDictation key={identity} value={direction} maxLength={400} onChange={setDirection}
                   disabled={!canAct || Boolean(pending)} onBusyChange={setDictating} />
               </div>
-            </div><p className={css.hint}>{t("imagesAiHint")}</p><div className={css.actions}>{pending ? <><button type="button" className={css.primary} onClick={generate} disabled={!canAct || pending.slot === "gallery" && gallery.length >= SITE_IMAGE_GALLERY_LIMIT || !description.trim()}>{t(pending.imageId ? "imagesFinish" : recoveryOnly ? "generationRecoveryResume" : freeEdit ? "imagesCreateAi" : pending.preparation.quote.funding === "edits" ? "siteImageEditAction" : "imagesGenerate", { credits: pending.preparation.quote.credits })}</button><button type="button" onClick={() => savePending(null)} disabled={!canAct}>{t("imagesNewIdea")}</button></> : <button type="button" className={css.primary} onClick={prepare} disabled={!canAct || galleryFull || !description.trim()}>{t(unlimited ? "siteImagePrepare" : "imagesPrepare")}</button>}</div>{pending && !recoveryOnly && <p className={css.hint}>{freeEdit ? t("siteCreditsUnlimited") : pending.preparation.quote.funding ? t("siteImageEditCost") : t("imagesCreditQuote", { credits: pending.preparation.quote.credits, remaining: pending.preparation.quote.remaining ?? 0 })}</p>}</>}
+            </div>
+            <p className={css.hint}>{t("imagesAiHint")}</p>
+            <div className={css.actions}>
+              {pending ? <>
+                <button type="button" className={css.primary} onClick={generate}
+                  disabled={!canAct || priceChanged || pending.slot === "gallery" && gallery.length >= SITE_IMAGE_GALLERY_LIMIT || !description.trim()}>
+                  {pending.imageId ? t("imagesFinish") : recoveryOnly ? t("generationRecoveryResume")
+                    : freeEdit || studioImage || quote?.funding === "included" ? t("imagesCreateAi")
+                    : quote?.funding === "edits" ? t("siteImageEditAction") : t("imagesGenerate", { credits: pending.preparation.quote.credits })}
+                </button>
+                <button type="button" onClick={() => savePending(null)} disabled={!canAct}>{t("imagesNewIdea")}</button>
+              </> : <button type="button" className={css.primary} onClick={prepare}
+                disabled={!canAct || insufficient || galleryFull || !description.trim()}>{t(unlimited || studio ? "siteImagePrepare" : "imagesPrepare")}</button>}
+            </div>
+            {studioImage && !pending?.imageId ? <p className={css.hint} role="status">
+              {t("studioCost",{cost:SITE_EDIT_CREDITS})} · {t("studioBalance",{remaining:aiEdits.remaining})}
+              {priceChanged ? <> · {t("mediaCollectionPriceChanged")}</> : insufficient ? <> · {t("studioInsufficient")}</> : null}
+            </p> : quote && !recoveryOnly && !pending?.imageId && <p className={css.hint}>{freeEdit ? t("siteCreditsUnlimited")
+              : quote.funding === "included" ? t("siteCollectionIncluded",{count:1})
+              : quote.funding ? t("siteImageEditCost") : t("imagesCreditQuote", { credits: quote.credits, remaining: quote.remaining ?? 0 })}</p>}</>}
       </div>
       <div className={css.feedback} role="status" aria-live="polite">{processing ? <span className={css.busy}><span aria-hidden="true" />{t("imagesWorking")}</span> : error ? <span className={css.error}>{t(error)}</span> : galleryFull ? t("imagesCollectionGalleryFull", { max: SITE_IMAGE_GALLERY_LIMIT }) : notice ? t(notice) : t("imagesDurable")}</div>
     </div><aside className={css.selection} aria-label={t("imagesSelected")}><div className={css.selectionTitle}><h3>{t("imagesSelected")}</h3><span>{(hero ? 1 : 0) + gallery.length}/{SITE_CREATE_MEDIA_IMAGES_LIMIT}</span></div>{hero ? photo(hero, true) : <div className={css.emptyHero}><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="3" y="3" width="58" height="42" rx="8" /><circle cx="45" cy="15" r="5" /><path d="m9 37 15-17 12 13 8-8 12 12" /></svg><span>{t("imagesHeroEmpty")}</span></div>}<div className={css.gallery}>{gallery.map(image => photo(image))}{!gallery.length && <p>{t("imagesCollectionGalleryEmpty", { max: SITE_IMAGE_GALLERY_LIMIT })}</p>}</div></aside></div>

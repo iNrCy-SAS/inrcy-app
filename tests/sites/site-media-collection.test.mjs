@@ -44,7 +44,7 @@ function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
  const prepare=async(account,p,slot,direction,_signal,requestId,index,funding,printVersion)=>{
   assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p,printVersion,index]);
-  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
+  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?(options.studio?5:1):internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
   const prompt=options.prompt?options.prompt(p,slot,direction,printVersion?index:undefined,printVersion):'Approved image brief';
   return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:prompt,useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
@@ -250,6 +250,23 @@ test('3 to 8 page collections have 10 to 30 images and exact credits after chose
  const{client}=fixture();assert.equal(client.siteCreationImageCredits(),5);
  for(let pages=3;pages<=8;pages++){const target=pages*4-2,empty=client.siteCreationMediaPlan(pages,selection());assert.equal(empty.targetCount,target);assert.equal(empty.imageCount,target);assert.equal(empty.totalCredits,target*5);const chosen=client.siteCreationMediaPlan(pages,selection([asset(1,'upload'),asset(2,'upload')]));assert.equal(chosen.totalCredits,(target-2)*5);assert.equal(client.siteCreationMediaPlan(pages,selection([],false)).totalCredits,0);}
  assert.equal(client.siteCreationMediaPlan(8,selection(Array.from({length:40},(_,i)=>asset(i+1,'upload')))).imageCount,0);
+});
+test('Studio photo edits persist the five-credit quote and resume only at the accepted price',async()=>{
+ const f=fixture({studio:true,loseGenerationAck:1}),p=validProject(4),chosen=selection();
+ const run=(pending,studio=true)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,
+  signal:AbortSignal.timeout(10000),persistPending:f.persist,pending,photoFunding:'edits',studio});
+ await assert.rejects(run(),/acknowledgment lost/);
+ const saved=structuredClone(f.current),original=saved.preparation.request.requestId;
+ assert.equal(saved.unitCredits,5);assert.equal(saved.preparation.quote.credits,5);
+ assert.ok(real.parseSiteImagePreparation(saved.preparation,ACCOUNT));
+ assert.equal(real.parseSiteImagePreparation({...saved.preparation,quote:{...saved.preparation.quote,credits:3}},ACCOUNT),null);
+ const before=f.events.length;
+ await assert.rejects(run(saved,false),e=>e.code==='SITE_IMAGE_QUOTE_CHANGED');
+ assert.equal(f.events.length,before);
+ await run(saved);
+ assert.equal(f.current.completed.length,14);
+ assert.equal(f.supplier.get(original),1);
+ assert.ok(f.checkpoints.every(cp=>!cp||cp.unitCredits===5));
 });
 test('a partially spent collection resumes the same paid request, then uses verified free quotes, and never raises a free price',async()=>{
  const options={loseGenerationAck:2},f=fixture(options),p=validProject(4),chosen=selection();

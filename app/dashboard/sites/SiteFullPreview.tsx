@@ -20,6 +20,7 @@ import SiteBlockPhotoPicker, {type BlockPhotoChoice,type ReadBlockLibrary} from 
 import type { SiteLegalProfile } from "@/lib/sites/siteLegalProfile";
 import css from "./SiteFullPreview.module.css";
 import GeneratedSiteSeo from "./GeneratedSiteSeo";
+import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { generatedSiteSeoCopy } from "./generatedSiteSeoCopy";
 
 type Props = Pick<SiteUsageProps,"aiEdits"> & { comparison?:{ alternate: SiteGeneratedProject; restored:boolean; onRestore:()=>Promise<boolean> }; initialEditing?:boolean; initialSeo?:boolean; onManualSave?: (source:SiteGeneratedProject,target:SiteBlockTarget,fields:Pick<SiteGeneratedSection,"title"|"body"|"items"|"cta">)=>Promise<boolean>; onManualProject?: (source:SiteGeneratedProject,next:SiteGeneratedProject)=>Promise<boolean>; onBlockPhoto?: (source:SiteGeneratedProject,target:SiteBlockTarget,choice:BlockPhotoChoice)=>Promise<boolean>;readBlockLibrary?:ReadBlockLibrary;onSaveLegal?: (profile: SiteLegalProfile) => Promise<boolean>; canSelectDomain?:boolean;canManageDomains?:boolean;canPublishTechnical?:boolean; accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;
@@ -27,6 +28,22 @@ type Props = Pick<SiteUsageProps,"aiEdits"> & { comparison?:{ alternate: SiteGen
   onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<boolean | void>;onChooseDomain:()=>void;onPublish:(refreshPublicationId?:string)=>void };
 export default function SiteFullPreview({comparison,initialEditing=false,initialSeo=false,aiEdits,onManualSave,onManualProject,onBlockPhoto,readBlockLibrary,onSaveLegal,canManageDomains=true,canSelectDomain=canManageDomains,canPublishTechnical=true,accountId,project,busy:working,domain:selectedDomain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,verifiedPublicUrl=null,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
  const [folded,setFolded]=useState(false),[dictating,setDictating]=useState(false);
+ const [moreOpen,setMoreOpen]=useState(false);
+ const [optionsOpen,setOptionsOpen]=useState(false);
+ const morePanel=useRef<HTMLDivElement>(null),moreButton=useRef<HTMLButtonElement>(null),optionsButton=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+   if(!moreOpen)return;
+   const outside=(event:PointerEvent)=>{
+     if(!morePanel.current?.contains(event.target as Node))setMoreOpen(false);
+   };
+   document.addEventListener("pointerdown",outside,true);
+   return()=>document.removeEventListener("pointerdown",outside,true);
+ },[moreOpen]);
+ const dismissTools=()=>{
+   if(moreOpen){setMoreOpen(false);moreButton.current?.focus();return true;}
+   if(optionsOpen){setOptionsOpen(false);optionsButton.current?.focus();return true;}
+   return false;
+ };
  const busy=working||dictating;
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(initialEditing),[instruction,setInstruction]=useState("");
  const seoCopy=generatedSiteSeoCopy(useLocale()),[seoOpen,setSeoOpen]=useState(initialSeo);
@@ -45,7 +62,10 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  const collapsed=Boolean(comparison && !manual && (comparing || expandedEdit!==project));
  const visibleProject=comparing && comparison ? comparison.alternate : project;
  const unlimited=aiEdits?.unlimited===true;
- const noEdits=!unlimited && aiEdits?.remaining===0;
+ const studio=aiEdits?.wallet==="studio";
+ const seoPrice=studio ? SITE_SEO_CREDITS : 1;
+ const canAffordSeo=Boolean(aiEdits && (unlimited || aiEdits.remaining>=seoPrice));
+ const recharge=<a href="/dashboard/boutique/recharges" target="_blank" rel="noopener noreferrer" style={{display:"inline-block",color:"#c8cdff",textDecoration:"underline",textUnderlineOffset:"3px"}}>{t("studioRecharge")} ↗</a>;
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
  const [profiles,setProfiles]=useState<{accountId:string;projectId:string;links:SiteSocialLink[];refreshPublicationId:string|null}|null>(null);
  const [scope,setScope]=useState(initialEditing && onManualSave ? project.pages[0].id+":0" : project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>(initialEditing && onManualSave ? "text" : "auto");
@@ -71,6 +91,9 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  const photoChoice=directPhotos && selectedPhoto?.project===project && selectedPhoto.scope===scope ? selectedPhoto.choice : null;
  const selectedElement = selectedBlock ? `#inrcy-section-${selectedBlock.pageId}-${selectedBlock.sectionIndex + 1}` : headerSelected ? ".inrcy-site-header" : footerSelected ? ".inrcy-site-footer" : newsSelected ? ".inrcy-site-news" : null;
  const [refinementMode,setRefinementMode]=useState<SiteRefinementMode>("auto");
+ const seoRequest=!selectedBlock&&!surfaceSelected&&!newsSelected&&refinementMode==="seo";
+ const editPrice=studio ? (seoRequest ? SITE_SEO_CREDITS : SITE_EDIT_CREDITS) : 1;
+ const noEdits=!unlimited && aiEdits!=null && aiEdits.remaining<editPrice;
  const [blockHasAction,setBlockHasAction]=useState(false);
  const [feedback,setFeedback]=useState<{key:string;status:"working"|"verified"}|null>(null);
  const submitting=useRef(false);
@@ -114,6 +137,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  };
  const panel=useRef<HTMLDivElement>(null),content=useRef<HTMLDivElement>(null),close=useRef<HTMLButtonElement>(null),edit=useRef<HTMLTextAreaElement>(null),modify=useRef<HTMLButtonElement>(null),wasEditing=useRef(false),previousPage=useRef(pageId);
  const openEditor=()=>{
+   setMoreOpen(false);setOptionsOpen(false);
    setFolded(false);
    setSeoOpen(false);
    if(!editing && onManualSave){
@@ -124,6 +148,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
    setEditing(value=>!value);
  };
  const switchMethod=(next:"manual"|"ai")=>{
+   setOptionsOpen(false);
    if(busy)return;setFolded(false);if(next===method)return;
    setMethod(next);setFeedback(null);setInstruction("");
    if(next==="manual" && scope==="site")setScope(blockScopes.find(item=>item.pageId===pageId)?.value ?? "");
@@ -197,16 +222,16 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  useEffect(()=>{
   const outsideKey=(event:globalThis.KeyboardEvent)=>{
    if(panel.current?.contains(event.target as Node)||event.defaultPrevented)return;
-   if(event.key==="Escape"&&!busy){event.preventDefault();if(seoOpen)setSeoOpen(false);else if(editing){setAlternate(null);setEditing(false);modify.current?.focus({preventScroll:true});}else onClose();}
+   if(event.key==="Escape"&&!busy){event.preventDefault();if(dismissTools())return;if(seoOpen)setSeoOpen(false);else if(editing){setAlternate(null);setEditing(false);modify.current?.focus({preventScroll:true});}else onClose();}
    else if(event.key==="Tab"){event.preventDefault();close.current?.focus({preventScroll:true});}
   };
   document.addEventListener("keydown",outsideKey);
   return()=>document.removeEventListener("keydown",outsideKey);
- },[busy,editing,onClose,seoOpen]);
+ });
  const closeMenu=()=>{content.current?.querySelectorAll('details[data-site-menu][open]').forEach(menu=>menu.removeAttribute("open"));};
- const dismissEditing=()=>{setAlternate(null);setEditing(false);setFeedback(null);modify.current?.focus({preventScroll:true});};
+ const dismissEditing=()=>{setOptionsOpen(false);setAlternate(null);setEditing(false);setFeedback(null);modify.current?.focus({preventScroll:true});};
  const navigate=(id:SiteGeneratedPageId)=>{closeMenu();setPageId(id);content.current?.scrollTo({top:0,behavior:"instant"});};
- const keys=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy){event.preventDefault();if(seoOpen){setSeoOpen(false);return;}const menu=content.current?.querySelector<HTMLDetailsElement>('details[data-site-menu][open]');if(menu){closeMenu();menu.querySelector<HTMLElement>("summary")?.focus();return;}if(editing)dismissEditing();else onClose();}if(event.key!=="Tab")return;const nodes=[...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],summary,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[])].filter(item=>item.offsetParent!==null&&!item.closest("[inert]"));if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};
+ const keys=(event:KeyboardEvent)=>{if(event.target instanceof Element && event.target.closest("dialog[open]"))return;if(event.key==="Escape"&&!busy){event.preventDefault();if(dismissTools())return;if(seoOpen){setSeoOpen(false);return;}const menu=content.current?.querySelector<HTMLDetailsElement>('details[data-site-menu][open]');if(menu){closeMenu();menu.querySelector<HTMLElement>("summary")?.focus();return;}if(editing)dismissEditing();else onClose();}if(event.key!=="Tab")return;const nodes=[...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],summary,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[])].filter(item=>item.offsetParent!==null&&!item.closest("[inert]"));if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};
  useLayoutEffect(() => {
    const container=content.current;
    if(!container)return;
@@ -252,12 +277,41 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  const includedUrl=!refreshPublicationId&&technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
  const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?(verifiedPublicUrl || technicalUrl):null;
  return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-panel={editing&&canRefine ? (manual?folded?"folded":"right":"bottom"):"closed"} data-editing={editing && canRefine || undefined} data-recovered={Boolean(recoveredUrl)} onKeyDown={keys}>
-  <header ref={seoToolbar} className={css.toolbar}><button ref={close} className={css.back} onClick={()=>seoOpen?setSeoOpen(false):onClose()} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div inert={comparing}>{onSaveLegal && accountId && modern && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}{canRefine?<button type="button" aria-pressed={seoOpen} disabled={busy||!canContinue} onClick={()=>{setEditing(false);setAlternate(null);setSeoOpen(value=>!value);}}>{seoCopy.title}</button>:null}{canRefine?<button ref={modify} onClick={openEditor} aria-pressed={editing} disabled={busy||!canContinue}>{t(onManualSave?"siteDraftEdit":"quickModify")}</button>:null}{canSelectDomain&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{!canManageDomains&&selectedDomain?selectedDomain:t("domainOpen")}</button>:null}{!canPublishTechnical&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!domainLaunch?.live&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={()=>onPublish(refreshPublicationId ?? undefined)}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
+  <header ref={seoToolbar} className={css.toolbar}>
+    <button ref={close} className={css.back} onClick={()=>seoOpen?setSeoOpen(false):onClose()} disabled={busy} aria-label={t("generationBack")}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      <span>{t("generationBack")}</span>
+    </button>
+    <span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span>
+    <div inert={comparing} className={css.actions}>
+      {canRefine && <button type="button" ref={modify} className={css.modify} onClick={openEditor} aria-pressed={editing} disabled={busy||!canContinue} aria-label={t(onManualSave?"siteDraftEdit":"quickModify")}>
+        <span>{t(onManualSave?"siteDraftEdit":"quickModify")}</span>
+        <span className={css.shortEdit} aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/></svg>{t("previewModify")}</span>
+      </button>}
+      {liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!domainLaunch?.live&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={()=>onPublish(refreshPublicationId ?? undefined)}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}
+      {(canRefine || (onSaveLegal && accountId && modern) || (canSelectDomain&&!liveUrl&&domainLaunch?.status!=="needs_registration") || (!canPublishTechnical&&!liveUrl&&!includedUrl) || domain) &&
+        <div ref={morePanel} className={css.morePanel} data-open={moreOpen} onBlur={event=>{
+          if(event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget))setMoreOpen(false);
+        }}>
+          <button type="button" ref={moreButton} className={css.moreButton} data-site-more aria-label={t("previewMore")} aria-expanded={moreOpen} aria-controls="site-preview-tools" onClick={()=>setMoreOpen(open=>!open)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+          </button>
+          <div className={css.moreList} id="site-preview-tools" role="group" aria-label={t("previewMore")}>
+            {domain && <small className={css.menuDomain}>{domain}</small>}
+            {canRefine?<button type="button" aria-pressed={seoOpen} disabled={busy||!canContinue} onClick={()=>{setMoreOpen(false);setEditing(false);setAlternate(null);setSeoOpen(value=>!value);}}>{seoCopy.title}</button>:null}
+            {canSelectDomain&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={()=>{setMoreOpen(false);onChooseDomain();}}>{!canManageDomains&&selectedDomain?selectedDomain:t("domainOpen")}</button>:null}
+            {onSaveLegal && accountId && modern && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}
+            {!canPublishTechnical&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}
+          </div>
+        </div>}
+    </div>
+  </header>
   {recoveredUrl?<aside className={css.recovery} role="status"><div><strong>{t(domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p></div><a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a></aside>:null}
   <style>{websiteStyles}</style>
   {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}
   {/* Only the validated, escaping application renderer can supply this HTML. */}
   <div ref={content} className={css.website} inert={seoOpen} aria-busy={busy} data-pick-block={editing && !collapsed && blockScopes.length>0 || undefined} onClick={event=>{
+    setOptionsOpen(false);
     if (!(event.target instanceof Element)) return;
     if(comparing){if(event.target.closest("a"))event.preventDefault();return;}
     const button=event.target.closest<HTMLButtonElement>("[data-preview-edit]");
@@ -292,7 +346,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
     if(chosen){chooseScope(chosen.value);setBlockPart(!manual && modern ? "auto" : "text");}
   }} dangerouslySetInnerHTML={websiteContent}/>
   {editing && canRefine && manual && <button type="button" className={css.foldTab} aria-label={t(folded?"wpExpand":"wpCollapse")} title={t(folded?"wpExpand":"wpCollapse")} aria-expanded={!folded} onClick={()=>setFolded(v=>!v)}>{folded?"‹":"›"}</button>}
-  {editing&&canRefine?<form hidden={manual && folded} className={css.editPanel} aria-label={t("quickModify")} onChange={()=>{setRestoredVersion(null);setFeedback(null);}} onSubmit={event=>{
+  {editing&&canRefine?<form hidden={manual && folded} className={css.editPanel} data-options={optionsOpen} data-collapsed={collapsed} aria-label={t("quickModify")} onChange={()=>{setRestoredVersion(null);setFeedback(null);}} onSubmit={event=>{
     event.preventDefault();
     void submitRefinement();
   }}>
@@ -321,11 +375,21 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
       </div>}
     </div>}
     {!collapsed && <>
+    {!manual && <button type="button" ref={optionsButton} data-site-options className={css.optionsToggle}
+      disabled={busy} aria-expanded={optionsOpen} aria-label={t("previewOptions")} onClick={()=>setOptionsOpen(value=>!value)}>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+        <path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>
+      </svg>
+      <span>{optionsOpen?t("previewOptions"):selectedBlock ? selectedBlock.title : t(headerSelected?"blockHeaderLabel":footerSelected?"blockFooterLabel":newsSelected?"blockNewsLabel":scope==="site"?"blockScopeGlobal":"blockScopeChoose")}</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>}
     {onManualSave && <div className={css.editMethods}>
       <button type="button" aria-pressed={manual} disabled={busy} onClick={()=>switchMethod("manual")}>{t("siteEditManual")}</button>
       {!manual && <button type="button" aria-pressed="true" disabled={busy} onClick={()=>switchMethod("ai")}>{t("siteEditAi")}</button>}
     </div>}
-    {!manual && aiEdits && <p className={css.creditStatus} role="status">{unlimited ? t("siteCreditsUnlimited") : <>{t("siteEditsRemaining",{remaining:aiEdits.remaining,total:aiEdits.limit})} · {t(noEdits ? "siteEditsExhausted" : "siteEditCreditCost")}</>}</p>}
+    {!manual && aiEdits && <p className={css.creditStatus} role="status">{unlimited ? t("siteCreditsUnlimited") : studio ?
+      <>{t("studioCost",{cost:editPrice})} · {t("studioBalance",{remaining:aiEdits.remaining})}{noEdits && <> <span>{recharge}</span></>}</>
+      : <>{t("siteEditsRemaining",{remaining:aiEdits.remaining,total:aiEdits.limit})} · {t(noEdits ? "siteEditsExhausted" : "siteEditCreditCost")}</>}</p>}
     {blockScopes.length>0?<label className={css.refineMode} htmlFor="quick-site-ai-scope">
       <span>{t("blockScopeLabel")}</span><select id="quick-site-ai-scope" disabled={busy} value={scope} onChange={event=>{
         const value=event.target.value, target=blockScopes.find(item=>item.value===value);
@@ -339,7 +403,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
       <select value={newsPart} disabled={busy} id="quick-site-news-part" onChange={event=>{const part=event.target.value==="title"?"title":"surface";setNewsPart(part);if(part==="title")setInstruction(project.sharedRegions?.news?.title ?? content.current?.querySelector("#inrcy-site-news-title")?.textContent ?? "");}}>
         <option value="surface">{t("blockSurfaceLabel")}</option><option value="title">{t("blockNewsTitle")}</option>
       </select></label>:null}
-    {surfaceSelected?<label className={css.refineMode} htmlFor="quick-site-header-color"><span>{t(headerSelected?"blockHeaderColor":"blockSurfaceLabel")}</span>
+    {surfaceSelected?<label data-site-color className={css.refineMode} htmlFor="quick-site-header-color"><span>{t(headerSelected?"blockHeaderColor":"blockSurfaceLabel")}</span>
       <input id="quick-site-header-color" type="color" value={headerColor} disabled={busy} onChange={event=>setHeaderColor(event.target.value)} />
     </label>:newsSelected?null:selectedBlock?<label className={css.refineMode} htmlFor="quick-site-block-mode">
       <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={modern ? blockPart : "text"} disabled={busy || !modern} onChange={event=>{setBlockPart(event.target.value as SiteBlockTarget["part"]);if(feedback?.status==="verified"||blockPart==="images"||instruction===pickedExample)setInstruction("");}}>
@@ -358,7 +422,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
         <option value="seo">{t("refineModeSeo")}</option>
       </select>
     </label>}
-    {directPhotos && readBlockLibrary ? <SiteBlockPhotoPicker key={scope} photos={photos} busy={busy} choice={photoChoice} readLibrary={readBlockLibrary} onChoose={choice=>{setSelectedPhoto(choice?{project,scope,choice}:null);setInstruction("");setFeedback(null);}}/> : selectedBlock && blockPart === "images" && hasPhotos ? <label className={css.refineMode} htmlFor="quick-site-block-photo">
+    {directPhotos && readBlockLibrary ? <SiteBlockPhotoPicker key={scope} photos={photos} busy={busy} choice={photoChoice} readLibrary={readBlockLibrary} onChoose={choice=>{setSelectedPhoto(choice?{project,scope,choice}:null);setInstruction("");setFeedback(null);}}/> : selectedBlock && blockPart === "images" && hasPhotos ? <label data-site-photo className={css.refineMode} htmlFor="quick-site-block-photo">
       <span>{t("imagesOpen")}</span><select id="quick-site-block-photo" disabled={busy} value="" onChange={event=>{
         if(event.target.value)setInstruction(t("blockPhotoUse",{number:Number(event.target.value)}));
       }}><option value="" disabled>{t("blockImagesHint")}</option>{photos.map((photo,index)=><option key={photo.id} value={index+1}>{index+1}. {photo.alt}</option>)}</select>
@@ -393,8 +457,9 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
           return <button key={example} type="button" aria-controls="quick-site-ai-edit" disabled={busy || value.length>1200}
             onClick={()=>{
               setPickedExample(value===example ? example : null);
+              setOptionsOpen(false);
               setFeedback(null);setRestoredVersion(null);setInstruction(value);
-              edit.current?.focus({preventScroll:true});
+              requestAnimationFrame(()=>edit.current?.focus({preventScroll:true}));
             }}>{example}</button>;
         })}
       </div>}
@@ -410,7 +475,10 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
     {selectedBlock && <span>{selectedBlock.title}</span>}
   </div>}
   {seoOpen&&canRefine&&<GeneratedSiteSeo project={project} initialPageId={pageId} topOffset={seoTop} busy={busy} enabled={canContinue&&canRefine}
-    canGenerate={Boolean(aiEdits)&&(unlimited||!noEdits)} onClose={()=>setSeoOpen(false)} onPageChange={navigate}
+    canGenerate={canAffordSeo}
+    studioCostLabel={studio ? unlimited ? t("siteCreditsUnlimited") : t("studioCost",{cost:seoPrice}) : undefined}
+    studioHint={studio ? unlimited ? t("siteCreditsUnlimited") : t("studioSeoHint",{cost:seoPrice}) : undefined}
+    studioStatus={studio && !unlimited && aiEdits && <>{t("studioBalance",{remaining:aiEdits.remaining})}{!canAffordSeo && <> {recharge}</>}</>} onClose={()=>setSeoOpen(false)} onPageChange={navigate}
     baseUrl={domainLaunch?.live?domainLaunch.publicUrl:verifiedPublicUrl||technicalUrl} indexable={Boolean(domainLaunch?.live&&domainMatchesPreview)}
     onSave={onManualProject} onRefine={onRefine} onEditContent={()=>{chooseScope(blockScopes.find(item=>item.pageId===pageId)?.value??"");setMethod(onManualSave?"manual":"ai");setBlockPart("text");setSeoOpen(false);setEditing(true);}}/>}
  </div>,document.body);

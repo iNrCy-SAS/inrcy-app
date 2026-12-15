@@ -47,3 +47,5 @@ supabase/migrations/20261213232850_premium_social_channels.sql text eol=lf
 supabase/migrations/20261214010002_snapchat_oauth.sql text eol=lf
 supabase/migrations/20261214120001_dailymotion_oauth.sql text eol=lf
 supabase/migrations/20261214224204_site_domain_next_invoice.sql text eol=lf
+supabase/migrations/20261215012000_site_studio_wallet.sql text eol=lf
+supabase/migrations/20261215012100_site_studio_admission.sql text eol=lf

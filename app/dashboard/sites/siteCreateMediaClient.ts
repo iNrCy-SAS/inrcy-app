@@ -1,6 +1,7 @@
 "use client";
 import { quoteAiMediaCredits } from "@/lib/aiMediaCreditsPricing";
 import { siteCreationBudget } from "@/lib/sites/siteCreationBudget";
+import { SITE_EDIT_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { uploadFileToMediaLibrary } from "@/lib/mediaLibraryUploadClient";
 import type { SiteGeneratedImage, SiteGeneratedProject, SiteGeneratedVideo } from "@/lib/sites/generationContracts";
 import type { SiteCreateMediaSelection, SiteCreateMediaContext, SiteMediaLibraryResult } from "@/lib/sites/mediaContracts";
@@ -86,7 +87,7 @@ export function parseSiteMediaEnrichmentPending(value:unknown,accountId:string,p
    ||row.photoFunding!==undefined&&row.photoFunding!=="included"&&row.photoFunding!=="edits"||row.printVersion!==undefined&&!isSiteImagePrintVersion(row.printVersion)
    ||row.photoBrief!==undefined&&row.photoBrief!=="subject-v1"
    ||!Number.isSafeInteger(row.unitCredits)||Number(row.unitCredits)<(row.photoFunding?0:1)||Number(row.unitCredits)>1000
-   ||row.photoFunding==="included"&&row.unitCredits!==0||row.photoFunding==="edits"&&Number(row.unitCredits)>1||!Array.isArray(row.completed)||row.completed.length>30
+   ||row.photoFunding==="included"&&row.unitCredits!==0||row.photoFunding==="edits"&&![0,1,SITE_EDIT_CREDITS].includes(Number(row.unitCredits))||!Array.isArray(row.completed)||row.completed.length>30
    ||row.preparation!==null&&!object(row.preparation)||row.imageId!==undefined&&row.preparation===null)return null;
   let selected:SiteCreateMediaSelection|null=null;try{const signature=JSON.parse(row.selectionSignature);if(Array.isArray(signature)&&signature.length===3)selected=parseSiteCreateMediaSelection({images:signature[0],video:signature[1],useAi:signature[2]},accountId);}catch{return null;}
   if(!selected||!selected.useAi||mediaSelectionSignature(selected)!==row.selectionSignature||selected.images.length>=Number(row.targetCount)
@@ -123,7 +124,7 @@ export async function uploadSiteCreateMedia(accountId:string,file:File,descripti
 }
 export async function enrichSiteProjectMedia(args:{accountId:string;project:SiteGeneratedProject;selection:SiteCreateMediaSelection;signal:AbortSignal;
  onStage?:(stage:"images"|"image_generation"|"image_selection")=>void;persistPending?:(pending:SiteMediaEnrichmentPending|null)=>void;
- pending?:SiteMediaEnrichmentPending|null;expectedImageCredits?:number;policy?:SiteCreationMediaPolicy|null;photoFunding?:"included"|"edits";unlimited?:boolean}):Promise<SiteGeneratedProject>{
+ pending?:SiteMediaEnrichmentPending|null;expectedImageCredits?:number;policy?:SiteCreationMediaPolicy|null;photoFunding?:"included"|"edits";unlimited?:boolean;studio?:boolean}):Promise<SiteGeneratedProject>{
  const selection=parseSiteCreateMediaSelection(args.selection,args.accountId);if(!selection)failure(null);
  args.signal.throwIfAborted();args.onStage?.("images");
  let images=selection.images;
@@ -158,11 +159,11 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
   if(saved||plan.imageCount){
    if(!args.persistPending)throw new SiteImagesRequestError("SITE_CREATE_STORAGE_UNAVAILABLE");
    const funding=saved?saved.photoFunding:args.photoFunding;
-   const unitCredits=funding==="included" || funding==="edits" && args.unlimited===true ? 0 : funding==="edits" ? 1 : plan.unitCredits;
+   const unitCredits=funding==="included" || funding==="edits" && args.unlimited===true ? 0 : funding==="edits" ? (args.studio ? SITE_EDIT_CREDITS : 1) : plan.unitCredits;
    let pending:SiteMediaCollectionPending=saved??{version:2,accountId:args.accountId,projectId:args.project.id,generatedAt:args.project.generatedAt,
     selectionSignature:signature,targetCount:plan.targetCount,unitCredits,...(funding?{photoFunding:funding}:{}),...(policy?.placement==="manual"&&policy.printVersion?{printVersion:policy.printVersion}:{}),
     ...(policy?.placement==="manual"&&policy.photoBrief?{photoBrief:policy.photoBrief}:{}),completed:[],preparation:null,brandLoaded:true,brandLogo:logo??null};
-   const loweringEditPrice = funding === "edits" && args.unlimited === true && pending.unitCredits === 1;
+   const loweringEditPrice = funding === "edits" && args.unlimited === true && pending.unitCredits > 0;
    if(pending.unitCredits!==unitCredits && !loweringEditPrice || !funding&&args.expectedImageCredits!==undefined&&args.expectedImageCredits!==pending.unitCredits)throw new SiteImagesRequestError("SITE_IMAGE_QUOTE_CHANGED");
    images=[...selection.images,...pending.completed];
    while(images.length<pending.targetCount){
