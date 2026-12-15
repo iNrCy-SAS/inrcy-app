@@ -9,7 +9,7 @@ const historicalAttributes = Buffer.from("# An immutable historical rule\nold.sq
 const historicalSha256 = digest(historicalAttributes);
 const extendedAttributes = Buffer.concat([historicalAttributes, Buffer.from(forward.gitAttributesAppend.join("\n") + "\n")]);
 
-test("the declared forward payloads pin the reviewed restoration, private cleanup, account credit cap and private Site Web pilot", async () => {
+test("every reviewed forward SQL payload retains its exact declared name and fingerprint", async () => {
   assert.equal(forward.baselineAppliedPayloadSha256, APPLIED_PAYLOAD_SHA256);
   assert.deepEqual(forward.files, [
     { name: "20261206183112_restore_password_link_preflight_twenty_four_hours.sql", sha256: "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5" },
@@ -54,6 +54,15 @@ test("the declared forward payloads pin the reviewed restoration, private cleanu
     { name: "20261214224204_site_domain_next_invoice.sql", sha256: "dfc5011e1a9d207e10ed695d919619556b06dcb45073eb75d8f40a688767c624" },
     { name: "20261215012000_site_studio_wallet.sql", sha256: "d0047b2c1dc4ea3d97228f05fde5d124012d90c5851c3b38f6c65125044a3655" },
     { name: "20261215012100_site_studio_admission.sql", sha256: "de8e8e67e11e715e9e9b9f853c09fcbaa91d55dc31004fcbe425f19f9ac7cb38" },
+    { name: "20261215121510_site_premium_domain_launches.sql", sha256: "946c68f67094167bd91cf82faaf9760de084a8ff7ef1374354ce644388d8b99a" },
+    { name: "20261215121541_site_pro_domain_publications.sql", sha256: "d512be676d41f5ced2fb3ba5b7fb217b929408160f188a49173641b6ce3c6a33" },
+    { name: "20261215121556_site_premium_domain_orders.sql", sha256: "bdd88bc7b3040584c88f0d2a0e7445f3004a54cde982539bd84941787350b3a8" },
+    { name: "20261215121607_site_premium_domain_ssl_scope.sql", sha256: "853e460dac597362fcb74ad354ff25e7656a51f900a52f851d6ef9a64af9a1a4" },
+    { name: "20261215123532_standard_account_offers_credit_allowance_override.sql", sha256: "5593941bb11f60c2aed1714b7a30dbf1db7bd92e58f58d56d783846e86b46d09" },
+    { name: "20261215133253_accounting_access_grants.sql", sha256: "1900b3f6d48c3061c6720ce656acc5059719765e238777259f5b105229744a29" },
+    { name: "20261215133431_commercial_documents_require_grant.sql", sha256: "7a4074d06aff266604914980a0c9812a5d9e6508193858008e342462865e540f" },
+    { name: "20261215135805_subscription_verified_net_charge.sql", sha256: "5fb0a2db8b9b0b1251117dc739ef0a8d2f595a2bebf8c533f53df3ede7545a3c" },
+    { name: "20261215151609_retire_founder_subscription_plan.sql", sha256: "da852f8906f074f3cd9e496ebf30ab8e6bb4240bf08703aa3115bb4b29df120a" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {
