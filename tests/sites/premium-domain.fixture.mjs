@@ -11,10 +11,10 @@ export const access={accountId:ACCOUNT,actorId:ACCOUNT,canManageInfrastructure:f
 export const migrations=[
   '20261212165000_site_professional_creation',
   '20261212170000_site_professional_static_publications',
-  '20261215105820_site_premium_domain_launches',
-  '20261215105831_site_pro_domain_publications',
-  '20261215105841_site_premium_domain_orders',
-  '20261215111038_site_premium_domain_ssl_scope',
+  '20261215121510_site_premium_domain_launches',
+  '20261215121541_site_pro_domain_publications',
+  '20261215121556_site_premium_domain_orders',
+  '20261215121607_site_premium_domain_ssl_scope',
 ];
 
 export async function database() {
