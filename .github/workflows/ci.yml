@@ -184,6 +184,8 @@ jobs:
       E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
       E2E_ALLOW_WRITES: "true"
+      # This test account has no explicit accounting grant.
+      E2E_EXPECT_ACCOUNTING_ACCESS: "false"
 
       # Stripe
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}

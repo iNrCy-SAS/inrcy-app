@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { selectUbuntuCiMirror, ubuntuCiAptConfiguration, ubuntuCiSources, UBUNTU_CI_MIRRORS } from '../../scripts/configure-ci-apt.mjs';
+import { selectUbuntuCiMirror, ubuntuCiAptConfiguration, ubuntuCiSources, UBUNTU_CI_MIRRORS, UBUNTU_CI_UPDATE_TIMEOUT_SECONDS } from '../../scripts/configure-ci-apt.mjs';
 
 test('CI selects a reachable mirror after DNS failure and refuses one missing security metadata', async () => {
   const probes = [];
@@ -23,6 +23,13 @@ test('CI browser setup reads only the signed Ubuntu source list', () => {
   const configuration = ubuntuCiAptConfiguration();
   assert.match(configuration, /^Dir::Etc::sourcelist "\/etc\/apt\/sources\.list\.d\/ubuntu\.sources";$/m);
   assert.match(configuration, /^Dir::Etc::sourceparts "-";$/m);
+});
+
+test('CI skips package translations and leaves time for mirror probes in the three-minute step', () => {
+  const configuration = ubuntuCiAptConfiguration();
+  assert.match(configuration, /^Acquire::Languages "none";$/m);
+  assert.match(configuration, /^Acquire::Retries "1";$/m);
+  assert.equal(UBUNTU_CI_UPDATE_TIMEOUT_SECONDS, 150);
 });
 
 test('CI replaces only Ubuntu URIs and retains suites, components and the signing key', () => {

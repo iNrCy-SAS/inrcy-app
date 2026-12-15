@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { login } from './helpers/auth';
 import { attachRuntimeErrorTracking } from './helpers/runtime';
+import { expectAccountingPageAccess } from './helpers/accounting';
 
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
@@ -39,30 +40,28 @@ test.describe('dashboard module routes', () => {
     await runtime.expectNoErrors();
   });
 
-  test('devis page loads', async ({ page }) => {
+  test('devis list respects the configured accounting permission', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
 
     await login(page);
-    await page.goto('/dashboard/devis', { waitUntil: 'domcontentloaded' });
-
-    await expect(page).toHaveURL(/\/dashboard\/devis/, { timeout: 30_000 });
-    await expect(
-      page.getByText(/Mes devis|Créer un devis/i).first()
-    ).toBeVisible({ timeout: 20_000 });
+    if (await expectAccountingPageAccess(page, '/dashboard/devis')) {
+      await expect(
+        page.getByText(/Mes devis|Créer un devis/i).first()
+      ).toBeVisible({ timeout: 20_000 });
+    }
 
     await runtime.expectNoErrors();
   });
 
-  test('factures page loads', async ({ page }) => {
+  test('factures list respects the configured accounting permission', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
 
     await login(page);
-    await page.goto('/dashboard/factures', { waitUntil: 'domcontentloaded' });
-
-    await expect(page).toHaveURL(/\/dashboard\/factures/, { timeout: 30_000 });
-    await expect(
-      page.getByText(/Mes factures|Créer une facture/i).first()
-    ).toBeVisible({ timeout: 20_000 });
+    if (await expectAccountingPageAccess(page, '/dashboard/factures')) {
+      await expect(
+        page.getByText(/Mes factures|Créer une facture/i).first()
+      ).toBeVisible({ timeout: 20_000 });
+    }
 
     await runtime.expectNoErrors();
   });
