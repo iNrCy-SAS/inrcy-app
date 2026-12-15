@@ -83,7 +83,7 @@ test("the real Standard billing details show access through 15 December and no e
 
 function legacyView(sub: Record<string, unknown>) {
   const scope: Record<string, unknown> = { ...offers, getSubscriptionBillingPresentation };
-  for (const name of ["normalizePlan", "parseYMD", "lastMonthlyAnniversary", "addMonthsSafe", "addDays", "frDate", "statusLabel", "monthlyPriceTtcFromPlan", "planShortLabel"]) scope[name] = fn(legacy, name, scope);
+  for (const name of ["normalizePlan", "parseYMD", "lastMonthlyAnniversary", "addMonthsSafe", "addDays", "frDate", "statusLabel", "planShortLabel"]) scope[name] = fn(legacy, name, scope);
   const memo = initializer(legacy, "computed") as ts.CallExpression;
   return expression(memo.arguments[0].getText(legacy), { ...scope, sub, checkoutState: null, locale: "fr-FR", i18nT: t("fr-FR"), accountCreatedAt: "2025-01-01" })();
 }
@@ -104,8 +104,30 @@ test("legacy Standard keeps the contract price, tax, rights and dates in both cl
   assert.doesNotMatch(legacyView({ ...row, monthly_price_tax_behavior: null }).pricePeriodLabel, /HT|TTC/);
   assert.equal(legacyView({ ...row, monthly_price_eur: 0 }).priceLabel, "0 €");
   const fallback = legacyView({ ...row, monthly_price_eur: null, monthly_price_tax_behavior: null });
-  assert.equal(fallback.priceLabel, `${offers.FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR} €`);
-  assert.match(fallback.pricePeriodLabel, /HT/);
+  assert.equal(fallback.priceLabel, "—");
+  assert.doesNotMatch(fallback.pricePeriodLabel, /HT|TTC/);
+});
+
+test("subscription displays the negotiated annual net charge and keeps unknown annual totals as monthly equivalents", () => {
+  const row = { ...endedOnRenewal, plan: "Premium", billing_cycle: "yearly", monthly_price_eur: 107.83, monthly_price_tax_behavior: "exclusive" };
+  const verified = legacyView({ ...row, billing_charge_net_eur: 1294 });
+  assert.equal(verified.priceLabel, "1 294 €");
+  assert.match(verified.pricePeriodLabel, /HT.*an/);
+  assert.equal(verified.annualPayment, true);
+  const unknown = legacyView(row);
+  assert.equal(unknown.priceLabel, "107,83 €");
+  assert.match(unknown.pricePeriodLabel, /HT.*mois/);
+  assert.equal(unknown.annualPayment, true);
+  assert.doesNotMatch(unknown.priceLabel, /1293|1 390|1 294/);
+  const zero = legacyView({ ...row, billing_charge_net_eur: 0 });
+  assert.equal(zero.priceLabel, "0 €");
+  assert.match(zero.pricePeriodLabel, /HT.*an/);
+  const legacyInclusive = legacyView({ ...row, monthly_price_tax_behavior: "inclusive", billing_charge_net_eur: 1294 });
+  assert.equal(legacyInclusive.priceLabel, "107,83 €");
+  assert.match(legacyInclusive.pricePeriodLabel, /TTC.*mois/);
+  const monthly = legacyView({ ...row, billing_cycle: "monthly", monthly_price_eur: 700 });
+  assert.equal(monthly.priceLabel, "700 €");
+  assert.equal(monthly.annualPayment, false);
 });
 
 test("the actual legacy date tiles use the same cancellation boundary without a fictional renewal", () => {

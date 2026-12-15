@@ -4,7 +4,7 @@ import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { stripeGet, verifyStripeWebhookSignature } from "@/lib/stripeRest";
 import { commercialPriceFromId } from "@/lib/billingCatalog";
-import { stripeSubscriptionMonthlyTerms, stripeSubscriptionTaxBehavior } from "@/lib/adminSubscriberStripe";
+import { resolveStripeNetPrice, stripeNetPricePatch, stripeSubscriptionMonthlyTerms, stripeSubscriptionTaxBehavior } from "@/lib/adminSubscriberStripe";
 import { stripeSubscriptionPeriodEndIso } from "@/lib/stripeSubscription";
 import { getApprovedAccountSubscriptionByStripeId, syncApprovedAccountSubscriptionFromStripe } from "@/lib/accountBillingSubscriptionServer";
 import { sendAdminSubscriptionAlertForUser } from "@/lib/subscriptionAdmin";
@@ -62,6 +62,7 @@ type SubscriptionSnapshot = {
   stripe_subscription_id?: string | null;
   stripe_price_id?: string | null;
   monthly_price_eur?: number | null;
+  billing_charge_net_eur?: number | null;
   monthly_price_tax_behavior?: "inclusive" | "exclusive" | null;
   app_edition?: string | null;
   billing_cycle?: string | null;
@@ -101,7 +102,7 @@ function storedDbPrice(raw: unknown): number | null {
 }
 
 const SUBSCRIPTION_SELECT =
-  "user_id, contact_email, plan, scheduled_plan, status, trial_start_at, trial_end_at, cancel_requested_at, end_date, next_renewal_date, stripe_customer_id, stripe_subscription_id, stripe_price_id, monthly_price_eur, monthly_price_tax_behavior, app_edition, billing_cycle, billing_provider";
+  "user_id, contact_email, plan, scheduled_plan, status, trial_start_at, trial_end_at, cancel_requested_at, end_date, next_renewal_date, stripe_customer_id, stripe_subscription_id, stripe_price_id, monthly_price_eur, monthly_price_tax_behavior, billing_charge_net_eur, app_edition, billing_cycle, billing_provider";
 
 function normalizedEmailVariants(email?: string | null) {
   const raw = String(email || "").trim();
@@ -570,7 +571,7 @@ export async function POST(req: Request) {
         const fetchedBefore = Date.now();
         const live = await stripeGet(`/subscriptions/${encodeURIComponent(approvedSubscriptionId)}`) as StripeObjectLoose;
         if (stripeObjectId(live.id) !== approvedSubscriptionId) throw new Error("ACCOUNT_SUBSCRIPTION_IDENTITY_CONFLICT");
-        await syncApprovedAccountSubscriptionFromStripe(live, fetchedBefore);
+        await syncApprovedAccountSubscriptionFromStripe(live, fetchedBefore, stripeGet);
         if (approved.account_id !== approved.auth_user_id) {
           await completeStripeWebhookEvent(evt);
           return NextResponse.json({ received: true, accountSubscription: true });
@@ -755,16 +756,15 @@ export async function POST(req: Request) {
           ? liveTerms.billingCycle
           : null;
       const existingRow = await resolveSubscriptionRow(userId, customerId, subId);
-      const priceChanged = Boolean(priceId && priceId !== existingRow?.stripe_price_id);
-      const taxBehavior = stripeSubscriptionTaxBehavior(sub)
-        ?? (priceChanged ? null : existingRow?.monthly_price_tax_behavior ?? null);
       const currentStoredPrice = storedDbPrice(existingRow?.monthly_price_eur);
-      const stripeStoredPrice =
-        liveTerms.amountEur != null &&
-        Number.isFinite(liveTerms.amountEur) &&
-        liveTerms.amountEur >= 0
-          ? liveTerms.amountEur
-          : null;
+      const pricePatch = stripeNetPricePatch({
+        subscription_id: subId,
+        price_id: priceId,
+        billing_cycle: billingCycle,
+        amount_eur: liveTerms.amountEur,
+        tax_behavior: stripeSubscriptionTaxBehavior(sub),
+        ...await resolveStripeNetPrice(sub, stripeGet),
+      }, existingRow);
       const existingEdition = String(existingRow?.app_edition || "").trim().toLowerCase();
       const founderAccount = existingEdition === "founder";
       const inrcyPlan = founderAccount ? "Founder" : planFromPriceId(priceId);
@@ -780,7 +780,6 @@ export async function POST(req: Request) {
         stripe_customer_id: customerId || null,
         ...(subId ? { stripe_subscription_id: subId } : {}),
         stripe_price_id: priceId,
-        monthly_price_tax_behavior: taxBehavior,
         ...(billingCycle ? { billing_cycle: billingCycle } : {}),
         ...(commercialPrice && !founderAccount ? { app_edition: commercialPrice.edition } : {}),
         ...(inrcyPlan ? { scheduled_plan: inrcyPlan } : {}),
@@ -792,11 +791,7 @@ export async function POST(req: Request) {
             }
           : {
               ...(inrcyPlan ? { plan: inrcyPlan } : {}),
-              // For a linked Stripe subscription, Stripe is authoritative even
-              // when Supabase previously contained 0 or a stale negotiated price.
-              ...(stripeStoredPrice != null
-                ? { monthly_price_eur: stripeStoredPrice }
-                : {}),
+              ...pricePatch,
               scheduled_plan: null,
             }),
         ...(trialEndAt ? { trial_end_at: trialEndAt } : {}),

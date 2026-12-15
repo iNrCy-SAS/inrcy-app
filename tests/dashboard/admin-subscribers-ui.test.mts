@@ -73,7 +73,7 @@ test("les colonnes sont lisibles dans l'ordre métier demandé", () => {
     previousIndex = index;
   }
   assert.match(client, /Renouvellement :/);
-  assert.match(client, /formatMonthlyAmount\(subscriber\.amount_eur\)/);
+  assert.match(client, /formatMonthlyAmount\(subscriber\.amount_eur, subscriber\.tax_behavior\)/);
   assert.match(client, /Facturation annuelle/);
   assert.doesNotMatch(client, /return "par an"/);
 });

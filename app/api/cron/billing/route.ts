@@ -7,10 +7,7 @@ import { getAppUrl, stripeGet } from "@/lib/stripeRest";
 import { sendAdminSubscriptionAlertForUser } from "@/lib/subscriptionAdmin";
 import { computeTrialDatesFromStartDate, TRIAL_REMINDER_OFFSETS } from "@/lib/trialSubscription";
 import { getInrcyBrandInlineAttachments } from "@/lib/txEmailAssets";
-import {
-  commercialPriceFromId,
-  configuredCommercialAnnualPriceIds,
-} from "@/lib/billingCatalog";
+import { configuredCommercialAnnualPriceIds } from "@/lib/billingCatalog";
 import { stripeSubscriptionPeriodEndUnix } from "@/lib/stripeSubscription";
 import { stripeSubscriptionCadence } from "@/lib/subscriptionCancellation";
 import { captureApiException } from "@/lib/observability/sentry";
@@ -72,6 +69,7 @@ type AnnualSubscriptionRow = {
   status: string | null;
   monthly_price_eur: number | null;
   monthly_price_tax_behavior: "inclusive" | "exclusive" | null;
+  billing_charge_net_eur?: number | null;
   stripe_subscription_id: string | null;
   stripe_price_id: string | null;
   next_renewal_date: string | null;
@@ -79,6 +77,12 @@ type AnnualSubscriptionRow = {
   end_date: string | null;
   last_annual_reminder_marker: number | null;
 };
+
+function annualRenewalAmountLabel(subscription: AnnualSubscriptionRow): string | null {
+  const charge = subscription.billing_charge_net_eur == null ? null : Number(subscription.billing_charge_net_eur);
+  if (subscription.monthly_price_tax_behavior !== "exclusive" || charge == null || !Number.isFinite(charge) || charge < 0) return null;
+  return `${charge.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € HT`;
+}
 
 type CancelledRow = {
   user_id: string;
@@ -462,7 +466,7 @@ export async function GET(req: Request) {
     const { data: annualSubscriptions, error: annualReminderErr } = await supabaseAdmin
       .from("subscriptions")
       .select(
-        "user_id, contact_email, plan, status, monthly_price_eur, monthly_price_tax_behavior, stripe_subscription_id, stripe_price_id, next_renewal_date, cancel_requested_at, end_date, last_annual_reminder_marker"
+        "user_id, contact_email, plan, status, monthly_price_eur, monthly_price_tax_behavior, billing_charge_net_eur, stripe_subscription_id, stripe_price_id, next_renewal_date, cancel_requested_at, end_date, last_annual_reminder_marker"
       )
       .neq("plan", "Trial")
       .eq("status", "active")
@@ -507,20 +511,8 @@ export async function GET(req: Request) {
           ? "iNrCy — Votre abonnement annuel se renouvelle demain"
           : "iNrCy — Votre abonnement annuel se renouvelle bientôt";
       const ctaUrl = `${getAppUrl(req)}/dashboard?panel=abonnement`;
-      const commercialPrice = commercialPriceFromId(s.stripe_price_id);
-      const renewalAmount = commercialPrice?.billingCycle === "yearly"
-        ? commercialPrice.chargeAmountEur
-        : Number(s.monthly_price_eur || 690);
-      const renewalTaxLabel = s.monthly_price_tax_behavior === "exclusive"
-        ? "HT"
-        : s.monthly_price_tax_behavior === "inclusive"
-          ? "TTC"
-          : commercialPrice?.pricingVersion === "international_ht_v2"
-            ? "HT"
-            : "TTC";
-      const amountLabel = `${renewalAmount.toLocaleString("fr-FR", {
-        maximumFractionDigits: 2,
-      })} € ${renewalTaxLabel}`;
+      // Only a verified cadence-level charge can be announced as the annual renewal.
+      const amountLabel = annualRenewalAmountLabel(s);
       const { html, text } = buildAnnualRenewalReminderEmail({
         renewalDateFr: frDate(renewalDate),
         ctaUrl,

@@ -5,6 +5,8 @@ import {
 } from "@/lib/adminSubscriberPagination";
 import {
   stripeAdminSubscriberSnapshot,
+  isCurrentStripeSubscriber,
+  resolveStripeNetPrice,
   type StripeAdminSubscriberSnapshot,
 } from "@/lib/adminSubscriberStripe";
 import { stripeGet } from "@/lib/stripeRest";
@@ -48,10 +50,21 @@ export async function listStripeAdminSubscriberSnapshots(): Promise<StripeAdminS
   });
 
   const bySubscriptionId = new Map<string, StripeAdminSubscriberSnapshot>();
+  const rates = new Map<string, Promise<unknown>>();
+  const pending: Array<Promise<void>> = [];
   for (const row of rows) {
     const snapshot = stripeAdminSubscriberSnapshot(row);
-    if (snapshot) bySubscriptionId.set(snapshot.subscription_id, snapshot);
+    if (!snapshot) continue;
+    if (isCurrentStripeSubscriber(snapshot) && snapshot.amount_eur != null && snapshot.net_amount_eur == null) {
+      pending.push(resolveStripeNetPrice(row, stripeGet, rates).then(terms => {
+        Object.assign(snapshot, terms);
+      }));
+      // Bound Stripe reads and share rate lookups only within this reconciliation.
+      if (pending.length === 4) await Promise.all(pending.splice(0));
+    }
+    bySubscriptionId.set(snapshot.subscription_id, snapshot);
   }
+  await Promise.all(pending);
 
   return {
     snapshots: Array.from(bySubscriptionId.values()),

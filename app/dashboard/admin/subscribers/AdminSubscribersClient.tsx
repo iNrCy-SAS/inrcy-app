@@ -11,6 +11,7 @@ type AdminSubscriber = {
   email: string | null;
   phone: string | null;
   amount_eur: number | null;
+  tax_behavior?: "inclusive" | "exclusive" | null;
   billing_cycle: string | null;
   payment_status: string | null;
   stored_payment_status: string | null;
@@ -31,6 +32,7 @@ type AdminSubscriber = {
     email: string | null;
     phone: string | null;
     amount_eur: number | null;
+    tax_behavior?: "inclusive" | "exclusive" | null;
     payment_status: string | null;
     stripe_subscription_id: string;
   } | null;
@@ -173,9 +175,10 @@ function formatCurrency(value: number | null) {
   }).format(value);
 }
 
-function formatMonthlyAmount(value: number | null) {
+function formatMonthlyAmount(value: number | null, taxBehavior?: "inclusive" | "exclusive" | null) {
   const amount = formatCurrency(value);
-  return amount === "—" ? amount : `${amount} / mois`;
+  const tax = taxBehavior === "exclusive" ? " HT" : taxBehavior === "inclusive" ? " TTC" : "";
+  return amount === "—" ? amount : `${amount}${tax} / mois`;
 }
 
 function formatDate(value: string | null) {
@@ -211,7 +214,7 @@ function confirmationPrompt(subscriber: AdminSubscriber) {
     `Nom : ${value(candidate.name)}`,
     `E-mail : ${value(candidate.email)}`,
     `Téléphone : ${value(candidate.phone)}`,
-    `Montant : ${formatMonthlyAmount(candidate.amount_eur)}`,
+    `Montant : ${formatMonthlyAmount(candidate.amount_eur, candidate.tax_behavior)}`,
     `Statut : ${paymentStatusLabel(candidate.payment_status)}`,
     `Identifiant : ${candidate.stripe_subscription_id}`,
     "",
@@ -452,7 +455,7 @@ export default function AdminSubscribersClient() {
             </small>
           </article>
           <article className={`${styles.metric} ${liveBillingUnavailable || !summary.revenueComplete ? styles.metricAlert : ""}`}>
-            <span>Revenu mensuel</span>
+            <span>Revenu mensuel HT</span>
             <strong>
               {liveBillingUnavailable
                 ? "—"
@@ -464,7 +467,7 @@ export default function AdminSubscribersClient() {
               {liveBillingUnavailable
                 ? "vérification Stripe indisponible"
                 : summary.revenueComplete
-                ? "revenu récurrent estimé"
+                ? "revenu récurrent HT vérifié"
                 : incompleteRevenueLabel(summary, unverifiedCount)}
             </small>
           </article>
@@ -605,7 +608,7 @@ export default function AdminSubscribersClient() {
                     <strong>
                       {subscriber.payment_status === "unverified"
                         ? "—"
-                        : formatMonthlyAmount(subscriber.amount_eur)}
+                        : formatMonthlyAmount(subscriber.amount_eur, subscriber.tax_behavior)}
                     </strong>
                     <small>
                       {subscriber.payment_status === "unverified"

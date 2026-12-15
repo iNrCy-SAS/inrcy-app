@@ -23,6 +23,7 @@ function subscription(
     plan: "Standard",
     status: "active",
     monthly_price_eur: 69,
+    monthly_price_tax_behavior: "exclusive",
     billing_cycle: "monthly",
     billing_provider: "stripe",
     stripe_customer_id: null,
@@ -94,6 +95,7 @@ test("le contrat public expose les colonnes métier et la provenance nécessaire
     "email",
     "phone",
     "amount_eur",
+    "tax_behavior",
     "billing_cycle",
     "payment_status",
     "stored_payment_status",
@@ -110,6 +112,7 @@ test("le contrat public expose les colonnes métier et la provenance nécessaire
   assert.equal(row.company_name, "Atelier Martin");
   assert.equal(row.email, "direction@example.com");
   assert.equal(row.amount_eur, 69);
+  assert.equal(row.tax_behavior, "exclusive");
   assert.equal(row.billing_cycle, "yearly");
   assert.equal(row.payment_provider, null);
   assert.equal(row.last_followup_at, "2026-09-01T08:00:00.000Z");
@@ -168,6 +171,14 @@ test("les indicateurs comptent les actifs, les incidents et le revenu mensuel ac
   ]);
   assert.equal(incomplete.unpriced_active_count, 1);
   assert.equal(incomplete.revenue_complete, false);
+  const mixed = summarizeAdminSubscribers([
+    ...rows,
+    toAdminSubscriber(subscription({ monthly_price_tax_behavior: "inclusive" }), null),
+    toAdminSubscriber(subscription({ monthly_price_tax_behavior: null }), null),
+  ]);
+  assert.equal(mixed.monthly_revenue_eur, 177);
+  assert.equal(mixed.unpriced_active_count, 2);
+  assert.equal(mixed.revenue_complete, false);
 });
 
 test("le payload racine publie le listing, les indicateurs et la provenance des dates", () => {
