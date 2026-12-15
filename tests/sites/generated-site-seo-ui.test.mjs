@@ -60,18 +60,25 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   };
   for(const[width,height]of[[1366,768],[1440,900],[390,844]]){
    await page.setViewportSize({width,height});
-   for(const name of['Audit','Balises Google','Titres','Images']){await seo.getByRole('tab',{name,exact:true}).click();await seo.getByRole('tab',{name,exact:true,selected:true}).waitFor();await check();}
+   for(const name of['Audit','Balises Google','Titres','Images']){
+    await seo.getByRole('tab',{name,exact:true}).click();await seo.getByRole('tab',{name,exact:true,selected:true}).waitFor();await check();
+    const folder=process.env.INRCY_SITE_INLINE_SCREENSHOTS;
+    if(folder&&engine.name()==='chromium'&&width!==1366&&['Audit','Balises Google'].includes(name))await seo.screenshot({path:path.join(folder,`seo-${name==='Audit'?'audit':'balises'}-${width}.png`)});
+   }
   }
   await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();
   const title=seo.locator('input[maxlength="70"]');await title.fill('Un titre précis et relu pour notre atelier');
   await seo.getByRole('tab',{name:'Titres',exact:true}).click();const h1=seo.locator('input[maxlength="80"]');await h1.fill('Des créations au service de votre projet');
   await seo.getByRole('button',{name:'Suivant · Titres',exact:true}).click();await seo.getByRole('button',{name:'Précédent · Titres',exact:true}).click();assert.equal(await h1.inputValue(),'Des créations au service de votre projet');
   await seo.getByRole('tab',{name:'Images',exact:true}).click();const photo=seo.locator('#generated-seo-photos textarea:visible');await photo.fill('Établi et outils de notre atelier');
-  await seo.getByRole('button',{name:'Suivant · Images',exact:true}).click();await seo.getByRole('button',{name:'Précédent · Images',exact:true}).click();assert.equal(await photo.inputValue(),'Établi et outils de notre atelier');
+  await seo.getByRole('button',{name:'Suivant · Images',exact:true}).click();await photo.fill('Bois de chêne avant le ponçage');
+  await seo.getByRole('button',{name:'Précédent · Images',exact:true}).click();assert.equal(await photo.inputValue(),'Établi et outils de notre atelier');
   await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await title.inputValue(),'Un titre précis et relu pour notre atelier');
   assert.equal(await seo.locator('.ai button').isDisabled(),true);
   await seo.locator('footer').getByRole('button',{name:'Enregistrer dans le brouillon',exact:true}).click();await page.waitForFunction(()=>window.saves.length===1);
   assert.equal(await page.evaluate(()=>window.current.seo.pages.find(p=>p.id==='home').title),'Un titre précis et relu pour notre atelier');
+  assert.equal(await page.evaluate(()=>window.current.pages[0].title),'Des créations au service de votre projet');
+  assert.deepEqual(await page.evaluate(()=>[window.current.visuals.hero.alt,window.current.visuals.gallery[0].alt]),['Établi et outils de notre atelier','Bois de chêne avant le ponçage']);
   await seo.locator('.ai input').fill('atelier');await seo.locator('.ai button').click();await page.waitForFunction(()=>window.requests.length===1);
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');
   await seo.getByRole('tab',{name:'Audit',exact:true}).click();await seo.getByRole('button',{name:'Tous les contrôles',exact:true}).click();
@@ -81,6 +88,26 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await seo.getByRole('tab',{name:'Audit',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('.scope code').textContent(),'https://atelier.example.fr/');
   await page.setViewportSize({width:390,height:480});await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await seo.locator('.content').evaluate(node=>getComputedStyle(node).overflowY),'auto');
   assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+test('SEO blocks incomplete saves, preserves cancelled page changes and saves all fields from the audit in one write',async()=>{
+ const browser=await require('@playwright/test').chromium.launch();try{
+  const page=await newOfflineSitePage(browser,{viewport:{width:320,height:568}});page.setDefaultTimeout(5000);
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});await page.addScriptTag({content:browserBundle()});
+  const seo=page.locator('[data-generated-site-seo]'),save=seo.locator('footer button'),select=seo.locator('select');
+  const tab=name=>seo.getByRole('tab',{name,exact:true}).click();
+  await tab('Titres');const heading=seo.locator('input[maxlength="80"]');await heading.fill('');
+  await tab('Balises Google');assert.equal(await seo.locator('.ai button').isDisabled(),true);
+  await seo.locator('input[maxlength="70"]').fill('Atelier et projets en bois');
+  page.once('dialog',dialog=>dialog.dismiss());await select.selectOption('services');
+  assert.equal(await select.inputValue(),'home');
+  await save.click();await seo.getByRole('alert').waitFor();
+  assert.equal(await heading.isVisible(),true);assert.equal(await page.evaluate(()=>window.saves.length),0);
+  await heading.fill('Notre atelier');await tab('Audit');await save.click();
+  await page.waitForFunction(()=>window.saves.length===1);
+  assert.deepEqual(await page.evaluate(()=>[window.current.pages[0].title,window.current.seo.pages[0].title,window.requests.length]),['Notre atelier','Atelier et projets en bois',0]);
+  await select.selectOption('services');assert.equal(await select.inputValue(),'services');
  }finally{await browser.close();}
 });
 test('audit AI corrects only the requested draft field once, preserves manual work and offers a review before publishing',{timeout:60000},async()=>{

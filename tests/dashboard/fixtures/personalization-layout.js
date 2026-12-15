@@ -71,7 +71,7 @@ function resolveName(name,from){
 }
 function load(name,from=''){
  if(name==='next-intl')return {useTranslations:translate,useLocale:()=>"fr-FR"};
- if(name==='next/navigation')return {usePathname:()=>'/dashboard/personnalisation',useRouter:()=>({push:url=>window.navigationCalls.push(url)}),useSearchParams:()=>new URLSearchParams()};
+ if(name==='next/navigation')return {usePathname:()=>'/dashboard/personnalisation',useRouter:()=>({push:url=>window.navigationCalls.push(url)}),useSearchParams:()=>new URLSearchParams(window.location.search)};
  if(name==='next/dynamic')return {__esModule:true,default:loader=>{const React=load('react'),Lazy=React.lazy(loader);return props=>React.createElement(React.Suspense,{fallback:null},React.createElement(Lazy,props))}};
  name=resolveName(name,from);
  if(known[name])return known[name];
@@ -99,9 +99,26 @@ window.fetch=async(url,options={})=>{
  if(url==='/api/booster/cta-defaults')return ok({accountId:account,...(window.fixtureCtaDestinations || {preferredWebsiteUrl:'https://atelier.example',siteWebUrl:'https://atelier.example',phone:'0612345678'})});
  throw Error('Unexpected layout fetch '+url);
 };
-const React=load('react'),Page=load('app/dashboard/personnalisation/page.tsx').default;
+const React=load('react');
 const root=load('react-dom/client').createRoot(document.getElementById('root'));
-root.render(React.createElement(Page));
+if (window.mountPersonalizationOverlay) {
+  delete known['app/dashboard/_hooks/useUnsavedExitGuard'];
+  const {useUnsavedExitGuard}=load('app/dashboard/_hooks/useUnsavedExitGuard.ts');
+  const Overlay=load('app/dashboard/personnalisation/PersonalizationOverlay.tsx').default;
+  const registerGuard=()=>()=>{};
+  known['app/dashboard/_components/DashboardUnsavedNavigationProvider'].useDashboardUnsavedNavigation=()=>({registerGuard});
+  window.hostExits=0;
+  window.addEventListener("keydown",event=>{if(event.key==="Escape")window.hostExits++});
+  function Composer(){
+    const [open,setOpen]=React.useState(false);
+    useUnsavedExitGuard({active:true,shouldBlock:true,onConfirmExit:()=>{window.hostExits++},onBlockedExit:()=>{window.hostExits++;return false}});
+    return React.createElement(React.Fragment,null,
+      React.createElement('textarea',{id:'draft'}),
+      React.createElement('button',{id:'personalize',onClick:()=>setOpen(true)},'Personnaliser'),
+      open ? React.createElement(Overlay,{onClose:()=>setOpen(false),returnLabel:window.catalogues.booster.retour_dans_booster_publier}) : null);
+  }
+  root.render(React.createElement(Composer));
+} else root.render(React.createElement(load('app/dashboard/personnalisation/page.tsx').default));
 window.renderRichEditor=()=>{
   const Editor=load('app/dashboard/settings/_components/BusinessDnaRichTextEditor.tsx').default;
   function RichEditorFixture(){

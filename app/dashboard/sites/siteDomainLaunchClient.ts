@@ -44,6 +44,8 @@ export function parseSiteDomainLaunch(value: unknown): SiteDomainLaunch | null {
     instructions.push({ type: item.type as "A" | "AAAA" | "TXT", name: item.name, value: item.value });
   }
   return { id: raw.id, domain, publicUrl: raw.publicUrl, projectHash: raw.projectHash as string | null, publicationId: raw.publicationId as string | null,
+    ...(typeof raw.mode === "string" && modes.has(raw.mode) ? {mode: raw.mode as SiteDomainLaunch["mode"]} : {}),
+    ...(raw.canCancel === true && !raw.live && raw.ownership === "unverified" ? {canCancel: true} : {}),
     status: raw.status as SiteDomainLaunch["status"], updatedAt: raw.updatedAt, ownership: raw.ownership as SiteDomainLaunch["ownership"], live: raw.live as boolean,
     verification: verification ? { type: "TXT", name: verification.name as string, value: verification.value as string } : null, instructions };
 }
@@ -56,6 +58,10 @@ function parseResponse(value: unknown, accountId: string, required = false): Sit
 }
 export async function readSiteDomainLaunch(accountId: string, signal: AbortSignal): Promise<SiteDomainLaunch | null> {
   return parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal), accountId);
+}
+export async function cancelSiteDomainLaunch(accountId: string, id: string, signal: AbortSignal) {
+  const raw = await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal, "POST", { action: "cancel", id });
+  if (parseResponse(raw, accountId) !== null) throw new SiteConnectionRequestError("SITE_DOMAIN_CONFLICT");
 }
 export async function readSiteDomainLaunchState(accountId: string, signal: AbortSignal): Promise<{ launch: SiteDomainLaunch | null; launchAllowed: boolean }> {
   const raw = await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal);
@@ -82,8 +88,9 @@ export async function launchSiteDomain({ accountId, selection, publication, sign
   };
   let launch = await readSiteDomainLaunch(accountId, signal); signal.throwIfAborted();
   if (launch && launch.domain !== domain && launch.ownership === "unverified" && ["needs_verification", "needs_registration"].includes(launch.status)) launch = null;
+  if (launch && (launch.domain !== domain || launch.projectHash !== publication.projectHash ||
+    (launch.publicationId !== publication.id && !(launch.live && retained?.id === launch.id)))) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
   onState?.(launch);
-  if (launch && (launch.domain !== domain || launch.projectHash !== publication.projectHash || launch.publicationId !== publication.id)) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
   if (launch?.live) return launch;
   const same = retained?.domain === domain && retained.mode === selection.mode && retained.projectHash === publication.projectHash && retained.publicationId === publication.id;
   if (!same) retained = { version: 1, accountId, domain, mode: selection.mode, projectHash: publication.projectHash, publicationId: publication.id, idempotencyKey: crypto.randomUUID(), id: null };
@@ -92,14 +99,20 @@ export async function launchSiteDomain({ accountId, selection, publication, sign
   await persist();
   if (!launch) {
     launch = parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal, "POST", { action: "prepare", idempotencyKey: retained!.idempotencyKey, domain, mode: selection.mode, publicationId: publication.id }), accountId, true)!;
-    signal.throwIfAborted(); onState?.(launch);
+    signal.throwIfAborted();
     if (launch.domain !== domain || launch.projectHash !== publication.projectHash || launch.publicationId !== publication.id) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
     retained = { ...retained!, id: launch.id }; await persist();
+    onState?.(launch);
+    // The static journal starts in needs_verification for all modes. A new
+    // purchase must show its quote before asking for registrar or DNS proof.
+    if (selection.mode !== "existing" && launch.ownership === "unverified") return launch;
   }
-  if (launch.live || launch.status === "needs_registration") return launch;
+  if (launch.live || (launch.status === "needs_registration" && selection.mode === "existing")) return launch;
   await persist();
   launch = parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal, "POST", { action: "advance", id: retained!.id }), accountId, true)!;
-  signal.throwIfAborted(); onState?.(launch);
-  if (launch.id !== retained!.id || launch.domain !== domain || launch.projectHash !== publication.projectHash || launch.publicationId !== publication.id) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
+  signal.throwIfAborted();
+  // Activation publishes an indexable release under a new publication ID.
+  if (launch.id !== retained!.id || launch.domain !== domain || launch.projectHash !== publication.projectHash || (!launch.live && launch.publicationId !== publication.id)) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
+  onState?.(launch);
   return launch;
 }

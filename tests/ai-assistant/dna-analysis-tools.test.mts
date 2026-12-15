@@ -73,7 +73,7 @@ test("complete my DNA launches the existing durable channel analysis and returns
   const result = await h.tools.startBusinessDnaAnalysis.execute({ instructionQuote: instruction });
   assert.equal(result.status, "queued"); assert.equal(result.jobId, JOB); assert.equal(result.persisted, undefined);
   assert.equal(result.missingFields, undefined); assert.equal(result.recordedFacts, undefined);
-  assert.equal(result.toolUrl, "/dashboard/adn-entreprise");
+  assert.equal(result.toolUrl, "/dashboard/personnalisation?section=analysis");
   const start = h.calls.find(call => call.stage === "start")!.request!;
   assert.equal(new URL(start.url).pathname, "/api/ai-memory/analyze-channels"); assert.equal(new URL(start.url).search, "?background=1");
   assert.equal(await start.text(), "{}"); assert.equal(start.headers.get("cookie"), "session=synthetic");

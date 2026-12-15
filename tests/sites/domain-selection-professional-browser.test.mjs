@@ -9,12 +9,22 @@ const existing=fs.readFileSync(choose('tests/sites/new-project-from-dna-browser.
 const harness=existing.slice(existing.indexOf('function workspaceBundle('),existing.indexOf("\ntest('the recovered dashboard"));
 const compiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require',harness+';return workspaceBundle();')(choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/DomainSelection.tsx',require);
 const bundle=compiled.slice(0,compiled.indexOf('\n const fields='))+`
+sources.tldts=${JSON.stringify(fs.readFileSync(choose('node_modules/tldts/dist/index.cjs.min.js'),'utf8'))};
 window.selected=[];
-root.render(react.createElement(load('app/dashboard/sites/DomainSelection.tsx').default,{
+window.show=overrides=>root.render(react.createElement(load('app/dashboard/sites/DomainSelection.tsx').default,{
  accountId:${JSON.stringify(ACCOUNT)},storageKey:'studio',dnaRevision:${JSON.stringify(REVISION)},answers:{},
- active:true,enabled:true,aiEnabled:false,initialMode:'ai',onClose(){},onSelect:item=>selected.push(item)
+ active:true,enabled:true,aiEnabled:false,preparationOnly:true,initialMode:'ai',onClose(){},onSelect:item=>selected.push(item),...overrides
+}));show();`;
+const dnsCompiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require',harness+';return workspaceBundle();')(choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/SiteDomainLaunchStatus.tsx',require);
+const dnsBundle=dnsCompiled.slice(0,dnsCompiled.indexOf('\n const fields='))+`
+root.render(react.createElement(load('app/dashboard/sites/SiteDomainLaunchStatus.tsx').default,{
+  launch:{domain:'www.mon-domaine.fr',status:'waiting_dns',verification:null,live:false,ownership:'verified',instructions:[
+    {type:'TXT',name:'ovhcontrol.mon-domaine.fr',value:'exemple-verification-ovh'},
+    {type:'A',name:'www.mon-domaine.fr',value:'192.0.2.1'},
+    {type:'AAAA',name:'www.mon-domaine.fr',value:'2001:db8::1'}
+  ]},matchesPreview:false,busy:false,launchAllowed:true,onContinue(){},onChooseDomain(){}
 }));`;
-const output=path.resolve('..','preparation-qa');
+const output=path.resolve(process.env.INRCY_TRANSFER_SCREENSHOTS||'../preparation-qa');
 fs.mkdirSync(output,{recursive:true});
 
 for(const engine of[require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' professional domain selection checks availability and retains locally without AI, ordering or infrastructure',{timeout:45000},async()=>{
@@ -29,25 +39,88 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,status:'available',reason:'registrable',checkedAt,expiresAt:new Date(Date.now()+300000).toISOString(),provider:'ovhcloud',evidence:'registrar_offer',premium:false,registrationAllowed:false}]}});
   });
   await page.goto('https://studio.example.test/studio');await page.addScriptTag({content:bundle});
+  const capture=async name=>{
+    for (const width of [1440,320,768,390]) {
+      await page.setViewportSize({width,height:width===390?844:width===320?568:800});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+      assert.deepEqual(await page.locator('button, a, input').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().right>innerWidth+1||n.getBoundingClientRect().left< -1).map(n=>n.innerText)),[]);
+      if(width===1440||width===390)await page.screenshot({path:path.join(output,engine.name()+'-domain-'+name+'-'+width+'.png')});
+    }
+  };
   await page.locator('[data-domain-selection]').waitFor();
   assert.equal(await page.locator('[data-domain-mode="ai"]').count(),0);
   assert.equal(await page.locator('[data-domain-selection]').getAttribute('data-mode'),'choose');
+  assert.equal(await page.locator('[data-domain-commercial]').textContent(),dictionary.domainPreparationOnly);
   await page.getByLabel(dictionary.domainName,{exact:true}).fill('atelier-lorme.fr');
   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
   await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
   await page.locator('[data-domain-result][data-availability="available"]').waitFor();
+  await capture('preparation');
   await page.locator('[data-domain-retain]').click();
   const chosen=await page.evaluate(()=>selected[0]);
   assert.equal(chosen.domain,'atelier-lorme.fr');assert.equal(chosen.mode,'choose');assert.equal(chosen.ownership,'unverified');assert.equal(chosen.registrationAllowed,false);
   await page.locator('[data-domain-mode="existing"]').click();
   await page.getByLabel(dictionary.domainName,{exact:true}).fill('mon-domaine.fr');
   assert.equal(await page.locator('[data-domain-commercial]').textContent(),dictionary.domainExistingNoOrder);
+  await capture('owned');
   await page.locator('[data-domain-retain]').click();
   const owned=await page.evaluate(()=>selected[1]);
   assert.equal(owned.mode,'existing');assert.equal(owned.domain,'mon-domaine.fr');assert.equal(owned.availability,null);assert.equal(owned.registrationAllowed,false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-  await page.screenshot({path:path.join(output,engine.name()+'-domain-owned-390.png')});
+  // The DNS-only release keeps subdomains eligible for DNS without proposing an order.
+  await page.evaluate(()=>show({storageKey:null,transferKey:'test-a',canPurchaseDomains:false,preparationOnly:false}));
+  await page.getByText(dictionary.domainConnectOnly).waitFor();
+  assert.equal(await page.locator('[data-domain-mode]').count(),0);
+  const field=page.getByLabel(dictionary.domainName,{exact:true});
+  await field.fill('www.atelier-lorme.co.uk');
+  await page.locator('[data-guide-start]').click();
+  await page.getByText(dictionary.domainTransferRoot).waitFor();
+  assert.equal(await page.locator('[data-domain-retain]').isEnabled(),true);
+  await field.fill('atelier-lorme.fr');
+  await capture('connect');
+  await page.locator('[data-guide-start]').click();
+  const transfer=page.locator('[data-domain-transfer]');
+  await page.locator('[data-domain-transfer][data-step="1"]').waitFor();
+  assert.match(await transfer.innerText(),/8 jours.+22 jours/su);
+  assert.match(await transfer.innerText(),/MX.+SPF.+DKIM.+DMARC/su);
+  assert.equal(await transfer.locator('input,textarea,form').count(),0);
+  await capture('preparer');
+  await transfer.locator('[data-guide-next]').click();
+  const official=transfer.locator('[data-ovh-order]');
+  assert.equal(await official.getAttribute('href'),'https://www.ovhcloud.com/fr/domains/domain-transfer/');
+  assert.equal(await official.getAttribute('rel'),'noopener noreferrer');
+  assert.match(await transfer.innerText(),/AUTH\/INFO.+EPP/su);
+  assert.equal(await transfer.locator('input,textarea,form').count(),0);
+  await capture('demande');
+  await official.scrollIntoViewIfNeeded();
+  const link=await official.boundingBox();
+  assert.ok(link && link.y>=0 && link.y+link.height<=844);
+  await transfer.locator('[data-guide-next]').click();
+  await page.locator('[data-domain-transfer][data-step="3"]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('test-a:transfer-guide:v1:'+selected[0].accountId))),{domain:'atelier-lorme.fr',step:3});
+  await page.reload();await page.addScriptTag({content:bundle});
+  await page.evaluate(()=>show({storageKey:null,transferKey:'test-b',canPurchaseDomains:false,preparationOnly:false}));
+  await page.getByText(dictionary.domainConnectOnly).waitFor();
+  assert.equal(await page.locator('[data-guide-resume]').count(),0);
+  await page.evaluate(()=>show({storageKey:null,transferKey:'test-a',canPurchaseDomains:true,preparationOnly:false}));
+  await page.locator('[data-guide-resume]').click();
+  await page.locator('[data-domain-transfer][data-step="3"]').waitFor();
+  await capture('retour');
+  assert.equal(await page.evaluate(()=>selected.length),0);
+  await page.locator('[data-domain-retain]').click();
+  assert.equal(await page.evaluate(()=>selected[0].mode),'existing');
+  assert.equal(await page.evaluate(()=>selected[0].domain),'atelier-lorme.fr');
+  assert.equal(await page.evaluate(()=>selected[0].ownership),'unverified');
+  assert.equal(await page.evaluate(()=>selected[0].registrationAllowed),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('test-a:transfer-guide:v1:'+selected[0].accountId)),null);
   assert.deepEqual(requests.filter(item=>item.pathname.startsWith('/api/')),[{pathname:'/api/sites/domains/lookup',method:'POST',body:{domains:['atelier-lorme.fr']}}]);
+  await page.reload();
+  await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')+'main{display:grid;place-items:center}details p{font-size:13px}'});
+  await page.addScriptTag({content:dnsBundle});
+  await page.locator('[data-site-domain-status="waiting_dns"] details[open]').waitFor();
+  assert.equal(await page.locator('details dl').count(),3);
+  assert.equal(await page.locator('details code').first().textContent(),'ovhcontrol.mon-domaine.fr');
+  await capture('dns');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

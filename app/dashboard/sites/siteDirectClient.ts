@@ -62,8 +62,9 @@ export function directIntentFromPublication(accountId: string, publication: Stat
   return { version: 1, accountId, key: publication.idempotencyKey, hash: publication.projectHash, expectedVersion: publication.expectedVersion,
     publicationId: publication.id, status: publication.status, projectSnapshot: copy(publication.projectSnapshot) };
 }
-export async function readSavedDirectLaunch(accountId: string, signal: AbortSignal) {
-  const current = await readDirectSiteState(accountId, signal);
+export async function readSavedDirectLaunch(accountId: string, signal: AbortSignal, initial?: ReturnType<typeof readDirectSiteState>) {
+  const current = await (initial ?? readDirectSiteState(accountId, signal));
+  signal.throwIfAborted();
   if (current.publication?.status === "applied" && (current.site?.publicationId !== current.publication.id || current.site.version !== current.publication.version)) return null;
   return current.publication ? { project: current.publication.projectSnapshot, directIntent: directIntentFromPublication(accountId, current.publication), publicationRequested: true } : null;
 }

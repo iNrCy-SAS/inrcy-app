@@ -53,7 +53,7 @@ import { canRemoveInstagramDraftLocally } from "@/lib/inrsend/instagramCapabilit
 import { publicationEditSourceVersion } from "@/lib/inrsend/publicationEditVersion";
 
 import MailboxHeader from "./_components/MailboxHeader";
-import PublishAiConfigurationDrawer from "../booster/publier/components/PublishAiConfigurationDrawer";
+import PersonalizationOverlay from "@/app/dashboard/personnalisation/PersonalizationOverlay";
 import FolderTabs from "./_components/FolderTabs";
 import AdsCampaignsFolder from "./_components/AdsCampaignsFolder";
 import { useAdsCampaignCount } from "./_hooks/useAdsCampaignCount";
@@ -176,16 +176,7 @@ export default function MailboxClient({
   );
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [aiConfigurationOpen, setAiConfigurationOpen] = useState(false);
-  const [isMobileHeader, setIsMobileHeader] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 768px)");
-    const update = () => setIsMobileHeader(mq.matches);
-    update();
-    mq.addEventListener?.("change", update);
-    return () => mq.removeEventListener?.("change", update);
-  }, []);
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
 
   const {
     folder,
@@ -3868,13 +3859,8 @@ export default function MailboxClient({
 
   return (
     <div className={styles.page}>
-      {!standardMode ? (
-        <PublishAiConfigurationDrawer
-          open={aiConfigurationOpen}
-          isMobile={isMobileHeader}
-          drawerHeight="100dvh"
-          onClose={() => setAiConfigurationOpen(false)}
-        />
+      {!standardMode && personalizationOpen ? (
+        <PersonalizationOverlay onClose={() => setPersonalizationOpen(false)} />
       ) : null}
       <div className={styles.wrap}>
         <MailboxHeader
@@ -4037,7 +4023,7 @@ export default function MailboxClient({
               router.push(`/dashboard/${workflowFinalizerKind}`);
           }}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenAiConfiguration={() => setAiConfigurationOpen(true)}
+          onOpenPersonalization={() => setPersonalizationOpen(true)}
           draftId={draftId}
           currentComposeSnapshot={currentComposeSnapshot}
           lastSavedComposeSnapshot={lastSavedComposeSnapshot}

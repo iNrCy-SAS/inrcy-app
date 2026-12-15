@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
 
-const words = {...JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace};
+const words = {...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).hero,...JSON.parse(fs.readFileSync(choose('messages/fr-FR/settings.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace};
 const { chromium, webkit } = require('@playwright/test');
 const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressDictation','WordPressSeo','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
-  .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
+  .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/VideoCreditRecharge.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
 const styleModules = Object.fromEntries(styleFiles.map(filename=>{
   const sheet=require('lightningcss').transform({filename,code:fs.readFileSync(choose(filename)),cssModules:true});
   return [path.basename(filename),{css:sheet.code.toString(),classes:Object.fromEntries(Object.entries(sheet.exports).map(([key,value])=>[key,value.name]))}];
@@ -25,9 +25,10 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
   bundle[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')), 'cjs', file), 'utf8');
 }
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
-  'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx','app/dashboard/_components/AiConfigurationIcon.tsx',
+  'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
+  'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',
   'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
+  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
   'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
@@ -38,6 +39,7 @@ function load(key){
   if(key==='next-intl') return {useLocale:()=> 'fr-FR',useTranslations:()=> (k,values={})=>Object.entries(values).reduce((text,[key,value])=>text.replace('{'+key+'}',String(value)),words[k]??k)};
   if(key.endsWith('.css')) return {__esModule:true,default:cssModules[key.split('/').pop()]?.classes??new Proxy({},{get:(_,key)=>String(key)})};
   if(key==='next/image') return 'img';
+  if(key.endsWith('PersonalizationOverlay')) return ({onClose,startSection})=>load('react').createElement('button',{onClick:onClose},startSection);
   if(key==='next/navigation') return {useRouter:()=>({push(){},replace(){}})};
   if(key.endsWith('DashboardAssistantProvider')) return {useDashboardAssistant:()=>({assistantLabel:'Assistant'})};
   if(key.endsWith('DashboardViewerAccessProvider')) return {useDashboardViewerAccess:()=>({actorUserId:'${ACCOUNT}',activeAccountId:'${ACCOUNT}',paidActionsLocked:false})};
@@ -47,6 +49,9 @@ function load(key){
   if(key.endsWith('DashboardAssistantScreenContext')) return {useInrAssistantScreen(){}};
   if(key.endsWith('SiteCreationWorkspace') || key.endsWith('SiteWorkspaceOverview')) return ()=>null;
   if(key.endsWith('useInrAssistantLocalInterface')) return {useInrAssistantLocalInterface(){}};
+  if(key.endsWith('useInrAssistantRefresh')) return {useInrAssistantRefresh(){}};
+  if(key.endsWith('clientSubscriptionBilling')) return {detectClientBillingPlatform:()=> 'web'};
+  if(key.endsWith('multicompte/constants')) return {ACTIVE_INRCY_ACCOUNT_EVENT:'test:account'};
   if(key.startsWith('.') || key.startsWith('@/')) key=key.split('/').pop();
   if(cache[key]) return cache[key].exports;
   if(!sources[key]) throw Error('Unexpected dependency '+key);
@@ -55,7 +60,8 @@ function load(key){
 window.dialogs=[];addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
 const React=load('react'),root=load('react-dom/client').createRoot(document.querySelector('#root'));
 window.refreshCount=0; const interaction=value=>{window.connectionInteraction=value;},refresh=()=>{window.refreshCount++};
-window.setQuota=aiEdits=>root.render(React.createElement(load('WordPressConnectionPanel').default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
+let mountId=0;window.reopenSite=()=>{mountId++;window.setQuota(window.initialQuota);};
+window.setQuota=(aiEdits,viewerId=${JSON.stringify(ACCOUNT)})=>root.render(React.createElement(load('WordPressConnectionPanel').default,{key:mountId,viewerId,accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
 if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
 async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false) {
@@ -69,7 +75,15 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
     if (url.pathname === '/icons/business-dna.svg') return route.fulfill({ contentType:'image/svg+xml',body:fs.readFileSync(choose('public/icons/business-dna.svg')) });
     if (url.pathname === '/agent/agent-assist-pink-v3.png') return route.fulfill({ contentType:'image/png',body:fs.readFileSync(choose('public/agent/agent-assist-pink-v3.png')) });
     if (url.pathname === '/sites/wordpress-logo-white.svg') return route.fulfill({ contentType:'image/svg+xml', body:fs.readFileSync(choose('public/sites/wordpress-logo-white.svg')) });
-    assert.equal(url.origin,'https://app.example'); assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT,url.pathname);
+    assert.equal(url.origin,'https://app.example');
+    if(['/api/media-generation/quota','/api/boutique/video-credits'].includes(url.pathname)){
+      assert.equal(req.method(),'GET');
+      requests.push({method:req.method(),path:url.pathname});
+      return route.fulfill({json:url.pathname.endsWith('/quota')
+        ? {quota:{accountId:ACCOUNT,creditsReady:true,credits:{remaining:quota.remaining}}}
+        : {accountId:ACCOUNT,actorAuthUserId:ACCOUNT,canPurchase:true,packs:[50,100,200,500].map(n=>({key:'video_'+n,available:true})),orders:[]}});
+    }
+    assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT,url.pathname);
     const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON()};
     requests.push(entry);
     const reply = url.pathname.endsWith('/workspace-path') ? {ok:true,accountId:ACCOUNT,path:'connect',revision:1}

@@ -294,7 +294,7 @@ export const GPS_SECTIONS: GpsSectionSource[] = [
         ],
         links: [
           { label: "ouvrir_booster_940c06bc", href: "/dashboard?action=publish" },
-          { label: "configuration_ia_f620c8d8", href: "/dashboard?panel=ia&panelSource=gps" },
+          { label: "configuration_ia_f620c8d8", href: "/dashboard/personnalisation?section=communication" },
           { label: "ouvrir_les_canaux_9322102a", href: "/dashboard" },
         ],
       },

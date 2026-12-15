@@ -13,5 +13,5 @@ export default async function ProfileWorkspaceRedirectPage({
 }: ProfileWorkspaceRedirectPageProps) {
   const resolved = searchParams ? await searchParams : {};
   const tab = firstParam(resolved.section) === "activity" ? "activity" : "profile";
-  redirect(`/dashboard/adn-entreprise?tab=${tab}`);
+  redirect(`/dashboard/personnalisation?section=company&tab=${tab}`);
 }

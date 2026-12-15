@@ -20,9 +20,9 @@ import { WEEKLY_GOALS, getGoalCopy } from "@/lib/weeklyGoals";
 import { PROFILE_VERSION_EVENT, type ProfileVersionChangeDetail } from "@/lib/profileVersioning";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
-import PublishAiConfigurationDrawer from "../booster/publier/components/PublishAiConfigurationDrawer";
+import PersonalizationOverlay from "@/app/dashboard/personnalisation/PersonalizationOverlay";
 import { MODULE_SNAPSHOT_KEYS, readModuleSnapshot, writeModuleSnapshot } from "@/lib/browserModuleSnapshotCache";
-import AiConfigurationIcon from "../_components/AiConfigurationIcon";
+import BusinessDnaIcon from "../_components/BusinessDnaIcon";
 import PublishDraftHeaderMenu from "../booster/publier/components/PublishDraftHeaderMenu";
 import { loadWorkflowCampaignDraft, saveWorkflowCampaignState } from "../_lib/workflowCampaignState";
 
@@ -62,7 +62,8 @@ export default function FideliserPage() {
   const locale = useLocale();
   const router = useRouter();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [aiConfigurationOpen, setAiConfigurationOpen] = useState(false);
+  const personalizeT = useTranslations("dashboard.personalization");
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
   const [isMobileHeader, setIsMobileHeader] = useState(false);
   const [active, setActive] = useState<ActiveModal>(null);
   const workflowDraftActionRef = useRef<(() => Promise<void>) | null>(null);
@@ -403,12 +404,7 @@ export default function FideliserPage() {
   return (
     <main className={`${styles.page} ${b.page}`}>
 
-      <PublishAiConfigurationDrawer
-        open={aiConfigurationOpen}
-        isMobile={isMobileHeader}
-        drawerHeight="100dvh"
-        onClose={() => setAiConfigurationOpen(false)}
-      />
+      {personalizationOpen ? <PersonalizationOverlay onClose={() => setPersonalizationOpen(false)} /> : null}
 
       <div style={{ filter: active ? "blur(10px)" : "none", opacity: active ? 0.55 : 1, transition: "filter 180ms ease, opacity 180ms ease", pointerEvents: active ? "none" : "auto" }} aria-hidden={active ? true : undefined}>
         <div className={b.container}>
@@ -522,7 +518,7 @@ export default function FideliserPage() {
                 onNext={() => switchActiveTheme(1)}
                 ariaLabel={i18nT("navigation_entre_les_themes_fideliser_436ee375")}
               />
-              <button type="button" className={`${styles.secondaryBtn} ${styles.aiHeaderBtn}`} onClick={() => setAiConfigurationOpen(true)} aria-label={i18nT("configuration_ia_f620c8d8")} title={i18nT("configuration_ia_f620c8d8")} style={{ width: isMobileHeader ? 32 : 38, minWidth: isMobileHeader ? 32 : 38, minHeight: isMobileHeader ? 32 : 36, padding: 0, fontSize: isMobileHeader ? 12 : 13, borderRadius: 999 }}><AiConfigurationIcon size={isMobileHeader ? 19 : 22} /></button>
+              <button type="button" className={`${styles.secondaryBtn} ${styles.aiHeaderBtn}`} onClick={() => setPersonalizationOpen(true)} aria-haspopup="dialog" aria-label={personalizeT("title")} title={personalizeT("title")} style={{ width: isMobileHeader ? 32 : 38, minWidth: isMobileHeader ? 32 : 38, minHeight: isMobileHeader ? 32 : 36, padding: 0, fontSize: isMobileHeader ? 12 : 13, borderRadius: 999 }}><BusinessDnaIcon size={isMobileHeader ? 26 : 30} /></button>
               <PublishDraftHeaderMenu
                 buttonClassName={styles.secondaryBtn}
                 disabled={workflowDraftLoading}

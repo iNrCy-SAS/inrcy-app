@@ -33,7 +33,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { mergeBoosterChannelDetails, readBoosterChannelIdentitySeed, readBoosterConnectionSnapshot, writeBoosterConnectionSnapshot, type BoosterChannelIdentitySeed } from "./publishConnectionSnapshot";
-import { getActiveBrowserUserId, resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
+import { getActiveBrowserUserId, readAccountCacheValue, resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { withBrowserRequestTimeout } from "@/lib/browserRequestTimeout";
 import { ACTIVE_INRCY_ACCOUNT_EVENT } from "@/lib/multicompte/constants";
 import PublishExecutionResultModal, { PublishExecutionResultActions, type PublishExecutionSummary } from "../../_components/PublishExecutionResultModal";
@@ -92,7 +92,7 @@ import {
   readVideoSourceMetadata,
 } from "./publishModal.videoAiRuntime";
 
-import PublishAiConfigurationDrawer from "./components/PublishAiConfigurationDrawer";
+import PersonalizationOverlay from "@/app/dashboard/personnalisation/PersonalizationOverlay";
 import PublishChannelSelector from "./components/PublishChannelSelector";
 import PublishFinalReviewModal from "./components/PublishFinalReviewModal";
 import TiktokPublicationSettingsModal, {
@@ -484,9 +484,6 @@ export default function PublishModal({
   const [selectedActiveCard, setActiveCard] = useState<DisplayKey>("site_web");
   const activeCard = !CHANNEL_KEYS.includes(selectedActiveCard) ? "site_web" : selectedActiveCard;
   const [isMobile, setIsMobile] = useState(false);
-  const [drawerViewportHeight, setDrawerViewportHeight] = useState<
-    number | null
-  >(null);
   const [duplicateFeedback, setDuplicateFeedback] = useState<{
     kind: "success" | "error";
     message: string;
@@ -500,7 +497,7 @@ export default function PublishModal({
       openHelpActionRef.current = null;
     };
   }, [openHelpActionRef]);
-  const [aiConfigurationOpen, setAiConfigurationOpen] = useState(false);
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
   const [defaultAiPreferredEngine, setDefaultAiPreferredEngine] =
     useState<AiPreferredEngine>(DEFAULT_AI_PREFERRED_ENGINE);
   const [selectedAiPreferredEngine, setSelectedAiPreferredEngine] =
@@ -1211,12 +1208,12 @@ export default function PublishModal({
   }, [instagramPostHashtags]);
 
   useEffect(() => {
-    onOverlayOpenChange?.(studioOverlayOpen || aiConfigurationOpen || Boolean(contentAdjustmentSession));
+    onOverlayOpenChange?.(studioOverlayOpen || personalizationOpen || Boolean(contentAdjustmentSession));
     return () => {
       onOverlayOpenChange?.(false);
     };
   }, [
-    aiConfigurationOpen,
+    personalizationOpen,
     studioOverlayOpen,
     contentAdjustmentSession,
     onOverlayOpenChange,
@@ -1608,9 +1605,6 @@ export default function PublishModal({
 
     const updateViewport = () => {
       setIsMobile(window.innerWidth <= 768);
-      setDrawerViewportHeight(
-        Math.round(window.visualViewport?.height || window.innerHeight),
-      );
     };
 
     updateViewport();
@@ -1631,13 +1625,17 @@ export default function PublishModal({
     if (typeof window === "undefined") return;
     let cancelled = false;
 
+    const accountId = getActiveBrowserUserId() || activeAccountId || null;
+    let updatedWhileLoading = false;
     const applyIfActive = (value: unknown) => {
-      if (!cancelled) applyDefaultAiPreferredEngine(value);
+      if (!cancelled && accountId === (getActiveBrowserUserId() || activeAccountId || null)) {
+        applyDefaultAiPreferredEngine(value);
+      }
     };
 
     try {
       const local = JSON.parse(
-        window.localStorage.getItem(AI_CONFIGURATION_STORAGE_KEY) || "{}",
+        readAccountCacheValue(AI_CONFIGURATION_STORAGE_KEY, accountId) || "{}",
       ) as { preferredEngine?: unknown };
       applyIfActive(local.preferredEngine || DEFAULT_AI_PREFERRED_ENGINE);
     } catch {
@@ -1657,7 +1655,7 @@ export default function PublishModal({
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (data?.ai_preferred_engine) {
+        if (!updatedWhileLoading && data?.ai_preferred_engine) {
           applyIfActive(data.ai_preferred_engine);
         }
       } catch {
@@ -1669,6 +1667,7 @@ export default function PublishModal({
       const detail = (event as CustomEvent<{ aiPreferredEngine?: unknown }>)
         .detail;
       if (detail?.aiPreferredEngine) {
+        updatedWhileLoading = true;
         applyIfActive(detail.aiPreferredEngine);
       }
     };
@@ -1686,7 +1685,7 @@ export default function PublishModal({
         onAiConfigurationUpdated,
       );
     };
-  }, [applyDefaultAiPreferredEngine]);
+  }, [activeAccountId, applyDefaultAiPreferredEngine]);
 
   const scrollToPublishArea = (behavior: ScrollBehavior = "smooth") => {
     if (typeof window === "undefined") return;
@@ -4867,19 +4866,13 @@ export default function PublishModal({
     setFinalReviewOpen(true);
   };
 
-  const aiDrawerHeight = drawerViewportHeight
-    ? `${drawerViewportHeight}px`
-    : isMobile
-      ? "100svh"
-      : "100dvh";
-
   useEffect(() => {
-    const openAiConfiguration = () => setAiConfigurationOpen(true);
-    window.addEventListener("inrcy:open-ai-configuration", openAiConfiguration);
+    const openPersonalization = () => setPersonalizationOpen(true);
+    window.addEventListener("inrcy:open-personalization", openPersonalization);
     return () =>
       window.removeEventListener(
-        "inrcy:open-ai-configuration",
-        openAiConfiguration,
+        "inrcy:open-personalization",
+        openPersonalization,
       );
   }, []);
 
@@ -5318,13 +5311,12 @@ export default function PublishModal({
         onClose={() => setPublishHelpOpen(false)}
       />
 
-      <PublishAiConfigurationDrawer
-        open={aiConfigurationOpen}
-        isMobile={isMobile}
-        drawerHeight={aiDrawerHeight}
-        presentation="workspace"
-        onClose={() => setAiConfigurationOpen(false)}
-      />
+      {personalizationOpen ? (
+        <PersonalizationOverlay
+          returnLabel={i18nT("retour_dans_booster_publier")}
+          onClose={() => setPersonalizationOpen(false)}
+        />
+      ) : null}
 
       <PublishWarningModals
         styles={styles}
@@ -5591,7 +5583,6 @@ export default function PublishModal({
               setSelectedAiPreferredEngine(normalizeAiPreferredEngine(engine));
             }}
             onGenerate={() => void onGenerate()}
-            onOpenAiConfiguration={() => setAiConfigurationOpen(true)}
             onVoiceBusyChange={setIntentVoiceBusy}
           />
         </div>

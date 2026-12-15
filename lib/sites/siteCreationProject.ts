@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildNormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
+import { sanitizeProfessionalIdentityText } from "@/lib/professionalBusinessIdentity";
 import { siteEditorialDna, SITE_COMMUNICATION_FIELDS, type SiteEditorialDna } from "./siteEditorialDna";
 import { SiteApiError, readSiteBody, requireSiteMutation, type SiteAccess } from "./access";
 import { SITE_CREATION_QUESTIONS, buildSiteCreationPlan, buildSiteCreationQuestionnaire, type SiteCreationAnswers, type SiteCreationDna, type SiteCreationQuestionnaire } from "./siteCreationPlan";
@@ -28,11 +29,19 @@ async function loadActiveDna(accountId: string): Promise<SiteCreationDna & { eng
   const business = Object.fromEntries([...BUSINESS_FIELDS, ...SITE_COMMUNICATION_FIELDS].filter(key => Object.hasOwn(rawBusiness, key)).map(key => [key, rawBusiness[key]]));
   business.ai_memory = Object.hasOwn(rawMemory, "memory") ? rawMemory.memory : rawBusiness.ai_memory ?? rawBusiness.memory;
   const normalized = buildNormalizedAiGenerationProfile({ business, profile: rawProfile });
+  // Personnaliser reads the editable company description before its historical
+  // memory copy. The shared generation profile shortens it to 1,200 characters,
+  // while the website brief accepts 2,400.
+  const description = [business.business_description, business.activity_description]
+    .find(value => typeof value === "string" && value.trim());
   const hasPreference = (keys: string[]) => keys.some(key => typeof business[key] === "string" && String(business[key]).trim());
   return {
     engine: normalized.preferences.engine,
     editorialDna: siteEditorialDna(normalized, business),
-    business: normalized.business,
+    business: {
+      ...normalized.business,
+      description: description ? sanitizeProfessionalIdentityText(description, normalized.business.companyName) : normalized.business.description,
+    },
     memory: normalized.memory,
     // Defaults used by the text generator are not falsely presented as saved ADN answers.
     preferences: {

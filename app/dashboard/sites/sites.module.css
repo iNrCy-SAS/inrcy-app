@@ -169,7 +169,11 @@
 
 /* Keep the WordPress canvas below a single application header. */
 .srOnly { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.page[data-active-path="connect"] { grid-template-rows:auto minmax(0,1fr); gap:8px; padding:8px clamp(8px,1vw,18px); }
+.page:is([data-active-path="connect"],[data-active-path="create"]) { grid-template-rows:auto minmax(0,1fr); gap:8px; padding:8px clamp(8px,1vw,18px); }
+.page[data-active-path="create"] :global(header[data-dashboard-workspace-header]) { padding:6px 10px !important; border-radius:14px; }
+.page[data-active-path="create"] :global([data-dashboard-workspace-subtitle]) { display:none; }
+.page .resetIcon:focus-visible { outline:3px solid var(--inrcy-theme-focus-ring,#85bdff); outline-offset:2px; }
+.page .resetIcon:global([data-media-kind]) { color:#bcd3ff; border-color:#8399fc80; background:#4d68bd26; }
 .page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon] [data-dashboard-workspace-action-label]) { display:none !important; }
 .page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon] [data-dashboard-workspace-action-icon]) { display:inline-flex !important; }
 .page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon]), .page .resetIcon {

@@ -232,7 +232,7 @@ export const INR_ASSISTANT_BASIC_GUIDES = [
       "lib/inrAssistantBusinessDnaSourceTools.ts",
       "lib/inrAssistantDnaAnalysisTools.ts",
       "app/dashboard/personnalisation/page.tsx",
-      "app/dashboard/adn-entreprise/page.tsx",
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx",
       "app/dashboard/_hooks/useBusinessDnaExitChoice.ts",
       "app/dashboard/mon-profil/page.tsx",
       "app/dashboard/settings/profil/page.tsx",

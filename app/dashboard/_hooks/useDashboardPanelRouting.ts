@@ -12,6 +12,12 @@ export type DashboardPanelName =
 
 const PANEL_RETURN_QUERY_KEYS = ["linked", "ok", "error", "message", "warning", "toast", "activated", "skipped", "panelSource", "profileSection", "premium", "ig_login"];
 
+function personalizationPath(panel: "profil" | "activite" | "ai_memory" | "ia") {
+  if (panel === "ia") return "/dashboard/personnalisation?section=communication";
+  if (panel === "activite") return "/dashboard/personnalisation?section=company&tab=activity";
+  return "/dashboard/personnalisation?section=company";
+}
+
 export function useDashboardPanelRouting() {
   const { metaPilotEnabled, premiumSocialAccess, snapchatAccess, paidActionsLocked } = useDashboardViewerAccess();
   const router = useRouter();
@@ -38,16 +44,7 @@ export function useDashboardPanelRouting() {
 
   useEffect(() => {
     if (rawPanel === "profil" || rawPanel === "activite" || rawPanel === "ai_memory" || rawPanel === "ia") {
-      router.replace(
-        rawPanel === "profil"
-          ? "/dashboard/adn-entreprise?tab=profile"
-          : rawPanel === "activite"
-            ? "/dashboard/adn-entreprise?tab=activity"
-            : rawPanel === "ia"
-              ? "/dashboard/configuration-ia"
-              : "/dashboard/adn-entreprise",
-        { scroll: false },
-      );
+      router.replace(personalizationPath(rawPanel), { scroll: false });
       return;
     }
     if (rawPanel !== "trustpilot" && rawPanel !== "site_inrcy") return;
@@ -72,15 +69,7 @@ export function useDashboardPanelRouting() {
         if (name === "profil" || name === "activite" || name === "ai_memory" || name === "ia") {
           markPanelAsExplicitlyOpened(name);
           setPanel(null);
-          router.push(
-            name === "profil"
-              ? "/dashboard/adn-entreprise?tab=profile"
-              : name === "activite"
-                ? "/dashboard/adn-entreprise?tab=activity"
-                : name === "ia"
-                  ? "/dashboard/configuration-ia"
-                  : "/dashboard/adn-entreprise",
-          );
+          router.push(personalizationPath(name));
           return;
         }
         const normalizedName = name;

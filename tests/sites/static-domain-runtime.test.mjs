@@ -48,8 +48,9 @@ test('real workflow waits DNS/TLS, resumes closed-tab recovery, stages noindex t
  await client.launchSiteDomain({accountId:ADMIN, selection:{accountId:ADMIN,domain:launch.domain,mode:'existing'},
   publication:{id:initial.id,projectHash:initial.project_hash}, signal:AbortSignal.timeout(20000), persistIntent:value=>{retained=value;}});
  assert.equal(retained.id,launch.id);assert.equal(retained.publicationId,initial.id);
- state.ownership=true;assert.equal((await advance(launch.id)).status,'waiting_dns');assert.equal(state.providerPosts.length,0);state.dns=true;
- assert.equal((await advance(launch.id)).status,'waiting_tls');assert.equal(state.providerPosts.length,1);state.ssl.status='created';state.tls=true;
+ state.ownership=true;const dns=await advance(launch.id);assert.equal(dns.status,'waiting_dns');assert.equal(state.providerPosts.length,0);
+ assert.deepEqual(dns.instructions,[{type:'TXT',name:'ovhcontrol.example.com',value:'synthetic-token'},{type:'A',name:'site.example.com',value:'5.135.23.164'}]);
+ state.dns=true;const tls=await advance(launch.id);assert.equal(tls.status,'waiting_tls');assert.deepEqual(tls.instructions,[]);assert.equal(state.providerPosts.length,1);state.ssl.status='created';state.tls=true;
  const result=await domains.recoverStaticDomain(ADMIN,ADMIN,launch.id,AbortSignal.timeout(20000));assert.equal(result.live,true);assert.equal(state.providerPosts.length,1);assert.equal(state.providerPosts.some(p=>p.endsWith('/ssl')),false);
  const publications=(await db.query('SELECT * FROM site_admin_pilot.site_static_publications ORDER BY version')).rows;assert.deepEqual(publications.map(p=>[p.version,p.status,p.indexable]),[[1,'applied',false],[2,'applied',false],[3,'applied',true]]);assert.equal((await advance(launch.id)).live,true);assert.equal(state.hostPublish,3);
  assert.equal(result.publicationId,publications[2].id);assert.notEqual(result.publicationId,retained.publicationId);

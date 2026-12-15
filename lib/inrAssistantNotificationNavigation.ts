@@ -4,7 +4,7 @@ export const INR_ASSISTANT_NOTIFICATION_TARGETS = ["home", "stats", "booster", "
 export type InrAssistantNotificationTarget = typeof INR_ASSISTANT_NOTIFICATION_TARGETS[number];
 const destinations: Record<InrAssistantNotificationTarget, { href: string; label: string }> = {
   home: { href: "/dashboard", label: "Accueil" }, stats: { href: "/dashboard/stats", label: "iNr’Stats" }, booster: { href: "/dashboard?action=publish", label: "Booster" },
-  dna_profile: { href: "/dashboard/adn-entreprise?tab=profile", label: "Mon profil d’entreprise" }, dna_activity: { href: "/dashboard/adn-entreprise?tab=activity", label: "Mon activité" },
+  dna_profile: { href: "/dashboard/personnalisation?section=company", label: "Mon entreprise" }, dna_activity: { href: "/dashboard/personnalisation?section=company&tab=activity", label: "Mon activité" },
   google_business: { href: "/dashboard?panel=gmb", label: "Google Business" }, facebook: { href: "/dashboard?panel=facebook", label: "Facebook" }, instagram: { href: "/dashboard?panel=instagram", label: "Instagram" },
   help: { href: "/dashboard?help=1", label: "Aide iNrCy" }, agents: { href: "/dashboard/agent/publications", label: "Publications" }, website: { href: "/dashboard?panel=site_web", label: "Site web" },
 };
@@ -31,6 +31,8 @@ export function getInrAssistantNotificationTargetForHref(value: unknown): InrAss
     "/dashboard": "home", "/dashboard/stats": "stats", "/dashboard?action=publish": "booster",
     "/dashboard/mon-profil": "dna_profile", "/dashboard/mon-profil?section=activity": "dna_activity",
     "/dashboard/adn-entreprise?tab=profile": "dna_profile", "/dashboard/adn-entreprise?tab=activity": "dna_activity",
+    [destinations.dna_profile.href]: "dna_profile", [destinations.dna_activity.href]: "dna_activity",
+    "/dashboard/personnalisation?section=company&tab=profile": "dna_profile",
     "/dashboard?panel=gmb": "google_business", "/dashboard?panel=facebook": "facebook", "/dashboard?panel=instagram": "instagram",
     "/dashboard/gps": "help", "/dashboard?help=1": "help", "/dashboard/agent": "agents", "/dashboard/agent/publications": "agents", "/dashboard?panel=site_web": "website",
   };

@@ -45,14 +45,13 @@ test("a vague first question receives canonical tool destinations and onboarding
   assert.doesNotMatch(text, /startup_step_|_[a-f0-9]{8}\b/);
 });
 
-test("the unified personalization guide retains the existing ADN and AI configuration aliases", () => {
+test("the personalization guide links directly to the live sections of the shared workspace", () => {
   const guide = guides.INR_ASSISTANT_ACCOUNT_GUIDES.find((entry) => entry.id === "business-dna");
   assert.ok(guide);
-  for (const route of ["/dashboard/adn-entreprise", "/dashboard/configuration-ia"]) {
-    assert.ok(guide.content.includes(route), route);
-    assert.ok(existsSync(resolve(root, `app${route}/page.tsx`)), `${route}: existing legacy page`);
+  for (const section of ["company", "company&tab=activity", "communication", "analysis"]) {
+    assert.ok(guide.content.includes("/dashboard/personnalisation?section=" + section), section);
   }
-  assert.ok(guide.content.includes("/dashboard/personnalisation"));
+  assert.doesNotMatch(guide.content, /\/dashboard\/(?:adn-entreprise|configuration-ia)/);
 });
 
 test("Facebook support reuses the actual channel helper and official Page creation destination", () => {
@@ -124,8 +123,9 @@ test("audited account guides are bounded, uniquely named and traceable to existi
   assert.match(account, /panel=compte&panelSource=settings/);
   assert.match(account, /email de connexion en lecture seule/);
   const configuration = guides.INR_ASSISTANT_ACCOUNT_GUIDES.find(guide => guide.id === "ai-configuration")!.content;
-  assert.match(configuration, /Paramètres IA/);
-  assert.match(configuration, /Consignes & interdictions/);
+  assert.match(configuration, /Style et préférences/);
+  assert.match(configuration, /Consignes et exemples/);
+  assert.match(configuration, /\/dashboard\/personnalisation\?section=communication/);
 });
 
 test("a media question retrieves relevant public instructions rather than unrelated billing content", () => {

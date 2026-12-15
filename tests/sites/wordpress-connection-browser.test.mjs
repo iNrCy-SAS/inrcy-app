@@ -115,41 +115,24 @@ test('rejects invalid addresses and passwords locally, clears the secret and ope
   } finally { await browser.close(); }
 });
 
-test('a successful retest opens pages, permission details remain available and cancelling replacement clears credentials',async()=>{
+test('a revoked connection offers disconnect, then a clean login without an access dashboard',async()=>{
   const browser = await chromium.launch();
   try {
     const {page,requests,errors} = await openFixture(browser,{...site,status:'needs_attention',lastErrorCode:'SITE_AUTH_FAILED'},async req=>{
-      if (req.path.endsWith('/test')) return {ok:true,connection:{...site,version:2}};
+      if (req.method==='DELETE') return {ok:true,accountId:ACCOUNT,disconnected:true};
     });
     await shell(page);
-    await page.setViewportSize({width:1280,height:720});
     await page.getByText(words.connectionErrorAuth).waitFor();
-    assert.ok(await button(page,words.workspaceContent).isDisabled());
     assert.equal(requests.length,1);
-    await button(page,words.connectionRetest).click();
-    await page.getByRole('button',{name:/Accueil/}).waitFor();
-    assert.deepEqual(requests[1].body,{id:site.id,version:site.version});
-    await button(page,words.wordpressAccessTitle).click();
-    await page.getByText(words.connectionTotal_pages).waitFor();
-    await screen(page,'acces');
-    await button(page,words.workspacePermissionDetails).click();
-    const dialog = page.getByRole('dialog',{name:words.workspacePermissionDetails});
-    await dialog.waitFor();
-    assert.equal(await dialog.getByRole('listitem').count(),5);
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'detached'});
-    await button(page,words.connectionReplace).click();
-    assert.equal(await field(page,words.connectUrl).inputValue(),site.siteUrl);
-    await field(page,words.connectPassword).fill(secret);
-    await page.waitForFunction(()=>window.connectionInteraction.dirty);
-    await button(page,words.workspaceCancel).click();
-    await page.waitForFunction(()=>!window.connectionInteraction.dirty);
-    await button(page,words.connectionReplace).click();
+    for(const label of [words.workspaceContent,words.connectionReplace,words.connectionRetest,words.workspacePermissionDetails,words.wordpressAccessTitle]){
+      assert.equal(await button(page,label).count(),0);
+    }
+    await button(page,words.wpDisconnect).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(true));
+    await button(page,words.wpConnect).waitFor();
     assert.equal(await field(page,words.connectPassword).inputValue(),'');
-    await button(page,words.workspaceCancel).click();
-    await button(page,words.wordpressAccessPages).click();
-    await page.getByRole('button',{name:/Accueil/}).waitFor();
-    assert.equal(requests.filter(req=>req.method!=='GET').length,1);
+    assert.deepEqual(requests.map(req=>req.method),['GET','DELETE']);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });
@@ -166,7 +149,7 @@ test('a malformed or unavailable connection state can only be refreshed before t
     assert.equal(await button(page,words.wpConnect).count(),0);
     await button(page,words.connectionRetry).click();
     await page.getByText(words.connectionErrorStorage).waitFor();
-    assert.ok(await button(page,words.workspaceContent).isDisabled());
+    assert.equal(await button(page,words.workspaceContent).count(),0);
     await button(page,words.connectionRetry).click();
     await button(page,words.wpConnect).waitFor();
     assert.ok(await button(page,words.wpConnect).isDisabled());

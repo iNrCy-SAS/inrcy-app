@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { detectClientBillingPlatform } from "@/lib/clientSubscriptionBilling";
@@ -13,7 +13,10 @@ import styles from "./VideoCreditRecharge.module.css";
 
 type PackState = { key: string; available: boolean };
 export type MediaCreditKind = "video" | "image";
-export type MediaCreditRechargeProps = { mediaKind?: MediaCreditKind; disabled?: boolean; onRefresh?: () => void; className?: string };
+export type MediaCreditRechargeProps = {
+  mediaKind?: MediaCreditKind; disabled?: boolean; onRefresh?: () => void; className?: string;
+  buttonRef?: Ref<HTMLButtonElement>; buttonLabel?: string; icon?: ReactNode;
+};
 type PacksPanelProps = { onCheckoutOpened?: () => void };
 type Order = {
   id: string; pack_key: string; request_key: string; amount_ht_cents: number; status: string; granted_at: string | null; created_at: string;
@@ -250,7 +253,7 @@ function MediaCreditPacksPanel({ mediaKind, onCheckoutOpened, onBusyChange }: Pa
   </section>;
 }
 
-export function MediaCreditRechargeButton({ mediaKind = "video", disabled = false, onRefresh, className }: MediaCreditRechargeProps) {
+export function MediaCreditRechargeButton({ mediaKind = "video", disabled = false, onRefresh, className, buttonRef, buttonLabel, icon }: MediaCreditRechargeProps) {
   const t = useTranslations("settings");
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -276,10 +279,10 @@ export function MediaCreditRechargeButton({ mediaKind = "video", disabled = fals
   }, web && !disabled, purchaseBusy, open ? 1 : 0);
   if (!web) return null;
   return <>
-    <button type="button" className={[styles.recharge, className].filter(Boolean).join(" ")} disabled={disabled} data-media-kind={mediaKind}
+    <button type="button" ref={buttonRef} title={buttonLabel} className={[styles.recharge, className].filter(Boolean).join(" ")} disabled={disabled} data-media-kind={mediaKind}
       aria-haspopup="dialog" aria-controls={`${titleId}-dialog`}
-      aria-label={`${t("video_credit_recharge")} · ${t("media_credit_recharge_title")}`}
-      onClick={openRecharge}>{t("video_credit_recharge")}</button>
+      aria-label={buttonLabel ?? `${t("video_credit_recharge")} · ${t("media_credit_recharge_title")}`}
+      onClick={openRecharge}>{icon ?? t("video_credit_recharge")}</button>
     {createPortal(<dialog id={`${titleId}-dialog`} className={styles.dialog} ref={dialog} aria-labelledby={titleId}
       onCancel={event => { if (purchaseBusy) event.preventDefault(); }}
       onClose={() => { setOpen(false); setPurchaseBusy(false); onRefresh?.(); }}>

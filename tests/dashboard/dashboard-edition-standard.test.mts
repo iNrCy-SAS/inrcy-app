@@ -689,7 +689,7 @@ test("iNrAgent Standard ne conserve que Publications et Statistiques", () => {
 test("les fonctions Standard récentes restent accessibles de bout en bout", () => {
   const standardSurfaces = [
     "/dashboard/agent",
-    "/dashboard/adn-entreprise",
+    "/dashboard/personnalisation",
     "/dashboard/booster/publier",
     "/dashboard/generer-media",
     "/dashboard/mediatheque",

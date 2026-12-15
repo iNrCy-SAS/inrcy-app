@@ -6,7 +6,8 @@ import type {SiteAccess} from "./access";
 import {domainHash} from "./domainLaunchState";
 import {readDomainRegistrationPolicy,assertDomainRegistrationApproval,type IncludedDomainRegistrationPolicy} from "./domainRegistrationPolicy";
 import {createDomainRegistrarClient,type DomainRegistrarClient} from "./domainRegistrarClient";
-import {createDomainRegistrationStore,type DomainRegistrationStore,type RegistrationStoredState} from "./domainRegistrationStore";
+import {createDomainRegistrationStore,listProfessionalDomainOrders,type DomainRegistrationStore,type RegistrationStoredState} from "./domainRegistrationStore";
+import {isSiteAdminPilotAccount} from "./siteAdminPilotPrincipal";
 import {buildIncludedRegistrationQuote,exactRegistrarCart,standardRegistrarOffer,registrationCheckoutHash,registrationContracts,type IncludedDomainQuote} from "./domainRegistrationQuote";
 import {DomainPurchaseError,parseDomainRegistrant,registrationObject,registrationUuid,registrationHash,type DomainQuoteRow,type DomainRegistrationStep,type DomainRegistrationApproval,type DomainRegistrationState,type DomainRegistrationReceipt} from "./domainRegistrationContracts";
 import {registrationBilling,lockBilling,billingSummary,scheduleDomainInvoice,type DomainBilling} from "./domainRegistrationBilling";
@@ -35,6 +36,13 @@ async function alertPending(state:RegistrationStoredState,r:Runtime,status:strin
   if(accepted)await r.store.alert(o,status,claim,true);
  }catch{ /* Durable order remains in the admin queue. Recovery retries after the mail lease. */ }
 }
+function publicQuote(value:DomainQuoteRow["quote"]) {
+ if(!value)return null;
+ const {version,id,accountId,launchId,domain,duration,currency,quotedAt,expiresAt,registrationInclTaxCents,
+  registrationExclTaxCents,taxCents,renewalExclTaxCents,quoteHash,contractsHash,registrantHash}=value;
+ return {version,id,accountId,launchId,domain,duration,currency,quotedAt,expiresAt,registrationInclTaxCents,
+  registrationExclTaxCents,taxCents,renewalExclTaxCents,quoteHash,contractsHash,registrantHash};
+}
 function publicReceipt(receipt:DomainRegistrationReceipt|null) {
  if(!receipt)return null;
  const {contactId,...safe}=receipt;
@@ -43,7 +51,7 @@ function publicReceipt(receipt:DomainRegistrationReceipt|null) {
 async function dto(access:SiteAccess,s:RegistrationStoredState,allowed=true,billing:DomainBilling=registrationBilling):Promise<DomainRegistrationState>{
  const delivered=s.order&&s.order.phase!=="cancelled"?s.order:null;
  const current=!delivered && allowed && s.quote?.phase==="quoted" && s.quote.quote ? await billing.read(access).catch(()=>null) : null;
- return{ok:true,billing:delivered?billingSummary(delivered):current&&s.quote?.quote?{nextBillingAt:current.nextBillingAt,amountCents:s.quote.quote.registrationInclTaxCents,status:"quoted"}:null,accountId:access.accountId,registrationAllowed:allowed,quote:s.quote?{id:s.quote.id,launchId:s.quote.launch_id,domain:s.quote.domain,idempotencyKey:s.quote.idempotency_key,phase:s.quote.inflight_step?"unknown":s.quote.phase,quote:s.quote.quote,policyHash:s.quote.policy_hash}:null,
+ return{ok:true,billing:delivered?billingSummary(delivered):current&&s.quote?.quote?{nextBillingAt:current.nextBillingAt,amountCents:s.quote.quote.registrationInclTaxCents,status:"quoted"}:null,accountId:access.accountId,registrationAllowed:allowed,quote:s.quote?{id:s.quote.id,launchId:s.quote.launch_id,domain:s.quote.domain,idempotencyKey:s.quote.idempotency_key,phase:s.quote.inflight_step?"unknown":s.quote.phase,quote:publicQuote(s.quote.quote),policyHash:s.quote.policy_hash}:null,
  order:s.order?{id:s.order.id,quoteId:s.order.quote_id,launchId:s.order.launch_id,domain:s.order.domain,phase:s.order.phase,version:s.order.version,orderId:s.order.provider_order_id,receipt:publicReceipt(s.order.receipt),renewalReady:s.order.renewal_state==="ready",renewalState:s.order.renewal_state}:null};
 }
 export function createDomainRegistrationRuntime(access:SiteAccess,signal:AbortSignal,revalidate:()=>Promise<void>,overrides:Partial<Omit<Runtime,"revalidate">>={}):Runtime{
@@ -56,6 +64,13 @@ function assertApproval(q:IncludedDomainQuote,approval:Parameters<typeof assertD
 async function readConfigurations(q:DomainQuoteRow,item:unknown,r:Runtime){if(!registrationObject(item)||!Array.isArray(item.configurations)||item.configurations.length!==2)fail("SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",400);return Promise.all(item.configurations.map(v=>r.provider.configuration(q.cart_id!,q.item_id!,positive(v))));}
 export async function buildDomainRegistrationQuote(access:SiteAccess,launchId:string,key:string,signal:AbortSignal,r:Runtime):Promise<DomainRegistrationState>{
  await r.revalidate();
+ if(!access.canManageInfrastructure){
+  // Reject a foreign launch or a non-monthly plan before creating any OVH cart.
+  await r.store.read(id(launchId));
+  const contract=await r.billing.read(access);
+  if(!contract||!(Date.parse(contract.nextBillingAt)>r.now()))fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE");
+  await r.revalidate();
+ }
  const parsed=await readOperatorContact(r.provider,requireDomainOperator(r.operator)),hash=domainHash(parsed);await r.revalidate();
  let state=await r.store.begin({id:randomUUID(),key:id(key),launchId:id(launchId),registrantHash:hash,registrantEnc:encryptToken(JSON.stringify({version:1,purpose:"included-domain-registrant",accountId:access.accountId,hash,registrant:parsed})),policyHash:domainHash(r.policy)});
  state=await continueQuote(state,signal,r);return dto(access,state,true,r.billing);
@@ -124,16 +139,23 @@ async function executeOrder(access:SiteAccess,initial:RegistrationStoredState,si
   const configurations=await readConfigurations(q,item,r);
   if(domainHash(exactRegistrarCart(q,cart,item,configurations))!==expected.cartHash||registrationCheckoutHash(checkout)!==expected.checkoutHash||!registrationObject(checkout)||checkout.orderId!=null)fail("SITE_DOMAIN_REGISTRATION_PRICE_CHANGED");
   if(!Object.hasOwn(o,"billing_started_at")||!o.approval.billingAccepted||lockBilling(access,await r.billing.read(access),o.approval,expected,r.now())!==o.approval.contractHash)fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE");
+  let dispatchAuthorized=false;
   try{
-   const ack=await r.provider.checkout(q.cart_id!,async()=>{await r.revalidate();state=await r.store.markCheckout(o);o=state.order!;});
+   const ack=await r.provider.checkout(q.cart_id!,async()=>{
+    await r.revalidate();state=await r.store.markCheckout(o);o=state.order!;dispatchAuthorized=true;
+   });
    if(!registrationObject(ack)||!Number.isSafeInteger(ack.orderId)||Number(ack.orderId)<1)fail("SITE_DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED",503);
    if(registrationCheckoutHash(ack)!==expected.checkoutHash){state=await r.store.observe(o,"needs_attention",positive(ack.orderId));await alertPending(state,r,"needs_attention");return dto(access,state,true,r.billing);}
    state=await r.store.observe(o,"ordered",positive(ack.orderId));o=state.order!;
   }catch(error){
    // A concurrent/failed mark cannot authorize a second checkout. Its persisted state is authoritative.
    state=await r.store.read(q.launch_id,q.id);o=state.order!;
+   if(o.phase==="approved")throw error;
+   // Another request may still be awaiting OVH. Do not invalidate its version or
+   // report an uncertain purchase merely because this caller lost the lock.
+   if(!dispatchAuthorized)return dto(access,state,true,r.billing);
    if(o.phase==="checkout_requested")state=await r.store.observe(o,"unknown",o.provider_order_id);
-   if(state.order?.phase==="approved")throw error;await alertPending(state,r,"unknown");return dto(access,state,true,r.billing);
+   await alertPending(state,r,"unknown");return dto(access,state,true,r.billing);
   }
  }
  if(!state.order?.provider_order_id){
@@ -181,7 +203,27 @@ export async function refreshDomainRegistrationOrder(access:SiteAccess,launchId:
 }
 export async function resumeDomainRegistrationOrder(access:SiteAccess,launchId:string,orderId:string,signal:AbortSignal,r:Runtime){await r.revalidate();const state=await r.store.read(id(launchId));if(state.order?.id!==id(orderId))fail();return executeOrder(access,state,signal,r);}
 export async function cancelDomainRegistrationOrder(access:SiteAccess,launchId:string,orderId:string,expectedVersion:unknown,r:Runtime){await r.revalidate();const state=await r.store.read(id(launchId));if(state.order?.id!==id(orderId)||state.order.version!==expectedVersion)fail();return dto(access,await r.store.cancel(state.order),true,r.billing);}
-async function httpRuntime(request:Request){const access=await requireSiteCreationAccess(request),signal=AbortSignal.any([request.signal,AbortSignal.timeout(105000)]),revalidate=async()=>{signal.throwIfAborted();const fresh=await requireSiteCreationAccess(request);if(fresh.accountId!==access.accountId||fresh.actorId!==access.actorId)fail();};return{access,signal,revalidate};}
+async function assertRegistrarPrincipal(access:SiteAccess,signal:AbortSignal,purchase=true){
+ signal.throwIfAborted();
+ if(isSiteAdminPilotAccount(access.accountId)){
+  if(!access.canManageInfrastructure||access.actorId!==access.accountId)fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE",403);
+  return;
+ }
+ if(access.canManageInfrastructure)fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE",403);
+ const {requireSiteDomainOwner}=await import("./siteProfessionalDomains");
+ await requireSiteDomainOwner(access,signal,purchase);
+}
+async function httpRuntime(request:Request){
+ const access=await requireSiteCreationAccess(request),signal=AbortSignal.any([request.signal,AbortSignal.timeout(105000)]);
+ await assertRegistrarPrincipal(access,signal);
+ const revalidate=async()=>{
+  signal.throwIfAborted();
+  const fresh=await requireSiteCreationAccess(request);
+  if(fresh.accountId!==access.accountId||fresh.actorId!==access.actorId)fail();
+  await assertRegistrarPrincipal(fresh,signal);
+ };
+ return {access,signal,revalidate};
+}
 export async function readDomainRegistrationState(request:Request,launchId:string){const{access,signal}=await httpRuntime(request);let allowed=true;try{currentPolicy();requireDomainOperator(readDomainOperator());createDomainRegistrarClient(signal);}catch{allowed=false;}return dto(access,await createDomainRegistrationStore(access,signal).read(id(launchId)),allowed);}
 export async function mutateDomainRegistration(request:Request,body:Record<string,unknown>){const{access,signal,revalidate}=await httpRuntime(request),launch=id(body.launchId),runtime=()=>createDomainRegistrationRuntime(access,signal,revalidate);
  const exact=(keys:string[])=>{if(Object.keys(body).sort().join(",")!==["action","launchId",...keys].sort().join(","))fail("SITE_DOMAIN_REGISTRATION_INVALID_REQUEST",400);};
@@ -198,7 +240,38 @@ export async function runIncludedDomainRegistrationRecovery(accountId:string,act
  for(const row of rows){signal.throwIfAborted();try{const result=await recoverIncludedDomainOrder(accountId,actorId,row.launchId,row.id,AbortSignal.any([signal,AbortSignal.timeout(45000)]));results.push({id:row.id,status:result.order?.phase??"waiting"});}catch{signal.throwIfAborted();results.push({id:row.id,status:"waiting"});}}
  return{status:rows.length?"processed":"idle",orders:results};
 }
-export async function readIncludedDomainAttestation(access:SiteAccess,input:{launchId:string;domain:string},signal:AbortSignal,dependencies?:{store:DomainRegistrationStore;provider:DomainRegistrarClient;revalidate:()=>Promise<void>;now?:()=>number}){const revalidate=dependencies?.revalidate??(async()=>{await requireSiteCreationRecoveryAccess(access.accountId,access.actorId,{signal});}),now=dependencies?.now??Date.now;await revalidate();const s=await(dependencies?.store??createDomainRegistrationStore(access,signal)).read(id(input.launchId)),o=s.order,q=s.quote;
+async function professionalRecoveryAccess(accountId:string,actorId:string,signal:AbortSignal,purchase=true){
+ if(isSiteAdminPilotAccount(accountId))fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE",403);
+ const fresh=await requireSiteCreationRecoveryAccess(accountId,actorId,{signal,professionalCreation:true});
+ if(fresh.accountId!==accountId||fresh.actorId!==actorId)fail();
+ await assertRegistrarPrincipal(fresh,signal,purchase);
+ return fresh;
+}
+
+/** A worker can only refresh an existing checkout. Only a user action can send
+ * the first OVH order, even after a crash immediately following approval. */
+export async function runProfessionalDomainRegistrationRecovery(parentSignal:AbortSignal){
+ const {siteProfessionalRegistrationEnabled}=await import("./siteProfessionalDomains");
+ if(!siteProfessionalRegistrationEnabled())return {orders:0,retryPending:0};
+ const signal=AbortSignal.any([parentSignal,AbortSignal.timeout(45000)]);
+ const rows=await listProfessionalDomainOrders(signal);
+ const results=await Promise.allSettled(rows.map(async ({accountId,actorId,launchId,id})=>{
+  const revalidate=async()=>{await professionalRecoveryAccess(accountId,actorId,signal);};
+  const access=await professionalRecoveryAccess(accountId,actorId,signal);
+  const runtime=createDomainRegistrationRuntime(access,signal,revalidate);
+  const result=await refreshDomainRegistrationOrder(access,launchId,id,signal,runtime);
+  return result.order?.phase==="registered" && result.order.renewalReady && result.billing?.status==="scheduled";
+ }));
+ parentSignal.throwIfAborted();
+ return {orders:results.length,retryPending:results.filter(result=>result.status==="rejected"||!result.value).length};
+}
+
+export async function readIncludedDomainAttestation(access:SiteAccess,input:{launchId:string;domain:string},signal:AbortSignal,dependencies?:{store:DomainRegistrationStore;provider:DomainRegistrarClient;revalidate:()=>Promise<void>;now?:()=>number}){
+ const revalidate=dependencies?.revalidate??(async()=>{
+  if(isSiteAdminPilotAccount(access.accountId))await requireSiteCreationRecoveryAccess(access.accountId,access.actorId,{signal,infrastructureOnly:true});
+  else await professionalRecoveryAccess(access.accountId,access.actorId,signal,false);
+ });
+ const now=dependencies?.now??Date.now;await revalidate();const s=await(dependencies?.store??createDomainRegistrationStore(access,signal)).read(id(input.launchId)),o=s.order,q=s.quote;
  if(!o||!q||o.phase!=="registered"||o.renewal_state!=="ready"||q.domain!==input.domain||!o.receipt)return null;
  const provider=dependencies?.provider??createDomainRegistrarClient(signal),[domain,contact]=await Promise.all([provider.registeredDomain(q.domain),provider.contact(q.contact_id!)]);
  await revalidate();

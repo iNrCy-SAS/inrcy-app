@@ -17,12 +17,19 @@ type Row = Record<string, unknown>;
 type Change = { field: string; mode: "append" | "replace"; text: string | null; items: string[] | null };
 type WriteInput = { instructionQuote: string; changes: Change[] };
 type BusinessResult = { ok: boolean; status: "updated" | "needs_instruction" | "unavailable" | "navigation_required"; message: string; changedFields?: string[]; nextAction: { label: string; href: string }; applied?: Row };
-const DNA_LINK = { label: "ADN de l’entreprise", href: "/dashboard/adn-entreprise" };
-const CONFIG_LINK = { label: "Configuration IA", href: "/dashboard/configuration-ia" };
+const DNA_LINK = { label: "Mon entreprise", href: "/dashboard/personnalisation?section=company" };
+const CONFIG_LINK = { label: "Ma communication", href: "/dashboard/personnalisation?section=communication" };
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 const BUSINESS_FIELDS = ["description", "services", "interventionZones", "strengths", "customerTypes"];
 const LIST_FIELDS = ["services", "interventionZones", "strengths", "customerTypes", "specialties", "targetAudiences", "customerNeeds", "values", "brandPersonality", "commitments", "preferredVocabulary", "forbiddenVocabulary"];
 const NEWS_FIELDS = [0, 1, 2, 3].map(index => `recentNews.${index}`);
+function businessDestination(changes: Change[]) {
+  if (changes.every(({field}) => ["description", "services", "specialties"].includes(field)))
+    return { label: "Mon activité", href: "/dashboard/personnalisation?section=company&tab=activity" };
+  if (changes.every(({field}) => NEWS_FIELDS.includes(field) || ["preferredVocabulary", "forbiddenVocabulary", "offersAndArguments", "keyArguments",
+    "proofsAndObjections", "objectionResponses", "editorialStrategy", "campaignCalendar"].includes(field))) return CONFIG_LINK;
+  return DNA_LINK;
+}
 const LOCATION_FIELDS = ["contentLocation.useHeadquarters", "contentLocation.primaryArea"];
 const DNA_FIELDS = [...BUSINESS_FIELDS, "mission", "specialties", "targetAudiences", "customerNeeds", "values", "brandPersonality", "commitments", "preferredVocabulary", "forbiddenVocabulary", "offersAndArguments", "keyArguments", "proofsAndObjections", "objectionResponses", "editorialStrategy", "campaignCalendar", ...DAYS.map(day => `hours.${day}`), ...LOCATION_FIELDS, ...NEWS_FIELDS];
 const DNA_TEXT_LIMITS: Record<string, number> = { description: 5000, mission: 800, offersAndArguments: 5000, keyArguments: 3000, proofsAndObjections: 5000, objectionResponses: 3000, editorialStrategy: 5000, campaignCalendar: 3000 };
@@ -174,7 +181,7 @@ export function createInrAssistantBusinessTools(options: { request: Request; acc
               || Object.entries(businessPatch).some(([key, value]) => key === "weeklySchedule"
                 ? Object.entries(dayPatch).some(([day, hours]) => JSON.stringify(record(record(record(after.businessKnowledge).weeklySchedule).days)[day]) !== JSON.stringify(hours))
                 : JSON.stringify(record(after.businessKnowledge)[key]) !== JSON.stringify(value))) return failure(DNA_LINK);
-            return { ok: true, status: "updated", message: "Les modifications demandées ont été enregistrées dans l’ADN.", changedFields: input.changes.map(change => change.field), nextAction: DNA_LINK };
+            return { ok: true, status: "updated", message: "Les modifications demandées ont été enregistrées dans l’ADN.", changedFields: input.changes.map(change => change.field), nextAction: businessDestination(input.changes) };
           } catch { return failure(DNA_LINK); }
         })();
         return dnaWrite;

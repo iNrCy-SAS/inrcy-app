@@ -12,18 +12,20 @@ import SiteGenerationExperience from "./SiteQuickCreate";
 import type { SiteDraftHandoff } from "./sitePreflightDraftClient";
 
 import type { SiteUsageProps } from "./siteUsage";
+import { startSiteCreationReads, type SiteCreationReads } from "./siteCreationStartup";
 
 type Mode = "questionnaire" | "plan";
 export type CreationSaveState = { save: (() => void) | null; canSave: boolean };
-type Props = SiteUsageProps & { canPublishTechnical?: boolean; canManageDomains?: boolean; canSelectDomain?: boolean; accountId: string; storageKey: string | null; enabled: boolean; active: boolean; mode: Mode; onModeChange: (mode: Mode) => void; onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void; onSaveStateChange: (value: CreationSaveState) => void; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
+type Props = SiteUsageProps & { personalizationOpen?: boolean; canPublishTechnical?: boolean; canManageDomains?: boolean; canPurchaseDomains?: boolean; canSelectDomain?: boolean; accountId: string; storageKey: string | null; enabled: boolean; active: boolean; mode: Mode; onModeChange: (mode: Mode) => void; onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void; onSaveStateChange: (value: CreationSaveState) => void; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
 const subscribe = (notify: () => void) => { window.addEventListener("resize", notify); return () => window.removeEventListener("resize", notify); };
 const getRows = () => window.innerHeight <= 520 ? 1 : window.innerWidth <= 640 ? 3 : 5;
 const serverRows = () => 5;
 
-export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiEditsRefresh, canPublishTechnical, canManageDomains, canSelectDomain, accountId, storageKey, enabled, active, mode, onModeChange, onInteractionChange, onSaveStateChange, incomingDraft, onIncomingDraftConsumed }: Props) {
+export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiEditsRefresh, onRecharge, personalizationOpen = false, canPublishTechnical, canManageDomains, canPurchaseDomains, canSelectDomain, accountId, storageKey, enabled, active, mode, onModeChange, onInteractionChange, onSaveStateChange, incomingDraft, onIncomingDraftConsumed }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
   const rows = useSyncExternalStore(subscribe, getRows, serverRows);
   const [state, setState] = useState<SiteCreationProjectState | null>(null);
+  const [startup, setStartup] = useState<SiteCreationReads | null>(null);
   const [answers, setAnswers] = useState<CreationAnswers>({}), [savedSnapshot, setSavedSnapshot] = useState("{}");
   const [validatedSnapshot, setValidatedSnapshot] = useState<string | null>(null), [step, setStep] = useState(0);
   const [planView, setPlanView] = useState<"summary" | "requirements" | "steps">("summary"), [planPage, setPlanPage] = useState(0);
@@ -77,8 +79,11 @@ export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiE
       if (refresh && !await confirmInrcy({ title: t("creationRefreshTitle"), message: t("creationRefreshMessage"), confirmLabel: t("creationConfirm"), cancelLabel: t("creationCancel"), variant: "warning" })) return;
       if (!alive.current || operationId !== sequence.current) return;
       controller.current?.abort(); const request = new AbortController(); controller.current = request;
+      const reads = !refresh && !state && storageKey
+        ? startSiteCreationReads(accountId, request.signal, canPublishTechnical !== false) : null;
       const result = await requestSiteJson<SiteCreationProjectState>("/api/sites/creation-plan", accountId, request.signal);
       if (!alive.current || request.signal.aborted || operationId !== sequence.current) return;
+      setStartup(reads);
       if (!refresh && (dnaReviewRequired || dnaRevision.current && dnaRevision.current !== result.dnaRevision && Object.keys(currentAnswers.current).length)) {
         // A successful read stays visible while the professional explicitly reviews the new DNA.
         // Keep their local answers and the old admitted revision until that confirmation.
@@ -87,10 +92,33 @@ export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiE
       if (refresh) { const next = { ...currentAnswers.current, reviewedFields: [] }; currentAnswers.current = next; setAnswers(next); setLocalStatus("creationUnsaved"); }
       dnaRevision.current = result.dnaRevision; setState(result); setDnaReviewRequired(false); setError(null);
       setValidatedSnapshot(Object.keys(currentAnswers.current).length ? null : JSON.stringify(currentAnswers.current));
-    } catch (issue) { if (alive.current && operationId === sequence.current) setError(siteRequestErrorCode(issue) === "SITE_ACCOUNT_CHANGED" ? "connectionErrorConflict" : "creationLoadError"); }
+    } catch (issue) {
+      if (alive.current && operationId === sequence.current) {
+        controller.current?.abort();
+        setError(siteRequestErrorCode(issue) === "SITE_ACCOUNT_CHANGED" ? "connectionErrorConflict" : "creationLoadError");
+      }
+    }
     finally { if (operationId === sequence.current) { operation.current = false; if (alive.current) setBusy(false); } }
-  }, [accountId, enabled, generationBusy, dnaReviewRequired, onModeChange, t]);
+  }, [accountId, enabled, generationBusy, dnaReviewRequired, onModeChange, t, state, storageKey, canPublishTechnical]);
   useEffect(() => { if (!active || attempted.current || !enabled) return; attempted.current = true; void read(); }, [active, enabled, read]);
+  // Reload the business context once after a successful edit in Personnaliser.
+  // A changed revision still goes through the existing review of local answers.
+  const pendingPersonalization = useRef(false);
+  useEffect(() => {
+    if (!personalizationOpen) return;
+    const changed = () => { pendingPersonalization.current = true; };
+    window.addEventListener("inrcy:public-profile-data-saved", changed);
+    window.addEventListener("inrcy:ai-configuration-updated", changed);
+    return () => {
+      window.removeEventListener("inrcy:public-profile-data-saved", changed);
+      window.removeEventListener("inrcy:ai-configuration-updated", changed);
+    };
+  }, [personalizationOpen]);
+  useEffect(() => {
+    if (!pendingPersonalization.current || personalizationOpen || !active || !enabled || busy || operation.current) return;
+    pendingPersonalization.current = false;
+    void read();
+  }, [active, busy, enabled, personalizationOpen, read]);
   const calculate = async (value: CreationAnswers = answers) => {
     if (!state || operation.current || generationBusy || dnaReviewRequired) return;
     operation.current = true; setBusy(true); setError(null); controller.current?.abort(); const request = new AbortController(); controller.current = request;
@@ -141,10 +169,11 @@ export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiE
     const question = state?.questions.find(item => item.id === id);
     return Array.isArray(value) ? value.map(item => question && "options" in question ? optionLabel(question, item) : item).join(" · ") : question && "options" in question ? optionLabel(question, String(value)) : String(value);
   };
+  if (!state && !error && enabled) return <p hidden={!active} role="status">{t("creationLoading")}</p>;
   return <section ref={workspaceRef} className={css.workspace} hidden={!active} data-site-creation data-dna-review-required={dnaReviewRequired || undefined} data-view={showDetails ? mode : "generation"}>
     {error ? <div className={css.notice} role="alert"><span>{t(error)}</span><button type="button" disabled={busy} onClick={() => dnaReviewRequired ? void read(true) : !state ? void read() : setDetails(error)}>{t(dnaReviewRequired ? "creationRefresh" : !state ? "connectionRetry" : "workspaceDetails")}</button></div> : null}
-    {state ? <div className={css.generation} data-creation-generation hidden={showDetails}><SiteGenerationExperience generationWindow={generationWindow} aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh}
-      canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} canSelectDomain={canSelectDomain} accountId={accountId} preparation={state} answers={answers} storageKey={storageKey}
+    {state ? <div className={css.generation} data-creation-generation hidden={showDetails}><SiteGenerationExperience startup={startup} generationWindow={generationWindow} aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onRecharge={onRecharge}
+      canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} canPurchaseDomains={canPurchaseDomains} canSelectDomain={canSelectDomain} accountId={accountId} preparation={state} answers={answers} storageKey={storageKey}
       enabled={enabled && !requestBusy && !dnaReviewRequired} active={active && !showDetails}
       onAnswersChange={replaceAnswers} onConfirmFields={confirmFields} onOpenDetails={edit} onBusyChange={setGenerationBusy}
       incomingDraft={incomingDraft} onIncomingDraftConsumed={onIncomingDraftConsumed}

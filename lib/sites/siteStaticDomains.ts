@@ -21,7 +21,7 @@ type DomainRow = {
   id: string; account_id: string; actor_id: string; site_id: string; initial_publication_id: string; project_hash: string;
   idempotency_key: string; domain: string; public_url: string; mode: "existing" | "choose" | "ai";
   challenge_name: string; challenge_value: string; ownership_verified_at: string | null; phase: string;
-  safe_status: SiteDomainLaunch["status"]; route_plan: DomainRoutingPlan | null; routing_steps: DomainRoutingStep[];
+  purchase_claimed?: boolean; safe_status: SiteDomainLaunch["status"]; route_plan: DomainRoutingPlan | null; routing_steps: DomainRoutingStep[];
   instructions: SiteDomainLaunch["instructions"]; stage_key: string; activate_key: string;
   stage_publication_id: string | null; activation_publication_id: string | null;
   stage_verification_hash: string | null; verification_hash: string | null; version: number; updated_at: string;
@@ -47,7 +47,7 @@ function parse(value: unknown, access: SiteAccess): DomainRow {
   return row as unknown as DomainRow;
 }
 async function read(access: SiteAccess, signal: AbortSignal, id?: string): Promise<DomainRow | null> {
-  let query = siteAdminDatabase.from("site_static_domain_launches").select(COLUMNS).eq("account_id", access.accountId).eq("actor_id", access.actorId).neq("phase", "cancelled");
+  let query = siteAdminDatabase.from("site_static_domain_launches").select(access.canManageInfrastructure ? COLUMNS : COLUMNS + ",purchase_claimed").eq("account_id", access.accountId).eq("actor_id", access.actorId).neq("phase", "cancelled");
   if (id) query = query.eq("id", id);
   const result = await query.order("created_at", { ascending: false }).limit(1).abortSignal(signal).maybeSingle();
   if (result.error) unavailable(); return result.data ? parse(result.data, access) : null;
@@ -66,9 +66,11 @@ async function dto(access: SiteAccess, row: DomainRow, signal: AbortSignal): Pro
       || state.site.current_publication_id !== state.publication.id || !state.publication.indexable || state.publication.base_url !== row.public_url) conflict();
     projectHash = state.publication.project_hash; publicationId = state.publication.id;
   }
-  return { id: row.id, domain: row.domain, publicUrl: row.public_url, projectHash, publicationId,
+  const purchasePending = !access.canManageInfrastructure && row.mode !== "existing" && !row.ownership_verified_at;
+  return { id: row.id, domain: row.domain, publicUrl: row.public_url, projectHash, publicationId, mode: row.mode,
+    canCancel: !row.purchase_claimed && row.phase === "prepared" && !row.ownership_verified_at && !row.route_plan && !row.routing_steps.length,
     status: row.safe_status, updatedAt: row.updated_at, ownership: row.ownership_verified_at ? "verified" : "unverified", live: row.phase === "live",
-    verification: row.ownership_verified_at ? null : { type: "TXT", name: row.challenge_name, value: row.challenge_value }, instructions: row.instructions };
+    verification: purchasePending || row.ownership_verified_at && row.safe_status !== "needs_attention" ? null : { type: "TXT", name: row.challenge_name, value: row.challenge_value }, instructions: row.instructions };
 }
 function configured() {
   try { return readStaticHosts().length > 0 && getOvhConfigurationStatus(readOvhDomainConfiguration()).ready; } catch { return false; }
@@ -85,10 +87,18 @@ function includedDomainOwned(value: unknown, access: SiteAccess, row: DomainRow,
   return Number.isFinite(observed) && observed >= now - 30000 && observed <= now + 5000
     && Number.isFinite(registered) && registered <= observed + 5000 && Number.isFinite(expires) && expires > now;
 }
-async function requestAccess(request: Request) {
+async function checkOwner(access: SiteAccess, signal: AbortSignal, purchase = false) {
+  if (!access.canManageInfrastructure) {
+    const { requireSiteDomainOwner } = await import("./siteProfessionalDomains");
+    await requireSiteDomainOwner(access, signal, purchase);
+  }
+}
+async function requestAccess(request: Request, purchase = false) {
   const access = await requireSiteCreationAccess(request);
+  await checkOwner(access, request.signal, purchase);
   const revalidate = async () => { request.signal.throwIfAborted(); const current = await requireSiteCreationAccess(request);
-    if (current.accountId !== access.accountId || current.actorId !== access.actorId) conflict(); };
+    if (current.accountId !== access.accountId || current.actorId !== access.actorId || current.canManageInfrastructure !== access.canManageInfrastructure) conflict();
+    await checkOwner(current, request.signal, purchase); };
   return { access, revalidate };
 }
 export async function readStaticDomainState(request: Request) {
@@ -98,7 +108,10 @@ export async function readStaticDomainState(request: Request) {
 export async function prepareStaticDomain(request: Request, body: Record<string, unknown>) {
   if (Object.keys(body).some(key => !["action", "domain", "mode", "idempotencyKey", "publicationId"].includes(key))
     || !["existing", "choose", "ai"].includes(String(body.mode))) throw new SiteDomainLaunchError("SITE_DOMAIN_INVALID_REQUEST", 400);
-  const { access, revalidate } = await requestAccess(request), domain = publicDomain(body.domain), key = domainUuid(body.idempotencyKey);
+  const { access, revalidate } = await requestAccess(request, body.mode !== "existing"), domain = publicDomain(body.domain), key = domainUuid(body.idempotencyKey);
+  if (body.mode !== "existing" && !access.canManageInfrastructure && !await (await import("./siteProfessionalDomains")).professionalPurchaseConfigured())
+    throw new SiteDomainLaunchError("SITE_DOMAIN_CONFIGURATION_REQUIRED", 503);
+  if (("_inrcy-verification." + domain).length > 253) throw new SiteDomainLaunchError("SITE_DOMAIN_INVALID_REQUEST", 400);
   const publicationId = domainUuid(body.publicationId), state = await readStaticState(access, request.signal, publicationId);
   if (!state.site || !state.publication || state.publication.status !== "applied" || state.site.current_publication_id !== publicationId) conflict();
   await revalidate();
@@ -113,10 +126,23 @@ export async function advanceStaticDomain(request: Request, body: Record<string,
   const launch = await advance(access, id, request.signal, revalidate);
   return { ok: true, accountId: access.accountId, launch, launchAllowed: configured() };
 }
+export async function cancelStaticDomain(request: Request, body: Record<string, unknown>) {
+  if (Object.keys(body).some(key => !["action", "id"].includes(key))) throw new SiteDomainLaunchError("SITE_DOMAIN_INVALID_REQUEST", 400);
+  const {access, revalidate} = await requestAccess(request);
+  const row = await read(access, request.signal, domainUuid(body.id));
+  if (!row || row.phase !== "prepared" || row.ownership_verified_at || row.route_plan || row.routing_steps.length) conflict();
+  await revalidate();
+  const cancelled = await rpc("site_static_domain_cancel", { ...scope(access), p_id: row.id, p_version: row.version }, request.signal);
+  if (cancelled !== true) conflict();
+  return { ok: true, accountId: access.accountId, launch: null, launchAllowed: configured() };
+}
 export async function recoverStaticDomain(accountId: string, actorId: string, launchId: string, signal: AbortSignal) {
-  const revalidate = async () => { await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, infrastructureOnly: true }); };
-  const access = await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, infrastructureOnly: true });
-  return advance(access, domainUuid(launchId), signal, revalidate);
+  const verify = async () => {
+    const access = await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, professionalCreation: true });
+    await checkOwner(access, signal);
+    return access;
+  };
+  return advance(await verify(), domainUuid(launchId), signal, async () => { await verify(); });
 }
 async function advance(access: SiteAccess, id: string, signal: AbortSignal, revalidate: () => Promise<void>): Promise<SiteDomainLaunch> {
   let row = await read(access, signal, id); if (!row) conflict();
@@ -140,6 +166,7 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
         // A provider refusal cannot become ownership. A fresh role revocation or abort still stops work.
         signal.throwIfAborted(); await revalidate();
       }
+      if (!access.canManageInfrastructure) return false;
     }
     return resolveDomainOwnership(row!.challenge_name, row!.challenge_value, signal);
   };
@@ -154,7 +181,8 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
     if (!current.publication) conflict();
     await auditStaticDomainPublication(row.public_url, current.publication, signal); return dto(access, row, signal);
   }
-  if (!await own()) return pending(row.ownership_verified_at ? "needs_attention" : "needs_verification");
+  if (!await own()) return pending(row.ownership_verified_at ? "needs_attention" :
+    !access.canManageInfrastructure && row.mode !== "existing" ? "needs_registration" : "needs_verification");
   if (!row.ownership_verified_at) await update({ ownership_verified_at: new Date().toISOString(), safe_status: "preparing" });
   if (!row.route_plan) {
     await revalidate(); const plan = await planDomainRouting(target, client); await revalidate();
@@ -163,8 +191,8 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
   const plan = parseDomainRoutingPlan(row.route_plan!, target);
   if (row.phase === "routing_requested") {
     if (!plan.zone && !await resolveDomainRouting(plan, signal)) {
-      await update({ safe_status: "waiting_dns", instructions: [{ type: "A", name: row.domain, value: plan.ipv4 },
-        ...(plan.ipv6 ? [{ type: "AAAA", name: row.domain, value: plan.ipv6 }] : []), ...(plan.externalControl ? [{ type: "TXT", ...plan.externalControl }] : [])] });
+      await update({ safe_status: "waiting_dns", instructions: [...(plan.externalControl ? [{ type: "TXT", ...plan.externalControl }] : []),
+        { type: "A", name: row.domain, value: plan.ipv4 }, ...(plan.ipv6 ? [{ type: "AAAA", name: row.domain, value: plan.ipv6 }] : [])] });
       return dto(access, row, signal);
     }
     for (const action of plan.actions) {
@@ -182,7 +210,10 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
         };
         const applied = await advanceStaticDomainSsl({ access, launchId: row.id, plan, action, signal, client, revalidate, freshProof,
           verifyPublicTls: () => verifyStaticDomainIdentity(row!.public_url, publication, signal) });
-        if (!applied) return pending("waiting_tls");
+        if (!applied) {
+          await update({ safe_status: "waiting_tls", instructions: [] });
+          return dto(access, row, signal);
+        }
       } else if (step) {
         if (!await routingActionApplied(action, plan, client)) throw new SiteDomainLaunchError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
       } else {

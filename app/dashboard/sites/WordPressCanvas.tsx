@@ -3,12 +3,11 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {useTranslations} from "next-intl";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
-import {requestSiteJson} from "./siteConnectionClient";
+import {readWordPressTheme, type WordPressTheme as Theme} from "./wordPressReads";
 import {sitePreviewDocument} from "./sitePreview";
 import {previewMatches, type TextPart} from "./wordPressText";
 import css from "./WordPressManagement.module.css";
 
-type Theme = {html:string; revision:string; scriptsDisabled:boolean; elements:{id:string;text:string;elementorKey?:string;sourceStart?:number;field?:"title"|"content"}[]};
 type Props = {
   accountId:string; target:string; page:SiteWordPressDocument; parts:TextPart[];
   selection:number | null; draft:Record<number,string>; onSelect:(index:number)=>void;
@@ -145,12 +144,11 @@ export default function WordPressCanvas({accountId,target,page,parts,selection,d
   useEffect(()=>{
     if (!page.url || page.status !== "publish") return;
     const controller = new AbortController();
-    requestSiteJson<{preview:Theme}>(target,accountId,controller.signal).then(({preview})=>{
-      if (!controller.signal.aborted && preview?.scriptsDisabled && preview.revision===page.revision && Array.isArray(preview.elements)
-        && preview.html.includes("script-src 'nonce-__INRCY_INTERNAL_NONCE__'")) setTheme(preview);
-    }).catch(()=>{}).finally(()=>{if (!controller.signal.aborted) setLoading(false);});
+    readWordPressTheme(page,target,accountId,controller.signal).then(preview=>{
+      if (!controller.signal.aborted) setTheme(preview);
+    }).catch(()=>{if (!controller.signal.aborted) setTheme(null);}).finally(()=>{if (!controller.signal.aborted) setLoading(false);});
     return ()=>controller.abort();
-  },[accountId,page.revision,page.status,page.url,target]);
+  },[accountId,page,target]);
   const emptyLabel=t("wpEmptyField"), label=t("wpText");
   const preview=useMemo(()=>theme ?? fallback(page,emptyLabel),[theme,page,emptyLabel]);
   const matches = useMemo(()=>previewMatches(parts,preview.elements),[parts,preview]);

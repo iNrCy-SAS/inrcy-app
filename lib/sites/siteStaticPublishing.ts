@@ -161,7 +161,11 @@ async function freshAccess(access: SiteAccess, signal: AbortSignal, callback: ()
 function dto(access: SiteAccess, state: Awaited<ReturnType<typeof store.readStaticState>>): StaticSiteResponse {
   return { ok: true, accountId: access.accountId, site: state.site ? store.staticSiteDto(state.site) : null, publication: state.site && state.publication ? store.staticPublicationDto(state.publication, state.site) : null };
 }
-async function execute(access: SiteAccess, site: StaticSiteRow, row: StaticPublicationRow, signal: AbortSignal, revalidate: () => Promise<void>) {
+async function execute(access: SiteAccess, site: StaticSiteRow, row: StaticPublicationRow, signal: AbortSignal, revalidate: () => Promise<void>, authorizedLaunchId?: string) {
+  // An activation is resumed only by the domain coordinator. A generic resume,
+  // replay or worker has no proof of the current routing and ownership.
+  if (!isSiteAdminPilotAccount(access.accountId) && row.domain_launch_id && row.status !== "applied"
+    && (authorizedLaunchId !== row.domain_launch_id || row.actor_id !== access.actorId)) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const currentAuthority = async () => {
     if (row.actor_id !== access.actorId) await requireSiteCreationRecoveryAccess(access.accountId, row.actor_id, { signal, professionalCreation: siteProfessionalPublicationEnabled() });
     await freshAccess(access, signal, revalidate);
@@ -173,7 +177,13 @@ async function execute(access: SiteAccess, site: StaticSiteRow, row: StaticPubli
 export async function readStaticSiteState(request: Request) {
   const access = await requireSiteCreationAccess(request), params = new URL(request.url).searchParams;
   if ([...params.keys()].some(k => k !== "publicationId") || params.getAll("publicationId").length > 1 || params.has("publicationId") && !staticSiteUuid(params.get("publicationId"))) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
-  const state = await store.readStaticState(access, request.signal, params.get("publicationId"));
+  let state = await store.readStaticState(access, request.signal, params.get("publicationId"));
+  // Draft recovery must never turn a private domain operation into a normal
+  // direct publication to retry. Keep the last applied snapshot for the editor.
+  if (!params.has("publicationId") && !isSiteAdminPilotAccount(access.accountId) && state.publication?.domain_launch_id
+    && state.publication.status !== "applied" && state.site?.current_publication_id) {
+    state = await store.readStaticState(access, request.signal, state.site.current_publication_id);
+  }
   await freshAccess(access, request.signal, async () => { const current = await requireSiteCreationAccess(request); if (current.accountId !== access.accountId || current.actorId !== access.actorId) throw new StaticSiteError("SITE_STATIC_CONFLICT"); });
   return dto(access, state);
 }
@@ -219,12 +229,23 @@ export async function recoverStaticSitePublication(accountId: string, actorId: s
 /** Server-only domain stage/activation. Keys, phase, URL and snapshot are checked
  * against the persisted launch by SQL; HTTP cannot supply this execution mode. */
 export async function publishStaticDomainRelease(access: SiteAccess, input: { siteId: string; project: SiteGeneratedProject; idempotencyKey: string; expectedVersion: number; baseUrl: string; indexable: boolean }, signal: AbortSignal, revalidate: () => Promise<void>) {
-  if (!access.canManageInfrastructure || !isSiteAdminPilotAccount(access.accountId)) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+  const pilot = isSiteAdminPilotAccount(access.accountId);
+  if (access.canManageInfrastructure !== pilot) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+  signal.throwIfAborted();
+  if (!pilot) {
+    const { siteProfessionalDomainsEnabled, requireSiteDomainOwner } = await import("./siteProfessionalDomains");
+    if (!siteProfessionalDomainsEnabled()) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+    await requireSiteDomainOwner(access, signal);
+  }
   const parsed = { ...parsedProject(input.project), ...keyVersion(input.idempotencyKey, input.expectedVersion) };
   await requirePublishedFileReference(access,parsed.project,signal);
   await freshAccess(access, signal, revalidate); const state = await store.readStaticState(access, signal);
   if (!state.site || state.site.id !== input.siteId || !store.staticHttpsUrl(input.baseUrl) || typeof input.indexable !== "boolean") throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const launchId = await store.authorizeStaticDomainRelease(access, input.siteId, parsed.key, parsed.hash, input.baseUrl, input.indexable, signal);
   const row = await store.beginStaticPublication(access, state.site, { ...parsed, baseUrl: input.baseUrl, indexable: input.indexable, domainLaunchId: launchId }, signal);
-  return execute(access, state.site, row, signal, revalidate);
+  if (row.domain_launch_id !== launchId || row.actor_id !== access.actorId || row.idempotency_key !== parsed.key
+    || row.project_hash !== parsed.hash || row.base_url !== input.baseUrl || row.indexable !== input.indexable
+    || row.expected_version !== input.expectedVersion) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+  // The domain coordinator revalidates the current owner on each dispatch.
+  return execute(access, state.site, row, signal, revalidate, launchId);
 }

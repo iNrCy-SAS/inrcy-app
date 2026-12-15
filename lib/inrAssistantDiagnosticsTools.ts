@@ -35,7 +35,7 @@ const TOOLS: Record<Area, Incident["tool"]> = {
   publications: { name: "iNr’Send", href: "/dashboard/mails?folder=publications&boxView=sent" },
   media: { name: "iNr’Studio", href: "/dashboard/generer-media" },
   agents: { name: "Agent Publications", href: "/dashboard/agent/publications" },
-  dna: { name: "ADN de l’entreprise", href: "/dashboard/adn-entreprise" },
+  dna: { name: "Analyse ADN", href: "/dashboard/personnalisation?section=analysis" },
   campaigns: { name: "iNr’Send", href: "/dashboard/mails" },
 };
 
@@ -260,7 +260,7 @@ export function createInrAssistantDiagnosticsTools(options: {
             if (!row.id || row.account_id !== accountId) throw new Error("unknown");
             sources.push({ id: "dna_analysis", status: "available", found: 1, sampled: false });
             const at = recent(row.updated_at || row.created_at, since, now), status = normalized(row.status);
-            if (at && status === "failed") add("dna", at, null, { category: "dna_analysis_failed", message: "La dernière analyse ADN s’est terminée en échec selon l’état enregistré.", nextStep: "Ouvrez Analyse dans l’ADN pour son suivi ; ce diagnostic ne confirme pas le solde ni un remboursement de quota." });
+            if (at && status === "failed") add("dna", at, null, { category: "dna_analysis_failed", message: "La dernière analyse ADN s’est terminée en échec selon l’état enregistré.", nextStep: "Ouvrez Personnaliser puis Analyse pour suivre le traitement. Le solde et les remboursements se vérifient séparément." });
             else if (at && ["queued", "running"].includes(status)) add("dna", at, null, { status: "pending", category: "dna_analysis_pending", message: "La dernière analyse ADN est encore en file ou en cours selon l’état enregistré.", nextStep: "Consultez son suivi avant de relancer une analyse." });
           } catch { sources.push({ id: "dna_analysis", status: "unavailable", found: 0, sampled: false }); }
         })());

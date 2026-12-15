@@ -55,6 +55,11 @@ export function parseInrAssistantClientContext(value: unknown, now = Date.now())
     const params = new URLSearchParams();
     if (action) params.set(["help", "generator", "stats"].includes(action) ? action : "action", ["help", "generator", "stats"].includes(action) ? "1" : action);
     if (panel) params.set("panel", panel);
+    if (rawScreen.pathname === "/dashboard/personnalisation" && step) {
+      if (["communication", "parameters", "instructions", "ctas", "strategy", "news"].includes(step)) params.set("section", "communication");
+      else if (["company", "profile", "activity", "audience", "local", "identity"].includes(step)) params.set("section", "company");
+      else if (step === "analysis") params.set("section", "analysis");
+    }
     const destination = getAssistantInternalDestination(`${rawScreen.pathname}${params.size ? `?${params}` : ""}`);
     const rawSelection = record(rawScreen.selection);
     const kinds = ["contact", "publication", "campaign", "event", "quote", "invoice", "media", "mail", "stats", "channel", "business_form"];
@@ -101,7 +106,9 @@ export function parseInrAssistantClientContext(value: unknown, now = Date.now())
 /** Read only known query values; OAuth, drafts, names and free text never leave the browser here. */
 export function getInrAssistantClientScreen(pathname: string, params: { get: (key: string) => string | null }): InrAssistantClientScreen | undefined {
   const action = params.get("action") || (["help", "generator", "stats"].find(key => params.get(key) === "1"));
-  return parseInrAssistantClientContext({ screen: { pathname, action, panel: params.get("panel"), channel: params.get("channel"), step: params.get("step") } })?.screen;
+  const section = pathname === "/dashboard/personnalisation" ? params.get("section") : null;
+  const step = section && ["company", "communication", "analysis", "identity"].includes(section) ? section : params.get("step");
+  return parseInrAssistantClientContext({ screen: { pathname, action, panel: params.get("panel"), channel: params.get("channel"), step } })?.screen;
 }
 
 /** Prefer the mounted entity/channel over its containing page. Ignore stale routes. */

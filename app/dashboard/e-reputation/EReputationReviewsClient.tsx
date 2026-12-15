@@ -10,9 +10,9 @@ import { createPortal } from "react-dom";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import EmojiPickerButton from "@/app/dashboard/_components/EmojiPickerButton";
 import AiContentReportButton from "@/app/dashboard/_components/AiContentReportButton";
-import AiConfigurationIcon from "@/app/dashboard/_components/AiConfigurationIcon";
+import BusinessDnaIcon from "@/app/dashboard/_components/BusinessDnaIcon";
 import DashboardMobileSelect from "@/app/dashboard/_components/DashboardMobileSelect";
-import PublishAiConfigurationDrawer from "@/app/dashboard/booster/publier/components/PublishAiConfigurationDrawer";
+import PersonalizationOverlay from "@/app/dashboard/personnalisation/PersonalizationOverlay";
 import { MODULE_SNAPSHOT_KEYS, readModuleSnapshot, writeModuleSnapshot } from "@/lib/browserModuleSnapshotCache";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { useInrAssistantLocalClose } from "../_hooks/useInrAssistantLocalClose";
@@ -528,8 +528,8 @@ export default function EReputationReviewsClient(props: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [listNotice, setListNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [aiConfigurationOpen, setAiConfigurationOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
+  const personalizeT = useTranslations("dashboard.personalization");
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
   const [initialLoading, setInitialLoading] = useState(Boolean(props.embedded));
   const [embeddedRoot, setEmbeddedRoot] = useState<HTMLDivElement | null>(null);
   const detailsRef = useRef<HTMLElement>(null);
@@ -541,15 +541,6 @@ export default function EReputationReviewsClient(props: Props) {
   const refreshRunRef = useRef(0);
   const firstPageLoadingRef = useRef(false);
   useEffect(() => () => { reviewPagesRef.current.clear(); }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mediaQuery = window.matchMedia("(max-width: 760px)");
-    const update = () => setIsMobile(mediaQuery.matches);
-    update();
-    mediaQuery.addEventListener?.("change", update);
-    return () => mediaQuery.removeEventListener?.("change", update);
-  }, []);
 
   const activePlatform = platformData.find((platform) => platform.id === activePlatformId) || platformData[0] || normalizePlatform(buildDefaultPlatform(props, runtimeT));
   const items = activePlatform.reviews;
@@ -751,7 +742,7 @@ export default function EReputationReviewsClient(props: Props) {
     if (!stillCurrent()) return;
     setDetailsOpen(false);
   }
-  useInrAssistantLocalClose("google_review_details", detailsOpen && !aiConfigurationOpen, requestCloseDetails, publishing || generating || deleting, { selectedId, replyText });
+  useInrAssistantLocalClose("google_review_details", detailsOpen && !personalizationOpen, requestCloseDetails, publishing || generating || deleting, { selectedId, replyText });
 
   async function navigateReview(direction: "previous" | "next") {
     if (!selectedReview || loadingMore || publishing || generating || deleting) return;
@@ -796,6 +787,7 @@ export default function EReputationReviewsClient(props: Props) {
   }
 
   const onReviewKeyDown = useEffectEvent((event: KeyboardEvent) => {
+      if (personalizationOpen || event.defaultPrevented) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const editingText = Boolean(
         target?.isContentEditable ||
@@ -1142,22 +1134,16 @@ export default function EReputationReviewsClient(props: Props) {
 
   return (
     <div ref={setEmbeddedRoot} className={props.embedded ? styles.embedded : undefined} data-google-reviews={props.embedded ? "modal" : undefined} onKeyDown={event => {
-      if (event.key !== "Escape" || event.defaultPrevented || !detailsOpen || aiConfigurationOpen) return;
+      if (event.key !== "Escape" || event.defaultPrevented || !detailsOpen || personalizationOpen) return;
       if (event.target instanceof Element && event.target.closest('[role="dialog"]') !== detailsRef.current) return;
       event.preventDefault(); event.stopPropagation(); void requestCloseDetails();
     }}>
-      {aiConfigurationOpen && typeof document !== "undefined"
-        ? createPortal(
-            <PublishAiConfigurationDrawer
-              open={aiConfigurationOpen}
-              isMobile={isMobile}
-              drawerHeight="100dvh"
-              onClose={() => setAiConfigurationOpen(false)}
-              portalTarget={props.embedded ? embeddedRoot?.closest("dialog") || undefined : undefined}
-            />,
-            props.embedded && embeddedRoot ? embeddedRoot : document.body,
-          )
-        : null}
+      {personalizationOpen ? (
+        <PersonalizationOverlay
+          onClose={() => setPersonalizationOpen(false)}
+          portalTarget={props.embedded ? embeddedRoot?.closest("dialog") || undefined : undefined}
+        />
+      ) : null}
       <section className={styles.mailboxPanel} aria-label={i18nT("gestion_des_avis_value_3fa4a9b6", { value0: platformLabel })}>
         <div className={styles.toolbar}>
           <div className={styles.toolbarLeft}>
@@ -1426,11 +1412,12 @@ export default function EReputationReviewsClient(props: Props) {
                       <button
                         type="button"
                         className={`${styles.aiChip} ${styles.aiChipButton}`}
-                        onClick={() => setAiConfigurationOpen(true)}
-                        aria-label={i18nT("ouvrir_la_configuration_ia_a4ecd6d4")}
-                        title={i18nT("configuration_ia_f620c8d8")}
+                        onClick={() => setPersonalizationOpen(true)}
+                        aria-haspopup="dialog"
+                        aria-label={personalizeT("title")}
+                        title={personalizeT("title")}
                       >
-                        <AiConfigurationIcon size={18} />
+                        <BusinessDnaIcon size={24} />
                       </button>
                     </div>
                     <div className={styles.replyHeaderTitleLine}>

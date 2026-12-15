@@ -17,7 +17,11 @@ export type DomainRegistrationApproval=DomainPaymentApproval & {registrantHash:s
 export type DomainRegistrationReceipt={version:1;domain:string;orderId:number;contactId:number;orderStatus:"delivered";observedAt:string;
   registrationExclTaxCents:number;registrationInclTaxCents:number;taxCents:number;renewalQuotedExclTaxCents:number;expiresAt:string|null;proofHash:string};
 export type DomainRegistrationBilling={nextBillingAt:string;amountCents:number;status:"quoted"|"approved"|"pending"|"scheduled"|"review"};
-export type DomainRegistrationState={ok:true;billing?:DomainRegistrationBilling|null;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:DomainRegistrationQuote|null;policyHash:string};
+export type PublicDomainQuote=Pick<DomainRegistrationQuote,
+  "version"|"id"|"accountId"|"launchId"|"domain"|"duration"|"currency"|"quotedAt"|"expiresAt"|
+  "registrationInclTaxCents"|"registrationExclTaxCents"|"taxCents"|"renewalExclTaxCents"|
+  "quoteHash"|"contractsHash"|"registrantHash">;
+export type DomainRegistrationState={ok:true;billing?:DomainRegistrationBilling|null;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:PublicDomainQuote|null;policyHash:string};
   order:null|{id:string;quoteId:string;launchId:string;domain:string;phase:DomainOrderRow["phase"];version:number;orderId:number|null;receipt:Omit<DomainRegistrationReceipt,"contactId">|null;renewalReady:boolean;renewalState:DomainOrderRow["renewal_state"]}};
 export class DomainPurchaseError extends Error{constructor(readonly code:"SITE_DOMAIN_REGISTRATION_INVALID_REQUEST"|"SITE_DOMAIN_REGISTRATION_UNAVAILABLE"|"SITE_DOMAIN_REGISTRATION_CONFLICT"|"SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE"|"SITE_DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED"|"SITE_DOMAIN_REGISTRATION_PRICE_CHANGED"|"SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",readonly status=409){super(code);}}
 export const registrationObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);

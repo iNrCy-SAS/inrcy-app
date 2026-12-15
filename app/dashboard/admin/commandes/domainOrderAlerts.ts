@@ -1,5 +1,5 @@
 export type DomainOrderAlert={id:string;domain:string;provider_order_id:number|null;amount_cents:number;created_at:string;status:string};
-export function domainOrderStatusLabel(status:string):string{return ({notPaid:"Paiement à valider",checking:"Vérification OVH",cancelled:"Annulée",unknown:"À vérifier",needs_attention:"Intervention requise",unavailable:"Statut indisponible",documentsRequested:"Documents demandés",cancelling:"Annulation en cours"} as Record<string,string>)[status]??"À vérifier";}
+export function domainOrderStatusLabel(status:string):string{return ({billing_review:"Facturation à vérifier",notPaid:"Paiement à valider",checking:"Vérification OVH",cancelled:"Annulée",unknown:"À vérifier",needs_attention:"Intervention requise",unavailable:"Statut indisponible",documentsRequested:"Documents demandés",cancelling:"Annulation en cours"} as Record<string,string>)[status]??"À vérifier";}
 
 export function domainOrderAlerts(value:unknown):DomainOrderAlert[]|null {
  if(!Array.isArray(value)||value.length>100)return null;

@@ -55,6 +55,35 @@ for(const engine of [chromium,webkit])test(engine.name()+' design compares a san
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+test('a timed-out design write remains locked across failed reloads and never sends the change twice',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const base=mock();
+  let reads=0;
+  const {page,requests,errors}=await openFixture(browser,site,req=>{
+   if(req.path.endsWith('/design'))return {ok:false,code:'SITE_TIMEOUT'};
+   if(req.path.endsWith('/pages/12')&&++reads===2)return {ok:false,code:'SITE_TIMEOUT'};
+   return base(req);
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Design').first().click();
+  await button(c.preset1).click();
+  await button(c.apply).click();
+  await page.waitForFunction(()=>dialogs.length===1);
+  await page.evaluate(()=>dialogs.shift().resolve(true));
+  await page.getByText(c.stale,{exact:true}).waitFor();
+  await button(c.reload).click();
+  await page.getByText(words.connectionErrorTimeout,{exact:true}).waitFor();
+  assert.ok(await button(c.apply).isDisabled());
+  await button(c.reload).click();
+  await button(c.reload).waitFor({state:'detached'});
+  await button(c.preset1).click();
+  assert.ok(await button(c.apply).isEnabled());
+  assert.equal(requests.filter(req=>req.method==='POST').length,1);
+  assert.equal(reads,3);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('iNrStudio quotes site-wide style at 5 credits even if options are folded and keeps manual apply free',async()=>{
  const browser=await chromium.launch();
  try{

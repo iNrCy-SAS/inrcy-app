@@ -12,7 +12,7 @@ const schema = (properties: Record<string, JSONSchema7>): JSONSchema7 => ({ type
 const config = (schedule: Row) => ({ enabled: schedule.enabled === true, dayOfMonth: schedule.dayOfMonth, time: schedule.time, timezone: schedule.timezone });
 function fields(value: unknown, keys: string[]) { const input = row(value); if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) throw new Error("Paramètres invalides."); return input; }
 export function createInrAssistantDnaScheduleTools(options: { request: Request; accountId: string; actorUserId: string; currentUserMessage: string; canStartWork?: () => boolean }) {
-  const { request, accountId, actorUserId } = options, attempts = new Map<string, Promise<Row>>(), link = { label: "Analyse ADN", href: "/dashboard/adn-entreprise" };
+  const { request, accountId, actorUserId } = options, attempts = new Map<string, Promise<Row>>(), link = { label: "Analyse ADN", href: "/dashboard/personnalisation?section=analysis" };
   const fail = (status: string, message: string): Row => ({ ok: false, status, message, nextAction: link });
   const scope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId; };
   const read = async () => {

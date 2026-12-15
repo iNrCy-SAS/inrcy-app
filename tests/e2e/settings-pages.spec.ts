@@ -35,13 +35,15 @@ async function expectProfileWorkspaceUrl(
         const url = new URL(page.url());
         return {
           pathname: url.pathname,
-          tab: url.searchParams.get('tab'),
+          section: url.searchParams.get('section'),
+          tab: url.searchParams.get('tab') ?? 'profile',
         };
       },
       { timeout: 30_000 },
     )
     .toEqual({
-      pathname: '/dashboard/adn-entreprise',
+      pathname: '/dashboard/personnalisation',
+      section: 'company',
       tab,
     });
 }
@@ -56,7 +58,7 @@ test.describe('settings pages', () => {
     await page.goto('/dashboard/settings/profil', { waitUntil: 'domcontentloaded' });
 
     await expectProfileWorkspaceUrl(page);
-    await expect(page.getByText(/Mon profil/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#personalization-tab-company[aria-pressed="true"]')).toBeVisible({ timeout: 20_000 });
 
     await runtime.expectNoErrors();
   });
@@ -82,8 +84,8 @@ test.describe('settings pages', () => {
     await page.goto('/dashboard/settings/activite', { waitUntil: 'domcontentloaded' });
 
     await expectProfileWorkspaceUrl(page, 'activity');
-    await expect(page.getByText(/Mon profil/i).first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('[data-ai-memory-tab="activity"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#personalization-tab-company[aria-pressed="true"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-ai-memory-tab="activity-foundation"]')).toBeVisible({ timeout: 20_000 });
 
     await runtime.expectNoErrors();
   });

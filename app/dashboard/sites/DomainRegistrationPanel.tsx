@@ -6,11 +6,11 @@ import { actDomainRegistration, domainRegistrationErrorKey, readDomainRegistrati
 import { SiteConnectionRequestError, siteRequestErrorCode } from "./siteConnectionClient";
 import css from "./DomainRegistrationPanel.module.css";
 
-type Props = { accountId: string; launchId: string; domain: string; active: boolean; enabled: boolean; onBusyChange?: (busy: boolean) => void; onBack?: () => void; onContinue: () => void };
+type Props = { accountId: string; launchId: string; domain: string; active: boolean; enabled: boolean; onBusyChange?: (busy: boolean) => void; onBack?: () => void; onCancelLaunch?: () => void; onContinue: () => void };
 export default function DomainRegistrationPanel(props: Props) {
   return <ScopedRegistration key={`${props.accountId}:${props.launchId}:${props.domain}`} {...props} />;
 }
-function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBusyChange, onBack, onContinue }: Props) {
+function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBusyChange, onBack, onCancelLaunch, onContinue }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), id = useId();
   const [state, setState] = useState<DomainRegistrationState | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false), [clock, setClock] = useState(() => Date.now());
@@ -63,7 +63,8 @@ function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBu
   const money = (cents: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(cents / 100);
   const canRequestQuote = state?.registrationAllowed && !activeOrder && !uncertain && (!quote || quote.phase === "failed" || quoteExpired || cancelledQuote);
   return <section className={css.panel} aria-labelledby={`${id}-title`} data-domain-registration>
-    <header className={css.header}><div className={css.heading}>{onBack ? <button className={css.secondary} type="button" disabled={busy} onClick={onBack}>← {t("generationBack")}</button> : null}<div><span className={css.eyebrow}>{t("registrationIncluded")}</span><h3 id={`${id}-title`}>{t(orderInProgress ? order?.phase === "needs_attention" ? "registrationReviewOrder" : "registrationOrderPending" : activeOrder?.phase === "registered" ? "registrationRegistered" : "registrationTitle")}</h3></div></div><p className={css.domain}>{domain}</p></header>
+    <header className={css.header}><div className={css.heading}>{onBack ? <button className={css.secondary} type="button" disabled={busy} onClick={onBack}>← {t("generationBack")}</button> : null}<div><span className={css.eyebrow}>{t("registrationIncluded")}</span><h3 id={`${id}-title`}>{t(orderInProgress ? order?.phase === "needs_attention" ? "registrationReviewOrder" : order?.phase === "approved" ? "registrationApproved" : "registrationOrderPending" : activeOrder?.phase === "registered" ? "registrationRegistered" : "registrationTitle")}</h3></div></div><p className={css.domain}>{domain}</p></header>
+    {onCancelLaunch && state && !activeOrder && !uncertain && !error && <button type="button" className={css.secondary} disabled={!workable} onClick={onCancelLaunch}>{t("domainCancelPending")}</button>}
     {!activeOrder ? <p className={css.intro}>{t("registrationIntro")}</p> : null}
     {error ? <p role="alert" className={css.error}>{t(error)}</p> : null}
     {!state && !error ? <p role="status">{t("registrationLoading")}</p> : null}
@@ -75,11 +76,12 @@ function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBu
     {uncertain || quote?.phase === "unknown" && !activeOrder ? <p role="status">{t("registrationUncertain")}</p> : null}
     {order && order.phase !== "registered" ? <div className={css.pending} role="status" data-domain-order-pending>
       {order.phase === "cancelled" ? <p>{t("registrationCancelled")}</p> : null}
+      {["checkout_requested", "unknown", "ordered", "needs_attention"].includes(order.phase) ? <p>{t("registrationOvhPending")}</p> : null}
       {["unknown","needs_attention"].includes(order.phase) ? <p>{t("registrationUncertain")}</p> : null}
       {!["cancelled", "needs_attention"].includes(order.phase) ? <button className={css.secondary} type="button" disabled={!workable} onClick={() => void run({ action: order.phase === "approved" ? "resume" : "refresh", orderId: order.id })}>{t("registrationReviewOrder")}</button> : null}
       {order.phase === "approved" && !uncertain ? <button type="button" disabled={!workable} className={css.secondary} onClick={() => void run({ action: "cancel", orderId: order.id, expectedVersion: order.version })}>{t("registrationCancel")}</button> : null}</div> : null}
     {order?.phase === "registered" ? <div role="status"><p>{t("registrationRegisteredHint")}</p><p>{t("registrationRenewalHint")}</p>{order.renewalReady ? <button type="button" disabled={!workable} onClick={onContinue}>{t("domainLaunchContinue")}</button> : <><p>{t("registrationRenewalPending")}</p><button type="button" disabled={!workable} onClick={() => void run({ action: "resume", orderId: order.id })}>{t("registrationReviewOrder")}</button></>}</div> : null}
-    {activeOrder && state?.billing && <div className={css.billing} role="status"><strong>{t("registrationBillingTitle")}</strong><p>{t(state.billing.status === "review" ? "registrationBillingReview" : "registrationBillingScheduled", {amount:money(state.billing.amountCents),date:new Intl.DateTimeFormat(locale,{dateStyle:"long"}).format(new Date(state.billing.nextBillingAt))})}</p></div>}
+    {activeOrder && state?.billing && <div className={css.billing} role="status"><strong>{t("registrationBillingTitle")}</strong><p>{t(state.billing.status === "review" ? "registrationBillingReview" : state.billing.status === "scheduled" ? "registrationBillingScheduled" : "registrationBillingPending", {amount:money(state.billing.amountCents),date:new Intl.DateTimeFormat(locale,{dateStyle:"long"}).format(new Date(state.billing.nextBillingAt))})}</p></div>}
     {!orderInProgress || order?.phase === "needs_attention" || error ? <footer className={css.footer}><button className={css.secondary} type="button" disabled={!workable} onClick={() => void run()}>{t("registrationReadState")}</button>{busy ? <p role="status">{t("registrationLoading")}</p> : null}</footer> : null}
   </section>;
 }
@@ -95,6 +97,6 @@ function QuoteApproval({ state, clock, disabled, money, onApprove }: { state: Do
     {billingReady && billing ? <section className={css.billing} aria-label={t("registrationBillingTitle")}><span>{t("registrationBillingTitle")}</span><strong>{money(billing.amountCents)} <small>{t("registrationBillingTaxLabel")}</small></strong><p>{t("registrationBillingSummary",{amount:money(billing.amountCents),date:billingDate})}</p><dl><dt>{t("registrationBillingDate")}</dt><dd><time dateTime={billing.nextBillingAt}>{billingDate}</time></dd></dl></section> : <p className={css.error} role="alert">{t("registrationBillingUnavailable")}</p>}
     <div className={css.confirmations}><label className={css.billingAcceptance}><input type="checkbox" required checked={billingAccepted} onChange={event=>setBillingAccepted(event.target.checked)} disabled={disabled || expired || !billingReady}/>{t("registrationBillingAccept",{domain:quote.domain,amount:money(q.registrationInclTaxCents),date:billingDate})}</label></div>
     {expired ? <p role="alert">{t("registrationPriceChanged")}</p> : null}
-    <button type="button" disabled={disabled || expired || !billingReady || !billingAccepted} onClick={() => { if (!disabled && !expired && billingReady && billingAccepted && billing) onApprove({ quoteHash: q.quoteHash, policyHash: quote.policyHash,billingAccepted:true,nextBillingAt:billing.nextBillingAt,amountCents:billing.amountCents }); }}>{t("registrationApprove")}</button></section>
+    <button type="button" disabled={disabled || expired || !billingReady || !billingAccepted} onClick={() => { if (!disabled && !expired && billingReady && billingAccepted && billing && Date.parse(q.expiresAt) > Date.now() && Date.parse(billing.nextBillingAt) > Date.now()) onApprove({ quoteHash: q.quoteHash, policyHash: quote.policyHash,billingAccepted:true,nextBillingAt:billing.nextBillingAt,amountCents:billing.amountCents }); }}>{t("registrationApprove")}</button></section>
   </div>;
 }

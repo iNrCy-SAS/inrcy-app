@@ -5770,14 +5770,14 @@
   },
   {
     "id": "account-4e423976cf82e145",
-    "label": "page — button (ligne 154)",
+    "label": "PersonalizationWorkspace — button (ligne 200)",
     "domain": "business",
     "sourceFiles": [
-      "app/dashboard/personnalisation/page.tsx"
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx"
     ],
     "sourceAnchor": "onClick={() => selectSection(item.key)}",
     "controlIds": [
-      "app/dashboard/personnalisation/page.tsx#button:d4c7c1a6ef65281c:1"
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx#button:d4c7c1a6ef65281c:1"
     ],
     "capabilityId": "business.forms",
     "toolNames": [
@@ -5800,14 +5800,14 @@
   },
   {
     "id": "account-38243ca3240eef44",
-    "label": "page — button (ligne 170)",
+    "label": "PersonalizationWorkspace — button (ligne 219)",
     "domain": "business",
     "sourceFiles": [
-      "app/dashboard/personnalisation/page.tsx"
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx"
     ],
     "sourceAnchor": "<button key={tab.key} type=\"button\" data-subsection={tab.key} aria-pressed={(section === \"company\" ? memoryTab : communicationTab) === tab.key} disabled={voiceBusy} onClick={() => {\n            if (section === \"company\") {\n              companyRef.current?.selectTab?.(tab.key as AiMemoryWorkspaceTab);\n              setMemoryTab(tab.key as AiMemoryWorkspaceTab);\n            } else {\n              setCommunicationTab(tab.key as typeof communicationTab);\n              if (tab.key === \"strategy\" || tab.key === \"news\") {\n                companyRef.current?.selectTab?.(tab.key);\n                setMemoryTab(tab.key);\n              }\n            }\n          }}><span className={styles.subsectionIcon}><PersonalizationSectionIcon name={tab.key} /></span>{tab.label}</button>",
     "controlIds": [
-      "app/dashboard/personnalisation/page.tsx#button:0b2340d0f4e18273:1"
+      "app/dashboard/personnalisation/PersonalizationWorkspace.tsx#button:0b2340d0f4e18273:1"
     ],
     "capabilityId": "business.forms",
     "toolNames": [
@@ -7081,39 +7081,6 @@
     "notes": "Longueur native persistée par le même normaliseur. Le choix deep reste Premium et verrouillé par locked ; options Basique adapted/short/medium/long uniquement. L’effet de fermeture de ce menu est pilotable séparément.",
     "uiConditions": [
       "open && menuPosition && typeof document !== \"undefined\""
-    ]
-  },
-  {
-    "id": "account-9798aad44b788aac",
-    "label": "AiConfigurationContent — button (ligne 1010)",
-    "domain": "business",
-    "sourceFiles": [
-      "app/dashboard/settings/_components/AiConfigurationContent.tsx"
-    ],
-    "sourceAnchor": "onClick={onOpenAiMemory}",
-    "controlIds": [
-      "app/dashboard/settings/_components/AiConfigurationContent.tsx#button:8b3557b9aeb80c1f:1"
-    ],
-    "capabilityId": "business.write",
-    "toolNames": [
-      "updateAiConfiguration"
-    ],
-    "mode": "execute",
-    "testFiles": [
-      "tests/ai-assistant/business-tools.test.mts"
-    ],
-    "testAnchor": "DNA writes reuse the real partial-save contract and preserve omitted values and weekdays",
-    "verification": {
-      "mapping": "source_bound",
-      "contract": "related_domain_contract",
-      "browser": "not_demonstrated_for_this_control",
-      "provider": "not_tested"
-    },
-    "coverageStatus": "server_equivalent",
-    "status": "domain_contract_only",
-    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur.",
-    "uiConditions": [
-      "!hideAiMemoryShortcut"
     ]
   },
   {

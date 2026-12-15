@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import {confirmInrcy} from "@/lib/inrcyDialog";
-import {requestSiteJson} from "./siteConnectionClient";
+import {requestWordPressJson} from "./wordPressReads";
 import {wordPressCompanionCopy,wordPressCompanionDesignCopy,wordPressElementorCopy} from "./wordPressElementorCopy";
 import css from "./WordPressManagement.module.css";
 
@@ -18,7 +18,7 @@ export default function WordPressCompanionSetup({accountId,connection,design=fal
  const alive=useRef(true),controller=useRef<AbortController|null>(null),locked=useRef(false);
  useEffect(()=>{alive.current=true;const request=new AbortController();controller.current=request;setChecking(true);
   const query=new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)});
-  requestSiteJson<{action:Action}>("/api/sites/wordpress/companion?"+query,accountId,request.signal).then(result=>{if(alive.current&&!request.signal.aborted&&["install","activate","manual","active"].includes(result.action))setAction(result.action);}).catch(()=>{}).finally(()=>{if(alive.current&&!request.signal.aborted)setChecking(false);});
+  requestWordPressJson<{action:Action}>("/api/sites/wordpress/companion?"+query,accountId,request.signal).then(result=>{if(alive.current&&!request.signal.aborted&&["install","activate","manual","active"].includes(result.action))setAction(result.action);}).catch(()=>{}).finally(()=>{if(alive.current&&!request.signal.aborted)setChecking(false);});
   return()=>{alive.current=false;request.abort();controller.current?.abort();};
  },[accountId,connection.id,connection.version]);
  useEffect(()=>{onInteractionChange?.({dirty:false,busy});return()=>onInteractionChange?.({dirty:false,busy:false});},[busy,onInteractionChange]);
@@ -27,7 +27,7 @@ export default function WordPressCompanionSetup({accountId,connection,design=fal
   try{
    if(!await confirmInrcy({title:design?dc.designConfirmTitle:c.confirmTitle,message:design?dc.designConfirmMessage:c.confirmMessage,confirmLabel:action==='install'?c.installAction:c.activateAction,cancelLabel:t('workspaceCancel'),variant:'warning'})||!alive.current)return;
    const request=new AbortController();controller.current=request;
-   const result=await requestSiteJson<{action:Action}>('/api/sites/wordpress/companion',accountId,request.signal,'POST',{connectionId:connection.id,connectionVersion:connection.version,confirm:true,action});
+   const result=await requestWordPressJson<{action:Action}>('/api/sites/wordpress/companion',accountId,request.signal,'POST',{connectionId:connection.id,connectionVersion:connection.version,confirm:true,action});
    if(!alive.current||request.signal.aborted)return;
    if(result.action!=='active')throw Error('Unconfirmed installation');setAction('active');await onRefresh();
   }catch{if(alive.current){setError(true);setAction('manual');}}

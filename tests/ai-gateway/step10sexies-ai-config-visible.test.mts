@@ -65,7 +65,8 @@ test("Step 10 sexies keeps soft style preferences out of repair triggers while a
 test("Step 10 sexies keeps engine info and AI configuration surfaces above the mobile dock", () => {
   const infoModal = read("app/dashboard/_components/AiEngineInfoModal.tsx");
   const aiConfig = read("app/dashboard/settings/_components/AiConfigurationContent.tsx");
-  const publishDrawer = read("app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx");
+  const overlay = read("app/dashboard/personnalisation/PersonalizationOverlay.tsx");
+  const workspace = read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx");
   const dashboardDrawer = read("app/dashboard/_components/DashboardSettingsDrawerContent.tsx");
   const configurationPage = read("app/dashboard/configuration-ia/page.tsx");
   const workspaceHeader = read("app/dashboard/_components/DashboardWorkspaceHeader.tsx");
@@ -82,14 +83,12 @@ test("Step 10 sexies keeps engine info and AI configuration surfaces above the m
   assert.match(manualNotification, /!mountedRef\.current \|\| voiceTargetRef\.current/);
   assert.match(aiConfig, /reason === "manual" && !stillDirty\) notifyManualSave\(\)/);
   assert.match(aiConfig, /reason !== "manual"[\s\S]*?onAutoSaved\?\.\(\)/);
-  assert.match(
-    publishDrawer,
-    /onSaved=\{\(\) => \{[\s\S]*setHasUnsavedChanges\(false\);[\s\S]*onClose\(\);[\s\S]*\}\}/,
-  );
-  assert.match(publishDrawer, /onUnsavedChange=\{setHasUnsavedChanges\}/);
-  assert.match(configurationPage, /data-ai-configuration-page/);
-  assert.match(configurationPage, /<AiConfigurationContent/);
-  assert.match(configurationPage, /onUnsavedChange=\{setHasUnsavedChanges\}/);
+  assert.match(overlay, /<PersonalizationWorkspace onClose=\{onClose\}/);
+  assert.match(workspace, /<AiConfigurationContent[\s\S]*?onSaved=\{refreshPreparationScores\}/);
+  assert.match(workspace, /onUnsavedChange=\{setCommunicationDirty\}/);
+  assert.match(workspace, /onConfirmExit: onClose/);
+  assert.match(configurationPage, /\/dashboard\/personnalisation\?section=communication/);
+  assert.doesNotMatch(configurationPage, /<AiConfigurationContent/);
   assert.match(workspaceHeader, /max\(90px, calc\(34px \+ var\(--inrcy-safe-area-bottom\)\)\)/);
   assert.doesNotMatch(dashboardDrawer, /<AiConfigurationContent/);
   assert.doesNotMatch(dashboardDrawer, /guidedOnboarding|onOnboarding/);

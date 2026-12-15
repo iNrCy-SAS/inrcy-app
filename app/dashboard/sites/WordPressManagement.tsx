@@ -10,7 +10,8 @@ import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPrici
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
-import { requestSiteJson, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
+import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
+import { clearWordPressReads, recentWordPressList, rememberWordPressList, requestWordPressJson } from "./wordPressReads";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
 import { wordPressSeoRequest } from "./wordPressSeoCopy";
@@ -29,6 +30,7 @@ type Screen = "list" | "detail" | "audit" | "design" | "proposal" | "review" | "
 type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | "trash" | null;
 type Props = {
   accountId: string;
+  viewerId?: string;
   connection: SiteWordPressConnection;
   aiEdits: SiteCreationAccessState["aiEdits"];
   onAiEditsRefresh: () => void;
@@ -99,7 +101,7 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
   } catch { return null; }
 }
 
-export default function WordPressManagement({ accountId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
+export default function WordPressManagement({ accountId, viewerId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
   const [searchText, setSearchText] = useState(""), [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
@@ -163,17 +165,17 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   useEffect(() => { onInteractionChange({ dirty, busy }); }, [busy, dirty, onInteractionChange]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; controller.current?.abort(); onInteractionChange({ dirty: false, busy: false }); }; }, [onInteractionChange]);
 
-  const perform = useCallback(async <T,>(path: string, operation: Exclude<Pending, null>, commit: (value: T) => void, body?: unknown, recoverHistory?: () => void): Promise<T | undefined> => {
+  const perform = useCallback(async <T,>(path: string, operation: Exclude<Pending, null>, commit: (value: T) => void, body?: unknown, recoverHistory?: () => void, quota?: Props["aiEdits"]): Promise<T | undefined> => {
     controller.current?.abort(); const request = new AbortController(); controller.current = request; const revision = ++sequence.current;
     mutating.current = ["proposal", "apply", "restore", "reconcile"].includes(operation); setPending(operation); setErrorCode(null); setNotice(null); setRecovery(null);
     try {
-      const result = await requestSiteJson<T>(path, accountId, request.signal, body === undefined ? "GET" : "POST", body);
+      const result = await requestWordPressJson<T>(path, accountId, request.signal, body === undefined ? "GET" : "POST", body);
       if (alive.current && !request.signal.aborted && revision === sequence.current) { commit(result); return result; }
     } catch (error) {
       if (alive.current && !request.signal.aborted && revision === sequence.current) {
         const code = siteRequestErrorCode(error);
         setErrorCode(code);
-        if (code === "SITE_AI_EDITS_EXHAUSTED" && aiEdits?.wallet !== "studio") setQuotaUpdate({ snapshot: aiEdits, remaining: 0 });
+        if (code === "SITE_AI_EDITS_EXHAUSTED" && quota && quota.wallet !== "studio") setQuotaUpdate({ snapshot: quota, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
         else if (recoverHistory && (["apply", "restore"].includes(operation) || ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code))) {
           setReviewed(false);
@@ -183,9 +185,25 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       }
     }
     finally { if (alive.current && revision === sequence.current) { mutating.current = false; setPending(null); } }
-  }, [accountId, aiEdits]);
+  }, [accountId]);
 
-  const loadList = useCallback((requestedPage: number) => perform<SiteContentList>(`/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows, ...(searchQuery ? { search: searchQuery } : {}) })}`, "list", setList), [kind, searchQuery, perform, query]);
+  const loadList = useCallback((requestedPage: number, force = false) => {
+    const path = `/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows, ...(searchQuery ? { search: searchQuery } : {}) })}`;
+    // The path includes the connection ID and version, content type, page and search.
+    const key = viewerId && JSON.stringify([viewerId, accountId, connection.siteUrl, path]);
+    const cached = !force && key && recentWordPressList(key);
+    if (cached) { setList(cached); return; }
+    setList(null);
+    void perform<SiteContentList>(path, "list", result => {
+      if (result.accountId !== accountId || result.kind !== kind || result.page !== requestedPage
+        || result.perPage !== listRows || !Array.isArray(result.items)) {
+        clearWordPressReads();
+        throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+      }
+      if (key) rememberWordPressList(key, result);
+      setList(result);
+    });
+  }, [viewerId, accountId, connection.siteUrl, kind, searchQuery, perform, query]);
   useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
 
   const guard = async (action: () => void, refreshingCompanion = false) => {
@@ -196,15 +214,32 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       if (!alive.current) return; setInstruction(""); setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
     } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
   };
+  const acceptDocument = (id: number, result: SiteContentDetail) => {
+    const current = result.document;
+    if (result.accountId !== accountId || !current || current.kind !== kind || current.id !== id || !current.revision) {
+      clearWordPressReads();
+      throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+    }
+    const item = list?.items.find(entry => entry.id === id);
+    if (item && (current.status !== item.status || plainSiteText(current.title.rendered) !== plainSiteText(item.title)
+      || (item.modifiedAt && current.modifiedAt && Date.parse(item.modifiedAt) !== Date.parse(current.modifiedAt)))) clearWordPressReads();
+    setDocument(current);
+  };
+  const loadSeoDocument = (id: number) => perform<SiteContentDetail & SiteContentAudit>(
+    `/api/sites/wordpress/content/${kind}/${id}/audit?${query({ includeDocument: 1 })}`, "audit", result => {
+      if (!result.audit || result.audit.contentRevision !== result.document?.revision) {
+        clearWordPressReads();
+        throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+      }
+      acceptDocument(id, result);
+      setSeoDraft(null);
+      setAudit(result.audit);
+    });
   const openDocument = (id: number, view:"detail" | "audit" | "design" = "detail") => void guard(() => {
     setSeoFocus(""); setSeoDraft(null);
     setTrashInfo(null); setScreen(view); setDocument(null); setAudit(null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
-    void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => {
-      setDocument(result.document);
-      if (view === "audit") {
-        void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${id}/audit?${query({})}`, "audit", response => setAudit(response.audit));
-      }
-    });
+    if (view === "audit") void loadSeoDocument(id);
+    else void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => acceptDocument(id, result));
   });
   const openScreen = (next: Screen) => void guard(() => {
     // A late history or detail response must not reopen an abandoned view.
@@ -238,7 +273,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     const prepared = await perform<SiteChangeResult & {replayed?:boolean}>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
       ...context, kind, contentId: document.id, revision: document.revision,
       mode: "ai", instruction: request, locale, ...(seo ? { objective: "seo" } : {}),
-    }, recoverHistory);
+    }, recoverHistory, aiEdits);
     if (!alive.current) return;
     if (prepared?.change.status === "proposed" && !prepared.replayed) spent(seo ? seoCost : editCost);
     onAiEditsRefresh();
@@ -260,11 +295,12 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
         confirmLabel:t("wpTrashConfirm"),cancelLabel:t("workspaceCancel"),variant:"warning"});
       if (!confirmed || !alive.current || request.signal.aborted) return;
       setPending("trash"); setErrorCode(null); setRecovery(null);
-      const {document:current} = await requestSiteJson<SiteContentDetail>(path+"?"+query({}), accountId, request.signal);
+      const {document:current} = await requestWordPressJson<SiteContentDetail>(path+"?"+query({}), accountId, request.signal);
+      if (!alive.current || request.signal.aborted) return;
       if (current.id !== item.id || current.kind !== kind || current.status !== item.status ||
         (item.modifiedAt && current.modifiedAt && Date.parse(item.modifiedAt)!==Date.parse(current.modifiedAt)) ||
-        plainSiteText(current.title.rendered) !== plainSiteText(item.title)) { setErrorCode("SITE_CONTENT_CHANGED"); return; }
-      const {result} = await requestSiteJson<{result:{verified:boolean;status:string;id:number;kind:string}}>(
+        plainSiteText(current.title.rendered) !== plainSiteText(item.title)) throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+      const {result} = await requestWordPressJson<{result:{verified:boolean;status:string;id:number;kind:string}}>(
         path,accountId,request.signal,"DELETE",{ ...context, expectedRevision:current.revision });
       if (!result?.verified || result.id!==item.id || result.kind!==kind || result.status!=="trash") throw Error();
       if (!alive.current || request.signal.aborted) return;
@@ -276,7 +312,8 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       const code=siteRequestErrorCode(error);
       if (["SITE_REQUEST_FAILED","SITE_TIMEOUT","SITE_RECONCILIATION_REQUIRED"].includes(code)) setTrashInfo("wpTrashUncertain");
       else setErrorCode(code);
-      setRecovery({run:()=>{setTrashInfo(null);void loadList(page);},history:false});
+      clearWordPressReads();
+      setRecovery({run:()=>{setTrashInfo(null);loadList(page,true);},history:false});
     } finally {
       approvalPending.current=false;
       if (alive.current) { setConfirming(false); setPending(value=>value==="trash"?null:value); }
@@ -292,16 +329,17 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       ? { ...item, title: next.title.raw ?? next.title.rendered, status: next.status, modifiedAt: next.modifiedAt } : item) } : current);
   };
   const refreshDocument = async () => {
-    if (!document) return;
-    await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail", result=>updateDocument(result.document));
+    if (!document) return false;
+    const refreshed = await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail", result => {
+      acceptDocument(document.id, result);
+      setAudit(null);
+      setReviewed(false);
+    });
+    return Boolean(refreshed);
   };
   const refreshSeoDocument = async () => {
     if(!document)return false;
-    const detail=await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail",result=>setDocument(result.document));
-    if(!detail?.document||!alive.current)return false;
-    setSeoDraft(null);
-    const result=await perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`,"audit",response=>setAudit(response.audit));
-    return Boolean(result?.audit);
+    return Boolean(await loadSeoDocument(document.id));
   };
   const selectPart = (index:number,fields=false) => {
     if (busy || instruction.trim() || !parts[index]) return;
@@ -369,7 +407,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   useEffect(()=>{
     if (!reviewTarget || !revision) return;
     const controller=new AbortController();
-    requestSiteJson<{pages:{before:string;after:string}|null;revision:string}>(reviewTarget,accountId,controller.signal)
+    requestWordPressJson<{pages:{before:string;after:string}|null;revision:string}>(reviewTarget,accountId,controller.signal)
       .then(result=>{
         if (!controller.signal.aborted && result.revision===revision && result.pages?.before.includes("Content-Security-Policy") && result.pages.after.includes("Content-Security-Policy")) {
           setThemeReview({key:reviewTarget,before:result.pages.before,after:result.pages.after,show:true});
@@ -409,7 +447,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     setTrashInfo(null); setScreen("list"); setDocument(null); setChange(null); setReviewed(false);
     setKind(nextKind); setPage(nextPage); setSearchText(search); setSearchQuery(search);
     if (kind !== nextKind || page !== nextPage || search !== searchQuery) setList(null);
-    else if (screen === "list") void loadList(nextPage);
+    else if (screen === "list") loadList(nextPage, true);
   });
   const credits = <div className={css.editAccess}>
       <div role="status">
@@ -667,7 +705,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
               focus={seoFocus} onFocusChange={setSeoFocus} draft={seoDraft} onDraftChange={setSeoDraft}
               rankMathControls={document.rankMath?snippet=><WordPressRankMath accountId={accountId} connection={connection} page={document}
                 draft={snippet} hasDraft={seoDraft?.revision===document.revision} focus={seoFocus} aiPrice={seoPrice} quotaError={t(quotaError)} canGenerate={canOptimize&&!seoOutdated&&!recovery?.history}
-                blocked={Boolean(pending)||confirming||designInteraction.busy||companionInteraction.busy}
+                blocked={seoOutdated||Boolean(pending)||confirming||designInteraction.busy||companionInteraction.busy}
                 onDraftChange={setSeoDraft} onAiEditsRefresh={onAiEditsRefresh}
                 onSpent={()=>spent(seoCost)}
                 onWritten={rankMath=>{setDocument(current=>current?.id===document.id&&current.kind===document.kind?{...current,rankMath}:current);setSeoDraft(null);}}

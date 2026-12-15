@@ -44,6 +44,7 @@
 .editMethods button { padding:6px 9px; border:1px solid #536a83; border-radius:8px; background:#0f1b30; color:#d5e0ef; cursor:pointer; font:600 12px/1.35 system-ui,sans-serif; }
 .editMethods button[aria-pressed=true] { border-color:#83b8ed; color:white; background:#294367; }
 .creditStatus { margin:0; color:#c0d8ec; font-size:12px; }
+.screen button.rechargeLink, .screen .creditStatus button.rechargeLink { display:inline-block; padding:3px; min-height:0; border:0; font:inherit; color:#c8cdff; background:transparent; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .manualFields { display:grid; gap:9px; min-width:0; margin:0; border:0; padding:0; }
 .manualFields label { display:grid; gap:4px; color:#e4ecfc; font:600 13px/1.4 system-ui,sans-serif; }
 .manualFields input { width:100%; min-width:0; padding:8px 10px; box-sizing:border-box; border:1px solid #597087; border-radius:8px; color:#f0f5ff; background:#0c1a2a; font:inherit; }
@@ -93,6 +94,19 @@
 .sectionTools button,.sectionEditor button {background:#232f4d;color:#eef2ff;border:1px solid #ffffff33;border-radius:8px;cursor:pointer;font:600 12px/1.2 system-ui;padding:8px 10px}
 .sectionTools button[aria-pressed=true] {background:#5447aa}
 .sectionTools button:disabled {opacity:.45;cursor:default}
+.manualFields[data-unsaved]>.primary:enabled {
+  position:sticky;bottom:0;justify-self:stretch;
+  background:linear-gradient(110deg,#275cb4,#6c48b4);
+  box-shadow:0 0 0 5px #162337,0 -8px 18px #10192b66;
+}
+.manualFields[data-unsaved] {scroll-margin-bottom:56px}
+.screen .aiDock .restoreEditor {background:#302e4e;color:#ffe1b9;border-color:#e4b17988;white-space:normal;min-width:0}
+@media(max-width:800px){
+ .screen[data-panel=right] .manualFields input {font-size:16px}
+ .screen[data-panel=right] .editPanel {scroll-padding-bottom:62px}
+ .screen[data-panel=folded] .aiDock:has(.restoreEditor) {grid-template-columns:auto minmax(0,1fr);gap:8px}
+ .screen .aiDock .restoreEditor {padding:6px 10px;font-size:12px}
+}
 @media(max-width:800px) {
   .screen[data-panel=right] {grid-template-columns:minmax(0,1fr);--manual-width:min(360px,calc(100vw - 42px))}
   .screen[data-panel=right] .editPanel {position:absolute;inset:auto 0 59px auto;grid-column:auto;grid-row:auto;width:var(--manual-width);height:calc(100% - 170px);max-height:72dvh;z-index:4}

@@ -7,6 +7,8 @@ import { useDashboardUnsavedNavigation } from "../_components/DashboardUnsavedNa
 type UseUnsavedExitGuardOptions = {
   active: boolean;
   shouldBlock: boolean;
+  /** Keep Back within the top nested workspace without disabling host reload protection. */
+  exclusiveBack?: boolean;
   onConfirmExit: () => void | Promise<void>;
   /**
    * Optionally resolves a blocked exit before navigation. This is useful for
@@ -22,6 +24,10 @@ type UseUnsavedExitGuardOptions = {
   variant?: InrcyDialogVariant;
 };
 
+// Popstate listeners on window may fire in registration order even when
+// the later listener uses capture. Resolve ownership before any guard runs.
+const backOwners = new Set<string>();
+
 const DEFAULT_TITLE = "Quitter sans sauvegarder ?";
 const DEFAULT_MESSAGE =
   "Vous avez des modifications en cours. Si vous quittez maintenant, elles seront perdues.";
@@ -35,6 +41,7 @@ function makeGuardId() {
 export function useUnsavedExitGuard({
   active,
   shouldBlock,
+  exclusiveBack = false,
   onConfirmExit,
   onBlockedExit,
   title = DEFAULT_TITLE,
@@ -134,8 +141,9 @@ export function useUnsavedExitGuard({
       event.returnValue = "";
     };
 
+    if (exclusiveBack) backOwners.add(guardId);
     const onPopState = () => {
-      if (!active) return;
+      if (!active || (backOwners.size && Array.from(backOwners).at(-1) !== guardId)) return;
 
       const currentUrl = guardUrlRef.current || window.location.href;
       try {
@@ -153,8 +161,9 @@ export function useUnsavedExitGuard({
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("popstate", onPopState);
+      if (exclusiveBack) backOwners.delete(guardId);
     };
-  }, [active, confirmExit]);
+  }, [active, confirmExit, exclusiveBack]);
 
   return { confirmExit, confirmExitIfCurrent };
 }

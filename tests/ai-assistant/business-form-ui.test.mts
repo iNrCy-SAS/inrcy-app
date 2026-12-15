@@ -101,7 +101,7 @@ test("Basic ADN discard invokes the visible tab cancellation and preserves other
   assert.equal((await nativeTools().prepareInrAssistantBusinessFormUiAction({ command: "configure_business_form", instructionQuote: message, patch: { businessFormAction: "discard" } }, { ...options(message), clientContext: { source: "untrusted_client", screen: { ...screen, step: "profile" } } }))?.ok, false);
 });
 test("Basic personalization selects each real section and nested tab while delegating mutations only to the visible native owner", async () => {
-  const file = "app/dashboard/personnalisation/page.tsx", source = formOption(file, "apply");
+  const file = "app/dashboard/personnalisation/PersonalizationWorkspace.tsx", source = formOption(file, "apply");
   for (const tab of commands.INR_ASSISTANT_BUSINESS_FORM_TABS.filter(tab => tab !== "all")) {
     const calls: unknown[] = [], native = { selectTab: (tab: string) => calls.push(["native_tab", tab]), runAssistantAction: async () => { calls.push("company_mutation"); return true; } };
     const apply = bind<Apply>(source, { selectSection: (section: string) => calls.push(["section", section]), companyTabs: ["profile", "activity", "audience", "local", "identity"].map(key => ({ key })), communicationTabs: ["parameters", "instructions", "ctas", "strategy", "news"].map(key => ({ key })),

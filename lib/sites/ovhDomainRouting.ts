@@ -123,7 +123,14 @@ export async function planDomainRouting(selected:DomainRouteTarget,client:OvhDom
   const zones=await client.get("/domain/zone");if(!Array.isArray(zones)||zones.length>10000||zones.some(z=>typeof z!=="string"))bad();
   const zone=(zones as string[]).map(publicDomain).filter(z=>expected.domain===z||expected.domain.endsWith("."+z)).sort((a,b)=>b.length-a.length)[0]??null;
   const subDomain=zone?(expected.domain===zone?"":expected.domain.slice(0,-zone.length-1)):null;
-  const externalControl=!zone?typeof hosting.token==="string"&&/^[a-zA-Z0-9_-]{8,128}$/u.test(hosting.token)?{name:`ovhcontrol.${expected.domain}`,value:hosting.token}:null:null;
+  const budget=registeredDomainBudget(expected.domain);
+  // OVH verifies the registered domain even for www or another host. Never
+  // ask for a TXT entry on an unknown suffix or skip the hosting proof.
+  let externalControl: DomainRoutingPlan["externalControl"]=null;
+  if(!zone){
+    if(budget.sslBudgetSource==="unrecognized_suffix"||typeof hosting.token!=="string"||!/^[a-zA-Z0-9_-]{8,128}$/u.test(hosting.token))bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
+    externalControl={name:`ovhcontrol.${budget.sslBudgetScope}`,value:hosting.token};
+  }
   const actions:DomainRoutingAction[]=[];
   // Publish and verify the exact DNS destination before an attachment can trigger SSL.
   if(zone){
@@ -141,7 +148,7 @@ export async function planDomainRouting(selected:DomainRouteTarget,client:OvhDom
   if(!attached)actions.push({key:"attachment",method:"POST",path:base+"/attachedDomain",body:{domain:expected.domain,path:expected.documentRoot,ssl:false,bypassDNSConfiguration:true,cdn:"none",ipLocation:"FR"},before:null,desired:{domain:expected.domain,path:expected.documentRoot,cdn:"none",ipLocation:"FR",sslRequested:false}});
   // The coordinator reads the scoped certificate first; it never regenerates global SSL.
   actions.push({key:"ssl",method:"POST",path:attachmentPath(expected,expected.domain)+"/ssl",body:null,before:null,desired:{domain:expected.domain,provider:"LETSENCRYPT",status:"created"}});
-  const body={version:2 as const,target:expected,zone,subDomain,ipv4,ipv6,...registeredDomainBudget(expected.domain),externalControl,actions};return{...body,fingerprint:domainHash(body)};
+  const body={version:2 as const,target:expected,zone,subDomain,ipv4,ipv6,...budget,externalControl,actions};return{...body,fingerprint:domainHash(body)};
 }
 
 export function parseDomainRoutingPlan(value:DomainRoutingPlan,targetValue:DomainRouteTarget):DomainRoutingPlan{

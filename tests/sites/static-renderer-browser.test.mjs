@@ -88,6 +88,8 @@ test('social profiles are visible in the actual preview and editor, follow Canau
    const nav=page.locator('footer #inrcy-social'),link=nav.getByRole('link',{name:'Instagram',exact:true});
    await request(0);
    assert.match(await page.evaluate(()=>window.reads[0].url),/profiles=compare/u);
+   await page.evaluate(()=>{for(let i=0;i<5;i++)window.dispatchEvent(new Event('focus'));});
+   assert.deepEqual(await page.evaluate(()=>[window.reads.length,window.reads[0].options.signal.aborted]),[1,false]);
    await page.evaluate(()=>window.reply(0,'first','first'));
    await nav.waitFor();
    assert.equal(await link.getAttribute('href'),'https://www.instagram.com/first');
@@ -114,6 +116,41 @@ test('social profiles are visible in the actual preview and editor, follow Canau
    await page.close();
   }
  } finally {await browser.close();}
+});
+test('the preview cannot publish stale SEO after an unsuccessful draft write', {timeout:60000}, async()=>{
+ const browser=await chromium.launch();
+ try {
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});
+  await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({content:`${previewRuntime()}
+   const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+   window.sent=[];window.attempts=0;
+   function App(){
+    const [project,setProject]=React.useState(${JSON.stringify(project())});
+    return React.createElement(Preview,{
+     project,initialEditing:true,onManualSave:async()=>true,busy:false,domain:null,technicalUrl:null,error:null,
+     onManualProject:async(source,next)=>{if(++window.attempts===1)return false;setProject(next);return true;},
+     onPublish(){window.sent.push(project.seo.pages[0].title);},onRefine(){},onChooseDomain(){},onClose(){}
+    });
+   }
+   load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(App));`});
+  const seo=page.locator('[data-generated-site-seo]'),publish=page.getByRole('button',{name:'quickPublish ↗',exact:true});
+  await page.getByRole('button',{name:'Optimiser SEO',exact:true}).click();
+  await seo.getByRole('tab',{name:'Balises Google'}).click();
+  const title=seo.locator('input[maxlength="70"]'),save=seo.getByRole('button',{name:'Enregistrer dans le brouillon'});
+  const revised='Créations et projets sur mesure';
+  await title.fill(revised);
+  assert.ok(await publish.isDisabled());
+  await save.click();await seo.getByRole('alert').waitFor();
+  assert.ok(await publish.isDisabled());
+  assert.equal(await title.inputValue(),revised);
+  assert.deepEqual(await page.evaluate(()=>window.sent),[]);
+  await save.click();await seo.locator('select').selectOption('services');
+  await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+  assert.equal(await page.locator('#quick-site-ai-scope').inputValue(),'services:0');
+  await publish.click();
+  assert.deepEqual(await page.evaluate(()=>window.sent),[revised]);
+ }finally{await browser.close();}
 });
 test('exhausting Site Web credits leaves manual block editing and publishing available', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);
@@ -374,7 +411,7 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
    window.edits=0;
    window.updateBalance=remaining=>root.render(React.createElement(Preview,{
     accountId:'30000000-0000-4000-8000-000000000003',project:model,busy:false,domain:null,technicalUrl:null,error:null,
-    aiEdits:{wallet:'studio',remaining,limit:1500,generationCost:500,editCost:5},
+    aiEdits:remaining===null?null:{wallet:'studio',remaining,limit:1500,generationCost:500,editCost:5},onRecharge(){window.recharges=(window.recharges||0)+1;},
     onClose(){},async onRefine(){window.edits++;return false;},async onManualProject(){return false;},onChooseDomain(){},onPublish(){}
    }));
    window.updateBalance(1250);
@@ -387,10 +424,12 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
   const showBalance=async (zone,remaining,cost)=>{
    await page.evaluate(value=>window.updateBalance(value),remaining);
    await zone.getByText(dictionary.studioBalance.replace('{remaining}',String(remaining)),{exact:false}).first().waitFor();
-   const topUp=zone.getByRole('link',{name:dictionary.studioRecharge});
+   const topUp=zone.getByRole('button',{name:dictionary.studioRecharge});
    if(remaining<cost){
-    assert.equal(await topUp.getAttribute('href'),'/dashboard/boutique/recharges');
-    assert.equal(await topUp.getAttribute('target'),'_blank');
+    assert.equal(await topUp.getAttribute('aria-haspopup'),'dialog');
+    const calls=await page.evaluate(()=>window.recharges||0);
+    await topUp.click();
+    assert.equal(await page.evaluate(()=>window.recharges),calls+1);
     assert.ok(await topUp.evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1;}));
    }else assert.equal(await topUp.count(),0);
    assert.doesNotMatch(await zone.innerText(),/crédits? Site Web|\b1 crédit\b/iu);
@@ -398,6 +437,9 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
   await setOptions(page,true);await form.locator('#quick-site-ai-scope').selectOption('site');
   await form.locator('#quick-site-ai-mode').selectOption('text');await setOptions(page,false);
   await form.locator('#quick-site-ai-edit').fill('Raccourcis les titres et mets en avant le savoir-faire de notre atelier.');
+  await page.evaluate(()=>window.updateBalance(null));
+  await form.getByText(dictionary.workspaceErrorQuota,{exact:true}).waitFor();
+  assert.ok(await submit.isDisabled());
   for(const remaining of [1250,4,5]){
    await showBalance(form,remaining,5);
    assert.ok((await form.locator('.creditStatus').innerText()).includes(price(5)));
@@ -422,6 +464,11 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
   assert.ok(await generate.isDisabled());assert.ok(await metadata.locator('#generated-seo-metadata input').isEnabled());
   assert.ok((await metadata.innerText()).includes(price(20)));
   await capture('balises-recharge');
+  await page.evaluate(()=>window.updateBalance(null));
+  await metadata.getByText(dictionary.workspaceErrorQuota,{exact:true}).waitFor();
+  assert.doesNotMatch(await metadata.innerText(),/\b1 crédit\b/iu);
+  assert.ok(await generate.isDisabled());
+  assert.ok(await metadata.locator('#generated-seo-metadata input').isEnabled());
   await showBalance(seo,20,20);
   assert.ok(await generate.isEnabled());await capture('balises');
   assert.equal(await page.evaluate(()=>window.edits),0);

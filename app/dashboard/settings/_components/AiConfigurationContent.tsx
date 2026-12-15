@@ -56,14 +56,12 @@ import {
 
 type Props = {
   edition?: DashboardEdition;
-  onOpenAiMemory?: () => void;
   onSaved?: () => void | Promise<void>;
   onAutoSaved?: () => void | Promise<void>;
   persistenceRef?: Ref<AiConfigurationContentHandle>;
   onVocabularyTargetChange?: (target: HTMLDivElement | null) => void;
   onUnsavedChange?: (hasUnsavedChanges: boolean) => void;
   onVoiceBusyChange?: (busy: boolean) => void;
-  hideAiMemoryShortcut?: boolean;
   workspaceMode?: boolean;
   initialTab?: AiConfigurationTab;
   hideNavigation?: boolean;
@@ -466,14 +464,12 @@ function markAiLanguageCustom(activeUserId: string | null) {
 
 export default function AiConfigurationContent({
   edition = "standard",
-  onOpenAiMemory,
   onSaved,
   onAutoSaved,
   persistenceRef,
   onVocabularyTargetChange,
   onUnsavedChange,
   onVoiceBusyChange,
-  hideAiMemoryShortcut = false,
   workspaceMode = false,
   initialTab = "parameters",
   hideNavigation = false,
@@ -542,16 +538,6 @@ export default function AiConfigurationContent({
     backdropFilter: "blur(10px)",
     WebkitBackdropFilter: "blur(10px)",
   }), [workspaceMode]);
-
-  const signatureCard: React.CSSProperties = useMemo(() => ({
-    ...card,
-    position: "relative",
-    overflow: "hidden",
-    border: "1px solid rgba(251,191,36,0.22)",
-    background:
-      "linear-gradient(135deg, rgba(251,191,36,0.18), rgba(56,189,248,0.16), rgba(167,139,250,0.18), rgba(244,114,182,0.14))",
-    boxShadow: "0 20px 60px rgba(0,0,0,0.22), 0 0 34px rgba(251,191,36,0.12), inset 0 1px 0 rgba(255,255,255,0.10)",
-  }), [card]);
 
   const configurationCard: React.CSSProperties = useMemo(() => ({
     ...card,
@@ -994,53 +980,6 @@ export default function AiConfigurationContent({
       aria-busy={voiceBusy}
       style={{ display: "grid", gap: workspaceMode ? 13 : 16, minWidth: 0, maxWidth: "100%", overflow: "visible" }}
     >
-      {!workspaceMode ? <div style={signatureCard}>
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            right: -36,
-            top: -44,
-            width: 130,
-            height: 130,
-            borderRadius: 999,
-            background: "radial-gradient(circle, rgba(251,191,36,0.30), transparent 66%)",
-            pointerEvents: "none",
-          }}
-        />
-        <div style={{ fontSize: "clamp(16px, 4.6vw, 18px)", fontWeight: 950, color: "rgba(255,255,255,0.98)", marginBottom: 8, lineHeight: 1.25, overflowWrap: "break-word" }}>
-          {i18nT("votre_signature_ia_329379e6")}{" "}</div>
-        <div style={{ color: "rgba(255,255,255,0.78)", fontSize: 13, lineHeight: 1.55, maxWidth: 560, overflowWrap: "break-word" }}>
-          {i18nT("reglez_une_fois_votre_facon_de_4a141f29")}{" "}</div>
-      </div> : null}
-
-      {!hideAiMemoryShortcut ? (
-        <button
-          type="button"
-          disabled={voiceBusy}
-          onClick={onOpenAiMemory}
-          style={{
-            ...card,
-            display: "grid",
-            gridTemplateColumns: "auto minmax(0, 1fr) auto",
-            alignItems: "center",
-            gap: 12,
-            textAlign: "left",
-            color: "white",
-            cursor: "pointer",
-            border: "1px solid rgba(167,139,250,0.34)",
-            background: "linear-gradient(135deg, rgba(124,58,237,0.19), rgba(14,165,233,0.12))",
-          }}
-        >
-          <span aria-hidden style={{ fontSize: 24 }}>🧠</span>
-          <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
-            <strong style={{ fontSize: 14 }}>{memoryT("openTitle")}</strong>
-            <span data-ai-hint style={hint}>{memoryT("openDescription")}</span>
-          </span>
-          <span aria-hidden style={{ color: "#c4b5fd", fontSize: 20 }}>›</span>
-        </button>
-      ) : null}
-
       {!hideNavigation ? <DrawerHeaderTabs>
       <nav
         data-ai-configuration-desktop-tabs

@@ -7,7 +7,8 @@ function fixture(){const events=[],state={identity:{accountId:ADMIN,actorId:ADMI
   './siteStaticPublishing':{recoverStaticSitePublication:async(a,b,id,signal)=>{assert.equal(a,ADMIN);assert.equal(b,ADMIN);assert.equal(id,'existing-publication');signal.throwIfAborted();events.push('publication');}},
   './domainRegistrationService':{runIncludedDomainRegistrationRecovery:async(a,b,signal)=>{assert.equal(a,ADMIN);assert.equal(b,ADMIN);signal.throwIfAborted();events.push('approved-orders');if(state.revokeDuringRegistration)state.revoked=true;if(state.abort)abort.abort();if(state.error)throw Error('LOCAL_REGISTRAR_UNAVAILABLE');return state.registrationResult;}},
   './siteStaticDomains':{recoverStaticDomain:async(a,b,id,signal)=>{assert.equal(a,ADMIN);assert.equal(b,ADMIN);assert.equal(id,'existing-domain');signal.throwIfAborted();events.push('domain');}},
-  './siteProfessionalPublicationPolicy':{siteProfessionalPublicationEnabled:()=>false},'./siteProfessionalPublicationCron':{}};
+  './siteProfessionalPublicationPolicy':{siteProfessionalPublicationEnabled:()=>false},'./siteProfessionalPublicationCron':{},
+  './siteProfessionalDomains':{},'./siteStaticContracts':{},'./siteAdminPilotPrincipal':{}};
  const filename=path.join(ROOT,'lib/sites/siteStaticCron.ts'),m={exports:{}};new Function('module','exports','require',ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(m,m.exports,id=>{assert(Object.hasOwn(stubs,id),'Unexpected runtime '+id);return stubs[id];});
  return{events,state,run:()=>m.exports.runStaticSiteCron(abort.signal)};
 }

@@ -31,14 +31,14 @@ import {
 import { useUnsavedExitGuard } from "@/app/dashboard/_hooks/useUnsavedExitGuard";
 import TemplateSubjectInlineEditor from "@/app/dashboard/_components/TemplateSubjectInlineEditor";
 import CampaignScheduleModal from "@/app/dashboard/_components/CampaignScheduleModal";
-import AiConfigurationIcon from "@/app/dashboard/_components/AiConfigurationIcon";
+import BusinessDnaIcon from "@/app/dashboard/_components/BusinessDnaIcon";
 import type { InrAssistantMailExecution } from "@/lib/inrAssistantMailLifecycle";
 
 type MailboxComposeModalProps = {
   open: boolean;
   onClose: () => void;
   onOpenSettings: () => void;
-  onOpenAiConfiguration: () => void;
+  onOpenPersonalization: () => void;
   draftId: string | null;
   currentComposeSnapshot: string;
   lastSavedComposeSnapshot: string | null;
@@ -129,11 +129,12 @@ type MailWritingType = (typeof MAIL_WRITING_TYPE_OPTIONS)[number]["value"];
 
 export default function MailboxComposeModal(props: MailboxComposeModalProps) {
   const i18nT = useTranslations("mails");
+  const personalizeT = useTranslations("dashboard.personalization");
   const {
     open,
     onClose,
     onOpenSettings,
-    onOpenAiConfiguration,
+    onOpenPersonalization,
     draftId,
     currentComposeSnapshot,
     lastSavedComposeSnapshot,
@@ -268,7 +269,7 @@ export default function MailboxComposeModal(props: MailboxComposeModalProps) {
   React.useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") void requestClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("[data-personalization-overlay]")) void requestClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -666,12 +667,13 @@ export default function MailboxComposeModal(props: MailboxComposeModalProps) {
             {!isWorkflowFinalizer ? (
               <button
                 className={`${styles.btnGhost} ${styles.composeHeaderIconBtn} ${styles.aiHeaderBtn}`}
-                onClick={onOpenAiConfiguration}
+                onClick={onOpenPersonalization}
+                aria-haspopup="dialog"
                 type="button"
-                aria-label={i18nT("configuration_ia_f620c8d8")}
-                title={i18nT("configuration_ia_f620c8d8")}
+                aria-label={personalizeT("title")}
+                title={personalizeT("title")}
               >
-                <AiConfigurationIcon size={22} />
+                <BusinessDnaIcon size={28} />
               </button>
             ) : null}
             <button

@@ -111,6 +111,30 @@ test('new photo briefs keep the business, exact topic, camera angle, author styl
  project.tagline='Pâtisserie et levain.';
  assert.match(photo('services',0).direction,/Texture du produit/u);
 });
+test('multi-offer photos follow the actual service page even for generic headings',()=>{
+ const load=modules({'@/lib/supabaseAdmin':{},'@/lib/aiGeneratedMediaRegistry':{},'./creationAccess':{},'./sitePublishedProjectGuard':{},'@/lib/aiMediaCreditQuoteServer':{}});
+ const {siteImagePrompt}=load('lib/sites/siteImages.ts');
+ const {siteEditorialPhotoSlots}=load('lib/sites/siteEditorialMedia.ts');
+ const {planNewSitePages}=load('lib/sites/sitePagePlanning.ts');
+ const offers={services:'Cuisine de saison',service2:'Pâtisseries maison',service3:'Traiteur de réception'};
+ for(const size of [6,8]){
+  const p=validProject(size), template=p.pages[0];
+  Object.assign(p,{designSystem:'luxe-'+size,editorialVolume:'long-form-v1'});
+  p.pages=planNewSitePages(size).pageIds.map(id=>({...structuredClone(template),id,title:'Notre savoir-faire',navLabel:offers[id]||'Présentation',
+   sections:[{type:'story',title:'Notre équipe',items:[],body:'Nos engagements'}]}));
+  const slots=siteEditorialPhotoSlots(p);
+  for(const [id,offer] of Object.entries(offers)){
+   const index=slots.findIndex(s=>s.pageId===id && s.sectionIndex===0);
+   assert.ok(index>=0);
+   const prompt=siteImagePrompt(p,'gallery','Notre équipe',index,2);
+   assert.ok(prompt.includes(offer),size+' pages / '+id);
+   for(const other of Object.values(offers)) if(other!==offer) assert.ok(!prompt.includes(other));
+   assert.ok(prompt.length<=6000);
+  }
+  const about=siteImagePrompt(p,'gallery','Notre équipe',slots.findIndex(s=>s.pageId==='about'),2);
+  for(const offer of Object.values(offers)) assert.ok(about.includes(offer));
+ }
+});
 test('new signed commissions keep the trade, design inks, source media and idempotent supplier slots across all nine editions',async()=>{
  const load=modules({'@/lib/supabaseAdmin':{},'@/lib/aiGeneratedMediaRegistry':{},'./creationAccess':{},'./sitePublishedProjectGuard':{},'@/lib/aiMediaCreditQuoteServer':{}});
  const {siteImagePrompt}=load('lib/sites/siteImages.ts'),{SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');

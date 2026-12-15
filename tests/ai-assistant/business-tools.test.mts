@@ -93,6 +93,15 @@ function harness(options: { instruction?: string; edition?: "basic" | "standard"
   return { tools: tools as unknown as Record<keyof typeof tools, Tool>, calls, profile, memory: () => memory, business: () => business };
 }
 
+test("saved business changes link to their section in Personnaliser", async () => {
+  for (const [field, section] of [["description", "company&tab=activity"], ["editorialStrategy", "communication"], ["mission", "company"]]) {
+    const h = harness();
+    const result = await h.tools.updateBusinessDna.execute({ instructionQuote: instruction, changes: [change(field, "Aider les habitants")] });
+    assert.equal(result.ok, true);
+    assert.equal((result.nextAction as Row).href, "/dashboard/personnalisation?section=" + section);
+  }
+});
+
 test("DNA writes reuse the real partial-save contract and preserve omitted values and weekdays", async () => {
   const h = harness();
   const input = { instructionQuote: instruction, changes: [change("services", null, ["Réparation"], "append"), change("mission", "Aider les habitants"), change("hours.monday", "09:00-12:00,14:00-18:00")] };

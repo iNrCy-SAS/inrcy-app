@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
 type Status = "queued" | "running" | "succeeded" | "failed" | "needs_instruction" | "blocked" | "unavailable" | "unknown";
 export type InrAssistantDnaAnalysisResult = {
   ok: boolean; status: Status; message: string; checkedAt: string;
-  toolUrl: "/dashboard/adn-entreprise"; untrustedContent: true;
+  toolUrl: typeof TOOL_URL; untrustedContent: true;
   jobId?: string; createdAt?: string; completedAt?: string; persisted?: boolean;
   sources?: Array<{ label: string; status: string; itemCount: number | null }>;
   applied?: { fields: string[]; addedItems: number | null; completionScore: number | null };
@@ -19,7 +19,7 @@ export type InrAssistantDnaAnalysisResult = {
   quota?: { remaining: number | null; limit: number | null; resetAt: string | null };
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const TOOL_URL = "/dashboard/adn-entreprise" as const;
+const TOOL_URL = "/dashboard/personnalisation?section=analysis" as const;
 const record = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const date = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;

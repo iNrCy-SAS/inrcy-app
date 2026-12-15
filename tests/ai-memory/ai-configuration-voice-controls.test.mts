@@ -69,32 +69,24 @@ test("all dashboard catalogues expose the new AI configuration labels", () => {
   }
 });
 
-test("personalization opens shared AI settings from the cockpit and legacy headers keep their monogram", () => {
+test("personalization opens the shared workspace from the cockpit, mobile and publication", () => {
   const menu = read("app/dashboard/_components/DashboardTopbar.tsx");
   const mobileMenu = read("app/dashboard/_components/ResponsiveBottomNav.tsx");
   const businessDnaPage = read("app/dashboard/adn-entreprise/page.tsx");
   const profilePage = read("app/dashboard/mon-profil/page.tsx");
-  const configurationDrawer = read("app/dashboard/booster/publier/components/PublishAiConfigurationDrawer.tsx");
-  const icon = read("app/dashboard/_components/AiConfigurationIcon.tsx");
+  const overlay = read("app/dashboard/personnalisation/PersonalizationOverlay.tsx");
 
   assert.doesNotMatch(menu, /AiConfigurationIcon/);
   assert.doesNotMatch(menu, /openPanel\("ia"\)/);
   assert.doesNotMatch(mobileMenu, /label=\{t\.userMenu\.ai\}/);
-  assert.match(read("lib/mobileShortcutPolicy.ts"), /id: "ai_configuration", href: "\/dashboard\/configuration-ia"/);
+  assert.match(read("lib/mobileShortcutPolicy.ts"), /id: "personalization", href: "\/dashboard\/personnalisation\?section=company"/);
   assert.doesNotMatch(mobileMenu, /<AiConfigurationIcon/);
   assert.match(read("app/dashboard/_components/DashboardHero.tsx"), /action: onOpenPersonalization/);
   assert.match(read("app/dashboard/DashboardClient.tsx"), /onOpenPersonalization=\{[\s\S]*?\/dashboard\/personnalisation/);
-  assert.match(read("app/dashboard/personnalisation/page.tsx"), /<AiConfigurationContent[\s\S]*?hideNavigation/);
-  assert.match(businessDnaPage, /<AiConfigurationIcon/);
-  assert.match(businessDnaPage, /mobileBare: true/);
-  assert.match(businessDnaPage, /mobileIcon: \(/);
+  assert.match(read("app/dashboard/personnalisation/PersonalizationWorkspace.tsx"), /<AiConfigurationContent[\s\S]*?hideNavigation/);
+  assert.match(businessDnaPage, /\/dashboard\/personnalisation\?section=company/);
+  assert.doesNotMatch(businessDnaPage, /<AiConfigurationIcon|<AiMemoryContent/);
   assert.doesNotMatch(profilePage, /AiConfigurationIcon|\bicon:/);
-  assert.match(configurationDrawer, /<AiConfigurationIcon/);
-  assert.match(configurationDrawer, /presentation\?: "drawer" \| "workspace"/);
-  assert.match(configurationDrawer, /<h2[\s\S]*?\{isMobile \? i18nT\("configuration_ia_f620c8d8"\) : settingsT\("votre_signature_ia_329379e6"\)\}/);
-  assert.match(icon, />\s*IA\s*<\/span>/);
-  assert.match(icon, /color: "#fde68a"/);
-  assert.match(icon, /fontWeight: 950/);
-  assert.match(icon, /textShadow: "0 0 14px rgba\(250,204,21,0\.50\)"/);
-  assert.doesNotMatch(icon, /<img|ai-configuration\.svg/);
+  assert.match(overlay, /<PersonalizationWorkspace/);
+  assert.doesNotMatch(overlay, /<AiConfigurationIcon|<AiConfigurationContent/);
 });

@@ -2,19 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
-import { requestSiteJson, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
+import { siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
+import { clearWordPressReads, requestWordPressJson } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
 import css from "./SiteConnections.module.css";
 
 type Interaction = { dirty: boolean; busy: boolean };
-type Props = { headerHost?: HTMLDivElement | null; accountId: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
-const CAPABILITIES = ["readPages", "editPages", "publishPages", "uploadMedia", "manageOptions"] as const;
-const CAPABILITY_KEYS = { readPages: "connectionCapabilityPages", editPages: "connectionCapabilityEdit", publishPages: "connectionCapabilityPublish", uploadMedia: "connectionCapabilityUpload", manageOptions: "connectionCapabilitySettings" };
+type Props = { headerHost?: HTMLDivElement | null; accountId: string; viewerId?: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
 
 function SmallIcon({ kind }: { kind: "refresh" | "eye" | "hide" | "check" | "remove" | "lock" | "key" }) {
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -63,9 +62,9 @@ function PasswordInstructions() {
   </ol>;
 }
 
-function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, onCancel, onDirty, onChange, errorKey, feedback }: {
-  replacing: boolean; initialUrl: string; locked: boolean; checking: boolean;
-  onConnect: (values: Credentials) => void; onCancel: () => void;
+function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorKey, feedback }: {
+  locked: boolean; checking: boolean;
+  onConnect: (values: Credentials) => void;
   onDirty: (dirty: boolean) => void; onChange: () => void;
   errorKey: string | null; feedback: React.ReactNode;
 }) {
@@ -79,7 +78,7 @@ function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, on
   const report = (element: HTMLFormElement) => {
     const data = element.elements;
     const value = (key: FormField) => (data.namedItem(fields[key]) as HTMLInputElement).value;
-    onDirty(value("siteUrl") !== initialUrl || Boolean(value("username") || value("applicationPassword")));
+    onDirty(Boolean(value("siteUrl")) || Boolean(value("username") || value("applicationPassword")));
   };
   const change = (event: FormEvent<HTMLFormElement>) => {
     setInvalid(null); onChange(); report(event.currentTarget);
@@ -109,11 +108,11 @@ function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, on
     <form className={css.wpForm} ref={form} onSubmit={submit} onInput={change} autoComplete="off" noValidate aria-busy={checking}>
       <div className={css.wpHeading}>
         <span className={css.wpMark} aria-hidden="true" />
-        <h2 id={replacing ? undefined : "wordpress-connection-title"}>{t(replacing ? "connectionReplace" : "wordpressAccessTitle")}</h2>
+        <h2 id="wordpress-connection-title">{t("overviewConnectTitle")}</h2>
       </div>
       <div className={css.wpField}>
         <label htmlFor={fields.siteUrl}>{t("connectUrl")}</label>
-        <input {...validation("siteUrl")} id={fields.siteUrl} type="url" inputMode="url" placeholder="https://" defaultValue={initialUrl}
+        <input {...validation("siteUrl")} id={fields.siteUrl} type="url" inputMode="url" placeholder="https://"
           aria-describedby="wordpress-url-help" autoCapitalize="none" spellCheck={false} autoComplete="off" required maxLength={2048} disabled={locked} />
         <small id="wordpress-url-help">{t("connectUrlHint")}</small>
       </div>
@@ -134,7 +133,6 @@ function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, on
       </div>
       {invalid ? <p id="wordpress-input-error" className={css.wpNotice} role="alert">{t(invalid.key)}</p> : feedback}
       <footer className={css.wpFormActions}>
-        {replacing && <button type="button" className={css.wpButton} disabled={checking} onClick={onCancel}>{t("workspaceCancel")}</button>}
         <button type="submit" className={css.wpButton} data-primary="true" disabled={locked}>
           <SmallIcon kind={checking ? "refresh" : "check"} />{t(checking ? "connectBusy" : "wpConnect")}
         </button>
@@ -152,34 +150,23 @@ function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, on
   </div>;
 }
 
-function AccessCounts({ connection, locale }: { connection: NonNullable<Snapshot["connection"]>; locale: string }) {
-  const t = useTranslations("dashboard.siteWorkspace");
-  const labels = { pages: t("connectionTotal_pages"), posts: t("connectionTotal_posts"), media: t("connectionTotal_media") };
-  return <dl className={css.wpCounts}>{(["pages", "posts", "media"] as const).map(kind => {
-    const value = connection.totals[kind];
-    return <div key={kind}><dt>{labels[kind]}</dt><dd>{value == null ? t("infrastructureUnknown") : new Intl.NumberFormat(locale).format(value)}</dd></div>;
-  })}</dl>;
+export default function WordPressConnectionPanel(props: Props) {
+  return <ConnectionPanel key={JSON.stringify([props.viewerId, props.accountId])} {...props} />;
 }
 
-export default function WordPressConnectionPanel({ headerHost, accountId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
+function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
-  const locale = useLocale();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [notice, setNotice] = useState<"connectionSaved" | "connectionTested" | "connectionRemoved" | null>(null);
-  const [busy, setBusy] = useState<"connect" | "test" | "disconnect" | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<"connectionSaved" | "connectionRemoved" | null>(null);
+  const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
   const [formDirty, setFormDirty] = useState(false);
-  const [verificationFailed, setVerificationFailed] = useState(false);
-  const [connectionView, setConnectionView] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [managementInteraction, setManagementInteraction] = useState({ dirty: false, busy: false });
   const alive = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const operation = useRef(false);
-  const contentButton = useRef<HTMLButtonElement>(null);
   const focusContent = useRef(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const previous = useRef<Snapshot["connection"]>(null);
@@ -197,27 +184,25 @@ export default function WordPressConnectionPanel({ headerHost, accountId, aiEdit
   const refresh = useCallback(async () => {
     controller.current?.abort();
     const request = new AbortController(); controller.current = request;
-    setLoading(true); setLoadError(null); setErrorCode(null); setNotice(null); setVerificationFailed(false);
+    setLoading(true); setLoadError(null); setErrorCode(null); setNotice(null);
     try {
-      const result = await requestSiteJson<Snapshot>("/api/sites/wordpress", accountId, request.signal);
+      const result = await requestWordPressJson<Snapshot>("/api/sites/wordpress", accountId, request.signal);
       if (!alive.current || request.signal.aborted) return;
       if (result.accountId !== accountId || typeof result.persistence?.ready !== "boolean"
         || (result.connection !== null && !isConnection(result.connection))) throw new Error();
       setSnapshot(result);
       // A retry is a read. Never resubmit the credentials after an unknown result.
       const needsReview = result.connection?.status === "needs_attention" || !result.persistence.ready;
-      if (needsReview) setConnectionView(true);
+      if (needsReview || !result.connection) clearWordPressReads();
       setFormDirty(false);
       if (result.connection?.id !== previous.current?.id || result.connection?.version !== previous.current?.version) {
-        setEditing(false);
-        if (!needsReview) {
-          setConnectionView(false); focusContent.current = Boolean(previous.current && result.connection);
-        }
+        focusContent.current = !needsReview && Boolean(previous.current && result.connection);
       }
       previous.current = result.connection;
       setUnconfirmed(false);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
+      clearWordPressReads();
       setLoadError(siteRequestErrorCode(error));
     } finally { if (alive.current && !request.signal.aborted) setLoading(false); }
   }, [accountId]);
@@ -228,15 +213,15 @@ export default function WordPressConnectionPanel({ headerHost, accountId, aiEdit
   }, [refresh]);
 
   useEffect(() => {
-    if (focusContent.current && !busy && !loading && !connectionView && connection?.status === "connected") {
-      (contentButton.current ?? window.document.querySelector<HTMLButtonElement>("[data-wordpress-list] button"))?.focus({ preventScroll: true });
+    if (focusContent.current && !busy && !loading && connection?.status === "connected") {
+      window.document.querySelector<HTMLButtonElement>("[data-wordpress-list] button")?.focus({ preventScroll: true });
       focusContent.current = false;
     }
-  }, [busy, connection, connectionView, loading]);
+  }, [busy, connection, loading]);
 
-  const mutate = async (action: "connect" | "test" | "disconnect", credentials?: Credentials) => {
+  const mutate = async (action: "connect" | "disconnect", credentials?: Credentials) => {
     if (operation.current || managementInteraction.busy || loading || loadError || !snapshot || unconfirmed) return;
-    if (action === "connect" && !credentials) return;
+    if (action === "connect" && (!credentials || snapshot.connection)) return;
     operation.current = true; setBusy(action); setErrorCode(null); setNotice(null);
     const existing = snapshot.connection;
     if (action === "disconnect") {
@@ -245,60 +230,43 @@ export default function WordPressConnectionPanel({ headerHost, accountId, aiEdit
     }
     controller.current?.abort(); const request = new AbortController(); controller.current = request;
     const body = action === "connect"
-      ? { ...credentials, expectedConnectionId: existing?.id ?? null, expectedVersion: existing?.version ?? null }
+      ? { ...credentials, expectedConnectionId: null, expectedVersion: null }
       : { id: existing?.id, version: existing?.version };
     try {
       if (action === "disconnect") {
-        const result = await requestSiteJson<{ ok: true; disconnected: true }>("/api/sites/wordpress", accountId, request.signal, "DELETE", body);
+        const result = await requestWordPressJson<{ ok: true; disconnected: true }>("/api/sites/wordpress", accountId, request.signal, "DELETE", body);
         if (!alive.current || request.signal.aborted) return;
         if (result.disconnected !== true) throw new Error();
         setSnapshot(current => current ? { ...current, connection: null } : current); setNotice("connectionRemoved");
-        setConnectionView(false); previous.current = null;
+        previous.current = null;
       } else {
-        const result = await requestSiteJson<SiteWordPressMutationResult>(action === "test" ? "/api/sites/wordpress/test" : "/api/sites/wordpress", accountId, request.signal, "POST", body);
+        const result = await requestWordPressJson<SiteWordPressMutationResult>("/api/sites/wordpress", accountId, request.signal, "POST", body);
         if (!alive.current || request.signal.aborted) return;
         if (!isConnection(result.connection)) throw new Error();
         setSnapshot(current => current ? { ...current, connection: result.connection } : current);
         previous.current = result.connection;
-        setVerificationFailed(false);
         if (result.connection.status === "connected") {
-          setNotice(action === "connect" ? "connectionSaved" : "connectionTested");
-          setConnectionView(false); focusContent.current = true;
-        } else { setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED"); setConnectionView(true); }
+          setNotice("connectionSaved");
+          focusContent.current = true;
+        } else { setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED"); }
       }
-      setEditing(false); setFormDirty(false);
+      setFormDirty(false);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
       const code = siteRequestErrorCode(error);
       setErrorCode(code);
       if (["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_CONFLICT", "SITE_CONNECTION_CHANGED", "SITE_ACCOUNT_CHANGED", "SITE_NOT_CONNECTED"].includes(code)) setUnconfirmed(true);
-      if (action === "test") setVerificationFailed(true);
     } finally { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(null); }
   };
 
-  const checkedAt = connection?.checkedAt && Number.isFinite(Date.parse(connection.checkedAt)) ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(connection.checkedAt)) : t("infrastructureUnknown");
   const ready = !loading && !loadError && snapshot !== null;
   const persistenceBlocked = ready && !snapshot.persistence.ready;
-  const showForm = ready && (!connection || editing);
-  const showAccess = ready && connection !== null && connectionView && !editing;
-  const showPages = ready && connection?.status === "connected" && !connectionView;
-  const displayErrorCode = errorCode || (!editing && connection?.status === "needs_attention" ? connection.lastErrorCode || "SITE_VERIFICATION_FAILED" : null);
+  const showForm = ready && !connection;
+  const showPages = ready && connection?.status === "connected" && !persistenceBlocked;
+  const displayErrorCode = errorCode || (connection?.status === "needs_attention" ? connection.lastErrorCode || "SITE_VERIFICATION_FAILED" : null);
   const errorKey = unconfirmed ? "wordpressConnectionRecovery" : displayErrorCode ? siteConnectionErrorKey(displayErrorCode) : null;
-  const needsAttention = connection?.status !== "connected" || verificationFailed || unconfirmed || persistenceBlocked;
+  const needsAttention = connection?.status !== "connected" || unconfirmed || persistenceBlocked;
   const locked = Boolean(busy) || persistenceBlocked || unconfirmed;
-  const chooseView = async (next: boolean) => {
-    if (busy || managementInteraction.busy || next === connectionView) return;
-    if (dirty) {
-      const confirmed = await confirmInrcy({ title: t("sensitiveExitTitle"), message: t("sensitiveExitMessage"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" });
-      if (!confirmed) return;
-    }
-    if (!next) {
-      setEditing(false); setFormDirty(false); setErrorCode(null); focusContent.current = true;
-    }
-    setNotice(null);
-    setConnectionView(next);
-  };
-
   const retry = <button type="button" className={css.wpButton} disabled={Boolean(busy)} onClick={() => void refresh()}>
     <SmallIcon kind="refresh" />{t("connectionRetry")}
   </button>;
@@ -316,10 +284,6 @@ export default function WordPressConnectionPanel({ headerHost, accountId, aiEdit
     </div>
     <span className={css.wpStatus} data-review={needsAttention || undefined}>{t(needsAttention ? "connectionStatusReview" : "connectionStatusConnected")}</span>
     <div className={css.railActions}>
-      {connectionView && <button type="button" ref={contentButton} disabled={Boolean(busy) || managementInteraction.busy || needsAttention}
-        onClick={() => void chooseView(false)}>{t("workspaceContent")}</button>}
-      {!connectionView && <button type="button" aria-label={t("wordpressAccessTitle")} title={t("wordpressAccessTitle")}
-        disabled={Boolean(busy) || managementInteraction.busy} onClick={() => void chooseView(true)}><SmallIcon kind="key" /></button>}
       <button type="button" className={css.disconnect} disabled={Boolean(busy) || managementInteraction.busy || unconfirmed}
         onClick={() => void mutate("disconnect")}>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg>
@@ -328,54 +292,20 @@ export default function WordPressConnectionPanel({ headerHost, accountId, aiEdit
     </div>
   </header> : null;
 
-  return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : showAccess ? "access" : "setup"}>
+  return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : ready && connection ? "error" : "setup"}>
     {headerHost && actions ? createPortal(actions, headerHost) : actions}
-    {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("wordpressAccessTitle")}</h2> : null}
+    {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("overviewConnectTitle")}</h2> : null}
     {loading && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
     {loadError && <div className={css.wpEmpty}><p role="alert">{t("connectionLoadError")}</p>{retry}</div>}
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
     {showPages && <>
       {feedback}
-      <WordPressManagement key={connection.id + ":" + connection.version} accountId={accountId} connection={connection}
+      <WordPressManagement key={connection.id + ":" + connection.version} accountId={accountId} viewerId={viewerId} connection={connection}
         aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setManagementInteraction} />
     </>}
-    {showAccess && <div className={css.accessView}>
-      <div className={css.wpHeading}>
-        <span className={css.wpMark} aria-hidden="true" />
-        <div><h3>{t("wordpressAccessTitle")}</h3>
-          <p>{t("connectUsername")} · <strong>{connection.connectedAs}</strong></p>
-          <p>{t("connectionLastChecked")} · {checkedAt}</p>
-        </div>
-      </div>
-      {feedback}
-      {!needsAttention && <AccessCounts connection={connection} locale={locale} />}
-      <div className={css.accessActions}>
-        <button type="button" className={css.wpButton} disabled={locked} aria-busy={busy === "test"} data-primary={needsAttention}
-          onClick={() => void mutate("test")}><SmallIcon kind="refresh" />{t(busy === "test" ? "connectionRetesting" : "connectionRetest")}</button>
-        <button type="button" className={css.wpButton} disabled={Boolean(busy)} onClick={() => setDetailsOpen(true)}>{t("workspacePermissionDetails")}</button>
-        {!needsAttention && <button type="button" className={css.wpButton} data-primary="true" disabled={Boolean(busy)}
-          onClick={() => void chooseView(false)}>{t("wordpressAccessPages")}<span aria-hidden="true">→</span></button>}
-      </div>
-      <div className={css.accessOptions}>
-        <button type="button" className={css.wpButton} disabled={locked} onClick={() => {setErrorCode(null); setEditing(true);}}>{t("connectionReplace")}</button>
-      </div>
-    </div>}
-    {showForm && <ConnectionForm replacing={editing} initialUrl={connection?.siteUrl ?? ""} locked={locked} checking={busy === "connect"}
+    {ready && connection && !showPages && feedback}
+    {showForm && <ConnectionForm locked={locked} checking={busy === "connect"}
       errorKey={errorKey} feedback={feedback} onConnect={values => void mutate("connect", values)} onDirty={setFormDirty}
-      onChange={() => { setErrorCode(null); setNotice(null); }}
-      onCancel={() => { setEditing(false); setFormDirty(false); setErrorCode(null); }} />}
-    <HelpModal open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t("workspacePermissionDetails")} nativeLayer variant="guide">
-      <div className={css.wpDetails}>
-        <p>{t("connectionLastChecked")} · {checkedAt}</p>
-        <ul className={css.capabilityList}>{CAPABILITIES.map(capability => {
-          const available = connection?.capabilities[capability] === true;
-          return <li key={capability} data-available={available}>
-            {available ? <SmallIcon kind="check" /> : <span aria-hidden="true">—</span>}{t(CAPABILITY_KEYS[capability])}
-            {!available && <span className={css.srOnly}> · {t("connectionCapabilityUnavailable")}</span>}
-          </li>;
-        })}</ul>
-        <p>{t("connectionRevokeHint")}</p>
-      </div>
-    </HelpModal>
+      onChange={() => { setErrorCode(null); setNotice(null); }} />}
   </section>;
 }

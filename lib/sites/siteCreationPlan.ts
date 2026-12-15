@@ -106,11 +106,13 @@ function siteCommunicationDefaults(communication?: SiteEditorialDna["communicati
 export function buildSiteCreationQuestionnaire(input: { dna?: SiteCreationDna | null; answers?: SiteCreationAnswers | null; useCommunicationDefaults?: boolean } = {}) {
   const dna = record(input.dna), business = record(dna.business), memory = record(dna.memory), preferences = record(dna.preferences), answers = record(input.answers);
   const contact = siteCommunicationDefaults(input.useCommunicationDefaults === false ? undefined : input.dna?.editorialDna?.communication);
+  // Mon entreprise presents customer types and specific audiences separately.
+  const audiences = [...(list(business.customerTypologies) ?? []), ...(list(memory.targetAudiences) ?? [])];
   const fields = {
     companyName: field("companyName", answers, business.companyName, value => text(value, 160)),
-    description: field("description", answers, text(memory.detailedDescription, 2400) || business.description, value => text(value, 2400)),
+    description: field("description", answers, text(business.description, 2400) || memory.detailedDescription, value => text(value, 2400)),
     services: field("services", answers, business.services, value => list(value)),
-    audiences: field("audiences", answers, list(memory.targetAudiences) || business.customerTypologies, value => list(value)),
+    audiences: field("audiences", answers, audiences, value => list(value)),
     serviceAreas: field("serviceAreas", answers, business.interventionZones, value => list(value)),
     goal: field("goal", answers, contact.goal, value => choice(GOALS, value)),
     callToAction: field("callToAction", answers, contact.callToAction, value => choice(CALLS_TO_ACTION, value)),

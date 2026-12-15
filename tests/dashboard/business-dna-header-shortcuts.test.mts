@@ -10,16 +10,16 @@ const agent = read("app/dashboard/agent/AgentClient.tsx");
 const header = read("app/dashboard/agent/_components/AgentWorkspaceHeader.tsx");
 const icon = read("app/dashboard/_components/BusinessDnaIcon.tsx");
 
-test("Booster Publier exposes an accessible guarded ADN shortcut beside IA", () => {
-  const ai = booster.indexOf("<AiConfigurationIcon");
+test("Booster Publier exposes one personalization shortcut before the draft controls", () => {
   const dna = booster.indexOf("<BusinessDnaIcon");
   const drafts = booster.indexOf("<PublishDraftHeaderMenu", dna);
   const save = booster.indexOf("publishSaveDraftRef.current?.()", drafts);
-
-  assert.ok(ai >= 0 && dna > ai && drafts > dna && save > drafts);
-  assert.match(booster, /const openBusinessDna = useCallback\(async \(\) => \{[\s\S]*await confirmPublishExit\(\)[\s\S]*router\.push\("\/dashboard\/adn-entreprise"\)/);
-  assert.match(booster, /title=\{dashboardT\("aiMemory\.openTitle"\)\}/);
-  assert.match(booster, /aria-label=\{dashboardT\("aiMemory\.openTitle"\)\}/);
+  assert.ok(dna >= 0 && drafts > dna && save > drafts);
+  assert.equal(booster.match(/<BusinessDnaIcon/g)?.length, 1);
+  assert.doesNotMatch(booster, /AiConfigurationIcon|\/dashboard\/adn-entreprise|\/dashboard\/configuration-ia/);
+  assert.match(booster, /new CustomEvent\("inrcy:open-personalization"\)/);
+  assert.match(booster, /title=\{dashboardT\("personalization\.title"\)\}/);
+  assert.match(booster, /aria-label=\{dashboardT\("personalization\.title"\)\}/);
   assert.match(booster, /styles\.aiHeaderBtn[\s\S]*styles\.dnaHeaderBtn/);
 });
 

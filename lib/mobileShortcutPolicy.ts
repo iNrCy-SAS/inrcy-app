@@ -9,8 +9,7 @@ export type MobileShortcutId =
   | "fideliser"
   | "reputation"
   | "channels"
-  | "business_dna"
-  | "ai_configuration"
+  | "personalization"
   | "media_studio";
 
 export type MobileShortcutOption = {
@@ -20,7 +19,6 @@ export type MobileShortcutOption = {
 };
 
 export const MOBILE_SHORTCUT_MAX = 6;
-export const MOBILE_SHORTCUT_TOTAL_MAX = MOBILE_SHORTCUT_MAX + 4;
 export const MOBILE_SHORTCUTS_EVENT = "inrcy:mobile-shortcuts-updated";
 
 export const DEFAULT_MOBILE_SHORTCUTS: readonly MobileShortcutId[] = [
@@ -47,10 +45,11 @@ export const MOBILE_SHORTCUT_OPTIONS: readonly MobileShortcutOption[] = [
 // These destinations are always available, independently of saved personal shortcuts.
 export const MOBILE_TOOL_SHORTCUT_OPTIONS: readonly MobileShortcutOption[] = [
   { id: "channels", href: "/dashboard?action=channels" },
-  { id: "business_dna", href: "/dashboard/adn-entreprise", iconSrc: "/icons/business-dna.svg" },
-  { id: "ai_configuration", href: "/dashboard/configuration-ia" },
+  { id: "personalization", href: "/dashboard/personnalisation?section=company", iconSrc: "/icons/business-dna.svg" },
   { id: "media_studio", href: "/dashboard/generer-media" },
 ];
+
+export const MOBILE_SHORTCUT_TOTAL_MAX = MOBILE_SHORTCUT_MAX + MOBILE_TOOL_SHORTCUT_OPTIONS.length;
 
 const STANDARD_MOBILE_SHORTCUTS: readonly MobileShortcutId[] = ["agent", "inrsend", "stats", "reputation"];
 
@@ -98,16 +97,16 @@ export function getMobileShortcutLabel(id: MobileShortcutId, locale = "fr-FR"): 
     zh: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "收款", propulser: "增长", fideliser: "客户忠诚", reputation: "在线口碑" },
   };
   const toolLabels: Record<string, Partial<Record<MobileShortcutId, string>>> = {
-    fr: { channels: "Canaux", business_dna: "ADN de l’entreprise", ai_configuration: "Configuration IA", media_studio: "Studio Médias" },
-    en: { channels: "Channels", business_dna: "Business DNA", ai_configuration: "AI settings", media_studio: "Media Studio" },
-    es: { channels: "Canales", business_dna: "ADN de la empresa", ai_configuration: "Configuración IA", media_studio: "Estudio multimedia" },
-    it: { channels: "Canali", business_dna: "DNA aziendale", ai_configuration: "Configurazione IA", media_studio: "Studio multimediale" },
-    de: { channels: "Kanäle", business_dna: "Unternehmens-DNA", ai_configuration: "KI-Einstellungen", media_studio: "Medienstudio" },
-    nl: { channels: "Kanalen", business_dna: "Bedrijfs-DNA", ai_configuration: "AI-instellingen", media_studio: "Mediastudio" },
-    pt: { channels: "Canais", business_dna: "ADN da empresa", ai_configuration: "Configuração IA", media_studio: "Estúdio de mídia" },
-    th: { channels: "ช่องทาง", business_dna: "ดีเอ็นเอธุรกิจ", ai_configuration: "การตั้งค่า AI", media_studio: "สตูดิโอสื่อ" },
-    tr: { channels: "Kanallar", business_dna: "İşletme profili", ai_configuration: "Yapay zekâ ayarları", media_studio: "Medya stüdyosu" },
-    zh: { channels: "渠道", business_dna: "企业 DNA", ai_configuration: "AI 设置", media_studio: "媒体工作室" },
+    fr: { channels: "Canaux", personalization: "Personnaliser", media_studio: "Studio Médias" },
+    en: { channels: "Channels", personalization: "Personalise my application", media_studio: "Media Studio" },
+    es: { channels: "Canales", personalization: "Personalizar mi aplicación", media_studio: "Estudio multimedia" },
+    it: { channels: "Canali", personalization: "Personalizzare la mia applicazione", media_studio: "Studio multimediale" },
+    de: { channels: "Kanäle", personalization: "Meine Anwendung anpassen", media_studio: "Medienstudio" },
+    nl: { channels: "Kanalen", personalization: "Mijn applicatie personaliseren", media_studio: "Mediastudio" },
+    pt: { channels: "Canais", personalization: "Personalizar a minha aplicação", media_studio: "Estúdio de mídia" },
+    th: { channels: "ช่องทาง", personalization: "ปรับแต่งแอปของฉัน", media_studio: "สตูดิโอสื่อ" },
+    tr: { channels: "Kanallar", personalization: "Kişiselleştir", media_studio: "Medya stüdyosu" },
+    zh: { channels: "渠道", personalization: "个性化我的应用", media_studio: "媒体工作室" },
   };
   return toolLabels[language]?.[id] || labels[language]?.[id] || toolLabels.fr[id] || labels.fr[id] || id;
 }

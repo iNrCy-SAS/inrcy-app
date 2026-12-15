@@ -297,8 +297,14 @@ test('the real free-image creative planner returns its local base plan with zero
   assert.equal(plan.scenes[0].visualBrief, ''); assert.equal(plan.scenes[0].spokenLine, '');
 });
 
-test('real Sites to Studio to FLUX transport sends zero files, preserves brand colours and reserves only the 2MP base', async () => {
+test('real Sites to Studio to FLUX transport preserves the active trade and brand colours, sends zero files and reserves only the 2MP base', async () => {
   const f = await fixture(), { logo } = await f.run(), p = project({ count: 3 });
+  const examples = [
+    { source: '[[SECTOR:hotel_restaurant]] restaurant', profession: 'Restaurant', slot: 'hero' },
+    { source: '[[SECTOR:artisan_btp]] electricien', profession: 'Électricien', slot: 'gallery' },
+    { source: '[[SECTOR:sante]] kine', profession: 'Kinésithérapeute', slot: 'gallery' },
+  ];
+  let sector;
   p.palette.accent = '#FF7025'; p.visuals = { hero: null, gallery: [], logo };
   const observed = { llm: 0, sdk: [], reserves: [], commits: [], saved: [] };
   const forbiddenLlm = () => { observed.llm++; assert.fail('this free image must not call a text model'); };
@@ -341,7 +347,7 @@ test('real Sites to Studio to FLUX transport sends zero files, preserves brand c
     '@/lib/aiMediaCopywriter': { writeAiMediaHeadline: forbiddenLlm }, '@/lib/aiMediaFreeGenerationPlan': real('lib/aiMediaFreeGenerationPlan.ts'),
     '@/lib/aiMediaFreeGenerationPrompt': real('lib/aiMediaFreeGenerationPrompt.ts'), '@/lib/aiMediaFreeVoiceoverPolicy': real('lib/aiMediaFreeVoiceoverPolicy.ts'),
     '@/lib/aiGeneratedMediaRegistry': { getExistingGeneratedAiMedia: async () => null, saveGeneratedAiMedia: async input => { observed.saved.push(input); return { id: 'synthetic-media', media_type: 'image' }; } },
-    '@/lib/boosterGenerationContext': { getBoosterGenerationContext: async () => ({ profile: { company_legal_name: p.title }, business: { services: ['Conseil'] }, recentPublications: [], cacheSource: 'test' }) },
+    '@/lib/boosterGenerationContext': { getBoosterGenerationContext: async () => ({ profile: { company_legal_name: p.title }, business: { sector }, recentPublications: [], cacheSource: 'test' }) },
     '@/lib/aiMediaGenerationContracts': contracts, '@/lib/aiMediaGateway': gateway, '@/lib/aiMediaImageProviderRequest': real('lib/aiMediaImageProviderRequest.ts'),
     './aiMediaImageProviderGateway.ts': gatewayImages, './aiMediaGenerationPublicErrors.ts': publicErrors,
     './aiMediaImageFallback.ts': real('lib/aiMediaImageFallback.ts'), './aiMediaTechnicalFallback.ts': real('lib/aiMediaTechnicalFallback.ts'),
@@ -351,21 +357,23 @@ test('real Sites to Studio to FLUX transport sends zero files, preserves brand c
     '@/lib/aiMediaCreditQuoteServer': { quoteAiMediaRequest: (_account, request) => pricing.quoteAiMediaCredits({ ...request, inspirationImagesCount: request.inspirationImages.length }) },
   });
   const server = compile('lib/aiMediaGenerationServer.ts', stubs), images = f.load('lib/sites/siteImages.ts');
-  for (const slot of ['hero', 'gallery']) {
-    const request = contracts.normalizeAiMediaGenerationRequest({ requestId: 'site-integration-' + slot, source: 'studio', operation: 'generate', creationMode: 'free', kind: 'image', imageEngine: 'flux', format: 'landscape',
+  for (const [index, { source, slot }] of examples.entries()) {
+    sector = source;
+    const request = contracts.normalizeAiMediaGenerationRequest({ requestId: 'site-integration-' + index, source: 'studio', operation: 'generate', creationMode: 'free', kind: 'image', imageEngine: 'flux', format: 'landscape',
       freePrompt: images.siteImagePrompt(p, slot, 'Mosaïque graphique dans les couleurs de marque.'), useBusinessDna: true, withText: false, logoMode: 'none', inspirationImages: [] });
     assert.equal(pricing.quoteAiMediaCredits({ ...request, inspirationImagesCount: 0 }).totalCredits, 5);
-    await server.generateAndSaveAiMedia({ accountId: ACCOUNT, authUserId: ACCOUNT, jobId: 'synthetic-' + slot, supabase: {}, request, signal: new AbortController().signal });
+    await server.generateAndSaveAiMedia({ accountId: ACCOUNT, authUserId: ACCOUNT, jobId: 'synthetic-' + index, supabase: {}, request, signal: new AbortController().signal });
   }
-  assert.equal(observed.llm, 0); assert.equal(observed.sdk.length, 2);
-  for (const sent of observed.sdk) {
+  assert.equal(observed.llm, 0); assert.equal(observed.sdk.length, examples.length);
+  for (const [index, sent] of observed.sdk.entries()) {
     assert.equal(sent.model, 'bfl/flux-2-pro'); assert.equal(typeof sent.prompt, 'string', 'no image files are sent in the SDK prompt');
+    for (const [i, { profession }] of examples.entries()) assert.equal(sent.prompt.includes(profession), index === i, profession+' / '+index);
     assert.ok(sent.prompt.includes('#FF7025'), 'the selected brand palette remains in the image prompt');
     assert.equal(sent.providerOptions.blackForestLabs.width, 1536); assert.equal(sent.providerOptions.blackForestLabs.height, 864);
     assert.equal(sent.n, 1); assert.equal(sent.maxRetries, 0);
   }
-  assert.deepEqual(observed.reserves.map(input => input.estimatedCostMicroUsd), [45000, 45000]);
-  assert.deepEqual(observed.commits.map(input => input.actualCostMicroUsd), [45000, 45000]);
+  assert.deepEqual(observed.reserves.map(input => input.estimatedCostMicroUsd), examples.map(() => 45000));
+  assert.deepEqual(observed.commits.map(input => input.actualCostMicroUsd), examples.map(() => 45000));
   for (const saved of observed.saved) {
     assert.equal(saved.metadata.gateway.reference_images_count, 0); assert.equal(saved.metadata.gateway.official_logo_included, false);
     assert.equal(saved.media.width, 1920); assert.equal(saved.media.height, 1080);
