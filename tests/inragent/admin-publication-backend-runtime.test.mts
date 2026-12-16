@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
@@ -7,7 +8,7 @@ import { sanitizeInrAgentAutomationSettings, sanitizeInrAgentSettings, automatio
 import { buildInrAgentEditorialPlan } from '../../lib/inrAgentEditorialPlanning.ts';
 import { inrAgentPublicationMediaAt } from '../../lib/inrAgentEditorialMediaPolicy.ts';
 import * as policy from '../../lib/inrAgentAdminPublishPolicy.ts';
-import { INR_AGENT_MEDIA_REFERENCES_KEY, inrAgentReferenceStoragePath, type InrAgentMediaReferences } from '../../lib/inrAgentMediaReferences.ts';
+import { INR_AGENT_MEDIA_REFERENCES_KEY, inrAgentReferenceStoragePath, inrAgentReferencesSignature, type InrAgentMediaReferences } from '../../lib/inrAgentMediaReferences.ts';
 import { selectInrAgentMediaEngine, readInrAgentMediaEngineSelection } from '../../lib/inrAgentMediaEngines.ts';
 import { buildInrAgentMediaGenerationRequest } from '../../lib/inrAgentMediaRequest.ts';
 import { resolveInrAgentMediaMix } from '../../lib/inrAgentMediaMix.ts';
@@ -287,7 +288,10 @@ test('a lapsed plan cancels its automatic schedule once and preserves the conten
   assert.deepEqual((await (await request()).json()).results, []);
 });
 
-function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' } = {}) {
+function settingsRoute(db: ReturnType<typeof database>, options: {
+  impact?: boolean; firstCycle?: boolean; insufficientQuota?: boolean; reconciled?: string[];
+  connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard';
+} = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
     '@/lib/dashboardEditionServer': { getDashboardEditionForAuthUser: async () => options.edition ?? 'premium' },
@@ -299,13 +303,25 @@ function settingsRoute(db: ReturnType<typeof database>, options: { impact?: bool
     } },
     '@/lib/inrSearchProvisioning': { ensureSystemManagedInrSearch: async () => ({ inrSearch: { slug: 'fixture' } }) },
     '@/lib/inrSearchPublic': { getInrSearchPublicStatus: async () => ({ published: false }) },
-    '@/lib/aiMediaGenerationQuota': { getAiMediaQuotaSnapshot: async () => { throw new Error('No quota operation expected'); } },
+    '@/lib/aiMediaGenerationQuota': { getAiMediaQuotaSnapshot: async () => {
+      if (!options.insufficientQuota) throw new Error('No quota operation expected');
+      return { image: { remaining: 0 }, video: { remaining: 0 } };
+    } },
     '@/lib/inrAgentManualCreditAvailabilityServer': { getInrAgentManualPublishCreditAvailability: async () => ({ available: true }) },
-    '@/lib/aiUsageQuota': {}, '@/lib/inrAgentMediaReferencesServer': options.referenceStorage
+    '@/lib/aiUsageQuota': { isAdminUserForAi: async () => false }, '@/lib/inrAgentMediaReferencesServer': options.referenceStorage
       ? runtimeModules()<typeof import('../../lib/inrAgentMediaReferencesServer.ts')>('lib/inrAgentMediaReferencesServer.ts')
       : { downloadInrAgentReferences: () => { throw new Error('No download expected'); } },
-    '@/lib/inrAgentEditorialPlanServer': { analyzeInrAgentEditorialPlanChange: async () => ({ requiresConfirmation: !!options.impact, requiredImages: 0, requiredVideos: 0, requiredVideoSeconds: 0, protectedUntil: '2099-12-31T00:00:00Z' }),
-      reconcileInrAgentEditorialPlan: async () => ({ planned: 0 }) },
+    '@/lib/inrAgentEditorialPlanServer': {
+      analyzeInrAgentEditorialPlanChange: async ({ confirmPublicationSettings }: { confirmPublicationSettings?: boolean }) => ({
+        requiresConfirmation: !!options.impact || confirmPublicationSettings === true,
+        requiredImages: options.insufficientQuota ? 1 : 0, requiredVideos: 0, requiredVideoSeconds: 0,
+        protectedUntil: options.firstCycle ? null : '2099-12-31T00:00:00Z',
+      }),
+      reconcileInrAgentEditorialPlan: async ({ automation }: { automation: ReturnType<typeof publish> }) => {
+        options.reconciled?.push(automation.frequency);
+        return { planned: 0 };
+      },
+    },
   })<typeof import('../../app/api/agent/settings/route.ts')>('app/api/agent/settings/route.ts');
 }
 const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra = {}) => route.POST(new Request('http://isolated.test/api/agent/settings', {
@@ -524,10 +540,120 @@ for (const edition of ['premium', 'standard'] as const) test(`${edition} setting
   assert.notEqual(db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!.metadata.adminPublishOptIn.id, firstOptIn.id);
 });
 
+function publicationForm() {
+  return sanitizeInrAgentSettings({ globalEnabled: true, automations: {
+    ...sanitizeInrAgentSettings(null).automations, publish: { ...publish(), frequency: 'weekly' },
+  } });
+}
+
+for (const firstCycle of [false, true]) for (const mode of ['now', 'next_cycle'] as const) {
+  test(`a publication form save waits for a decision before writes: ${firstCycle ? 'first' : 'active'} cycle, ${mode}`, async () => {
+    const db = database(), reconciled: string[] = [];
+    const route = settingsRoute(db, { firstCycle, reconciled });
+    const next = publicationForm();
+    const before = structuredClone(db.tables);
+    const preview = await save(route, next, { confirmPublicationSettings: true });
+    assert.equal(preview.status, 409);
+    const { code, impact } = await preview.json();
+    assert.equal(code, 'EDITORIAL_PLAN_CHANGE_CONFIRMATION_REQUIRED');
+    assert.equal(impact.requiresConfirmation, true);
+    assert.equal(impact.canDefer, true);
+    assert.equal(impact.protectedUntil, firstCycle ? null : '2099-12-31T00:00:00Z');
+    assert.equal(db.writes.length, 0);
+    assert.deepEqual(db.tables, before);
+    assert.equal(reconciled.length, 0);
+
+    const response = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: mode });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.editorialPlanApplyMode, mode);
+    assert.equal(body.editorialImpact.requiresConfirmation, true);
+    assert.equal(db.writes.filter(write => write.table === 'settings-rpc').length, 1);
+    const active = db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!;
+    const deferred = !firstCycle && mode === 'next_cycle';
+    assert.equal(active.frequency, deferred ? 'daily' : 'weekly');
+    assert.equal(active.metadata.pendingEditorialSettings?.frequency, deferred ? 'weekly' : undefined);
+    assert.equal(active.metadata.editorialSettingsEffectiveAt, deferred ? impact.protectedUntil : undefined);
+    assert.deepEqual(reconciled, firstCycle && mode === 'next_cycle' ? [] : [active.frequency]);
+    if (firstCycle && mode === 'next_cycle') assert.equal(body.editorialPlan, null);
+  });
+}
+
+test('insufficient credits block immediate generation but allow the first cycle to wait for the scheduler', async () => {
+  const db = database(), reconciled: string[] = [];
+  const route = settingsRoute(db, { firstCycle: true, insufficientQuota: true, reconciled });
+  const next = publicationForm();
+  const blocked = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: 'now' });
+  assert.equal(blocked.status, 409);
+  const { code, impact } = await blocked.json();
+  assert.equal(code, 'EDITORIAL_PLAN_QUOTA_INSUFFICIENT');
+  assert.equal(impact.quotaAvailable, true);
+  assert.equal(impact.quotaSufficient, false);
+  assert.equal(db.writes.length, 0);
+  const deferred = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: 'next_cycle' });
+  assert.equal(deferred.status, 200);
+  assert.equal((await deferred.json()).editorialPlanApplyMode, 'next_cycle');
+  assert.deepEqual(reconciled, []);
+});
+
+test('an ineligible current calendar cannot be deferred or silently replaced by an immediate save', async () => {
+  const db = database('standard'), reconciled: string[] = [];
+  db.tables.profiles.forEach(row => { row.role = 'user'; });
+  const route = settingsRoute(db, { edition: 'standard', reconciled });
+  const next = publicationForm();
+  const blocked = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: 'next_cycle' });
+  assert.equal(blocked.status, 409);
+  const { code, impact } = await blocked.json();
+  assert.equal(code, 'EDITORIAL_PLAN_CHANGE_CONFIRMATION_REQUIRED');
+  assert.equal(impact.canDefer, false);
+  assert.equal(db.writes.length, 0);
+  assert.equal(reconciled.length, 0);
+  assert.equal((await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: 'now' })).status, 200);
+  assert.deepEqual(reconciled, ['weekly']);
+});
+
+test('only a real reference change stamps a server revision, even if a client supplies its own', async () => {
+  const db = database(), route = settingsRoute(db, { referenceStorage: true });
+  const refs: InrAgentMediaReferences = { version: 1, authorized: true, items: [
+    { id: '55555555-5555-4555-8555-555555555555', role: 'product', name: 'Produit', usage: 'required' },
+  ] };
+  db.referenceFiles.set(inrAgentReferenceStoragePath(accountId, refs.items[0].id), Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(60)]));
+  db.tables.inr_agent_automation_settings[0].metadata[INR_AGENT_MEDIA_REFERENCES_KEY] = structuredClone(refs);
+  const next = publicationForm();
+  const metadata = next.automations.publish.metadata;
+  metadata[INR_AGENT_MEDIA_REFERENCES_KEY] = refs;
+  metadata.editorialMediaReferencesRevision = 'f'.repeat(64);
+  const revision = () => createHash('sha256').update(inrAgentReferencesSignature(refs)).digest('hex');
+  async function persist(mode: 'now' | 'next_cycle') {
+    const response = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: mode });
+    assert.equal(response.status, 200);
+    return db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!.metadata;
+  }
+  assert.equal((await persist('now')).editorialMediaReferencesRevision, undefined, 'legacy references remain stable');
+  refs.items[0].usage = 'inspiration';
+  const delayed = await persist('next_cycle');
+  assert.equal(delayed.editorialMediaReferencesRevision, undefined);
+  assert.equal(delayed.pendingEditorialSettings.metadata.editorialMediaReferencesRevision, revision());
+  const saved = await persist('now');
+  assert.equal(saved.editorialMediaReferencesRevision, revision());
+  refs.items[0].name = 'Nom modifié';
+  assert.equal((await persist('now')).editorialMediaReferencesRevision, saved.editorialMediaReferencesRevision);
+  refs.items = [];
+  refs.authorized = false;
+  const cleared = await persist('now');
+  assert.equal(cleared.editorialMediaReferencesRevision, revision());
+  assert.notEqual(cleared.editorialMediaReferencesRevision, saved.editorialMediaReferencesRevision);
+});
+
 test('next-cycle calendar deferral cannot defer revocation of automatic approval', async () => {
   const db = database(); const route = settingsRoute(db, { impact: true });
   const next = sanitizeInrAgentSettings({ globalEnabled: true, automations: { ...sanitizeInrAgentSettings(null).automations, publish: { ...publish(), frequency: 'weekly', validationMode: 'notify_before_validation' } } });
-  const response = await save(route, next, { editorialPlanApplyMode: 'next_cycle' }); assert.equal(response.status, 200);
+  const preview = await save(route, next, { confirmPublicationSettings: true });
+  assert.equal(preview.status, 409);
+  assert.equal(db.writes.length, 0);
+  assert.equal(db.tables.inr_agent_scheduled_actions[0].status, 'scheduled');
+  const response = await save(route, next, { confirmPublicationSettings: true, editorialPlanApplyMode: 'next_cycle' });
+  assert.equal(response.status, 200);
   const active = db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!;
   assert.equal(active.frequency, 'daily', 'the prior calendar remains until the chosen cutover');
   assert.equal(active.validation_mode, 'notify_before_validation'); assert.equal(active.metadata.adminPublishOptIn, undefined);

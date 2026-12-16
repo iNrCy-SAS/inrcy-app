@@ -498,10 +498,13 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
   nextTimezone: string;
   currentTone?: InrAgentTone | string;
   nextTone?: InrAgentTone | string;
+  /** A publication form edit needs a timing decision even if it changes no generated content. */
+  confirmPublicationSettings?: boolean;
   now?: Date;
 }): Promise<InrAgentEditorialPlanImpact> {
   const now = args.now ?? new Date();
   const horizonDays = args.nextAutomation.planningHorizonDays;
+  const confirmPublicationSettings = args.confirmPublicationSettings === true;
   const currentSignatures = getInrAgentEditorialPlanSignatures({
     automation: args.currentAutomation,
     timezone: args.currentTimezone,
@@ -514,9 +517,12 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
   });
   const configurationChanged =
     args.currentAutomation.enabled !== args.nextAutomation.enabled ||
+    // Changing the planning window adds/removes slots without invalidating the overlap.
+    args.currentAutomation.planningHorizonDays !== horizonDays ||
+    currentSignatures.mediaReferencesRevision !== nextSignatures.mediaReferencesRevision ||
     currentSignatures.scheduleSignature !== nextSignatures.scheduleSignature ||
     currentSignatures.criteriaSignature !== nextSignatures.criteriaSignature;
-  if (!configurationChanged) return emptyEditorialPlanImpact(horizonDays);
+  if (!configurationChanged && !confirmPublicationSettings) return emptyEditorialPlanImpact(horizonDays);
 
   const { data, error } = await args.supabase
     .from("inr_agent_actions")
@@ -531,7 +537,7 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
   const rows = ((Array.isArray(data) ? data : []) as EditorialActionRow[])
     .filter((row) => asRecord(row.metadata).editorialPlan === true)
     .filter((row) => row.status !== "cancelled");
-  if (!rows.length) return emptyEditorialPlanImpact(horizonDays);
+  if (!rows.length && !confirmPublicationSettings) return emptyEditorialPlanImpact(horizonDays);
 
   const nextPlan = buildInrAgentEditorialPlan({
     automation: args.nextAutomation,
@@ -573,7 +579,7 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
         slot.criteriaSignature
     );
   });
-  if (!affectedRows.length && !slotsToGenerate.length) {
+  if (!confirmPublicationSettings && !affectedRows.length && !slotsToGenerate.length) {
     return emptyEditorialPlanImpact(horizonDays);
   }
 
@@ -609,9 +615,9 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
     0,
   );
   return {
-    // Une première activation sans planning existant démarre normalement. Dès
-    // qu'un planning existe, tout ajout/remplacement repasse par le choix du pro.
-    requiresConfirmation: rows.length > 0,
+    // An explicit edit also previews a first plan. Without a current cycle there
+    // is no cutover date to protect, but its generation cost still matters.
+    requiresConfirmation: confirmPublicationSettings || rows.length > 0,
     affectedPublications: affectedRows.length,
     generatedPublications,
     lostImages,

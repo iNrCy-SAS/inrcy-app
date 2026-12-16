@@ -66,7 +66,8 @@ function Publication(props) {
    activePreviewChannel = "site_web", pinterestBoardsError, noMatchingPublications = false, isInstantPublicationPreview = false } = props;
  const isPublishView = true, scheduledEditDirty = false;
  const publishPreparationInProgress = publishPreparationState === "generating";
- const workspace = "publications", loadState = "ready", agentWorking = publishPreparationInProgress;
+ const workspace = "publications", loadState = props.loadState || "ready", agentWorking = publishPreparationInProgress;
+ const testNowKey = props.testNowKey, instantPublicationPreparing = isInstantPublicationPreview, hasCachedSettings = Boolean(props.hasCachedSettings);
  const agentWorkingLabel = i18nT("agent_working_preparing"), prepareProgress = { percent: 37 };
  const editorialGenerationActive = agentWorking, editorialQueueWaitingForCron = publishPreparationState === "queued";
  const activeAccountId = "fixture", publishPlacement = "story", manualPlanningOnly = false;
@@ -113,7 +114,7 @@ const preparedBody = "Du contenu utile pour votre entreprise.";
 const placeholderTitle = "Publication iNr’Agent en préparation";
 const placeholderBody = "iNr’Agent prépare ce contenu à l’avance selon vos critères.";
 const image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='600'%3E%3Crect width='800' height='600' fill='%23306488'/%3E%3C/svg%3E";
-function renderPublication(state: State) {
+function renderPublication(state: State & { loadState?: string; testNowKey?: string; hasCachedSettings?: boolean }) {
   return renderToStaticMarkup(createElement(Publication, {
     ...state,
     selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, lastError: state.lastError, payload: { ...state.payload, editorialPlan: { state: state.pending ? "queued" : "ready" } } },
@@ -139,6 +140,10 @@ function fixture(state: State) {
 }
 
 test("the selected publication owns its messages and replaces the provisional content until prepared", () => {
+  const cached = renderPublication({ name: "cached", loadState: "loading", hasCachedSettings: true });
+  assert.ok(!cached.includes(catalog.synchronisation_60a2d2da));
+  const checking = renderPublication({ name: "checking", loadState: "loading", testNowKey: "publish" });
+  assert.ok(checking.includes(catalog.manual_credits_checking));
   assert.equal(failureNoticeUses, 1, "render each public error once");
   assert.match(sourceText, /status=\{isPublishView \? undefined : workspaceStatus\}/);
   assert.match(sourceText, /\{!isPublishView && notice &&/);

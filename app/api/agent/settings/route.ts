@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { resolveInrAgentPublicationOptionAccess, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, isInrAgentHighPublicationFrequency, isInrAgentPublicationSettingAllowed, readInrAgentAdminPublishOptIn, requestedInrAgentAdminOptions, type InrAgentPublicationOptionAccess } from "@/lib/inrAgentAdminPublishPolicy";
 import { parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
@@ -40,7 +40,7 @@ import {
   standardAgentAutomationKeysForPersistence,
 } from "@/lib/standardAgentPolicy";
 import { getAppOriginFromRequest } from "@/lib/cronAuth";
-import { INR_AGENT_MEDIA_REFERENCES_KEY, isInrAgentAnimationProviderConsent, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
+import { INR_AGENT_MEDIA_REFERENCES_KEY, inrAgentReferencesSignature, isInrAgentAnimationProviderConsent, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
 import { automaticInrAgentPublicationMediaMix, initialInrAgentPublicationMediaMix, parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import { downloadInrAgentReferences } from "@/lib/inrAgentMediaReferencesServer";
 import {
@@ -502,11 +502,11 @@ async function applyConnectedChannelFilter(
   options: { hydrateMissingPublishDefaults?: boolean } = {},
 ) {
   try {
-    const [states, provisioned] = await Promise.all([
+    const [states, inrSearchStatus] = await Promise.all([
       getChannelConnectionStates(supabaseAdmin, userId),
-      ensureSystemManagedInrSearch(supabaseAdmin as any, userId),
+      ensureSystemManagedInrSearch(supabaseAdmin as any, userId).then(provisioned =>
+        getInrSearchPublicStatus(provisioned.inrSearch.slug)),
     ]);
-    const inrSearchStatus = await getInrSearchPublicStatus(provisioned.inrSearch.slug);
     return filterSettingsByConnectedChannels(
       settings,
       connectedInrAgentChannels(states, inrSearchStatus.published),
@@ -552,15 +552,15 @@ function rowsToSettings(
 async function getAgentSettingsHandler() {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
-  const access = await resolveInrAgentPublicationOptionAccess(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: activeUserId, actorAuthUserId: authUserId });
-  const standardMode =
-    (await getDashboardEditionForAuthUser(authUserId)) === "standard";
-
-  const { data: globalData, error: globalError } = await supabaseAdmin
-    .from("inr_agent_settings")
-    .select(GLOBAL_SELECT)
-    .eq("user_id", activeUserId)
-    .maybeSingle();
+  const [access, edition, globalResult, automationResult] = await Promise.all([
+    resolveInrAgentPublicationOptionAccess(supabaseAdmin as unknown as InrAgentPublicationOptionClient,
+      { accountId: activeUserId, actorAuthUserId: authUserId }),
+    getDashboardEditionForAuthUser(authUserId),
+    supabaseAdmin.from("inr_agent_settings").select(GLOBAL_SELECT).eq("user_id", activeUserId).maybeSingle(),
+    supabaseAdmin.from("inr_agent_automation_settings").select(AUTOMATION_SELECT).eq("user_id", activeUserId),
+  ]);
+  const standardMode = edition === "standard";
+  const { data: globalData, error: globalError } = globalResult;
 
   if (globalError) {
     if (isMissingSchemaError(globalError)) {
@@ -576,10 +576,7 @@ async function getAgentSettingsHandler() {
     return NextResponse.json({ error: "Lecture de la configuration globale iNr'Agent impossible" }, { status: 500 });
   }
 
-  const { data: automationData, error: automationError } = await supabaseAdmin
-    .from("inr_agent_automation_settings")
-    .select(AUTOMATION_SELECT)
-    .eq("user_id", activeUserId);
+  const { data: automationData, error: automationError } = automationResult;
 
   if (automationError) {
     if (isMissingSchemaError(automationError)) {
@@ -638,7 +635,9 @@ async function saveAgentSettingsHandler(request: Request) {
   const requestBody = body as {
     settings?: Partial<InrAgentSettings>;
     editorialPlanApplyMode?: EditorialPlanApplyMode;
+    confirmPublicationSettings?: boolean;
   } | null;
+  const confirmPublicationSettings = requestBody?.confirmPublicationSettings === true;
   const publishInput = requestBody?.settings?.automations?.publish;
   const mixValues = [publishInput?.publicationMediaMix, publishInput?.metadata?.publicationMediaMix].filter(value => value !== undefined);
   const submittedMix = parseInrAgentPublicationMediaMix(mixValues[0]);
@@ -757,7 +756,17 @@ async function saveAgentSettingsHandler(request: Request) {
     if (referenceValue !== undefined && references.items.length) {
       await downloadInrAgentReferences({ supabase: supabaseAdmin, accountId: activeUserId, references });
     }
+    // Keep old generated slots valid on rollout. Only an actual change to the
+    // references can revise the generation criteria, never a client-supplied key.
+    const activeMetadata = currentSettings.automations.publish.metadata;
+    const referenceSignature = inrAgentReferencesSignature(references);
+    const previousSignature = inrAgentReferencesSignature(parseInrAgentMediaReferences(activeMetadata[INR_AGENT_MEDIA_REFERENCES_KEY]));
+    const revision = referenceSignature === previousSignature
+      ? activeMetadata.editorialMediaReferencesRevision
+      : createHash("sha256").update(referenceSignature).digest("hex");
+    delete settings.automations.publish.metadata.editorialMediaReferencesRevision;
     settings.automations.publish.metadata = { ...settings.automations.publish.metadata,
+      ...(typeof revision === "string" ? { editorialMediaReferencesRevision: revision } : {}),
       [INR_AGENT_MEDIA_REFERENCES_KEY]: { ...references,
         ...(references.authorized ? { authorizedBy: authUserId, authorizedAt: now } : {}) } };
   } catch {
@@ -787,6 +796,7 @@ async function saveAgentSettingsHandler(request: Request) {
       nextTimezone: settings.timezone || "Europe/Paris",
       currentTone: activeEditorialTone,
       nextTone: settings.tone,
+      confirmPublicationSettings,
       now: nowDate,
     });
   } catch (error) {
@@ -835,13 +845,14 @@ async function saveAgentSettingsHandler(request: Request) {
   }
   const impact = {
     ...editorialImpact,
+    canDefer: !editorialImpact.protectedUntil || isInrAgentPublicationSettingAllowed(currentSettings.automations.publish, access),
     availableImages,
     availableVideoSeconds,
     quotaAvailable,
     quotaSufficient,
   };
 
-  if (impact.requiresConfirmation && !applyMode) {
+  if (impact.requiresConfirmation && (!applyMode || (applyMode === "next_cycle" && !impact.canDefer))) {
     return NextResponse.json(
       {
         error: "Ces réglages modifieraient des publications déjà planifiées.",
@@ -867,11 +878,14 @@ async function saveAgentSettingsHandler(request: Request) {
     );
   }
 
+  // With no current cycle there is no cutover date. Save the settings, but
+  // leave the first generation to the normal scheduler when requested.
+  const waitForFirstCycle = confirmPublicationSettings && applyMode === "next_cycle" && !impact.protectedUntil;
   const deferEditorialSettings =
     impact.requiresConfirmation &&
     applyMode === "next_cycle" &&
     Boolean(impact.protectedUntil) &&
-    isInrAgentPublicationSettingAllowed(currentSettings.automations.publish, access);
+    impact.canDefer;
   const requestedPublishAutomation = clearDeferredEditorialMetadata(
     settings.automations.publish,
   );
@@ -1056,16 +1070,18 @@ async function saveAgentSettingsHandler(request: Request) {
     ReturnType<typeof reconcileInrAgentEditorialPlan>
   > | null = null;
   try {
-    editorialPlan = await reconcileInrAgentEditorialPlan({
-      supabase: supabaseAdmin,
-      userId: activeUserId,
-      automation: persistedPublishAutomation,
-      timezone: deferEditorialSettings
-        ? activeEditorialTimezone
-        : savedSettings.timezone || "Europe/Paris",
-      tone: deferEditorialSettings ? activeEditorialTone : savedSettings.tone,
-      now: nowDate,
-    });
+    if (!waitForFirstCycle) {
+      editorialPlan = await reconcileInrAgentEditorialPlan({
+        supabase: supabaseAdmin,
+        userId: activeUserId,
+        automation: persistedPublishAutomation,
+        timezone: deferEditorialSettings
+          ? activeEditorialTimezone
+          : savedSettings.timezone || "Europe/Paris",
+        tone: deferEditorialSettings ? activeEditorialTone : savedSettings.tone,
+        now: nowDate,
+      });
+    }
   } catch (error) {
     // Les réglages restent bien enregistrés même si la préparation éditoriale
     // doit être reprise par le cron cinq minutes plus tard.
@@ -1109,7 +1125,7 @@ async function saveAgentSettingsHandler(request: Request) {
     saved: true,
     tableMissing: false,
     editorialPlan,
-    editorialPlanApplyMode: deferEditorialSettings ? "next_cycle" : "now",
+    editorialPlanApplyMode: deferEditorialSettings || waitForFirstCycle ? "next_cycle" : "now",
     editorialImpact: impact,
   });
 }

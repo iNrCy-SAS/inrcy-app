@@ -47,6 +47,13 @@ function reactScheduler() {
     },
     useRef(initial: Value) { const index = cursor++; return slots[index] ??= { current: initial }; },
     useMemo(create: () => Value) { cursor++; return create(); },
+    useCallback(callback: Value, dependencies: Value[]) {
+      const index = cursor++, previous = slots[index];
+      if (!previous || dependencies.some((value, i) => !Object.is(value, previous.dependencies[i]))) {
+        slots[index] = { callback, dependencies };
+      }
+      return slots[index].callback;
+    },
     useEffect(create: () => Value, dependencies: Value[]) {
       const index = cursor++, previous = slots[index];
       if (!previous || dependencies.some((value, i) => !Object.is(value, previous.dependencies[i]))) {
@@ -78,30 +85,183 @@ const fixture = () => settings.sanitizeInrAgentSettings({
   },
 });
 
-function runtime() {
+function runtime({ warm = false, deferPlanning = false } = {}) {
   const saved = fixture(), scheduler = reactScheduler(), cache = new Map<string, string>();
-  cache.set("inrcy_agent_view_cache_v1", JSON.stringify({ version: 1, savedAt: Date.now(), settings: saved, connectedChannels: { facebook: true, pinterest: true } }));
+  const account = { current: "account-a" };
+  const cacheKey = (key: string) => account.current === "account-a" ? key : account.current + ":" + key;
+  if (!warm) cache.set("inrcy_agent_view_cache_v1", JSON.stringify({ version: 1, savedAt: Date.now(), settings: saved, connectedChannels: { facebook: true, pinterest: true } }));
   const requests: Value[] = [];
   const window = { addEventListener() {}, removeEventListener() {}, setTimeout() { return 0; }, setInterval() { return 0; }, clearInterval() {} };
   const fetch = async (url: string) => {
-    if (["/api/agent/settings", "/api/integrations/channel-states"].includes(url)) return new Promise(resolve => requests.push({ url, resolve }));
+    if (deferPlanning || ["/api/agent/settings", "/api/integrations/channel-states"].includes(url)) {
+      return new Promise(resolve => requests.push({ url, resolve }));
+    }
     return response({ actions: [], scheduledActions: [], historyPublications: [] });
   };
   const load = modules({
     react: scheduler.react,
     "next-intl": { useTranslations: () => (key: string) => key },
-    "../../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: true, activeAccountId: "account-a" }) },
+    "../../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: true, activeAccountId: account.current }) },
     "@/lib/browserAccountCache": {
-      getActiveBrowserUserId: () => "account-a", readAccountCacheValue: (key: string) => cache.get(key),
-      writeAccountCacheValue: (key: string, value: string) => cache.set(key, value),
+      getActiveBrowserUserId: () => account.current, readAccountCacheValue: (key: string) => cache.get(cacheKey(key)),
+      writeAccountCacheValue: (key: string, value: string) => cache.set(cacheKey(key), value),
     },
     "@/lib/channelConnectionUpdates": { subscribeToChannelConnectionUpdates: () => () => {} },
   }, { window, document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} }, fetch });
-  const useRuntime = load("@/app/dashboard/agent/_hooks/useAgentRuntimeData.ts").useAgentRuntimeData;
-  const render = (options = {}) => scheduler.render(() => useRuntime(options));
+  const { useAgentRuntimeData, warmAgentRuntimeSnapshot, writeCachedAgentViewSnapshot } = load("@/app/dashboard/agent/_hooks/useAgentRuntimeData.ts");
+  const { useAgentManualCredits } = load("@/app/dashboard/agent/_hooks/useAgentManualCredits.ts");
+  const warming = warm ? warmAgentRuntimeSnapshot() : null;
+  const render = (options = {}) => scheduler.render(() => {
+    const view = useAgentRuntimeData(options);
+    const key = JSON.stringify([view.agentSettings, view.actions.map((item: Value) => item.id), view.saveState]);
+    return { ...view, manualCredits: useAgentManualCredits(key, true, view.initialManualCredits) };
+  });
   render();
-  return { saved, requests, cache, render };
+  const reads = () => requests.filter(item => item.url === "/api/agent/settings");
+  return { saved, requests, cache, render, reads, account, warming, writeCachedAgentViewSnapshot };
 }
+
+const credits = { ready: true, allowed: true, unlimited: false, remaining: 42, required: 7 };
+
+test("warmup, hydration and the initial manual balance share one GET without waiting for channel states", async () => {
+  const h = runtime({ warm: true });
+  const opening = h.render();
+  assert.equal(opening.hasCachedSettings, false);
+  const earlyClick = opening.checkOpeningCredits();
+  assert.equal(h.reads().length, 1);
+  h.reads()[0].resolve(response({ settings: h.saved, manualPublishCredits: credits }));
+  assert.deepEqual(await earlyClick, credits);
+  await flush();
+  assert.equal(h.render().loadState, "ready");
+  const view = h.render();
+  assert.deepEqual(view.manualCredits.availability, credits);
+  assert.equal(h.reads().length, 1);
+  const fresh = view.manualCredits.refresh();
+  assert.equal(h.reads().length, 2, "a manual credit check always revalidates");
+  h.reads()[1].resolve(response({ manualPublishCredits: { ...credits, allowed: false, remaining: 0 } }));
+  assert.equal((await fresh).allowed, false);
+  view.setSaveState("saved");
+  h.render();
+  assert.equal(h.reads().length, 3, "a settings mutation cannot reuse the initial balance");
+  assert.equal(h.render().manualCredits.availability, null);
+});
+
+test("opening planning during warmup shares each live resource and renders fast results independently", async () => {
+  const h = runtime({ warm: true, deferPlanning: true });
+  h.render().refreshPlanning();
+  assert.deepEqual(h.requests.map(r => r.url.split("?")[0]).sort(), [
+    "/api/agent/actions", "/api/agent/publication-history", "/api/agent/scheduled-actions",
+    "/api/agent/settings", "/api/integrations/channel-states",
+  ]);
+  h.requests.find(r => r.url === "/api/agent/actions").resolve(response({ actions: [{ id: "first" }] }));
+  h.requests.find(r => r.url === "/api/agent/scheduled-actions").resolve(response({ scheduledActions: [{ id: "scheduled" }] }));
+  await flush();
+  const view = h.render();
+  assert.equal(view.loadState, "loading", "settings were deliberately left pending");
+  assert.equal(view.actionsLoadState, "ready");
+  assert.equal(view.actions[0].id, "first");
+  assert.equal(view.scheduledActions[0].id, "scheduled");
+});
+
+test("a settings-only cache does not report an empty calendar and a switch immediately hides the old workspace", async () => {
+  const h = runtime({ warm: true, deferPlanning: true });
+  h.reads()[0].resolve(response({ settings: h.saved, manualPublishCredits: credits }));
+  await flush();
+  const partial = JSON.parse(h.cache.get("inrcy_agent_view_cache_v1")!);
+  assert.equal(partial.actions, undefined);
+  assert.equal(partial.scheduledActions, undefined);
+  const view = h.render();
+  view.setActions([{ id: "private" }]);
+  view.setScheduledActions([{ id: "private-calendar" }]);
+  assert.equal(h.render().actions[0].id, "private");
+  h.account.current = "account-b";
+  for (const other of [h.render(), h.render()]) {
+    assert.equal(other.hasCachedSettings, false);
+    assert.equal(other.initialManualCredits, null);
+    assert.deepEqual(other.actions, []);
+    assert.deepEqual(other.scheduledActions, []);
+  }
+});
+
+test("a post-mutation refresh and local calendar edits win over earlier background reads", async () => {
+  const h = runtime({ warm: true, deferPlanning: true });
+  const view = h.render();
+  const pending = h.requests.filter(r => r.url === "/api/agent/actions");
+  assert.equal(pending.length, 1);
+  view.setScheduledActions([{ id: "new-plan" }]);
+  const fresh = view.refreshActions(true, false);
+  const reads = h.requests.filter(r => r.url === "/api/agent/actions");
+  assert.equal(reads.length, 2, "an explicit refresh always starts a new GET");
+  reads[1].resolve(response({ actions: [{ id: "saved" }] }));
+  await fresh;
+  reads[0].resolve(response({ actions: [{ id: "old" }] }));
+  h.requests.find(r => r.url === "/api/agent/scheduled-actions").resolve(response({ scheduledActions: [{ id: "old-plan" }] }));
+  await flush();
+  assert.equal(h.render().actions[0].id, "saved");
+  assert.equal(h.render().scheduledActions[0].id, "new-plan");
+});
+
+test("a failed GET leaves the same-account preview read-only and retry fetches fresh rights and credits", async () => {
+  const h = runtime();
+  assert.equal(h.render().hasCachedSettings, true);
+  const earlyClick = h.render().checkOpeningCredits();
+  h.reads()[0].resolve(response({ manualPublishCredits: credits }));
+  assert.equal(await earlyClick, null);
+  await flush();
+  const failed = h.render();
+  assert.equal(failed.loadState, "error");
+  assert.equal(failed.hasCachedSettings, true);
+  assert.equal(failed.initialManualCredits, null);
+  failed.retrySettings();
+  h.render();
+  assert.equal(h.render().loadState, "loading");
+  assert.equal(h.reads().length, 2);
+  const access = { highFrequency: false, automaticPublish: true };
+  h.reads()[1].resolve(response({ settings: h.saved, manualPublishCredits: credits, publicationOptionAccess: access }));
+  await flush();
+  const loaded = h.render();
+  assert.equal(loaded.loadState, "ready");
+  assert.deepEqual(loaded.serverPublicationOptionAccess, access);
+  assert.deepEqual(loaded.initialManualCredits, credits);
+  assert.equal(h.reads().length, 2);
+});
+
+test("a new account cannot inherit the preview, pending settings response, credits or permissions", async () => {
+  const h = runtime();
+  assert.equal(h.render().hasCachedSettings, true);
+  const earlyClick = h.render().checkOpeningCredits();
+  h.account.current = "account-b";
+  assert.equal(h.render().hasCachedSettings, false);
+  assert.equal(h.reads().length, 2);
+  h.reads()[0].resolve(response({ settings: h.saved, manualPublishCredits: credits,
+    publicationOptionAccess: { highFrequency: true, automaticPublish: true } }));
+  assert.equal(await earlyClick, null);
+  await flush();
+  const pending = h.render();
+  assert.equal(pending.loadState, "loading");
+  assert.equal(pending.serverPublicationOptionAccess, null);
+  assert.equal(pending.initialManualCredits, null);
+  const other = fixture();
+  other.automations.publish.time = "15:00";
+  h.reads()[1].resolve(response({ settings: other }));
+  await flush();
+  assert.equal(h.render().configs.publish.time, "15:00");
+});
+
+test("a late prefetch cannot overwrite newer saved settings even if channel warmup finishes last", async () => {
+  const h = runtime({ warm: true });
+  const saved = fixture();
+  saved.automations.publish.time = "17:00";
+  h.writeCachedAgentViewSnapshot({ settings: saved });
+  h.reads()[0].resolve(response({ settings: h.saved, manualPublishCredits: credits }));
+  for (const request of h.requests.filter(item => item.url === "/api/integrations/channel-states")) {
+    request.resolve(response({ facebook: { connected: true } }));
+  }
+  await h.warming;
+  await flush();
+  assert.equal(h.render().initialManualCredits, null);
+  assert.equal(JSON.parse(h.cache.get("inrcy_agent_view_cache_v1")!).settings.automations.publish.time, "17:00");
+});
 
 test("cached unavailable Pinterest and later healthy connections never clear saved selections", async () => {
   const h = runtime();

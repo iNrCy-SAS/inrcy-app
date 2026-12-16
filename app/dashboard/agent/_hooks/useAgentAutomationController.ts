@@ -258,6 +258,8 @@ export function useAgentAutomationController({
   async function persistSettings(
     options: {
       showSuccess?: boolean;
+      confirmPublicationSettings?: boolean;
+      onConfirmationRequired?: () => void;
       editorialPlanApplyMode?: EditorialPlanApplyMode;
       configsOverride?: Record<AutomationKey, AutomationConfig>;
     } = {},
@@ -287,6 +289,7 @@ export function useAgentAutomationController({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           settings: nextSettings,
+          ...(options.confirmPublicationSettings ? { confirmPublicationSettings: true } : {}),
           ...(editorialPlanApplyMode
             ? { editorialPlanApplyMode }
             : {}),
@@ -313,7 +316,8 @@ export function useAgentAutomationController({
           payload.impact
         ) {
           setSettingsPlanImpact(payload.impact);
-          pendingPlanConfigsRef.current = configsOverride ?? null;
+          pendingPlanConfigsRef.current = requestedConfigs;
+          options.onConfirmationRequired?.();
           setSaveState("idle");
           if (payload.code === "EDITORIAL_PLAN_QUOTA_INSUFFICIENT") {
             showNotice(
@@ -351,10 +355,10 @@ export function useAgentAutomationController({
     }
   }
 
-  async function saveSettings(publicationMediaMix?: AutomationConfig["publicationMediaMix"]) {
+  async function saveSettings(publicationMediaMix?: AutomationConfig["publicationMediaMix"], confirmPublicationSettings = false) {
     // Adopt the displayed preset only for an explicit save of the publication form.
     const configsOverride = publicationMediaMix ? { ...configs, publish: { ...configs.publish, publicationMediaMix } } : undefined;
-    if (await persistSettings({ configsOverride })) setSettingsKey(null);
+    if (await persistSettings({ configsOverride, confirmPublicationSettings })) setSettingsKey(null);
   }
 
   async function setAutomationEnabled(key: AutomationKey, enabled: boolean) {
@@ -383,16 +387,18 @@ export function useAgentAutomationController({
   ) {
     const saved = await persistSettings({
       editorialPlanApplyMode: mode,
+      confirmPublicationSettings: true,
       showSuccess: false,
       configsOverride: pendingPlanConfigsRef.current ?? undefined,
     });
-    if (!saved) return;
+    if (!saved) return false;
     setSettingsKey(null);
     showNotice(
       mode === "next_cycle"
         ? "Réglages enregistrés pour le prochain cycle. Les contenus déjà préparés sont conservés."
         : "Réglages appliqués. Le planning est recalculé avec les quotas vérifiés.",
     );
+    return true;
   }
 
   async function runAutomationNow(key: AutomationKey) {
@@ -400,17 +406,26 @@ export function useAgentAutomationController({
       return;
 
     runningNow.current = true;
+    setTestNowKey(key);
     if (key === "publish" && checkManualPublishCredits) {
+      const accountScope = getActiveBrowserUserId();
+      let verified = false;
       try {
-        if (!(await checkManualPublishCredits())) { runningNow.current = false; return; }
-      } catch { runningNow.current = false; return; }
+        verified = await checkManualPublishCredits() && accountScope === getActiveBrowserUserId();
+      } catch {
+        showNotice(i18nT("manual_credits_unavailable"));
+      }
+      if (!verified) {
+        runningNow.current = false;
+        setTestNowKey(null);
+        return;
+      }
     }
 
     const progressKey = key === "stats" ? null : key;
     let progressTimer: number | null = null;
 
     const previousPreparedActionId = selectedPreparedActionId;
-    setTestNowKey(key);
     if (key === "publish") {
       setSelectedKey("publish");
       setSelectedPreparedActionId(INSTANT_PUBLICATION_PREPARATION_ID);

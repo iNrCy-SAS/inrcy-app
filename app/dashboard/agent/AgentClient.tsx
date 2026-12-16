@@ -560,9 +560,10 @@ type AgentClientProps = { workspace?: InrAgentWorkspace };
 
 export default function AgentClient({ workspace = "publications" }: AgentClientProps) {
   const edition = useDashboardEdition();
+  const { activeAccountId } = useDashboardViewerAccess();
   if (edition === "basic" && workspace !== "publications") return <AgentCampaignAccess />;
   if (edition === "standard" && workspace === "campaigns") return <AgentCampaignAccess />;
-  return <AgentWorkspaceMessages workspace={workspace}><AgentWorkspaceClient key={`${workspace}:${edition}`} workspace={workspace} manualPlanningOnly={edition === "basic"} /></AgentWorkspaceMessages>;
+  return <AgentWorkspaceMessages workspace={workspace}><AgentWorkspaceClient key={`${workspace}:${edition}:${activeAccountId}`} workspace={workspace} manualPlanningOnly={edition === "basic"} /></AgentWorkspaceMessages>;
 }
 
 function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { workspace: InrAgentWorkspace; manualPlanningOnly?: boolean }) {
@@ -595,6 +596,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     connectedChannelsAccountId,
     connectedChannelsLoadState,
     loadState,
+    hasCachedSettings,
+    retrySettings,
+    initialManualCredits,
+    checkOpeningCredits,
     saveState,
     setSaveState,
     setTableMissing,
@@ -607,6 +612,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setScheduledActions,
     setScheduledActionsTableMissing,
     actionsLoadState,
+    refreshPlanning,
     refreshActions,
     refreshScheduledActions,
     refreshAssistantData,
@@ -628,7 +634,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [settingsKey, setSettingsKey] = useState<AutomationKey | null>(null);
   const [agentReferenceBusy, setAgentReferenceBusy] = useState(false);
   const [publicationIdeasOpen, setPublicationIdeasOpen] = useState(false);
-  const [publicationIdeasDraft, setPublicationIdeasDraft] = useState<string[]>([]);
+  const [editedIdeas, setPublicationIdeasDraft] = useState<string[] | null>(null);
+  // An early open must follow the live settings until the first edit.
+  const publicationIdeasDraft = editedIdeas ?? configs.publish.publicationIdeas;
   const [publicationIdeasSaveState, setPublicationIdeasSaveState] = useState<
     "idle" | "saving"
   >("idle");
@@ -960,7 +968,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     );
   }, [actions, publicationVisibilityNow]);
 
-  const manualCredits = useAgentManualCredits(JSON.stringify([agentSettings, actions.map(action => action.id), saveState]), !manualPlanningOnly);
+  const manualCredits = useAgentManualCredits(JSON.stringify([agentSettings, actions.map(action => action.id), saveState]), !manualPlanningOnly, initialManualCredits);
+  const workspaceMounted = useRef(false);
+  useEffect(() => {
+    workspaceMounted.current = true;
+    return () => { workspaceMounted.current = false; };
+  }, []);
   const manualCreditHelp = !manualCredits.availability
     ? i18nT("manual_credits_checking")
     : !manualCredits.availability.ready
@@ -985,7 +998,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     persistSettings,
     saveSettings: saveAutomationSettings,
     setAutomationEnabled,
-    confirmEditorialPlanSettings,
+    confirmEditorialPlanSettings: confirmPlanSettings,
     testAutomationNow,
     confirmPrepareNowReplacement,
   } = useAgentAutomationController({
@@ -1010,9 +1023,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setSelectedPreparedActionId,
     showNotice,
     checkManualPublishCredits: async () => {
-      const latest = await manualCredits.refresh();
-      if (!latest.allowed) showNotice(i18nT(latest.ready ? "manual_credits_insufficient_help" : "manual_credits_unavailable"));
-      return latest.allowed;
+      const latest = loadState === "loading" ? await checkOpeningCredits() : await manualCredits.refresh();
+      if (!workspaceMounted.current) return false;
+      if (!latest?.ready || !latest.allowed) {
+        showNotice(i18nT(latest?.ready ? "manual_credits_insufficient_help" : "manual_credits_unavailable"));
+        return false;
+      }
+      return true;
     },
   });
 
@@ -1233,9 +1250,16 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   );
   const settingsConfig = settingsAutomation ? configs[settingsAutomation.key] : null;
   const settingsPublicationMediaMix = initialInrAgentPublicationMediaMix(settingsConfig ?? {});
-  const saveSettings = () => saveAutomationSettings(
-    settingsAutomation?.key === "publish" && settingsConfig?.publicationMediaMix ? settingsPublicationMediaMix : undefined,
-  );
+  const saveSettings = () => {
+    const publish = settingsAutomation?.key === "publish";
+    const changed = publish && JSON.stringify(settingsConfig) !== JSON.stringify(settingsToConfigs(agentSettings).publish);
+    // Reopening the pending draft and saving without edits must not advance its cutover.
+    if (publish && !changed && agentSettings.automations.publish.metadata.pendingEditorialSettings) {
+      setSettingsKey(null);
+      return;
+    }
+    return saveAutomationSettings(publish && settingsConfig?.publicationMediaMix ? settingsPublicationMediaMix : undefined, changed);
+  };
   const settingsVideoEnabled = settingsConfig?.publicationMediaMix
     ? settingsPublicationMediaMix.video8s > 0
     : Boolean(settingsConfig?.publicationMediaTypes.video);
@@ -1282,7 +1306,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     ));
   };
   async function savePublicationIdeas() {
-    if (publicationIdeasSaveState === "saving") return;
+    if (loadState !== "ready" || publicationIdeasSaveState === "saving") return;
     setPublicationIdeasSaveState("saving");
     try {
       const response = await fetch("/api/agent/publication-ideas", {
@@ -1522,12 +1546,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     ? publicationPreviewChannels
     : selectedConfigChannels;
   const displayChannels = isPublishView
-    ? loadState === "loading"
-      ? []
-      : selectedAvailableChannels
+    ? connectedChannelsLoadState === "ready" ? selectedAvailableChannels : []
     : hasPreparedAction
     ? preparedChannels
-    : loadState === "loading"
+    : loadState === "loading" && !hasCachedSettings
     ? []
     : selectedConfigChannels;
   const previewNavigationChannels = isPublishView
@@ -1536,7 +1558,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     ? displayChannels
     : selectedConfigChannels;
   const selectedStatsRubriques =
-    selected.key === "stats" && loadState !== "loading"
+    selected.key === "stats" && (loadState === "ready" || hasCachedSettings)
       ? selectedConfig.themes.filter(
           (theme) =>
             Boolean(statsRubriqueOptions[theme]) &&
@@ -4264,7 +4286,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       exitScheduledEditSession({ silent: true, canContinue, onAfterExit: () => {
         if (!canContinue()) return;
         if (target === "help") setHelpOpen(true);
-        else { setScheduleOpen(true); void refreshActions(true); void refreshScheduledActions(true); }
+        else { setScheduleOpen(true); void refreshPlanning(); }
         applied = true;
       }, onDecision: () => { if (applied) resolve(); else reject(new Error("Planning navigation was cancelled or changed")); } });
     });
@@ -4597,7 +4619,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     return { day: scheduleSlots[0].day, time: scheduleSlots[0].time, scheduleSlots };
   }
 
-  async function saveAutomationScheduleEdit(scheduledAt: string) {
+  async function confirmEditorialPlanSettings(mode: "now" | "next_cycle") {
+    if (await confirmPlanSettings(mode)) {
+      setAutomationScheduleEdit(null);
+      setAutomationScheduleEditError(null);
+      await refreshScheduledActions(true);
+    }
+  }
+
+  async function saveAutomationScheduleEdit(scheduledAt: string): Promise<void | false> {
     if (!automationScheduleEdit) return;
     setAutomationScheduleEditError(null);
 
@@ -4612,7 +4642,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           ...patch,
         },
       };
-      if (!await persistSettings({ configsOverride: nextConfigs, showSuccess: false })) {
+      let awaitingChoice = false;
+      if (!await persistSettings({
+        configsOverride: nextConfigs,
+        showSuccess: false,
+        confirmPublicationSettings: automationScheduleEdit.key === "publish" &&
+          JSON.stringify(currentConfig) !== JSON.stringify(nextConfigs.publish),
+        onConfirmationRequired: () => { awaitingChoice = true; },
+      })) {
+        if (awaitingChoice) return false;
         throw new Error(i18nT("schedule_update_failed"));
       }
       setAutomationScheduleEdit(null);
@@ -5668,7 +5706,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     : actionMutationState === "saving"
     ? i18nT("agent_working_updating")
     : i18nT("agent_working_saving");
-  const workspaceStatus = isInstantPublicationPreview ? undefined : loadState === "loading"
+  const loadingPublications = isPublishView && !selectedPreparedAction && !isInstantPublicationPreview &&
+    actionsLoadState === "loading" && !publicationViewerActions.length;
+  const workspaceStatus = isInstantPublicationPreview ? undefined : testNowKey === "publish" && !instantPublicationPreparing
+    ? i18nT("manual_credits_checking")
+    : loadState === "loading" && !hasCachedSettings && !isPublishView
     ? i18nT("synchronisation_60a2d2da")
     : agentWorking ? `${agentWorkingLabel}${prepareProgress ? ` · ${prepareProgress.percent}%` : ""}`
     : showEditorialCronWait && workspace === "publications" ? i18nT("next_editorial_publication_in_a_few_minutes") : undefined;
@@ -5753,7 +5795,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           onIdeas={() => {
             const open = () => {
               setSettingsKey(null);
-              setPublicationIdeasDraft(configs.publish.publicationIdeas);
+              setPublicationIdeasDraft(null);
               setPublicationIdeasOpen(true);
             };
             exitScheduledEditSession({ silent: true, onAfterExit: open });
@@ -5774,11 +5816,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
             if (exitScheduledEditSession({ silent: true, onAfterExit: close })) close();
           }}
           enabled={selectedConfig.enabled}
-          busy={loadState === "loading" || saveState === "saving"}
+          busy={loadState !== "ready" || saveState === "saving"}
+          loadingAutomation={loadState !== "ready" && !hasCachedSettings}
+          settingsBusy={saveState === "saving"}
           preparing={Boolean(testNowKey) || prepareActionState === "saving"}
-          prepareDisabled={loadState === "loading" || saveState === "saving" || prepareActionState === "saving" || Boolean(testNowKey)
+          prepareDisabled={loadState === "loading" && selected.key !== "publish" || saveState === "saving" || prepareActionState === "saving" || Boolean(testNowKey)
             || (selected.key !== "stats" && connectedChannelsLoadState === "ready" && selectedAvailableChannels.length === 0)
-            || (selected.key === "publish" && !manualCredits.availability?.allowed)}
+            || (selected.key === "publish" && !manualCredits.availability?.allowed && manualCredits.availability?.ready === true)}
           prepareHelp={selected.key === "publish" ? manualCreditHelp || i18nT("instant_publish_action_help") : undefined}
           status={isPublishView ? undefined : workspaceStatus}
         />
@@ -6131,6 +6175,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         )}
                       </div>
                     </article>
+                  </div>
+                ) : loadingPublications ? (
+                  <div className={styles.publicationsLoading} role="status" aria-busy="true">
+                    <span>{notice || workspaceStatus || i18nT("recherche_des_actions_preparees_eb05a9af")}</span>
+                    <div aria-hidden="true" />
                   </div>
                 ) : isPublishView ? (
                   <div
@@ -6804,7 +6853,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 )}
               </div>
 
-              {!noMatchingPublications && (<div
+              {!noMatchingPublications && !loadingPublications && (<div
                 className={`${styles.previewMeta} ${
                   selected.key === "stats" ? styles.previewMetaStats : ""
                 } ${isCampaignView ? styles.previewMetaCampaign : ""} ${
@@ -8367,7 +8416,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           onConfirm={async (scheduledAt) => {
             setScheduleMutationState("saving");
             try {
-              await saveAutomationScheduleEdit(scheduledAt);
+              return await saveAutomationScheduleEdit(scheduledAt);
             } finally {
               setScheduleMutationState("idle");
             }
@@ -8503,7 +8552,6 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               : agentAutomationSettingsTitle(settingsAutomation.key, runtimeT)}
             onClick={(event) => event.stopPropagation()}
           >
-            <fieldset disabled={saveState === "saving" || loadState !== "ready"} style={{ display: "contents", border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <header
               className={styles.settingsModalHeader}
             >
@@ -8516,7 +8564,16 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     ? i18nT("publication_ideas_title")
                     : agentAutomationSettingsTitle(settingsAutomation.key, runtimeT)}
                 </h2>
-                {!publicationIdeasOpen && settingsConnectedChannelMessage ? (
+                {loadState !== "ready" ? (
+                  <p className={styles.settingsSync} role="status">
+                    {loadState === "error" ? (
+                      <>
+                        {i18nT("agent_settings_unavailable")}
+                        <button type="button" onClick={retrySettings}>{i18nT("settings_retry")}</button>
+                      </>
+                    ) : i18nT("synchronisation_60a2d2da")}
+                  </p>
+                ) : !publicationIdeasOpen && settingsConnectedChannelMessage ? (
                   <p className={styles.settingsModalChannelWarning}>
                     {settingsConnectedChannelMessage}
                   </p>
@@ -8540,6 +8597,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               </div>
             </header>
 
+            {(loadState === "ready" || hasCachedSettings) && (
+            <fieldset disabled={saveState === "saving" || loadState !== "ready"} style={{ display: "contents", border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             {settingsAutomation.key === "publish" ? (
               <div
                 className={`${styles.settingsModalLayout} ${styles.publishSettingsLayout}`}
@@ -9340,6 +9399,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               </div>
             </footer>
             </fieldset>
+            )}
           </section>
         </div>
       )}
@@ -9376,14 +9436,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
             <h2>
               {i18nT("quand_appliquer_ces_nouveaux_reglages_nbsp_e2c80d8c")}
             </h2>
+            <div className={styles.settingsImpactBody}>
             <p className={styles.settingsImpactLead}>
               {settingsPlanImpact.affectedPublications > 0 ? (
                 i18nT("settings_impact_affected_count", { count: settingsPlanImpact.affectedPublications })
-              ) : (
-                <>
-                  {i18nT("le_nouvel_horizon_ajoute_des_publications_037c1053")}{" "}
-                </>
-              )}
+              ) : settingsPlanImpact.protectedUntil
+                ? i18nT("settings_impact_unchanged")
+                : i18nT("settings_impact_no_current")}
             </p>
 
             <div className={styles.settingsImpactGrid}>
@@ -9406,11 +9465,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               <article>
                 <span>{i18nT("quotas_disponibles_2b1fca3c")}</span>
                 <strong>
-                  {settingsPlanImpact.quotaAvailable
+                  {!settingsPlanImpact.requiredImages && !settingsPlanImpact.requiredVideoSeconds
+                    ? i18nT("settings_impact_no_quota")
+                    : settingsPlanImpact.quotaAvailable
                     ? `${i18nT("settings_impact_available_images", { count: settingsPlanImpact.availableImages ?? -1 })} · ${i18nT("settings_impact_available_video_seconds", { count: settingsPlanImpact.availableVideoSeconds ?? -1 })}`
                     : i18nT("verification_indisponible_83dd6d8c")}
                 </strong>
-                <small>{i18nT("verifies_avant_application_e042ab70")}</small>
+                {settingsPlanImpact.requiredImages || settingsPlanImpact.requiredVideoSeconds ? (
+                  <small>{i18nT("verifies_avant_application_e042ab70")}</small>
+                ) : null}
               </article>
             </div>
 
@@ -9431,17 +9494,21 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               </p>
             ) : null}
 
+            {settingsPlanImpact.canDefer === false ? (
+              <p className={styles.settingsImpactWarning}>{i18nT("settings_defer_unavailable")}</p>
+            ) : null}
+            </div>
             <div className={styles.settingsImpactActions}>
               <button
                 type="button"
                 className={styles.modalAction}
                 onClick={() => void confirmEditorialPlanSettings("next_cycle")}
-                disabled={saveState === "saving"}
+                disabled={saveState === "saving" || settingsPlanImpact.canDefer === false}
               >
                 {i18nT("appliquer_au_prochain_cycle_4bf28644")}{" "}
-                <small>
-                  {i18nT("recommande_aucun_contenu_perdu_0d96742f")}
-                </small>
+                {settingsPlanImpact.canDefer !== false && settingsPlanImpact.protectedUntil ? (
+                  <small>{i18nT("recommande_aucun_contenu_perdu_0d96742f")}</small>
+                ) : null}
               </button>
               <button
                 type="button"

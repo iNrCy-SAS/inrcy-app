@@ -59,20 +59,23 @@
       }
     },
     "agents": {
-      "guideDigest": "ec140b60d603e8a4894136861b513c5eabdb269dd4d69ffe045f9f95597f03d8",
+      "guideDigest": "76be24192d6f8fd4522f0f5ae17d744f0bd79059aa42fb43ff71c426708faae3",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "a13f95c32a37e25f9848742612d6ef77938c974b0132adcd61b06d9e0ec38c1d",
-        "app/api/agent/actions/route.ts": "603d34ffc970e624d062b859d59f596491477e8d748fb5c2e7f9c53a7c8aad7e",
+        "app/api/agent/actions/route.ts": "1126e533d07bdfb635194dd24f1bd51a3686c255f287a873a85538a8df1b0ed3",
         "app/api/agent/actions/schedule/route.ts": "4de31978e62a2876c98edd12f36e1370c4cc583f42ac6104f33bd6af0deb0adf",
         "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
-        "app/api/agent/settings/route.ts": "1ab0090acec487a55bb7d180f125de3a6854e147a437d4382f0b867454baab08",
+        "app/api/agent/settings/route.ts": "718ce9461e7d9163fdfba53940c7886b23a2e3af89a6c01eeb616eeaa2c9a506",
         "app/api/cron/inr-agent-editorial-plan/route.ts": "c297cb85144301a6bf29e1c8ab72bf1fb8a04732ff469f05eeb3d04190b0f52f",
         "app/api/cron/inr-agent-scheduled-actions/route.ts": "315427bd11ab0dff3a661d93ab9f6582053a203a6dfa04838f1c15783513108e",
-        "app/dashboard/agent/AgentClient.tsx": "f8f78e2b39e71a9fe2f886f914700ce5dd77e7bfae0592718969f41e79957ea1",
+        "app/dashboard/agent/AgentClient.tsx": "74d3df78fd2bbf95e35f693bf4193f1618b56c2288dd778985b1bac3ff75b98f",
         "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
         "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx": "6a571c9b4cb8c4ece919e3f4a80034eb5219d372aaee02559e6f0febb74495a1",
-        "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx": "1dc572dc23348d8f8593811b789935b1e3c908aae5fca57e645be2b02d320272",
+        "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx": "288cd809ef1b8802bd50e9115e43924954065fd8215cfb7fe8a16395f999e237",
+        "app/dashboard/agent/_hooks/useAgentAutomationController.ts": "18c5e6899321c77c8ada642554ee93010d52533ac6ed9fa94686ba584d5fead5",
+        "app/dashboard/agent/_hooks/useAgentManualCredits.ts": "4835530de3fa8f1c3e5ad57e71c1fbae3a2bf7d3072707ed67b8402f9bf0058f",
+        "app/dashboard/agent/_hooks/useAgentRuntimeData.ts": "847320b2240ab83a20aef82199527113121bec29260b1c4fd30341af54d0d262",
         "app/dashboard/agent/_lib/agent.publish-preview.ts": "b97462464d1a4e16964b9d0f1abbf83f5f90dd307e3877d0d98ea1cb0dc25b7e",
         "app/dashboard/agent/_lib/agent.schedule-items.ts": "b0496931f404d2b21e800c5cce60f32efd8bff4140bc4ca2c691f849fa37f9b6",
         "app/dashboard/agent/_lib/agent.schedule.ts": "2b6ee4fc9e6f012f6595d611e8d5f5156d91786ae1b6bb81dc4f58d922012dd8",
@@ -82,8 +85,8 @@
         "lib/inrAgentAdminOptionsServer.ts": "b5e3cbe7ea830a4fb997ce338f7231b02b323759d4b3a0f53b6151cd80e1fc21",
         "lib/inrAgentAdminPublishPolicy.ts": "50a8333a09380a0e45e71a301c7e2263b12f8661592844dba27805f505847950",
         "lib/inrAgentAdminPublishServer.ts": "46061805b09f10a544c4332578891c1f8898fe8ed115916fa59dde505fb175a1",
-        "lib/inrAgentEditorialPlanServer.ts": "8004f38acbdb3105ab530ee61b2090d8d84370c4bee4b2527fc39ab79160a496",
-        "lib/inrAgentEditorialPlanning.ts": "de6ada284c3d082bc40779a92b2a4adbd63360398dad1037b51386afe6260c03",
+        "lib/inrAgentEditorialPlanServer.ts": "ad7264b52003f5f63c8df464da3809c5ab9f2855c38b770eb52e760605c0403c",
+        "lib/inrAgentEditorialPlanning.ts": "993de073dbcaea8252059dcbccc4748e4397a2f3d51517f2a1c4251185158890",
         "lib/inrAgentEditorialRetryPolicy.ts": "7fe05438b3568eb3b986dff2c870ab7727f26ab12c04dde3e92c5bba02f3c48c",
         "lib/inrAgentLibraryImages.ts": "1e9f9bf0a8e2e282f8802c52911a4bf4fc3ecb3f793c6642fe2df7b43c07bc45",
         "lib/inrAgentLibraryResolution.ts": "35f976e9026a48d7c9d8b1077a40508ed09f1191a26c5dad06214b454ae13752",
@@ -112,7 +115,7 @@
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
         "lib/scheduledPublicationWorkspacePreview.ts": "18fed61c6782505234e557220ee18b91d2444165e4e5bcb155b563971b95426e",
         "lib/standardAgentPolicy.ts": "11b421fce9f924e7c8c21e470b34af8f1cf2c81a62b2de89856be8799863e0b1",
-        "messages/fr-FR/agent.json": "53b2986a040bf9da30bc4100897a340f8114e590c44390e815bb80ec8a6d085e"
+        "messages/fr-FR/agent.json": "fef98c8888944198c8fd80d948c3ee558568226a1538956c12cf287cb0ca4694"
       }
     },
     "ai-configuration": {
@@ -740,7 +743,7 @@
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
         "app/api/crm/campaigns/[id]/retry/route.ts": "85ff0a1bdf3eb79061a7dd2ed56ff1e8bbc7d2fe37a7f4303cc30174f1da4d08",
-        "app/dashboard/_components/CampaignScheduleModal.tsx": "538f2512840900aad6d1e163737f8f49edf758dd923c3964258501d01833e08b",
+        "app/dashboard/_components/CampaignScheduleModal.tsx": "db6ac2242dde35f94c27d4edf5599b3725a63cef904f505d0c24234a2ffdb70d",
         "app/dashboard/_components/DashboardModulesCard.tsx": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
         "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx": "3c41c5b2e70d523c3311fde3e3f53c0d63d47ac1182670bd8d624cd256fee18d",
         "app/dashboard/fideliser/components/informer/InformerModal.tsx": "4d7de30b13457e35da353ded8ea5fe92e40f7cfee5e7dbd049e389c43551c166",
@@ -1158,8 +1161,8 @@
       "guideDigest": "56ba5d81ac8e3046383c67cf4dfb8a045dd88431398bc3ca1b87d6e9dea9f3bc",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "a13f95c32a37e25f9848742612d6ef77938c974b0132adcd61b06d9e0ec38c1d",
-        "app/api/agent/actions/route.ts": "603d34ffc970e624d062b859d59f596491477e8d748fb5c2e7f9c53a7c8aad7e",
-        "app/dashboard/agent/AgentClient.tsx": "f8f78e2b39e71a9fe2f886f914700ce5dd77e7bfae0592718969f41e79957ea1",
+        "app/api/agent/actions/route.ts": "1126e533d07bdfb635194dd24f1bd51a3686c255f287a873a85538a8df1b0ed3",
+        "app/dashboard/agent/AgentClient.tsx": "74d3df78fd2bbf95e35f693bf4193f1618b56c2288dd778985b1bac3ff75b98f",
         "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx": "6a571c9b4cb8c4ece919e3f4a80034eb5219d372aaee02559e6f0febb74495a1",
         "app/dashboard/agent/_lib/agent.schedule.ts": "2b6ee4fc9e6f012f6595d611e8d5f5156d91786ae1b6bb81dc4f58d922012dd8",
         "app/dashboard/agent/_lib/agent.utils.ts": "806b2e2ddfe1e1802aad22dc20b705af9e167589f1bc6ecceb33ee15a9a2d87b",
@@ -1172,7 +1175,7 @@
         "lib/aiVideoProviderGoogleVeo.ts": "cc648080d5540983204ddc15e768aa366fe8a9bcfa54c8a3b08b56c66cc20162",
         "lib/aiVideoProviderKling.ts": "d7915efb00437d264558ce726a32659160f0a0787cdbaa6519686c1a5885463a",
         "lib/inrAgentActions.ts": "d9a7e24931708e1dca90d72a2e46e7a3c38e25d0e14382c69b67346ed29fa64a",
-        "lib/inrAgentEditorialPlanServer.ts": "8004f38acbdb3105ab530ee61b2090d8d84370c4bee4b2527fc39ab79160a496",
+        "lib/inrAgentEditorialPlanServer.ts": "ad7264b52003f5f63c8df464da3809c5ab9f2855c38b770eb52e760605c0403c",
         "lib/inrAgentEditorialRetryPolicy.ts": "7fe05438b3568eb3b986dff2c870ab7727f26ab12c04dde3e92c5bba02f3c48c",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
         "lib/inrAgentMediaEngines.ts": "8428f9536c4024c1fde62913ccf9fb58eaafc3cb24c16bdbbc698d2956d7c0b2",
@@ -1183,7 +1186,7 @@
         "lib/inrAgentPublicationFailureMessage.ts": "8efddb2e9c79ba9cc0fb6afa9ffa7c6c0995d98154fab6e9eba0c3a723dff955",
         "lib/inrAgentPublicationMediaMix.ts": "126aee3c2b609b9a0197567e2adeabb3d1fb6a7428b776eb407cf9f1c6fae2ea",
         "lib/publicationMediaApplication.ts": "1ff4041f4150e370d60b654f33f85a871d89edcda02416f0063261fc5fe95530",
-        "messages/fr-FR/agent.json": "53b2986a040bf9da30bc4100897a340f8114e590c44390e815bb80ec8a6d085e"
+        "messages/fr-FR/agent.json": "fef98c8888944198c8fd80d948c3ee558568226a1538956c12cf287cb0ca4694"
       }
     },
     "site-direct-creation": {

@@ -28,7 +28,7 @@ test("le planning lit la validation de l'action et se recharge à son ouverture"
 
   assert.match(scheduleRoute, /status: "scheduled",[\s\S]*?validated_at: automaticExecution/);
   assert.match(client, /const selectedPublicationValidationState = publicationValidationState\(/);
-  assert.match(client, /setScheduleOpen\(true\);\s*void refreshActions\(true\);/);
+  assert.match(client, /setScheduleOpen\(true\);\s*void refreshPlanning\(\);/);
   assert.match(scheduleItems, /const validationState = publicationValidationState\(action\);[\s\S]*?approvalState:/);
   assert.match(scheduleItems, /publication\.status === "refused"[\s\S]*?approvalState:/);
   assert.match(modal, /if \(item\.approvalState\) return item\.approvalState;/);

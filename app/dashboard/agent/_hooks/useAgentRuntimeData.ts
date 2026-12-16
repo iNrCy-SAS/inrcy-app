@@ -3,7 +3,7 @@
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { filterMetaPilotPayload, filterMetaPilotItems, isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type SetStateAction } from "react";
 import {
   getActiveBrowserUserId,
   readAccountCacheValue,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/browserAccountCache";
 import { subscribeToChannelConnectionUpdates } from "@/lib/channelConnectionUpdates";
 import type { InrAgentPublicationOptionAccess } from "@/lib/inrAgentAdminPublishPolicy";
+import type { InrAgentManualCreditAvailability } from "@/lib/inrAgentManualCreditPolicy";
 import {
   INR_AGENT_DEFAULT_SETTINGS,
   sanitizeInrAgentSettings,
@@ -216,11 +217,71 @@ function readCachedAgentViewSnapshot(): CachedAgentViewSnapshot | null {
   }
 }
 
+type AgentSettingsPayload = {
+  settings?: Partial<InrAgentSettings>;
+  publicationOptionAccess?: InrAgentPublicationOptionAccess;
+  manualPublishCredits?: InrAgentManualCreditAvailability;
+  tableMissing?: boolean;
+};
+
+function settingsAccess(accountId: string, payload: AgentSettingsPayload) {
+  const access = payload.publicationOptionAccess;
+  const credits = payload.manualPublishCredits;
+  return {
+    accountId,
+    access: typeof access?.highFrequency === "boolean" && typeof access.automaticPublish === "boolean" ? access : null,
+    credits: typeof credits?.ready === "boolean" && typeof credits.allowed === "boolean"
+      ? credits : { ready: false, allowed: false, unlimited: false, remaining: null, required: 0 },
+  };
+}
+
+// Share only concurrent reads for the same account. A mutation, reconnect or
+// explicit refresh supersedes the older request, including any pending warmup.
+const pendingAgentReads = new Map<string, {
+  accountId: string | null;
+  request: Promise<unknown>;
+  warmOnly: boolean;
+}>();
+
+function readAgentResource<T>(url: string, share: boolean, warmup?: (payload: T) => void): Promise<T | null> {
+  const accountId = getActiveBrowserUserId();
+  const pending = pendingAgentReads.get(url);
+  if (share && accountId && pending?.accountId === accountId) {
+    if (!warmup) pending.warmOnly = false;
+    return pending.request as Promise<T | null>;
+  }
+  const current = () => pendingAgentReads.get(url)?.request === request && accountId === getActiveBrowserUserId();
+  const request: Promise<T | null> = fetch(url, { method: "GET", cache: "no-store" })
+    .then(async response => {
+      if (!response.ok) throw new Error("Agent data unavailable");
+      const payload = await response.json() as T;
+      if (!payload) throw new Error("Empty agent response");
+      if (!current()) return null;
+      // When the workspace takes over, only its own filtered snapshot is saved.
+      if (pendingAgentReads.get(url)?.warmOnly) warmup?.(payload);
+      return payload;
+    }).catch(error => {
+      if (!current()) return null;
+      throw error;
+    }).finally(() => {
+      if (pendingAgentReads.get(url)?.request === request) pendingAgentReads.delete(url);
+    });
+  pendingAgentReads.set(url, { accountId, request, warmOnly: Boolean(warmup) });
+  return request;
+}
+
+function supersedeAgentRead(url: string) {
+  if (pendingAgentReads.get(url)?.accountId === getActiveBrowserUserId()) pendingAgentReads.delete(url);
+}
+
 export function writeCachedAgentViewSnapshot(
   patch: Partial<Omit<CachedAgentViewSnapshot, "version" | "savedAt">>,
 ) {
   if (typeof window === "undefined") return;
 
+  if (patch.settings) supersedeAgentRead("/api/agent/settings");
+  if (patch.actions) supersedeAgentRead("/api/agent/actions");
+  if (patch.scheduledActions) supersedeAgentRead("/api/agent/scheduled-actions");
   try {
     const current = readCachedAgentViewSnapshot();
     const next: CachedAgentViewSnapshot = {
@@ -229,12 +290,10 @@ export function writeCachedAgentViewSnapshot(
       settings: patch.settings ?? current?.settings,
       connectedChannels:
         patch.connectedChannels ?? current?.connectedChannels,
-      actions: (patch.actions ?? current?.actions ?? []).slice(0, 120),
-      scheduledActions: (
-        patch.scheduledActions ??
-        current?.scheduledActions ??
-        []
-      ).slice(0, 80),
+      // An absent list is still loading. Only an actual empty response means
+      // that the account has no actions or no scheduled publications.
+      actions: (patch.actions ?? current?.actions)?.slice(0, 120),
+      scheduledActions: (patch.scheduledActions ?? current?.scheduledActions)?.slice(0, 80),
       tableMissing: patch.tableMissing ?? current?.tableMissing ?? false,
       scheduledActionsTableMissing:
         patch.scheduledActionsTableMissing ??
@@ -249,50 +308,30 @@ export function writeCachedAgentViewSnapshot(
 }
 
 export async function warmAgentRuntimeSnapshot({ manualPlanningOnly = false }: { manualPlanningOnly?: boolean } = {}) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !getActiveBrowserUserId()) return;
   const cached = readCachedAgentViewSnapshot();
 
-  const readJson = async (url: string) => {
-    const response = await fetch(url, { method: "GET", cache: "no-store" });
-    if (!response.ok) return null;
-    return response.json().catch(() => null);
-  };
-
-  const [settingsResult, channelsResult, actionsResult, scheduledResult] = await Promise.allSettled([
-    manualPlanningOnly || cached?.settings ? Promise.resolve(null) : readJson("/api/agent/settings"),
-    cached?.connectedChannels ? Promise.resolve(null) : readJson("/api/integrations/channel-states"),
-    manualPlanningOnly || Array.isArray(cached?.actions) ? Promise.resolve(null) : readJson("/api/agent/actions"),
-    Array.isArray(cached?.scheduledActions) ? Promise.resolve(null) : readJson("/api/agent/scheduled-actions"),
+  await Promise.allSettled([
+    manualPlanningOnly || cached?.settings ? null : readAgentResource<AgentSettingsPayload>("/api/agent/settings", true, payload => {
+      if (payload.settings?.automations) writeCachedAgentViewSnapshot({
+        settings: sanitizeInrAgentSettings(payload.settings),
+        tableMissing: Boolean(payload.tableMissing),
+      });
+    }),
+    cached?.connectedChannels ? null : readAgentResource("/api/integrations/channel-states", true, payload => {
+      writeCachedAgentViewSnapshot({ connectedChannels: channelMapFromConnectionStates(payload) });
+    }),
+    manualPlanningOnly || Array.isArray(cached?.actions) ? null : readAgentResource<AgentActionsResponse>("/api/agent/actions", true, payload => {
+      if (Array.isArray(payload.actions)) writeCachedAgentViewSnapshot({
+        actions: payload.actions, tableMissing: Boolean(payload.tableMissing),
+      });
+    }),
+    Array.isArray(cached?.scheduledActions) ? null : readAgentResource<ScheduledActionsResponse>("/api/agent/scheduled-actions", true, payload => {
+      if (Array.isArray(payload.scheduledActions)) writeCachedAgentViewSnapshot({
+        scheduledActions: payload.scheduledActions, scheduledActionsTableMissing: Boolean(payload.tableMissing),
+      });
+    }),
   ]);
-
-  const settingsPayload = settingsResult.status === "fulfilled" ? settingsResult.value : null;
-  if (settingsPayload?.settings) {
-    writeCachedAgentViewSnapshot({
-      settings: sanitizeInrAgentSettings(settingsPayload.settings),
-      tableMissing: Boolean(settingsPayload.tableMissing),
-    });
-  }
-
-  const channelsPayload = channelsResult.status === "fulfilled" ? channelsResult.value : null;
-  if (channelsPayload) {
-    writeCachedAgentViewSnapshot({ connectedChannels: channelMapFromConnectionStates(channelsPayload) });
-  }
-
-  const actionsPayload = actionsResult.status === "fulfilled" ? actionsResult.value : null;
-  if (Array.isArray(actionsPayload?.actions)) {
-    writeCachedAgentViewSnapshot({
-      actions: actionsPayload.actions,
-      tableMissing: Boolean(actionsPayload.tableMissing),
-    });
-  }
-
-  const scheduledPayload = scheduledResult.status === "fulfilled" ? scheduledResult.value : null;
-  if (Array.isArray(scheduledPayload?.scheduledActions)) {
-    writeCachedAgentViewSnapshot({
-      scheduledActions: scheduledPayload.scheduledActions,
-      scheduledActionsTableMissing: Boolean(scheduledPayload.tableMissing),
-    });
-  }
 }
 
 export function useAgentRuntimeData({
@@ -307,15 +346,24 @@ export function useAgentRuntimeData({
   // The server and the browser must produce the same first render. Browser
   // caches are restored immediately after hydration, then refreshed from the
   // authoritative APIs in the background.
-  const deterministicInitialSettings = filterMetaPilotPayload(standardMode
+  const deterministicInitialSettings = useMemo(() => filterMetaPilotPayload(standardMode
     ? restrictInrAgentSettingsForStandard(INR_AGENT_DEFAULT_SETTINGS)
-    : INR_AGENT_DEFAULT_SETTINGS, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
+    : INR_AGENT_DEFAULT_SETTINGS, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess),
+  [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
   const cachedAgentSnapshotRef = useRef<CachedAgentViewSnapshot | null>(null);
+  const [cachedSettingsAccount, setCachedSettingsAccount] = useState<string | null>(null);
+  const [settingsRetry, setSettingsRetry] = useState(0);
+  const [loadedSettings, setLoadedSettings] = useState<ReturnType<typeof settingsAccess> | null>(null);
+  const openingCredits = useRef<{
+    accountId: string;
+    revision: number;
+    request: Promise<InrAgentManualCreditAvailability | null>;
+  } | null>(null);
+  const [snapshotAccountId, setSnapshotAccountId] = useState(activeAccountId);
 
   const [agentSettings, setAgentSettings] = useState<InrAgentSettings>(
     deterministicInitialSettings,
   );
-  const [publicationAccess, setPublicationAccess] = useState<{ accountId: string; access: InrAgentPublicationOptionAccess } | null>(null);
   const [configs, setConfigs] = useState<
     Record<AutomationKey, AutomationConfig>
   >(() => settingsToConfigs(deterministicInitialSettings));
@@ -351,16 +399,34 @@ export function useAgentRuntimeData({
 
   useEffect(() => {
     const cachedSnapshot = filterMetaPilotPayload(readCachedAgentViewSnapshot(), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
+    if (snapshotAccountId !== activeAccountId) {
+      setSnapshotAccountId(activeAccountId);
+      settingsRevisionRef.current = 0;
+      setActions([]);
+      setHistoryPublications([]);
+      setScheduledActions([]);
+      setActionsLoadState("loading");
+      setAgentConnectedChannels(null);
+      setConnectedChannelsAccountId(null);
+      setConnectedChannelsLoadState("loading");
+      setAgentSettings(deterministicInitialSettings);
+      setConfigs(settingsToConfigs(deterministicInitialSettings));
+    }
     const cachedConnectedChannels =
       cachedSnapshot?.connectedChannels ?? readCachedAgentConnectedChannels();
     cachedAgentSnapshotRef.current = cachedSnapshot;
 
-    if (!manualPlanningOnly && cachedSnapshot?.settings && settingsRevisionRef.current === 0) {
+    const accountId = getActiveBrowserUserId();
+    if (!manualPlanningOnly && cachedSnapshot?.settings && settingsRevisionRef.current === 0 &&
+      accountId && accountId === activeAccountId) {
       const nextSettings = standardMode
         ? restrictInrAgentSettingsForStandard(cachedSnapshot.settings)
         : cachedSnapshot.settings;
       setAgentSettings(nextSettings);
       setConfigs(settingsToConfigs(nextSettings));
+      setCachedSettingsAccount(accountId);
+    } else {
+      setCachedSettingsAccount(null);
     }
 
     if (cachedConnectedChannels) {
@@ -390,41 +456,49 @@ export function useAgentRuntimeData({
     setScheduledActionsTableMissing(
       Boolean(cachedSnapshot?.scheduledActionsTableMissing),
     );
-  }, [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly]);
+  }, [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly, activeAccountId, snapshotAccountId, deterministicInitialSettings]);
 
   // Responses use the current view policy and locale without restarting the
   // account-scoped background read when the surrounding form rerenders.
-  const onSettingsLoaded = useEffectEvent((ok: boolean, payload: { settings?: Partial<InrAgentSettings>; error?: string; tableMissing?: boolean; publicationOptionAccess?: InrAgentPublicationOptionAccess } | null, accountId: string, revision: number) => {
-    if (!ok) {
-      throw new Error(
-        payload?.error || i18nT("agent_settings_unavailable"),
-      );
-    }
-
-    const access = payload?.publicationOptionAccess;
-    setPublicationAccess(typeof access?.highFrequency === "boolean" && typeof access.automaticPublish === "boolean"
-      ? { accountId, access } : null);
-    if (revision !== settingsRevisionRef.current) return;
-    const sanitizedSettings = sanitizeInrAgentSettings(filterMetaPilotPayload(payload?.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
+  const onSettingsLoaded = useEffectEvent((payload: AgentSettingsPayload, accountId: string, revision: number) => {
+    if (revision !== settingsRevisionRef.current || accountId !== activeAccountId) return null;
+    const sanitizedSettings = sanitizeInrAgentSettings(filterMetaPilotPayload(payload.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     const nextSettings = standardMode
       ? restrictInrAgentSettingsForStandard(sanitizedSettings)
       : sanitizedSettings;
     setAgentSettings(nextSettings);
     setConfigs(settingsToConfigs(nextSettings));
+    const snapshot = settingsAccess(accountId, payload);
+    setLoadedSettings(snapshot);
     setTableMissing((current) => current || Boolean(payload?.tableMissing));
     setLoadState("ready");
     writeCachedAgentViewSnapshot({
       settings: nextSettings,
       tableMissing: Boolean(payload?.tableMissing),
     });
+    return snapshot.credits;
   });
   const onSettingsLoadFailed = useEffectEvent(() => {
-    setLoadState((current) => (current === "ready" ? current : "error"));
+    setLoadState("error");
     if (!cachedAgentSnapshotRef.current?.settings) {
       setNotice(i18nT("agent_settings_unavailable"));
       window.setTimeout(() => setNotice(null), 2600);
     }
   });
+
+  function retrySettings() {
+    if (loadState === "error" && !manualPlanningOnly) setSettingsRetry(current => current + 1);
+  }
+
+  async function checkOpeningCredits() {
+    const pending = openingCredits.current;
+    const accountId = getActiveBrowserUserId();
+    if (!pending || manualPlanningOnly || loadState !== "loading" || pending.accountId !== activeAccountId ||
+      (accountId && pending.accountId !== accountId)) return null;
+    const credits = await pending.request;
+    return openingCredits.current === pending && accountId === getActiveBrowserUserId() &&
+      pending.revision === settingsRevisionRef.current ? credits : null;
+  }
 
   useEffect(() => {
     if (manualPlanningOnly) { setLoadState("ready"); return; }
@@ -432,41 +506,37 @@ export function useAgentRuntimeData({
 
     async function loadSettings() {
       const revision = settingsRevisionRef.current;
+      const accountScope = getActiveBrowserUserId();
+      setLoadedSettings(null);
       setLoadState("loading");
 
       try {
-        const response = await fetch("/api/agent/settings", {
-          method: "GET",
-          cache: "no-store",
-        });
-        const payload = (await response.json().catch(() => null)) as {
-          settings?: Partial<InrAgentSettings>;
-          publicationOptionAccess?: InrAgentPublicationOptionAccess;
-          error?: string;
-          tableMissing?: boolean;
-        } | null;
-
-        if (!alive) return;
-
-        onSettingsLoaded(response.ok, payload, activeAccountId, revision);
+        if (accountScope && activeAccountId && accountScope !== activeAccountId) {
+          onSettingsLoadFailed();
+          return null;
+        }
+        const payload = await readAgentResource<AgentSettingsPayload>("/api/agent/settings", true);
+        if (!alive || revision !== settingsRevisionRef.current) return null;
+        if (!payload?.settings?.automations || accountScope !== getActiveBrowserUserId()) {
+          onSettingsLoadFailed();
+          return null;
+        }
+        return onSettingsLoaded(payload, activeAccountId, revision);
       } catch {
-        if (!alive) return;
-        onSettingsLoadFailed();
+        if (alive && revision === settingsRevisionRef.current) onSettingsLoadFailed();
+        return null;
       }
     }
 
-    loadSettings();
+    openingCredits.current = { accountId: activeAccountId, revision: settingsRevisionRef.current, request: loadSettings() };
 
     return () => {
       alive = false;
+      openingCredits.current = null;
     };
-  }, [manualPlanningOnly, activeAccountId]);
+  }, [manualPlanningOnly, activeAccountId, settingsRetry]);
 
-  const onConnectedChannelsLoaded = useEffectEvent((ok: boolean, payload: unknown, accountScope: string | null) => {
-    if (!ok) {
-      throw new Error(i18nT("agent_channels_unavailable"));
-    }
-
+  const onConnectedChannelsLoaded = useEffectEvent((payload: unknown, accountScope: string | null) => {
     const nextConnectedChannels = visibleConnectedChannels(
       channelMapFromConnectionStates(payload), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess,
     );
@@ -489,12 +559,10 @@ export function useAgentRuntimeData({
         current === "ready" ? current : "loading",
       );
       try {
-        const response = await fetch("/api/integrations/channel-states", {
-          cache: "no-store",
-        });
-        const payload = await response.json().catch(() => null);
-        if (!isCurrent()) return;
-        onConnectedChannelsLoaded(response.ok, payload, accountScope);
+        // A reconnect or focus event must always check the latest connection.
+        const payload = await readAgentResource("/api/integrations/channel-states", requestSeq === 1);
+        if (!payload || !isCurrent()) return;
+        onConnectedChannelsLoaded(payload, accountScope);
       } catch {
         if (!isCurrent()) return;
         setAgentConnectedChannels((current) => current ?? null);
@@ -526,35 +594,44 @@ export function useAgentRuntimeData({
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       unsubscribeConnectionUpdates();
     };
-  }, []);
+  }, [activeAccountId]);
 
   // Connection availability controls execution and selectable destinations. It
   // must never rewrite the user's saved selections, including from stale caches.
 
-  async function refreshPublicationHistory(silent = false) {
+  const workspaceRevision = useRef(0);
+  const updateActions = useCallback((value: SetStateAction<AgentPreparedAction[]>) => {
+    supersedeAgentRead("/api/agent/actions");
+    setActions(value);
+  }, []);
+  const updateScheduledActions = useCallback((value: SetStateAction<AgentScheduledAction[]>) => {
+    supersedeAgentRead("/api/agent/scheduled-actions");
+    setScheduledActions(value);
+  }, []);
+
+  async function refreshPublicationHistory(silent = false, share = false) {
     if (manualPlanningOnly) { setHistoryPublications([]); return; }
+    const revision = workspaceRevision.current;
     const { from, to } = agentPublicationHistoryWindow();
     try {
       const params = new URLSearchParams({ from, to });
-      const response = await fetch(`/api/agent/publication-history?${params}`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = await response.json().catch(() => null) as {
-        historyPublications?: AgentPublicationHistoryItem[];
-      } | null;
-      if (!response.ok || !Array.isArray(payload?.historyPublications)) {
+      const payload = await readAgentResource<{ historyPublications?: AgentPublicationHistoryItem[] }>(
+        `/api/agent/publication-history?${params}`, share,
+      );
+      if (!payload || revision !== workspaceRevision.current) return;
+      if (!Array.isArray(payload.historyPublications)) {
         throw new Error("Lecture de l’historique iNr’Agent impossible.");
       }
       setHistoryPublications(filterMetaPilotItems(payload.historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     } catch {
-      if (!silent) showNotice(i18nT("agent_actions_unavailable"));
+      if (!silent && revision === workspaceRevision.current) showNotice(i18nT("agent_actions_unavailable"));
     }
   }
 
-  async function refreshActions(silent = false, refreshHistory = true) {
+  async function refreshActions(silent = false, refreshHistory = true, share = false) {
     if (manualPlanningOnly) { setActions([]); return; }
-    if (refreshHistory) void refreshPublicationHistory(silent);
+    const revision = workspaceRevision.current;
+    if (refreshHistory) void refreshPublicationHistory(silent, share);
     if (!silent) {
       setActionsLoadState((current) =>
         current === "ready" ? current : "loading",
@@ -562,21 +639,10 @@ export function useAgentRuntimeData({
     }
 
     try {
-      const response = await fetch("/api/agent/actions", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = (await response
-        .json()
-        .catch(() => null)) as AgentActionsResponse | null;
-
-      if (!response.ok) {
-        throw new Error(payload?.error || i18nT("agent_actions_unavailable"));
-      }
-
-      const loadedActions = Array.isArray(payload?.actions)
-        ? payload.actions
-        : [];
+      const payload = await readAgentResource<AgentActionsResponse>("/api/agent/actions", share);
+      if (!payload || revision !== workspaceRevision.current) return;
+      if (!Array.isArray(payload.actions)) throw new Error(i18nT("agent_actions_unavailable"));
+      const loadedActions = payload.actions;
       const nextActions = standardMode
         ? filterStandardAgentItems(loadedActions)
         : loadedActions;
@@ -589,6 +655,7 @@ export function useAgentRuntimeData({
         tableMissing: nextTableMissing,
       });
     } catch {
+      if (revision !== workspaceRevision.current) return;
       setActionsLoadState((current) =>
         current === "ready" ? current : "error",
       );
@@ -602,27 +669,14 @@ export function useAgentRuntimeData({
     }
   }
 
-  async function refreshScheduledActions(silent = false) {
+  async function refreshScheduledActions(silent = false, share = false) {
     const accountScope = getActiveBrowserUserId();
+    const revision = workspaceRevision.current;
     try {
-      const response = await fetch("/api/agent/scheduled-actions", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = (await response
-        .json()
-        .catch(() => null)) as ScheduledActionsResponse | null;
-
-      if (!response.ok) {
-        throw new Error(
-          payload?.error || i18nT("scheduled_actions_unavailable"),
-        );
-      }
-
-      const loadedScheduledActions = Array.isArray(payload?.scheduledActions)
-        ? payload.scheduledActions
-        : [];
-      if (accountScope !== getActiveBrowserUserId()) return false;
+      const payload = await readAgentResource<ScheduledActionsResponse>("/api/agent/scheduled-actions", share);
+      if (!payload || revision !== workspaceRevision.current || accountScope !== getActiveBrowserUserId()) return false;
+      if (!Array.isArray(payload.scheduledActions)) throw new Error(i18nT("scheduled_actions_unavailable"));
+      const loadedScheduledActions = payload.scheduledActions;
       const nextScheduledActions = manualPlanningOnly ? filterManualBoosterPublicationSchedules(loadedScheduledActions) : standardMode
         ? filterStandardAgentItems(loadedScheduledActions)
         : loadedScheduledActions;
@@ -636,6 +690,7 @@ export function useAgentRuntimeData({
       });
       return true;
     } catch {
+      if (revision !== workspaceRevision.current || accountScope !== getActiveBrowserUserId()) return false;
       if (manualPlanningOnly) setActionsLoadState("error");
       if (!silent) {
         showNotice(i18nT("scheduled_actions_unavailable"));
@@ -656,11 +711,13 @@ export function useAgentRuntimeData({
       ].map(async path => { const response = await fetch(path, { cache: "no-store" }); if (!response.ok) throw new Error("Assistant refresh unavailable"); return response.json(); }));
       if (!canApply() || accountId !== getActiveBrowserUserId() || revision !== settingsRevisionRef.current) return false;
       const [settingsPayload, actionsPayload, scheduledPayload, historyPayload] = payloads;
-      if (!settingsPayload?.settings || !Array.isArray(actionsPayload?.actions) || !Array.isArray(scheduledPayload?.scheduledActions) || !Array.isArray(historyPayload?.historyPublications)) return false;
+      if (!settingsPayload?.settings?.automations || !Array.isArray(actionsPayload?.actions) || !Array.isArray(scheduledPayload?.scheduledActions) || !Array.isArray(historyPayload?.historyPublications)) return false;
       const sanitized = sanitizeInrAgentSettings(filterMetaPilotPayload(settingsPayload.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       const settings = standardMode ? restrictInrAgentSettingsForStandard(sanitized) : sanitized;
       const nextActions = standardMode ? filterStandardAgentItems(actionsPayload.actions) : actionsPayload.actions;
       const nextScheduled = standardMode ? filterStandardAgentItems(scheduledPayload.scheduledActions) : scheduledPayload.scheduledActions;
+      settingsRevisionRef.current += 1;
+      setLoadedSettings(settingsAccess(activeAccountId, settingsPayload));
       setAgentSettings(settings); setConfigs(settingsToConfigs(settings));
       setActions(filterMetaPilotItems(nextActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       setScheduledActions(filterMetaPilotItems(nextScheduled, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
@@ -671,16 +728,21 @@ export function useAgentRuntimeData({
     } catch { return false; }
   }
 
+  function refreshPlanning() {
+    void refreshActions(true, true, true);
+    void refreshScheduledActions(true, true);
+  }
   const onInitialRuntimeLoad = useEffectEvent(() => {
-    void refreshActions();
-    void refreshScheduledActions(true);
+    void refreshActions(false, true, true);
+    void refreshScheduledActions(true, true);
   });
   const onEditorialPreparationPoll = useEffectEvent(() => {
-    void refreshActions(true, false);
+    void refreshActions(true, false, true);
   });
   useEffect(() => {
     onInitialRuntimeLoad();
-  }, []);
+    return () => { workspaceRevision.current += 1; };
+  }, [activeAccountId, manualPlanningOnly]);
 
   useEffect(() => {
     const hasEditorialPreparation = actions.some((action) => {
@@ -704,21 +766,27 @@ export function useAgentRuntimeData({
   const visibleSettings = useMemo(() => filterMetaPilotPayload(agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
   const visibleConfigs = useMemo(() => filterMetaPilotPayload(configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
+  const browserAccountId = getActiveBrowserUserId();
+  const currentAccount = snapshotAccountId === activeAccountId && (!activeAccountId || !browserAccountId || browserAccountId === activeAccountId);
+  const settingsReady = currentAccount && loadedSettings && loadedSettings.accountId === activeAccountId;
   return {
-    agentSettings: visibleSettings,
+    agentSettings: currentAccount ? visibleSettings : deterministicInitialSettings,
+    hasCachedSettings: Boolean(browserAccountId && currentAccount && cachedSettingsAccount === activeAccountId && !manualPlanningOnly),
+    retrySettings,
+    checkOpeningCredits,
+    initialManualCredits: settingsReady && loadState === "ready" ? loadedSettings.credits : null,
     snapchatAccess,
-    serverPublicationOptionAccess: publicationAccess && publicationAccess.accountId === activeAccountId
-      && (getActiveBrowserUserId() || activeAccountId) === activeAccountId ? publicationAccess.access : null,
+    serverPublicationOptionAccess: settingsReady ? loadedSettings.access : null,
     setAgentSettings,
-    configs: visibleConfigs,
+    configs: currentAccount ? visibleConfigs : settingsToConfigs(deterministicInitialSettings),
     setConfigs: updateConfigs,
     settingsRevisionRef,
-    agentConnectedChannels,
-    connectedChannelsAccountId,
+    agentConnectedChannels: currentAccount ? agentConnectedChannels : null,
+    connectedChannelsAccountId: currentAccount ? connectedChannelsAccountId : null,
     setAgentConnectedChannels,
     connectedChannelsLoadState,
     setConnectedChannelsLoadState,
-    loadState,
+    loadState: !manualPlanningOnly && loadState === "ready" && !settingsReady ? "loading" : loadState,
     setLoadState,
     saveState,
     setSaveState,
@@ -726,17 +794,18 @@ export function useAgentRuntimeData({
     setTableMissing,
     notice,
     setNotice,
-    actions: visibleActions,
-    setActions,
-    historyPublications: visibleHistory,
+    actions: currentAccount ? visibleActions : [],
+    setActions: updateActions,
+    historyPublications: currentAccount ? visibleHistory : [],
     refreshPublicationHistory,
-    scheduledActions: visibleScheduledActions,
-    setScheduledActions,
+    scheduledActions: currentAccount ? visibleScheduledActions : [],
+    setScheduledActions: updateScheduledActions,
     scheduledActionsTableMissing,
     setScheduledActionsTableMissing,
     actionsLoadState,
     setActionsLoadState,
     refreshActions,
+    refreshPlanning,
     refreshScheduledActions,
     refreshAssistantData,
     showNotice,

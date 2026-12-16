@@ -32,6 +32,45 @@ test("each specialist exposes one guarded instant action beside its settings", (
   assert.match(header, /onClick=\{props\.onSettings\}/);
 });
 
+test("the lightning action accepts an early click once and waits for verified credits on the same account", async () => {
+  const source = controller.slice(controller.indexOf("async function runAutomationNow"), controller.indexOf("function testAutomationNow"));
+  const flow = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  for (const result of ["allowed", "denied", "unavailable", "switched"]) {
+    const busy: Array<string | null> = [];
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let reads = 0, requests = 0, account = "original";
+    const noop = () => {};
+    const scope = {
+      runningNow: { current: false }, testNowKey: null, prepareActionState: "idle", saveState: "idle",
+      setTestNowKey: (value: string | null) => busy.push(value), getActiveBrowserUserId: () => account,
+      checkManualPublishCredits: async () => {
+        reads++;
+        await pending;
+        if (result === "unavailable") throw new Error("offline");
+        return result !== "denied";
+      },
+      preparePublishAction: async () => { requests++; return true; },
+      selectedPreparedActionId: null, setSelectedKey: noop, setSelectedPreparedActionId: noop,
+      setInstantPublicationPreparing: noop, setPrepareProgress: noop, prepareProgressLabel: noop,
+      INSTANT_PUBLICATION_PREPARATION_ID: "instant", setSettingsKey: noop, i18nT: noop, showNotice: noop,
+      window: { setInterval: () => 1, clearInterval: noop }, wait: noop,
+    };
+    const run = new Function(...Object.keys(scope), `${flow}; return runAutomationNow`)(...Object.values(scope));
+    const first = run("publish");
+    await run("publish");
+    assert.deepEqual(busy, ["publish"]);
+    assert.equal(reads, 1);
+    assert.equal(requests, 0);
+    if (result === "switched") account = "other";
+    release();
+    await first;
+    assert.equal(requests, result === "allowed" ? 1 : 0);
+    assert.deepEqual(busy, ["publish", null]);
+    assert.equal(scope.runningNow.current, false);
+  }
+});
+
 test("les modales de réglages n'exécutent plus Publier ou les campagnes, mais Stats reste inchangé", () => {
   const modalStart = client.indexOf("{settingsAutomation && settingsConfig && (");
   const modalEnd = client.indexOf("{prepareNowConfirm && (", modalStart);

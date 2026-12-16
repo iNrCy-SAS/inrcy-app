@@ -121,10 +121,6 @@ export async function GET(request: Request) {
   if (errorResponse) return errorResponse;
   const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
   if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
-  const edition = await getDashboardEditionForAuthUser(authUserId);
-  const standardMode = edition === "standard";
-  const basicMode = edition === "basic";
-
   const url = new URL(request.url);
   const rawRequestId = url.searchParams.get("requestId");
   const requestId = sanitizeScheduleRequestId(rawRequestId);
@@ -136,6 +132,7 @@ export async function GET(request: Request) {
   }
 
   if (requestId) {
+    const edition = await getDashboardEditionForAuthUser(authUserId);
     const exact = await supabaseAdmin
       .from("inr_agent_scheduled_actions")
       .select(SCHEDULED_ACTION_SELECT)
@@ -160,7 +157,7 @@ export async function GET(request: Request) {
         },
       );
     }
-    if (basicMode ? !isManualBoosterPublicationSchedule(exact.data) : standardMode && !isStandardAgentActionDescriptor(exact.data)) {
+    if (edition === "basic" ? !isManualBoosterPublicationSchedule(exact.data) : edition === "standard" && !isStandardAgentActionDescriptor(exact.data)) {
       return premiumRequiredApiResponse();
     }
     return NextResponse.json(
@@ -174,13 +171,28 @@ export async function GET(request: Request) {
     );
   }
 
-  const { data, error } = await supabaseAdmin
+  const planningFrom = agentPublicationHistoryWindow().from;
+  const readPlanningPage = (offset: number) => supabaseAdmin
     .from("inr_agent_scheduled_actions")
     .select(SCHEDULED_ACTION_SELECT)
     .eq("user_id", activeUserId)
     .in("status", VISIBLE_SCHEDULED_STATUSES)
-    .order("updated_at", { ascending: false })
-    .limit(150);
+    .gte("scheduled_at", planningFrom)
+    .order("scheduled_at", { ascending: true })
+    .range(offset, offset + 499);
+  const [edition, { data, error }, firstPlanningPage] = await Promise.all([
+    getDashboardEditionForAuthUser(authUserId),
+    supabaseAdmin
+      .from("inr_agent_scheduled_actions")
+      .select(SCHEDULED_ACTION_SELECT)
+      .eq("user_id", activeUserId)
+      .in("status", VISIBLE_SCHEDULED_STATUSES)
+      .order("updated_at", { ascending: false })
+      .limit(150),
+    readPlanningPage(0),
+  ]);
+  const standardMode = edition === "standard";
+  const basicMode = edition === "basic";
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -193,16 +205,8 @@ export async function GET(request: Request) {
 
   // A recency cap must not hide dated publications from the planning.
   const planningRows: NonNullable<typeof data> = [];
-  const planningFrom = agentPublicationHistoryWindow().from;
   for (let offset = 0; ; offset += 500) {
-    const page = await supabaseAdmin
-      .from("inr_agent_scheduled_actions")
-      .select(SCHEDULED_ACTION_SELECT)
-      .eq("user_id", activeUserId)
-      .in("status", VISIBLE_SCHEDULED_STATUSES)
-      .gte("scheduled_at", planningFrom)
-      .order("scheduled_at", { ascending: true })
-      .range(offset, offset + 499);
+    const page = offset === 0 ? firstPlanningPage : await readPlanningPage(offset);
     if (page.error) {
       console.warn("[inr-agent-scheduled-actions] planning read failed", page.error);
       return NextResponse.json({ error: "Lecture du planning programmé impossible" }, { status: 500 });

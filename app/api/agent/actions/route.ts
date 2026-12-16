@@ -1148,15 +1148,25 @@ async function saveCampaignActionAsInrSendDraft(args: {
 export async function GET() {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
-  const standardMode =
-    (await getDashboardEditionForAuthUser(authUserId)) === "standard";
-
-  const { data, error } = await supabaseAdmin
+  const planningFrom = agentPublicationHistoryWindow().from;
+  const readPlanningPage = (offset: number) => supabaseAdmin
     .from("inr_agent_actions")
     .select(ACTION_SELECT)
     .eq("user_id", activeUserId)
-    .order("created_at", { ascending: false })
-    .limit(120);
+    .gte("scheduled_for", planningFrom)
+    .order("scheduled_for", { ascending: true })
+    .range(offset, offset + 499);
+  const [edition, { data, error }, firstPlanningPage] = await Promise.all([
+    getDashboardEditionForAuthUser(authUserId),
+    supabaseAdmin
+      .from("inr_agent_actions")
+      .select(ACTION_SELECT)
+      .eq("user_id", activeUserId)
+      .order("created_at", { ascending: false })
+      .limit(120),
+    readPlanningPage(0),
+  ]);
+  const standardMode = edition === "standard";
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -1175,15 +1185,8 @@ export async function GET() {
 
   // Keep every dated planning action, even when more than 120 newer drafts exist.
   const planningRows: NonNullable<typeof data> = [];
-  const planningFrom = agentPublicationHistoryWindow().from;
   for (let offset = 0; ; offset += 500) {
-    const page = await supabaseAdmin
-      .from("inr_agent_actions")
-      .select(ACTION_SELECT)
-      .eq("user_id", activeUserId)
-      .gte("scheduled_for", planningFrom)
-      .order("scheduled_for", { ascending: true })
-      .range(offset, offset + 499);
+    const page = offset === 0 ? firstPlanningPage : await readPlanningPage(offset);
     if (page.error) {
       console.warn("[inr-agent-actions] planning read failed", page.error);
       return NextResponse.json({ error: "Lecture du planning iNr'Agent impossible" }, { status: 500 });
