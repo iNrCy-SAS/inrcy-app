@@ -41,7 +41,9 @@ test("les idées Publier ont leur raccourci et leur espace distincts des réglag
   assert.match(header, /onClick=\{props\.onIdeas\}/);
   assert.match(header, /💡/);
   assert.match(client, /onIdeas=\{\(\) =>/);
-  assert.match(client, /setSettingsKey\(null\);\s*setPublicationIdeasDraft\(configs\.publish\.publicationIdeas\);\s*setPublicationIdeasOpen\(true\)/);
+  assert.match(client, /setSettingsKey\(null\);\s*setPublicationIdeasDraft\(null\);\s*setPublicationIdeasOpen\(true\)/);
+  assert.match(client, /const publicationIdeasDraft = editedIdeas \?\? configs\.publish\.publicationIdeas;/,
+    "les idées suivent le chargement du compte jusqu’à la première saisie, même si le pro vide la liste");
   assert.match(client, /publicationIdeasOpen \? styles\.publicationIdeasWorkspace : ""/);
   assert.match(client, /display: publicationIdeasOpen \? "none" : undefined/);
   assert.match(client, /\{publicationIdeasOpen \? \(\s*<AgentPublicationIdeasEditor/);

@@ -49,6 +49,7 @@ const baseContext = {
   selectedChannelByAutomation: {}, tiktokSessionCheckState: "idle", publicationRestoreState: "idle",
   tiktokSessionCheckInFlightRef: { current: false }, selectedAvailableChannels: ["siteWeb", "instagram", "tiktok"],
   selectedConfigChannels: ["siteWeb", "instagram", "tiktok"], loadState: "ready",
+  connectedChannelsLoadState: "ready", hasCachedSettings: false,
   asRecord: (value: unknown) => typeof value === "object" && value !== null ? value : null,
   useMemo: (calculate: () => unknown) => calculate(), i18nT: (key: string) => catalog[key],
   setPublishMediaActiveIndex() {},
