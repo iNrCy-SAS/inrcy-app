@@ -95,7 +95,10 @@ test("la roulette affiche la progression estimée sans annoncer 100 % avant la r
   };
   visit(ast);
   assert.ok(status, "the shared workspace status must include the actual working progression");
-  const readStatus = new Function("isInstantPublicationPreview", "loadState", "agentWorking", "agentWorkingLabel", "prepareProgress", "showEditorialCronWait", "workspace", "i18nT", `return (${status.getText(ast)});`);
+  const readStatus = new Function("isInstantPublicationPreview", "loadState", "agentWorking", "agentWorkingLabel", "prepareProgress", "showEditorialCronWait", "workspace", "i18nT", "testNowKey", "instantPublicationPreparing", "hasCachedSettings",
+    `const isPublishView = workspace === "publications"; return (${status.getText(ast)});`);
+  assert.equal(readStatus(false, "loading", false, "", null, false, "publications", (key: string) => key, "publish", false, true), "manual_credits_checking");
+  assert.equal(readStatus(false, "loading", false, "", null, false, "publications", (key: string) => key, null, false, true), undefined);
   for (const workspace of ["publications", "campaigns", "stats"]) {
     assert.equal(readStatus(false, "ready", true, "Préparation", { percent: 37 }, false, workspace, (key: string) => key), "Préparation · 37%");
     assert.equal(readStatus(false, "ready", true, "Préparation", null, false, workspace, (key: string) => key), "Préparation");

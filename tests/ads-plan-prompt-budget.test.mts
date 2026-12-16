@@ -189,7 +189,14 @@ async function routeRuntime(options: { language?: string; impossibleCore?: boole
   const source = readFileSync(new URL("../app/api/ads/plan/route.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const log = (label: string, detail: Record<string, unknown>) => logs.push({ label, detail });
-  new Function("module", "exports", "require", "console", compiled)(loaded, loaded.exports, (specifier: string) => { assert.ok(modules.has(specifier), specifier); return modules.get(specifier); }, { info: log, warn: log, error: log });
+  // The recorded brief targets 1–15 December 2026. Anchor only this route's
+  // clock before the campaign, retaining elapsed time and the real 90-day guard.
+  const offset = Date.parse("2026-11-24T10:00:00Z") - Date.now();
+  class CampaignDate extends Date {
+    static now() { return Date.now() + offset; }
+    constructor(value: number | string = CampaignDate.now()) { super(value); }
+  }
+  new Function("module", "exports", "require", "console", "Date", compiled)(loaded, loaded.exports, (specifier: string) => { assert.ok(modules.has(specifier), specifier); return modules.get(specifier); }, { info: log, warn: log, error: log }, CampaignDate);
   const post = () => loaded.exports.POST(new Request("https://inrcy.example/api/ads/plan", { method: "POST", body: JSON.stringify({ provider: "meta", analysisMode: "goal", analysisObjective: protectedContext.professionalIntent, destinationUrl: protectedContext.preferredDestinationUrl }) }));
   return { post, requests, logs, reservations: () => reservations };
 }

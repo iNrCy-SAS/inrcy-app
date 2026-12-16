@@ -71,6 +71,7 @@ export type EditorialPlanQuotaImpact = {
   quotaSufficient: boolean;
   quotaAvailable: boolean;
   protectedUntil: string | null;
+  canDefer?: boolean;
   horizonDays: 7 | 15 | 30;
 };
 

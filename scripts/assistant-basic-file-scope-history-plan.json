@@ -362,7 +362,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:b0a1c4ab3cff6692:1": {
+      "app/dashboard/agent/AgentClient.tsx#button:efbbc76af7829ba7:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -681,6 +681,13 @@
           "lib/inrAgentAdminOptionsServer.ts",
           "lib/roles.ts",
           "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#button:5594d7385305ff5b:1": {
+        "reason": "Réessayer relit les réglages des automatisations ou les idées. Ces deux fenêtres sont absentes du planning manuel Basique.",
+        "gateAnchor": "!props.manualPlanningOnly",
+        "gateFiles": [
+          "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       }
     }
@@ -1117,7 +1124,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:efadd5ea98c489ce:1": {
+      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:8dd98a63336653a9:1": {
         "reason": "Idées, préparation automatique, réglages/activation Agent et campagnes absents du header du planning manuel Basic.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -1131,14 +1138,14 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:09a851fe428267fc:1": {
+      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:804327c61ed3860b:1": {
         "reason": "Idées, préparation automatique, réglages/activation Agent et campagnes absents du header du planning manuel Basic.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:eb93fbcfba1ad4df:1": {
+      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx#button:b6823bccb180ff66:1": {
         "reason": "Idées, préparation automatique, réglages/activation Agent et campagnes absents du header du planning manuel Basic.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [

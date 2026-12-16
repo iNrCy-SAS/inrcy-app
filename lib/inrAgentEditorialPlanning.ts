@@ -23,7 +23,7 @@ import {
   normalizeInrAgentPublicationMediaRotation,
 } from "./inrAgentEditorialMediaPolicy.ts";
 import type { InrAgentEditorialFocus } from "@/lib/inrAgentEditorialVariation";
-import { inrAgentPublicationMediaMixSignature, type InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
+import { inrAgentPublicationMediaMixSignature, isInrAgentExistingMediaChoice, type InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_HORIZON_DAYS = 15;
 export const INR_AGENT_EDITORIAL_PLAN_VERSION = 1;
@@ -305,7 +305,13 @@ export function getInrAgentEditorialPlanSignatures(args: {
   const mediaRotation = normalizeInrAgentPublicationMediaRotation(
     asRecord(args.automation.metadata).publicationMediaRotation,
   );
+  // Only an explicit change stamps a revision. Reading the reference list itself
+  // here would invalidate paid generations for existing accounts on deployment.
+  const revision = asRecord(args.automation.metadata).editorialMediaReferencesRevision;
   return {
+    ...(typeof revision === "string" && /^[a-f0-9]{12,64}$/.test(revision)
+      ? { mediaReferencesRevision: revision }
+      : {}),
     scheduleSignature: signature([
       args.automation.enabled,
       frequency,
@@ -393,7 +399,7 @@ export function buildInrAgentEditorialPlan(args: {
   }
 
   const uniqueOccurrences = Array.from(new Set(occurrences)).sort();
-  const { scheduleSignature, criteriaSignature } =
+  const { scheduleSignature, criteriaSignature, mediaReferencesRevision } =
     getInrAgentEditorialPlanSignatures({
       automation,
       timezone,
@@ -431,7 +437,9 @@ export function buildInrAgentEditorialPlan(args: {
       ...media,
       channels,
       scheduleSignature,
-      criteriaSignature,
+      criteriaSignature: mediaReferencesRevision && !isInrAgentExistingMediaChoice(media.mediaChoice)
+        ? `${criteriaSignature}|references:${mediaReferencesRevision}`
+        : criteriaSignature,
     };
   });
 }

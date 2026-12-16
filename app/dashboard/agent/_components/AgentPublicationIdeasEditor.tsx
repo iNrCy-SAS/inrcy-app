@@ -28,7 +28,7 @@ type AgentPublicationIdeasEditorProps = {
   setPublicationIdeaVoiceIndex: Dispatch<SetStateAction<number | null>>;
   togglePublicationIdea: (idea: string, active: boolean) => Promise<void>;
   settingsPublicationIdeaFieldCount: number;
-  setPublicationIdeasDraft: Dispatch<SetStateAction<string[]>>;
+  setPublicationIdeasDraft: (ideas: string[]) => void;
 };
 
 /** Presentation only: persistence, voice state and ordering remain with the workspace. */

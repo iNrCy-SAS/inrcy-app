@@ -22,7 +22,10 @@ function declaration(name: string) {
   return `const ${result.getText(agent)};`;
 }
 let settingsOverlay: ts.JsxElement | undefined, planning: ts.JsxElement | undefined, validation: ts.JsxElement | undefined, legacyPlanning: ts.JsxElement | undefined, access: ts.VariableDeclaration | undefined;
+let impactOverlay: ts.JsxExpression | undefined, workspaceHeader: ts.JsxSelfClosingElement | undefined;
 const findUi = (node: ts.Node) => {
+  if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(agent) === "AgentWorkspaceHeader") workspaceHeader = node;
+  if (ts.isJsxExpression(node) && node.expression && ts.isBinaryExpression(node.expression) && node.expression.left.getText(agent) === "settingsPlanImpact") impactOverlay = node;
   if (ts.isJsxElement(node)) {
     const opening = node.openingElement.getText(agent);
     if (opening.includes("styles.settingsCanvasBackdrop")) settingsOverlay = node;
@@ -35,6 +38,11 @@ const findUi = (node: ts.Node) => {
 };
 findUi(agent); assert.ok(planning, "actual publication Planning section"); assert.ok(validation, "actual publication Validation section"); assert.ok(legacyPlanning); assert.ok(access);
 assert.ok(settingsOverlay, "actual publication settings modal including header, scroll area and footer");
+assert.ok(impactOverlay, "actual settings confirmation dialog");
+assert.ok(workspaceHeader, "actual settings button wiring");
+const headerProps = workspaceHeader.attributes.properties.filter(prop => ts.isJsxAttribute(prop) && [
+  "busy", "loadingAutomation", "settingsBusy", "onSettings", "onIdeas", "onPrepare", "prepareDisabled", "preparing",
+].includes(prop.name.getText(agent))).map(prop => prop.getText(agent)).join(" ");
 const workspaceClient = agent.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "AgentWorkspaceClient") as ts.FunctionDeclaration;
 const rescheduleFromCalendar = workspaceClient.body?.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "configPatchFromScheduledAt");
 assert.ok(rescheduleFromCalendar, "actual recurrence editor used by the calendar");
@@ -46,7 +54,7 @@ const findInactiveMode = (node: ts.Node) => {
 };
 findInactiveMode(api); assert.equal(inactiveMode, undefined, "the actual API preserves the selected validation mode before activation");
 const controller = ts.createSourceFile("controller.ts", read("app/dashboard/agent/_hooks/useAgentAutomationController.ts"), ts.ScriptTarget.Latest, true);
-const functions = ["updateConfig", "updateConfigFrequency", "updateConfigScheduleSlot", "updateConfigMonthScheduleSlot", "updateConfigMonthDay", "persistSettings", "saveSettings"].map(name => {
+const functions = ["updateConfig", "updateConfigFrequency", "updateConfigScheduleSlot", "updateConfigMonthScheduleSlot", "updateConfigMonthDay", "persistSettings", "saveSettings", "confirmEditorialPlanSettings"].map(name => {
   const node = controller.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
   if (node) return node.getText(controller);
   let found: ts.FunctionDeclaration | undefined;
@@ -60,13 +68,16 @@ const controls = compile(`export default function Controls(){
   const [saveState,setSaveState]=React.useState('idle');
   const pendingPlanConfigsRef=React.useRef(null),settingsAutomation={key:automationKey},settingsConfig=configs[automationKey];
   const settingsSavePendingRef=React.useRef(false),settingsRevisionRef=React.useRef(0);
-  const getActiveBrowserUserId=()=>"settings-fixture",loadState="ready";
-  const [open,setSettingsKey]=React.useState(true);
+  const getActiveBrowserUserId=()=>"settings-fixture",hasCachedSettings=window.adminSettings.hasCachedSettings;
+  const [loadState,setLoadState]=React.useState(window.adminSettings.loadState);
+  const retrySettings=()=>setLoadState("loading");
+  const [open,setSettingsKey]=React.useState(!window.adminSettings.workspace);
+  const [settingsPlanImpact,setSettingsPlanImpact]=React.useState(null);
   const i18nT=translate,runtimeT=i18nT,agentConnectedChannels=null;
   const AgentSchedulePopover=require('app/dashboard/agent/_components/AgentSchedulePopover.tsx').default;
   const AgentPremiumFrequencySelect=require('app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx').default;
   const {CalendarMetaIcon,ShieldLineIcon,SparkSettingsIcon,TextMetaIcon,ImageMetaIcon,SendPlaneIcon}=require('app/dashboard/agent/_components/AgentVisuals.tsx');
-  const setNotice=noOp,setTableMissing=noOp,setSettingsPlanImpact=noOp,writeCachedAgentViewSnapshot=noOp,refreshActions=async()=>{},showNotice=noOp;
+  const setNotice=noOp,setTableMissing=noOp,writeCachedAgentViewSnapshot=noOp,refreshActions=async()=>{},showNotice=noOp;
   const { useDashboardSubscriptionEdition } = require("app/dashboard/_components/DashboardEditionProvider.tsx");
   const { getInrAgentPublicationOptionAccess, isInrAgentHighPublicationFrequency } = require("lib/inrAgentAdminPublishPolicy.ts");
   const { apiToDay }=require("app/dashboard/agent/_lib/agent.config.ts");
@@ -76,6 +87,7 @@ const controls = compile(`export default function Controls(){
   ${functions}
   ${rescheduleFromCalendar.getText(agent)}
   React.useLayoutEffect(()=>{window.adminSettings.configs=configs;window.adminSettings.save=()=>persistSettings();window.adminSettings.saveState=saveState});
+  React.useLayoutEffect(()=>{window.adminSettings.setLoadState=setLoadState});
   React.useLayoutEffect(()=>{window.adminSettings.moveCalendarSlot=(target,source)=>configPatchFromScheduledAt(configs.publish,target,source)});
   const saveAutomationSettings = saveSettings;
   if (window.completeSettingsModal) {
@@ -87,32 +99,46 @@ const controls = compile(`export default function Controls(){
     const AgentPublicationMediaMix=require("app/dashboard/agent/_components/AgentPublicationMediaMix.tsx").default;
     const AgentSettingsMultiSelect=require("app/dashboard/agent/_components/AgentSettingsMultiSelect.tsx").default;
     const AgentMediaReferences=require("app/dashboard/agent/_components/AgentMediaReferences.tsx").default;
+    const AgentWorkspaceHeader=require("app/dashboard/agent/_components/AgentWorkspaceHeader.tsx").default;
+    const selected=settingsAutomation,exitScheduledEditSession=({onAfterExit})=>onAfterExit();
     const {isInrAgentAnimationProviderConsent}=require("lib/inrAgentMediaReferences.ts");
     const publish=automations.find(item=>item.key==="publish");
     const settingsAvailableThemes=publish.availableThemes,settingsAvailableChannels=publish.availableChannels,settingsDisplayedChannels=publish.availableChannels;
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
-    const publicationIdeasOpen=false,setPublicationIdeasOpen=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
+    const publicationIdeasOpen=false,setPublicationIdeasDraft=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
+    const setPublicationIdeasOpen=value=>{if(value)window.adminSettings.actions.push("ideas")};
+    const selectedAvailableChannels=publish.availableChannels,prepareActionState="idle",manualCredits={availability:null};
+    const testAutomationNow=key=>window.adminSettings.actions.push("prepare:"+key);
     const agentReferenceBusy=false,setAgentReferenceBusy=noOp;
     ${declaration("settingsPublicationMediaMix")}
     ${declaration("saveSettings")}
     ${declaration("settingsVideoEnabled")}
-    return open ? <main className={styles.agentPage+" "+styles.agentWorkspace} data-agent-workspace="publications">${settingsOverlay.getText(agent)}</main> : null;
+    return <main className={styles.agentPage+" "+styles.agentWorkspace} data-agent-workspace="publications">
+      {window.adminSettings.workspace && <AgentWorkspaceHeader workspace="publications" enabled={settingsConfig.enabled} ${headerProps} />}
+      {open && (${settingsOverlay.getText(agent)})}
+      ${impactOverlay.getText(agent)}
+    </main>;
   }
   return automationKey==='publish' ? (<>${planning.getText(agent)}${validation.getText(agent)}</>) : (${legacyPlanning.getText(agent)});
 }`);
 
 const sources: Record<string, string> = {}, links: Record<string, Record<string, string>> = {};
-const mocks = new Set(["react", "react/jsx-runtime", "react-dom", "next-intl", "@/lib/browserAccountCache", "@/lib/mediaGenerationReferenceClient", "@/lib/userFacingErrors"]);
-const moduleCss: string[] = [];
-function scopedStylesheet(id: string) {
+const mocks = new Set([
+  "react", "react/jsx-runtime", "react-dom", "next-intl", "@/lib/browserAccountCache", "@/lib/mediaGenerationReferenceClient", "@/lib/userFacingErrors",
+  "../../_components/HelpButton", "../../_components/DashboardAssistantTrigger", "../agent.module.css",
+]);
+const moduleCss: string[] = [], workspaceCss: string[] = [];
+function scopedStylesheet(id: string, styles = moduleCss) {
   const mapping: Record<string, string> = {}, prefix = id.split("/").pop()!.split(".")[0] + "_";
   const sheet = postcss.parse(read(id));
   sheet.walkRules(rule => {
     rule.selector = rule.selector.replace(/:global\(([^)]+)\)|\.([a-zA-Z_][\w-]*)/g, (_, global: string, local: string) => global || `.${mapping[local] = prefix + local}`);
   });
-  moduleCss.push(sheet.toString());
+  styles.push(sheet.toString());
   return mapping;
 }
+const shellStyles = scopedStylesheet("app/dashboard/dashboard.module.css", workspaceCss);
+const navStyles = scopedStylesheet("app/dashboard/_components/ResponsiveBottomNav.module.css", workspaceCss);
 const agentStyles = scopedStylesheet("app/dashboard/agent/agent.module.css");
 function addSource(base: string): string {
   const file = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(file => existsSync(file) && statSync(file).isFile());
@@ -120,7 +146,7 @@ function addSource(base: string): string {
   const local = relative(repo, file);
   assert.ok(!isAbsolute(local) && local !== ".." && !local.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`));
   const id = local.replaceAll("\\", "/"); if (sources[id]) return id;
-  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
+  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals|WorkspaceHeader)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
   sources[id] = id.endsWith(".css") ? `module.exports={__esModule:true,default:${JSON.stringify(scopedStylesheet(id))}};` : compile(readFileSync(file, "utf8")); links[id] = {};
   for (const match of sources[id].matchAll(/require\("([^"]+)"\)/g)) {
     const name = match[1]; if (mocks.has(name)) continue;
@@ -138,7 +164,7 @@ const defaultsId = addSource(resolve(repo, "lib/inrAgentSettings.ts"));
 const providerId = addSource(resolve(repo, "app/dashboard/_components/DashboardViewerAccessProvider.tsx"));
 const editionProviderId = addSource(resolve(repo, "app/dashboard/_components/DashboardEditionProvider.tsx"));
 addSource(resolve(repo, "lib/inrAgentAdminPublishPolicy.ts"));
-for (const name of ["AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentPublicationMediaMix", "AgentVisuals"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
+for (const name of ["AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentPublicationMediaMix", "AgentVisuals", "AgentWorkspaceHeader"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
 addSource(resolve(repo, "app/dashboard/agent/_lib/agent.utils.ts"));
 for (const [name, file] of [["react", "react.development.js"], ["react/jsx-runtime", "react-jsx-runtime.development.js"], ["react-dom", "react-dom.development.js"], ["react-dom/client", "react-dom-client.development.js"], ["scheduler", "scheduler.development.js"]]) {
   const pkg = name === "react/jsx-runtime" ? "react" : name === "react-dom/client" ? "react-dom" : name;
@@ -149,20 +175,25 @@ const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", 
 const catalog = (locale: string) => JSON.parse(read(`messages/${locale}/agent.json`)) as Record<string, string>;
 const t = (locale: string, key: string) => String(new IntlMessageFormat(catalog(locale)[key], locale).format());
 type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; publicationMediaMix?: InrAgentPublicationMediaMix; metadata: Record<string, unknown> }> };
-type Snapshot = { writes: Array<{ settings: SavedSettings }>; saved: SavedSettings; saveState: string };
-async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as Omit<InrAgentPublicationMediaMix, "librarySingle" | "libraryVideo"> | null } = {}) {
+type Snapshot = { writes: Array<{ settings: SavedSettings; confirmPublicationSettings?: boolean; editorialPlanApplyMode?: "next_cycle" | "now" }>; saved: SavedSettings; saveState: string };
+async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as Omit<InrAgentPublicationMediaMix, "librarySingle" | "libraryVideo"> | null,
+  workspace = false, loadState = "ready", hasCachedSettings = false, cycle = null as "active" | "first" | "cannot-defer" | null,
+} = {}) {
   const errors: string[] = [], network: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (complete && url.origin === "https://settings.test" && /^\/icons\/[\w.-]+\.(?:png|svg|jpg|webp)$/.test(url.pathname)) {
+    if (complete && url.origin === "https://settings.test" && (url.pathname === "/agent/agent-publications.webp" || /^\/icons\/[\w.-]+\.(?:png|svg|jpg|webp)$/.test(url.pathname))) {
       return route.fulfill({ path: join(repo, "public", url.pathname) });
     }
     network.push(url.href);
     return route.abort();
   });
-  await page.setContent('<!doctype html><html><head><base href="https://settings.test/"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>');
+  const root = '<div id="root"></div>';
+  const shell = `<div class="${shellStyles.shell} inrcy-dashboard-shell"><div class="${shellStyles.mobileViewport}">${root}</div><nav class="${navStyles.root}"><div class="${navStyles.bar}"></div></nav></div>`;
+  await page.setContent(`<!doctype html><html><head><base href="https://settings.test/"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${workspace ? shell : root}</body></html>`);
   if (complete) await page.addStyleTag({ content: readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace(/^@import[^;]*;/gm,"") });
+  if (workspace) await page.addStyleTag({ content: workspaceCss.join("\n") });
   await page.addStyleTag({ content: complete ? moduleCss.join("\n") : moduleCss.find(sheet => sheet.includes(".AgentSchedulePopover_")) || "" });
   await page.addScriptTag({ content: `
     const sources=${JSON.stringify(sources)},links=${JSON.stringify(links)},cache={},process={env:{NODE_ENV:'development'}},messages=${JSON.stringify(catalog(locale))},locale=${JSON.stringify(locale)},automationKey=${JSON.stringify(automationKey)},formats=new Map(),noOp=()=>{};
@@ -171,7 +202,9 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     let browserAccount=${JSON.stringify(browserAccount)},writes=[],key=0;
     function load(name,parent=''){
       if(name==='@/lib/browserAccountCache')return {getActiveBrowserUserId:()=>browserAccount};
-      if(name==="next-intl")return {useLocale:()=>locale,useTranslations:namespace=>namespace==="media"?translateMedia:translate};
+      if(name==="next-intl")return {useLocale:()=>locale,useTranslations:namespace=>namespace==="media"?translateMedia:namespace==="agent.workspaces"?key=>key.split(".").reduce((o,k)=>o[k],messages.workspaces):translate};
+      if(name==="../../_components/HelpButton" || name==="../../_components/DashboardAssistantTrigger")return ()=>null;
+      if(name==="../agent.module.css")return styles;
       if(name==="@/lib/mediaGenerationReferenceClient")return {};
       if(name==="@/lib/userFacingErrors")return {getLocalizedErrorMessage:(error,locale,fallback)=>error?.message || fallback};
       const id=links[parent]?.[name]||name;if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Unexpected settings fixture import '+name);
@@ -196,16 +229,26 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
       if(url!=='/api/agent/settings'||options.method!=='POST')throw Error('No publication/provider request is allowed');
       const body=JSON.parse(options.body);writes.push(body);
       if(window.adminSettings.deferSave)await new Promise(resolve=>{window.adminSettings.releaseSave=resolve});
+      const cycle=${JSON.stringify(cycle)};
+      if(cycle && body.confirmPublicationSettings && !body.editorialPlanApplyMode){
+        const first=cycle==="first";
+        return Response.json({code:"EDITORIAL_PLAN_CHANGE_CONFIRMATION_REQUIRED",impact:{
+          requiresConfirmation:true,canDefer:cycle!=="cannot-defer",protectedUntil:first?null:"2032-01-01T10:00:00.000Z",
+          affectedPublications:first?0:4,generatedPublications:first?0:7,requiredImages:7,requiredVideos:3,requiredVideoSeconds:24,horizonDays:30,
+          lostImages:first?0:4,lostVideos:first?0:1,quotaSufficient:true,quotaAvailable:true,availableImages:50,availableVideoSeconds:60,
+        }},{status:409});
+      }
       saved=sanitizeInrAgentSettings(structuredClone(body.settings));return Response.json({settings:structuredClone(saved)});
     };
-    window.adminSettings={serverPublicationOptionAccess:${JSON.stringify(serverAccess)},snapshot:()=>structuredClone({writes,saved,saveState:window.adminSettings.saveState}),switchBrowserAccount(id){browserAccount=id;window.dispatchEvent(new Event(load('lib/multicompte/constants.ts').ACTIVE_INRCY_ACCOUNT_EVENT))},remount(){key++;render()}};
+    window.adminSettings={...${JSON.stringify({ workspace, loadState, hasCachedSettings })},actions:[],serverPublicationOptionAccess:${JSON.stringify(serverAccess)},snapshot:()=>structuredClone({writes,saved,saveState:window.adminSettings.saveState}),switchBrowserAccount(id){browserAccount=id;window.dispatchEvent(new Event(load('lib/multicompte/constants.ts').ACTIVE_INRCY_ACCOUNT_EVENT))},remount(){key++;render()}};
     const module={exports:{}};new Function('require','module','exports','React','useDashboardViewerAccess','settingsToConfigs','configsToSettings','normalizeConfigScheduleSlots','normalizeConfigMonthScheduleSlots','dayOffsetLabel','normalizeConfigsForConnectedChannels','settingsOptions','hourOptions','weekDays','agentFrequencyLabel','agentValidationLabel','agentWeekdayLabel','inrAgentMonthlyDateCount','normalizeInrAgentMonthDays','normalizeInrAgentMonthScheduleSlots','sanitizeInrAgentSettings','translate','styles','noOp','fetch','automationKey','getSaved',${JSON.stringify(controls.replaceAll("structuredClone(saved)", "structuredClone(getSaved())").replaceAll("settingsToConfigs(saved)", "settingsToConfigs(getSaved())"))})(load,module,module.exports,React,useDashboardViewerAccess,settingsToConfigs,configsToSettings,normalizeConfigScheduleSlots,normalizeConfigMonthScheduleSlots,dayOffsetLabel,normalizeConfigsForConnectedChannels,settingsOptions,hourOptions,weekDays,agentFrequencyLabel,agentValidationLabel,agentWeekdayLabel,inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots,sanitizeInrAgentSettings,translate,styles,noOp,fetch,automationKey,()=>saved);
     const root=load('react-dom/client').createRoot(document.getElementById('root'));
     function render(){root.render(React.createElement(load(${JSON.stringify(editionProviderId)}).default,{edition:'premium',subscriptionEdition:${JSON.stringify(edition)}},React.createElement(provider.default,{viewerIsAdmin:${JSON.stringify(admin)},viewerMetaPilotEnabled:true,actorUserId:'actor-admin',activeAccountId:'account-admin'},React.createElement(module.exports.default,{key}))))}render();
   ` });
   page.setDefaultTimeout(5_000);
   const fieldName = { name: new RegExp(`^${t(locale, "frequence_bafbfba7")}`) };
-  await page.getByRole("combobox", fieldName).or(page.getByRole("button", fieldName)).waitFor().catch(error => { throw errors.length ? new Error(errors.join(", ")) : error; });
+  const initialControl = workspace ? page.locator("[data-agent-workspace-header]") : page.getByRole("combobox", fieldName).or(page.getByRole("button", fieldName));
+  await initialControl.waitFor().catch(error => { throw errors.length ? new Error(errors.join(", ")) : error; });
   assert.deepEqual(errors, []); return { errors, network };
 }
 const snapshot = (page: Page) => page.evaluate("window.adminSettings.snapshot()") as Promise<Snapshot>;
@@ -469,8 +512,8 @@ test("pending settings persistence disables the complete form and cannot submit 
   } finally { await browser.close(); }
 });
 
-async function expectHitTarget(target: Locator, minimumHeight = 0) {
-  await target.scrollIntoViewIfNeeded();
+async function expectHitTarget(target: Locator, minimumHeight = 0, scroll = true) {
+  if (scroll) await target.scrollIntoViewIfNeeded();
   const result = await target.evaluate((element, minimum) => {
     const box = element.getBoundingClientRect(), center = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     return {
@@ -481,6 +524,124 @@ async function expectHitTarget(target: Locator, minimumHeight = 0) {
   }, minimumHeight);
   assert.ok(result.visible && result.hit && result.tappable, `${target}: ${JSON.stringify(result)}`);
 }
+
+test("ideas, generation and settings take clicks during loading without allowing premature edits or saves", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+    const { errors, network } = await mount(page, { complete: true, workspace: true, edition: "premium", loadState: "loading", hasCachedSettings: true });
+    const ideas = page.getByRole("button", { name: "Idées", exact: true });
+    const generate = page.getByRole("button", { name: "Générer", exact: true });
+    const open = page.getByRole("button", { name: "Réglages", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+    const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+    const save = dialog.getByRole("button", { name: "Enregistrer les réglages" });
+    await expect(page.getByRole("button", { name: "Activer l’automatisation" })).toBeDisabled();
+    await expect(ideas).toBeEnabled();
+    await ideas.click();
+    await expect(generate).toBeEnabled();
+    await generate.click();
+    assert.deepEqual(await page.evaluate("window.adminSettings.actions"), ["ideas", "prepare:publish"]);
+    await expect(open).toBeEnabled();
+    await open.click();
+    await expect(frequency).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await dialog.getByRole("button", { name: "Fermer", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await open.click();
+    await page.evaluate("window.adminSettings.setLoadState('ready')");
+    await expect(frequency).toBeEnabled();
+    await expect(save).toBeEnabled();
+    assert.deepEqual((await snapshot(page)).writes, []);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    const { writes } = await snapshot(page);
+    assert.equal(writes.length, 1);
+    assert.notEqual(writes[0].confirmPublicationSettings, true, "unchanged settings need no cycle confirmation");
+    assert.deepEqual({ errors, network }, { errors: [], network: [] });
+  } finally { await browser.close(); }
+});
+
+test("a failed settings load without a cached copy offers a retry before editing", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+    const { errors, network } = await mount(page, { complete: true, workspace: true, edition: "premium", loadState: "error" });
+    await page.getByRole("button", { name: "Réglages", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+    const retry = dialog.getByRole("button", { name: t("fr-FR", "settings_retry") });
+    const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+    await expectHitTarget(retry);
+    await expect(frequency).toHaveCount(0);
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expect(dialog.getByRole("status")).toHaveText(t("fr-FR", "synchronisation_60a2d2da"));
+    await expect(frequency).toHaveCount(0);
+    await page.evaluate("window.adminSettings.setLoadState('ready')");
+    await expect(frequency).toBeEnabled();
+    assert.deepEqual((await snapshot(page)).writes, []);
+    assert.deepEqual({ errors, network }, { errors: [], network: [] });
+  } finally { await browser.close(); }
+});
+
+test("a settings 409 keeps the draft on cancel and resubmits exactly the selected cycle above the dashboard dock", async context => {
+  const browser = await chromium.launch();
+  try {
+    for (const [width, height, cycle, mode] of [
+      [1440, 800, "active", "next_cycle"], [375, 667, "active", "now"],
+      [844, 390, "first", "next_cycle"], [320, 568, "cannot-defer", "now"],
+    ] as const) {
+      await context.test(`${width} × ${height} — ${cycle} — ${mode}`, async () => {
+        const page = await browser.newPage({ viewport: { width, height } });
+        try {
+          const { errors, network } = await mount(page, { complete: true, workspace: true, edition: "premium", enabled: true, cycle });
+          await page.getByRole("button", { name: "Réglages", exact: true }).click();
+          const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+          const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+          const save = dialog.getByRole("button", { name: "Enregistrer les réglages" });
+          const impact = page.getByRole("dialog", { name: t("fr-FR", "choisir_quand_appliquer_les_nouveaux_reglages_7448000b") });
+          const next = impact.getByRole("button", { name: t("fr-FR", "appliquer_au_prochain_cycle_4bf28644") });
+          const now = impact.getByRole("button", { name: t("fr-FR", "appliquer_maintenant_e43ceda4") });
+          const cancel = impact.getByRole("button", { name: "Annuler" });
+          await frequency.selectOption({ label: t("fr-FR", "agent_admin_publish_daily") });
+          const edited = await frequency.inputValue();
+          await save.click();
+          await expect(impact).toBeVisible();
+          assert.ok(await impact.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "no horizontal overflow");
+          for (const action of [next, now, cancel]) await expectHitTarget(action, 44, false);
+          if (width <= 1100) {
+            const dock = await page.locator(`.${navStyles.bar}`).boundingBox(), buttons = await impact.locator(`.${agentStyles.settingsImpactActions}`).boundingBox();
+            assert.ok(dock && buttons && buttons.y + buttons.height <= dock.y + 1, "all controls fit above the bottom navigation");
+          }
+          if (cycle === "first") await expect(impact).toContainText(t("fr-FR", "settings_impact_no_current"));
+          if (cycle === "cannot-defer") {
+            await expect(impact).toContainText(t("fr-FR", "settings_defer_unavailable"));
+            await expect(next).toBeDisabled();
+          } else await expect(next).toBeEnabled();
+          await cancel.click();
+          await expect(impact).toHaveCount(0);
+          await expect(frequency).toHaveValue(edited);
+          const cancelled = await snapshot(page);
+          assert.equal(cancelled.saved.automations.publish.frequency, "weekly");
+          assert.equal(cancelled.writes.length, 1);
+          assert.equal(cancelled.writes[0].confirmPublicationSettings, true);
+          assert.equal(cancelled.writes[0].editorialPlanApplyMode, undefined);
+          await save.click();
+          await (mode === "now" ? now : next).click();
+          await expect(impact).toHaveCount(0);
+          await expect(dialog).toHaveCount(0);
+          const { writes, saved, saveState } = await snapshot(page);
+          assert.equal(saveState, "saved");
+          assert.deepEqual(writes.map(write => write.editorialPlanApplyMode), [undefined, undefined, mode]);
+          assert.equal(writes[2].confirmPublicationSettings, true);
+          assert.deepEqual(writes[2].settings, writes[1].settings, "the confirmation keeps the exact submitted draft");
+          assert.equal(saved.automations.publish.frequency, "daily");
+          assert.deepEqual({ errors, network }, { errors: [], network: [] });
+        } finally { await page.close(); }
+      });
+    }
+  } finally { await browser.close(); }
+});
 
 test("complete publication settings modal keeps its cards, text, popup selections and footer usable at phone, tablet and desktop sizes", async context => {
   const browser = await chromium.launch({ headless: true });

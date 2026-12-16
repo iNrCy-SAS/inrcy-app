@@ -66,7 +66,11 @@ function runEffect(path: string, marker: string, dependencies: Dict) {
   assert.ok(found, `Missing effect: ${marker}`);
   const events: string[] = [];
   function collectEvents(node: ts.Node) {
-    if (ts.isFunctionDeclaration(node) && node.name?.text === "visibleConnectedChannels") events.push(node.getText(source));
+    if (ts.isFunctionDeclaration(node) && (node.name?.text === "visibleConnectedChannels" ||
+      node.name?.text === "readAgentResource")) events.push(node.getText(source));
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === "pendingAgentReads") {
+      events.push(`const ${node.getText(source)};`);
+    }
     if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer)
       && node.initializer.expression.getText(source) === "useEffectEvent"
       && found!.getText(source).includes(node.name.getText(source))) {

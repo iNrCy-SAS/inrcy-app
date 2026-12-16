@@ -21,7 +21,7 @@ export type CampaignScheduleModalProps = {
   initialScheduledAt?: string | null;
   showSummary?: boolean;
   onClose: () => void;
-  onConfirm: (scheduledAt: string) => void | Promise<void>;
+  onConfirm: (scheduledAt: string) => void | Promise<void | false>;
   onSuccess?: () => void | Promise<void>;
 };
 
@@ -144,7 +144,8 @@ export default function CampaignScheduleModal({
     setLocalError("");
     setSubmitting(true);
     try {
-      await onConfirm(scheduledAt);
+      // A schedule can require a second choice before anything has been saved.
+      if (await onConfirm(scheduledAt) === false) return;
       setDoneMessage(successMessage);
       window.setTimeout(() => {
         void onSuccess?.();

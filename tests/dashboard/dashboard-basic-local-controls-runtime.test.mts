@@ -175,7 +175,8 @@ function nativeSourceCallback(file: string, name: string, scope: Row): unknown {
   return new Function(...Object.keys(scope), code + "\nreturn nativeCallback;")(...Object.values(scope));
 }
 function nativePlanningOpen(scope: Row): (target: "calendar" | "help", guard?: () => boolean) => Promise<void> {
-  return nativeSourceCallback("app/dashboard/agent/AgentClient.tsx", "requestPlanningWorkspace", scope) as (target: "calendar" | "help", guard?: () => boolean) => Promise<void>;
+  const refreshPlanning = nativeSourceCallback("app/dashboard/agent/_hooks/useAgentRuntimeData.ts", "refreshPlanning", scope);
+  return nativeSourceCallback("app/dashboard/agent/AgentClient.tsx", "requestPlanningWorkspace", { ...scope, refreshPlanning }) as (target: "calendar" | "help", guard?: () => boolean) => Promise<void>;
 }
 
 test("Basic Send editor controls require visible buttons real native commits and reject a late Studio handoff", async t => {
@@ -247,7 +248,8 @@ test("Basic Planning header uses its real native exit decision and commits only 
   const open = nativePlanningOpen({
     exitScheduledEditSession(options: { canContinue: () => boolean; onAfterExit: () => void; onDecision: () => void }) { decide = () => { if (options.canContinue()) options.onAfterExit(); options.onDecision(); }; },
     setHelpOpen: (value: boolean) => { state.helpOpen = value; }, setScheduleOpen: (value: boolean) => { state.calendarOpen = value; },
-    refreshActions: async () => { reads++; }, refreshScheduledActions: async () => { reads++; },
+    refreshActions: (...options: boolean[]) => { assert.deepEqual(options, [true, true, true]); reads++; },
+    refreshScheduledActions: (...options: boolean[]) => { assert.deepEqual(options, [true, true]); reads++; },
   });
   const props = { enabled: true, ...state, busy: false, stateKey: "manual-schedule", open, closeHelp: () => { state.helpOpen = false; } };
   const h = harness("app/dashboard/_hooks/useInrAssistantPlanningWorkspaceControls.ts", props, false, undefined, "useInrAssistantPlanningWorkspaceControls"); t.after(() => h.unmount());

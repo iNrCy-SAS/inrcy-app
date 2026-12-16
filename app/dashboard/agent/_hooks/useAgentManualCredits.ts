@@ -2,14 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InrAgentManualCreditAvailability } from "@/lib/inrAgentManualCreditPolicy";
+import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 
 /** Refresh on return, after an action/settings change, and while the tab is visible. */
-export function useAgentManualCredits(refreshKey: string, enabled = true) {
+export function useAgentManualCredits(
+  refreshKey: string,
+  enabled = true,
+  initialManualCredits?: InrAgentManualCreditAvailability | null,
+) {
   const [availability,setAvailability] = useState<InrAgentManualCreditAvailability | null>(null);
   const requestVersion = useRef(0);
+  const consumed = useRef<InrAgentManualCreditAvailability | null>(null);
   const invalidatePendingRequests = useCallback(() => ++requestVersion.current, []);
   const refresh = useCallback(async () => {
     if (!enabled) return {ready:false,allowed:false,unlimited:false,remaining:null,required:0} satisfies InrAgentManualCreditAvailability;
+    const accountId = getActiveBrowserUserId();
     const version = invalidatePendingRequests();
     let value: InrAgentManualCreditAvailability = {ready:false,allowed:false,unlimited:false,remaining:null,required:0};
     try {
@@ -18,13 +25,23 @@ export function useAgentManualCredits(refreshKey: string, enabled = true) {
       const candidate = payload?.manualPublishCredits;
       if (response.ok && typeof candidate?.allowed === "boolean" && typeof candidate?.ready === "boolean") value = candidate;
     } catch { /* Keep the manual button unavailable until the balance is verified. */ }
-    if (version === requestVersion.current) setAvailability(value);
+    if (version !== requestVersion.current || accountId !== getActiveBrowserUserId()) {
+      return {ready:false,allowed:false,unlimited:false,remaining:null,required:0};
+    }
+    setAvailability(value);
     return value;
   },[enabled,invalidatePendingRequests]);
   useEffect(() => {
     setAvailability(null);
-    if (!enabled) { invalidatePendingRequests(); return; }
-    void refresh();
+    // null means the workspace is still reading the account's settings.
+    // Consume its balance once; later edits and explicit checks need a fresh GET.
+    if (!enabled || initialManualCredits === null) { invalidatePendingRequests(); return; }
+    if (initialManualCredits && consumed.current !== initialManualCredits) {
+      consumed.current = initialManualCredits;
+      setAvailability(initialManualCredits);
+    } else {
+      void refresh();
+    }
     const onFocus = () => { if (document.visibilityState === "visible") void refresh(); };
     window.addEventListener("focus",onFocus);
     document.addEventListener("visibilitychange",onFocus);
@@ -35,6 +52,6 @@ export function useAgentManualCredits(refreshKey: string, enabled = true) {
       document.removeEventListener("visibilitychange",onFocus);
       window.clearInterval(interval);
     };
-  },[enabled,invalidatePendingRequests,refresh,refreshKey]);
-  return {availability,refresh};
+  },[enabled,initialManualCredits,invalidatePendingRequests,refresh,refreshKey]);
+  return {availability: enabled && initialManualCredits !== null ? availability : null,refresh};
 }
