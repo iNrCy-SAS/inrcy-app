@@ -42,7 +42,7 @@ function series(){
 test("the public catalogue contains 30 current bundled tracks and accepts current or saved legacy IDs, Auto and explicit silence",()=>{
  const catalogue=soundtracks.getBoosterSoundtrackCatalog();assert.equal(catalogue.length,30);assert.equal(new Set(catalogue.map(track=>track.id)).size,30);
  assert.ok(catalogue.every(track=>track.id!=="none"));assert.equal(soundtracks.normalizeBoosterSoundtrackId("none"),"none");
- assert.equal(soundtracks.normalizeBoosterSoundtrackId(undefined),null);assert.equal(soundtracks.normalizeBoosterSoundtrackId(null),null);
+ assert.equal(soundtracks.normalizeBoosterSoundtrackId(undefined),"none");assert.equal(soundtracks.normalizeBoosterSoundtrackId(null),null);
  for(const track of catalogue){assert.equal(soundtracks.normalizeBoosterSoundtrackId(track.id),track.id);assert.equal(track.durationSeconds,24);assert.equal(track.audioPreview,`/api/booster/soundtracks/${track.id}/preview?v=24`);assert.ok(track.label&&track.description);assert.deepEqual(Object.keys(track).sort(),["audioPreview","description","durationSeconds","id","label"])}
  for(const invalid of ["",`${manualId} `,manualId.toUpperCase(),"../secret","https://attacker.invalid/audio.wav",{},[],12])assert.throws(()=>soundtracks.normalizeBoosterSoundtrackId(invalid),/booster_soundtrack_invalid/);
  assert.doesNotMatch(JSON.stringify(catalogue),/absolutePath|soundtrackSha|assets\/|accessToken/);
@@ -57,6 +57,9 @@ test("channel choices reject unknown channels and malformed values, while explic
  assert.deepEqual(resolve(normalize({facebook:null}),manualId,automatic),{facebook:automatic,instagram:manualId});
  assert.deepEqual(resolve(normalize(undefined),manualId,automatic),{facebook:manualId,instagram:manualId});
  assert.deepEqual(resolve(normalize({}),null,automatic),{facebook:automatic,instagram:automatic});
+ const missing=soundtracks.normalizeBoosterSoundtrackId(undefined);
+ assert.deepEqual(resolve({},missing,automatic),{facebook:"none",instagram:"none"});
+ assert.deepEqual(resolve({instagram:null},missing,automatic),{facebook:"none",instagram:automatic});
  const route=readFileSync(new URL("../../app/api/booster/publish-now/route.ts",import.meta.url),"utf8"),guard=route.indexOf("normalizeBoosterSoundtrackByChannel(body.soundtrackByChannel)");
  assert.ok(guard>route.indexOf("body = resolvedPreparation.body"));assert.ok(guard<route.indexOf("body = normalizeSiteWebPublicationPayload(body)"));assert.ok(guard<route.indexOf("const ingress = await enqueueBoosterPublication("));
 });
@@ -114,6 +117,18 @@ test("Auto remains deterministic within a saved sequence and a retry cannot repl
  assert.deepEqual(h.native,[0,1,2,3,3,4]);assert.equal(completed.soundtrack_id,manualId);assert.equal(completed.soundtrack_selection_preserved,true);
  assert.ok(h.renders.every(render=>render.loadedSoundtrack?.id===manualId&&render.loadedSoundtrack.sha256===sha));assert.equal(h.loads[1].soundtrackId,manualId);
  assert.equal(h.rows.get(ref)!.payload.soundtrackId,manualId);assert.equal(h.rows.get(ref)!.payload.soundtrackSha256,sha);
+});
+
+test("Stories without a soundtrack selection add no music on either Meta channel", async () => {
+  for (const channel of ["facebook", "instagram"] as const) {
+    const h = series();
+    const result = await h.run({ channel });
+    assert.equal(result.ok, true);
+    assert.equal(result.soundtrack_id, "none");
+    assert.equal(h.loads.length, 0);
+    assert.equal(h.renders.length, 5);
+    assert.ok(h.renders.every(render => render.soundtrackId === "none" && !render.loadedSoundtrack));
+  }
 });
 
 test("silent Stories resume without a catalogue lookup, even if a retry requests Auto or a track", async () => {

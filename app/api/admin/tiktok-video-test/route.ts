@@ -35,7 +35,8 @@ function page(body: string, status = 200) {
     <main><h1>Essai privé TikTok</h1>${body}</main></html>`, { status, headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-      "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow",
+      // With no-referrer, Chromium sends Origin: null on our same-origin form POST.
+      "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow",
     } });
 }
 const unavailable = () => page("Aucun essai autorisé pour cet établissement.", 403);

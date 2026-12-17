@@ -5,10 +5,10 @@ import { META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming
 export type BoosterSoundtrackChannel = "facebook" | "instagram";
 export type BoosterSoundtrackByChannel = Partial<Record<BoosterSoundtrackChannel, string | null>>;
 
-/** null means Auto. A deliberate opt-out survives defaults and serialized retries. */
+/** A missing selection adds no music. Only an explicit null requests Auto. */
 export function normalizeBoosterSoundtrackId(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (value === MEDIA_SOUNDTRACK_NONE) return MEDIA_SOUNDTRACK_NONE;
+  if (value === undefined || value === MEDIA_SOUNDTRACK_NONE) return MEDIA_SOUNDTRACK_NONE;
+  if (value === null) return null;
   if (typeof value !== "string" || !findAiMediaSoundtrack(value)) {
     throw new Error("booster_soundtrack_invalid");
   }

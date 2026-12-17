@@ -52,7 +52,7 @@ function fixture() {
     const {createInrAgentPublicationSoundtrackSaveQueue}=require('queue'),{readInrAgentPublicationSoundtrack,applyInrAgentPublicationSoundtrack}=require('soundtrack');
     const AutomationSettingsIcon=()=>React.createElement('span',null,'⚙');
     exports.default=function AgentOptions(props){
-      const [channel,setChannel]=React.useState('facebook'),[placement,setPlacement]=React.useState('classic'),[story,setStory]=React.useState(false),[selection,setSelection]=React.useState({facebook:null,instagram:null});
+      const [channel,setChannel]=React.useState('facebook'),[placement,setPlacement]=React.useState('classic'),[story,setStory]=React.useState(false),[selection,setSelection]=React.useState({});
       const [publishSoundtrackDrafts,setPublishSoundtrackDrafts]=React.useState({}),publishSoundtrackVersionsRef=React.useRef(new Map()),publishSoundtrackQueuesRef=React.useRef(new Map()),publishSoundtrackSavedActionsRef=React.useRef(new Map());
       window.changeChannel=setChannel;window.setPlacement=setPlacement;window.restoreMusic=(key,id)=>setSelection(previous=>({...previous,[key]:id}));window.confirmedMusic=selection;
       const activePreviewChannel=channel,activeMetaPublicationChannel=channel==='facebook'||channel==='instagram'?channel:null,publishPlacement=placement,publishIncludeStory=story;
@@ -76,7 +76,7 @@ function fixture() {
     };`);
   return browserCatalogRuntime(["agent", "booster"]) + `const sources=${JSON.stringify({ ...sources, options: compiled })},catalogue=${JSON.stringify(catalogue)},loaded={};
     function require(name){if(name.endsWith('useInrAssistantLocalInterface'))return {useInrAssistantLocalInterface(){}};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>'music-'+String(key)})};if(name==='next-intl')return fixtureIntl;if(loaded[name])return loaded[name].exports;if(!sources[name])throw Error('Unexpected Agent music fixture import '+name);const module=loaded[name]={exports:{}};new Function('require','module','exports',sources[name])(require,module,module.exports);return module.exports;}
-    const React=require('react'),Options=require('options').default,root=require('react-dom/client').createRoot(document.getElementById('root'));let config={locked:false,busy:false};window.configure=patch=>{config={...config,...patch};root.render(React.createElement(Options,config))};window.activeAudio=new Set();window.catalogueCalls=0;window.otherCalls=[];window.patchCalls=[];window.placementCalls=[];window.serverMusic={facebook:null,instagram:null};const pendingSaves=[];let responseVersion=0;
+    const React=require('react'),Options=require('options').default,root=require('react-dom/client').createRoot(document.getElementById('root'));let config={locked:false,busy:false};window.configure=patch=>{config={...config,...patch};root.render(React.createElement(Options,config))};window.activeAudio=new Set();window.catalogueCalls=0;window.otherCalls=[];window.patchCalls=[];window.placementCalls=[];window.serverMusic={};const pendingSaves=[];let responseVersion=0;
     HTMLMediaElement.prototype.play=function(){window.activeAudio.add(this);return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){window.activeAudio.delete(this)};HTMLMediaElement.prototype.load=function(){};
     window.completeSave=ok=>{const pending=pendingSaves.shift();if(!pending)throw Error('No pending mocked save');const {body,resolve}=pending;if(ok)window.serverMusic={...window.serverMusic,[body.channel]:body.soundtrackId};resolve(Response.json(ok?{action:{id:body.actionId,updatedAt:new Date(++responseVersion*1000).toISOString(),payload:{soundtrackByChannel:{...window.serverMusic}}}}:{error:'Synthetic soundtrack update failure'},{status:ok?200:503}))};
     window.fetch=async(url,options)=>{if(url==='/api/agent/actions'&&config.actualSave){if(options.method!=='PATCH')throw Error('Only mocked soundtrack PATCH is allowed');const body=JSON.parse(options.body);window.patchCalls.push(body);return new Promise(resolve=>pendingSaves.push({body,resolve}))}if(url!=='/api/booster/soundtracks'){window.otherCalls.push(url);throw Error('No actual publication, AI generation or persistence allowed')}window.catalogueCalls++;if(options.credentials!=='same-origin')throw Error('Catalogue credentials are required');return Response.json({ok:true,soundtracks:catalogue})};window.configure({});`;
@@ -99,7 +99,8 @@ test("Agent Options keeps both menus on one row inside the original equal deskto
     await page.waitForFunction(() => document.querySelector('[data-soundtrack-inline] [role="combobox"]')?.getAttribute('aria-busy') === 'false');
     assert.equal(await trigger.getAttribute('aria-disabled'), 'false'); assert.equal(await trigger.getAttribute('data-unavailable'), 'true', 'Classic keeps a grey but usable preparation field'); assert.equal(await page.getByRole('dialog').count(), 0); assert.equal(await card.getByRole('checkbox').count(), 0, 'The combined format selector replaces the separate Story checkbox');
     assert.deepEqual(await format.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value)), ['classic', 'reel', 'story', 'classic_story', 'reel_story']);
-    assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: null, instagram: null }, 'Auto is the default for both Meta channels');
+    assert.equal((await trigger.textContent())?.trim(), 'Aucune');
+    assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: 'none' });
     const bounds = await card.boundingBox(), buttonBounds = await trigger.boundingBox(), selectBounds = await format.boundingBox(), playBounds = await field.locator('.music-preview').boundingBox(); assert.ok(bounds && buttonBounds && selectBounds && playBounds);
     for (const control of [buttonBounds, selectBounds, playBounds]) assert.ok(control.x >= bounds.x - 1 && control.x + control.width <= bounds.x + bounds.width + 1 && control.y >= bounds.y - 1 && control.y + control.height <= bounds.y + bounds.height + 1, 'Every Options control remains within its card');
     assert.ok(Math.abs(buttonBounds.y - selectBounds.y) <= 1, `Format and music always stay on the same row: ${JSON.stringify({ viewport, selectBounds, buttonBounds })}`);
@@ -132,7 +133,7 @@ test("Agent's inline music list remains visible during selection and listening a
     await list.focus(); await list.press('End'); await list.press('Enter'); assert.equal(await list.isVisible(), true); assert.equal(await page.evaluate(() => (window as unknown as State).activeAudio.size), 0);
     await page.keyboard.press('Escape'); await list.waitFor({ state: 'hidden' }); assert.equal(await trigger.evaluate(element => element === document.activeElement), true);
     assert.equal(await page.evaluate(() => (window as unknown as State).currentMusic.facebook), catalogue.at(-1)!.id);
-    await page.evaluate(() => (window as unknown as State).changeChannel('instagram')); await page.locator('[data-agent-publication-music="instagram"]').waitFor(); await trigger.click(); await list.waitFor(); assert.equal((await trigger.textContent())?.trim(), 'Auto'); await field.getByRole('option', { name: catalogue[1].label, exact: true }).click(); await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as unknown as State).changeChannel('instagram')); await page.locator('[data-agent-publication-music="instagram"]').waitFor(); await trigger.click(); await list.waitFor(); assert.equal((await trigger.textContent())?.trim(), 'Aucune'); await field.getByRole('option', { name: catalogue[1].label, exact: true }).click(); await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: catalogue.at(-1)!.id, instagram: catalogue[1].id });
     await page.evaluate(() => (window as unknown as State).setPlacement('story'));
     await trigger.click(); await field.getByRole('option', { name: 'Aucune', exact: true }).click();
@@ -157,7 +158,7 @@ test("the actual Agent callback selects optimistically, coalesces rapid choices,
     const list = field.getByRole('listbox'); await list.waitFor(); await field.getByRole('option', { name: catalogue[0].label, exact: true }).click();
     await page.waitForFunction(() => (window as unknown as State).patchCalls.length === 1);
     assert.equal((await trigger.textContent())?.trim(), catalogue[0].label, 'The label changes before the network response');
-    assert.equal(await page.evaluate(() => (window as unknown as State).confirmedMusic.facebook), null, 'Only a response updates the saved action');
+    assert.equal(await page.evaluate(() => (window as unknown as State).confirmedMusic.facebook), undefined, 'Only a response updates the saved action');
     assert.deepEqual(await page.evaluate(() => (window as unknown as State).patchCalls[0]), { actionId: 'action-one', editType: 'publish_channel_soundtrack', channel: 'facebook', soundtrackId: catalogue[0].id });
     for (const track of [catalogue[1], catalogue[2]]) {
       await field.getByRole('option', { name: track.label, exact: true }).click();
@@ -210,7 +211,7 @@ test("the five combined formats send their exact placement and Story pair withou
     for (const [value, primaryPlacement, includeStory] of cases) {
       await format.selectOption(value); await page.waitForFunction(expected => { const state = window as unknown as State; return state.currentPlacement.primaryPlacement === expected.primaryPlacement && state.currentPlacement.includeStory === expected.includeStory; }, { primaryPlacement, includeStory });
       assert.equal(await format.inputValue(), value); assert.deepEqual(await page.evaluate(() => (window as unknown as State).placementCalls.at(-1)), { primaryPlacement, includeStory });
-      assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: catalogue[4].id, instagram: null });
+      assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: catalogue[4].id });
     }
     assert.equal(await page.locator('.publicationFormatCard input[type="checkbox"]').count(), 0); assert.deepEqual(await page.evaluate(() => (window as unknown as State).otherCalls), []); await page.close();
   } finally { await browser.close(); }

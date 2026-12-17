@@ -2314,7 +2314,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<button\n                                      type=\"button\"\n                                      className={styles.btnGhost}\n                                      onClick={() => void refreshPublicationStatus(false)}\n                       ",
+    "sourceAnchor": "<button\n                                      type=\"button\"\n                                      className={styles.btnGhost}\n                                      onClick={() => canCheckTiktok ? void checkTiktokPublicationStatus(activePublicationId, tiktokPublishId) : void refreshPublicationStatus(false)}\n                       ",
     "capabilityId": "publication.read",
     "toolNames": [
       "getRecentPublications",
@@ -2328,7 +2328,7 @@
     ],
     "testAnchor": "a status-only publication follow-up selects the native read-only projection",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:2b5fda5db4879ded:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:dd5e8e9e15bc83dc:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Suivi fournisseur natif du canal/publication exact, résultat processing/partial distingué de published ; aucune republication. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées."
   },
@@ -2387,7 +2387,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<button\n                                          type=\"button\"\n                                          className={styles.btnGhost}\n                                          onClick={() => void checkTiktokPublicationStatus(publicationId)}",
+    "sourceAnchor": "<button\n                                          type=\"button\"\n                                          className={styles.btnGhost}\n                                          onClick={() => void checkTiktokPublicationStatus(publicationId, tiktokPublishId)}",
     "capabilityId": "publication.read",
     "toolNames": [
       "getRecentPublications",
@@ -2401,7 +2401,7 @@
     ],
     "testAnchor": "a status-only publication follow-up selects the native read-only projection",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:901b7e8eba9699cb:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:5b50598c63adc3ec:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Suivi fournisseur natif du canal/publication exact, résultat processing/partial distingué de published ; aucune republication. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées."
   },

@@ -389,6 +389,25 @@ function getLivePublicationResult(liveStatus: any, channel: string) {
   return result && typeof result === "object" ? result : null;
 }
 
+// A check with no change in progress is returned by TikTok's status route
+// without updating history. Keep its timestamp when a slower snapshot arrives.
+function latestTiktokResult(current: Record<string, unknown> | null, incoming: Record<string, unknown> | null) {
+  if (!current || !incoming) return incoming || current;
+  const before = getTiktokStatusMeta(current);
+  const after = getTiktokStatusMeta(incoming);
+  const stopped = before.cancelled || isDeletedChannelResult(current);
+  if (stopped !== (after.cancelled || isDeletedChannelResult(incoming))) return stopped ? current : incoming;
+  if (getTiktokPublishId(current) !== getTiktokPublishId(incoming)) {
+    // A retry starts a new attempt. Its submission time outranks checks of the old one.
+    const previousAttempt = Date.parse(before.submittedAt || before.checkedAt) || 0;
+    const nextAttempt = Date.parse(after.submittedAt || after.checkedAt) || 0;
+    return previousAttempt > nextAttempt ? current : incoming;
+  }
+  const terminal = before.complete || before.failed;
+  if (terminal !== (after.complete || after.failed)) return terminal ? current : incoming;
+  return (Date.parse(before.checkedAt) || 0) > (Date.parse(after.checkedAt) || 0) ? current : incoming;
+}
+
 function getPublicationStatusMeta(
   channel: string,
   result: any,
@@ -575,6 +594,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
   const [publicationOptimizerCompleted, setPublicationOptimizerCompleted] =
     React.useState(false);
   const [tiktokStatusChecking, setTiktokStatusChecking] = React.useState(false);
+  const [tiktokCheck, setTiktokCheck] = React.useState<{ publicationId: string; result: Record<string, unknown> } | null>(null);
   const [tiktokRetrying, setTiktokRetrying] = React.useState(false);
   const [tiktokCancelling, setTiktokCancelling] = React.useState(false);
   const [connectedChannelDetails, setConnectedChannelDetails] = React.useState<Record<string, ConnectedChannelDetail>>({});
@@ -651,6 +671,31 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     setDetailsActionError,
     setDetailsActionSuccess,
   ]);
+
+  const readTiktokStatus = React.useCallback(async (publicationId: string, publishId: string) => {
+    const res = await fetch(`/api/inrsend/publications/${encodeURIComponent(publicationId)}/tiktok/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    const json = await res.json();
+    if (activePublicationIdRef.current !== publicationId) return null;
+    if (!res.ok || json?.publication_id !== publicationId) throw new Error("tiktok_status_check_failed");
+    if (json.changed && !json.result) {
+      // Another check won the race. Reload its result rather than inventing a status.
+      await refreshPublicationStatus(true);
+      return null;
+    }
+    const meta = getTiktokStatusMeta(json.result);
+    if (!json.result || getTiktokPublishId(json.result) !== publishId || (!meta.cancelled && !Number.isFinite(Date.parse(meta.checkedAt)))) {
+      throw new Error("tiktok_status_check_failed");
+    }
+    setTiktokCheck(current => ({
+      publicationId,
+      result: latestTiktokResult(current?.publicationId === publicationId ? current.result : null, json.result) ?? json.result,
+    }));
+    if (!detailsEditModeRef.current) await refreshHistory?.();
+    return json;
+  }, [refreshHistory, refreshPublicationStatus]);
 
   const deleteChannelPublicationAndSyncStatus = React.useCallback(async () => {
     const deletion = await deleteChannelPublication();
@@ -867,15 +912,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
       let shouldContinue = true;
       let nextDelay = Date.now() - startedAt >= 5 * 60_000 ? 60_000 : 20_000;
       try {
-        const res = await fetch(
-          `/api/inrsend/publications/${encodeURIComponent(tiktokPollPublicationId)}/tiktok/status`,
-          { method: "POST", headers: { "Content-Type": "application/json" } },
-        );
-        const json = await res.json().catch(() => ({}));
+        const json = await readTiktokStatus(tiktokPollPublicationId, tiktokAutoPollTarget.publishId);
         const status = String(json?.status?.status || "").toUpperCase();
         shouldContinue = !["PUBLISH_COMPLETE", "DONE", "SUCCESS", "FAILED", "PUBLISH_FAILED", "ERROR", "CANCELLED", "CANCELED"].includes(status);
-        if (!res.ok || json?.status?.statusFetchFailed) nextDelay = 60_000;
-        await refreshHistory?.();
+        if (json?.status?.statusFetchFailed) nextDelay = 60_000;
       } catch {
         nextDelay = 60_000;
       } finally {
@@ -915,7 +955,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     };
   }, [
     open,
-    refreshHistory,
+    readTiktokStatus,
     tiktokPollCheckedAt,
     tiktokPollPublicationId,
     tiktokAutoPollTarget?.publishId,
@@ -925,29 +965,26 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     tiktokStatusChecking,
   ]);
 
-  async function checkTiktokPublicationStatus(publicationId: string) {
-    if (!publicationId || tiktokStatusChecking) return;
+  async function checkTiktokPublicationStatus(publicationId: string, publishId: string) {
+    if (!publicationId || !publishId || tiktokStatusChecking || tiktokRetrying || tiktokCancelling) return;
     setTiktokStatusChecking(true);
     setDetailsActionError(null);
     setDetailsActionSuccess(null);
     try {
-      const res = await fetch(`/api/inrsend/publications/${encodeURIComponent(publicationId)}/tiktok/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(getSafeClientErrorMessage(json, "tiktok_status_check_failed"));
-      const statusLabel = localizedTiktokStatusLabel(getTiktokStatusMeta(json), runtimeT);
-      if (json?.ok === false) {
+      const json = await readTiktokStatus(publicationId, publishId);
+      if (!json || activePublicationIdRef.current !== publicationId) return;
+      const meta = getTiktokStatusMeta(json.result);
+      if (meta.statusFetchFailed || json.status?.statusFetchFailed) throw new Error("tiktok_status_check_failed");
+      const statusLabel = localizedTiktokStatusLabel(meta, runtimeT);
+      if (json.ok === false || meta.failed) {
         setDetailsActionError(i18nT("tiktok_status_result", { status: statusLabel }));
       } else {
         setDetailsActionSuccess(i18nT("tiktok_status_result", { status: statusLabel }));
       }
-      await refreshHistory?.();
     } catch {
-      setDetailsActionError(i18nT("tiktok_status_check_failed"));
+      if (activePublicationIdRef.current === publicationId) setDetailsActionError(i18nT("tiktok_status_check_failed"));
     } finally {
-      setTiktokStatusChecking(false);
+      if (activePublicationIdRef.current === publicationId) setTiktokStatusChecking(false);
     }
   }
 
@@ -1443,7 +1480,11 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
       .filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
   const localActiveEntry = localPublicationEntries.find(entry => entry.key === detailsChannelKey) || localPublicationEntries[0] || null;
   const localPersistedResult = localActiveEntry ? localPublicationPayload?.results?.[localActiveEntry.key] : null;
-  const localLiveResult = localActiveEntry ? getLivePublicationResult(publicationLiveStatus, localActiveEntry.key) : null;
+  const snapshot = localActiveEntry ? getLivePublicationResult(publicationLiveStatus, localActiveEntry.key) : null;
+  const localLiveResult = localActiveEntry?.key === "tiktok" ? latestTiktokResult(
+    latestTiktokResult(localPersistedResult, publicationLiveStatus?.publication_id === activePublicationId ? snapshot : null),
+    tiktokCheck?.publicationId === activePublicationId ? tiktokCheck.result : null,
+  ) : snapshot;
   const localSocialHistory = premiumSocialAccess ? premiumSocialHistory(
     localActiveEntry?.key, String(detailsItem?.status || detailsItem?.raw?.status || "").toLowerCase() === "draft",
     localLiveResult || localPersistedResult,
@@ -1480,6 +1521,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     setPublicationOptimizerQueue([]);
     setPublicationOptimizerCompleted(false);
     setTiktokStatusChecking(false);
+    setTiktokCheck(null);
     setTiktokRetrying(false);
     setTiktokCancelling(false);
     setPublicationStatusRefreshing(false);
@@ -1689,9 +1731,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                   const activePublicationLiveEntry = activePublicationEntry
                     ? getLivePublicationEntry(publicationLiveStatus, activePublicationEntry.key)
                     : null;
-                  const activePublicationLiveResult = activePublicationEntry
-                    ? getLivePublicationResult(publicationLiveStatus, activePublicationEntry.key)
-                    : null;
+                  const activePublicationLiveResult = localLiveResult;
                   const activePublicationResult = activePublicationEntry?.key === "instagram" ? normalizeInstagramDeletionResult(activePublicationLiveResult || persistedActivePublicationResult) : activePublicationLiveResult || persistedActivePublicationResult;
                   const activeInstagramDeletionUnconfirmed = activePublicationEntry?.key === "instagram" && isInstagramDeletionUnconfirmed(activePublicationResult);
                   const isThreadsGhost = activePublicationEntry?.key === "threads" && (activePublicationResult?.threads_publication_mode === "ghost" || activePublicationResult?.is_ghost_post === true || payload?.threadsPublicationSettings?.mode === "ghost");
@@ -1721,6 +1761,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                   const isExternalVideoPublicationEntry = isTiktokPublicationEntry || isYoutubeShortsPublicationEntry;
                   const tiktokPublishId = isTiktokPublicationEntry ? getTiktokPublishId(activePublicationResult) : "";
                   const tiktokStatusMeta = isTiktokPublicationEntry ? getTiktokStatusMeta(activePublicationResult) : null;
+                  const canCheckTiktok = !!tiktokPublishId && !tiktokStatusMeta?.cancelled && !activePublicationDeleted;
                   const youtubeShortsPublicationHref = isYoutubeShortsPublicationEntry ? getYoutubeShortsPublicationUrl(activePublicationResult) : "";
                   const activeConnectedChannelDetail = activePublicationEntry
                     ? connectedChannelDetails[activePublicationEntry.key] || null
@@ -2205,11 +2246,11 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                     <button
                                       type="button"
                                       className={styles.btnGhost}
-                                      onClick={() => void refreshPublicationStatus(false)}
-                                      disabled={detailsActionBusy || publicationStatusRefreshing}
-                                      title={i18nT("actualiser_le_statut_de_tous_les_6545abd9")}
+                                      onClick={() => canCheckTiktok ? void checkTiktokPublicationStatus(activePublicationId, tiktokPublishId) : void refreshPublicationStatus(false)}
+                                      disabled={detailsActionBusy || publicationStatusRefreshing || (canCheckTiktok && (tiktokStatusChecking || tiktokRetrying || tiktokCancelling))}
+                                      title={canCheckTiktok ? i18nT("verifier_le_statut_reel_aupres_de_41268039") : i18nT("actualiser_le_statut_de_tous_les_6545abd9")}
                                     >
-                                      {publicationStatusRefreshing ? i18nT("actualisation_2834f8d6") : i18nT("actualiser_le_statut_47041c70")}
+                                      {publicationStatusRefreshing || (canCheckTiktok && tiktokStatusChecking) ? i18nT("actualisation_2834f8d6") : i18nT("actualiser_le_statut_47041c70")}
                                     </button>
                                   ) : null}
                                   {!isDraftItem && activeChannelAccountHref ? (
@@ -2251,7 +2292,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                         <button
                                           type="button"
                                           className={styles.btnGhost}
-                                          onClick={() => void checkTiktokPublicationStatus(publicationId)}
+                                          onClick={() => void checkTiktokPublicationStatus(publicationId, tiktokPublishId)}
                                           disabled={detailsActionBusy || tiktokStatusChecking || tiktokRetrying || tiktokCancelling || !tiktokPublishId}
                                           title={tiktokPublishId ? i18nT("verifier_le_statut_reel_aupres_de_41268039") : i18nT("identifiant_tiktok_introuvable_5a7b87c4")}
                                         >

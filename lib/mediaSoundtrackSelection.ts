@@ -10,12 +10,17 @@ export function normalizeMediaSoundtrackId(value: unknown): string | null {
   return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80 ? value : null;
 }
 
+/** Only an explicit null opts into Auto for Meta Stories and Reels. */
+export function readPublicationSoundtrackId(value: unknown): string | null {
+  return value === null ? null : normalizeMediaSoundtrackId(value) ?? MEDIA_SOUNDTRACK_NONE;
+}
+
 /** Restore independent channel choices, migrating the former shared draft value. */
 export function normalizeMediaSoundtrackByChannel(value: unknown, legacyValue?: unknown): MediaSoundtrackByChannel {
   const saved = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const selection: MediaSoundtrackByChannel = {};
   for (const channel of ["facebook", "instagram"] as const) {
-    selection[channel] = normalizeMediaSoundtrackId(Object.hasOwn(saved, channel) ? saved[channel] : legacyValue);
+    selection[channel] = readPublicationSoundtrackId(Object.hasOwn(saved, channel) ? saved[channel] : legacyValue);
   }
   return selection;
 }

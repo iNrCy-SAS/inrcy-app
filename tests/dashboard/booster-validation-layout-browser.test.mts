@@ -51,7 +51,7 @@ window.nativeCalls=0;window.catalogueCalls=0;window.activeAudio=new Set();let fi
 HTMLMediaElement.prototype.play=function(){window.activeAudio.add(this);return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){window.activeAudio.delete(this)};HTMLMediaElement.prototype.load=function(){};
 function Fixture({count,modes,eligible,optionValues,blocked,reviewItems,videoPreviewUrl='',disabled,soundtrackScopeKey,optionWarningsByChannel,summaryVisible}){
  const [active,setActive]=React.useState('site_web');
- const [settings,setSettings]=React.useState({}),[selection,setSelection]=React.useState({facebook:null,instagram:null});
+ const [settings,setSettings]=React.useState({}),[selection,setSelection]=React.useState({});
  const change=(name,value)=>setSettings(previous=>({...previous,[name]:value}));
  window.patchContents=patch=>setSettings(previous=>({...previous,...patch}));
  const optionProps={dailymotionForKids:undefined,onDailymotionAudienceChange:value=>change('dailymotionForKids',value),snapchatMode:'story',snapchatMediaMode:'images',onSnapchatModeChange:value=>change('snapchatMode',value),facebookPublicationPlacement:'reel',facebookStoryEnabled:true,facebookPublicationPreferences:{reelsEnabled:true,storiesEnabled:true},facebookMediaMode:modes.facebook||'images',facebookImageCount:1,instagramPublicationPlacement:'classic',instagramStoryEnabled:false,instagramPublicationPreferences:{reelsEnabled:true,storiesEnabled:true},instagramMediaMode:modes.instagram||'images',instagramImageCount:1,pinterestBoards:[{id:'board-one',name:'Mon tableau Pinterest avec une très longue description de mon activité professionnelle'},{id:'board-two',name:'Autre tableau'}],pinterestBoardId:'board-one',pinterestBoardsLoading:false,pinterestBoardsError:'',threadsPublicationMode:'classic',threadsPublicationPreferences:{ghostEnabled:true},threadsPreferencesLoading:false,threadsPreferencesFailed:false,...optionValues,...settings,onFacebookPublicationPlacementChange:value=>change('facebookPublicationPlacement',value),onFacebookStoryEnabledChange:value=>change('facebookStoryEnabled',value),onInstagramPublicationPlacementChange:value=>change('instagramPublicationPlacement',value),onInstagramStoryEnabledChange:value=>change('instagramStoryEnabled',value),onPinterestBoardChange:value=>change('pinterestBoardId',value),onThreadsPublicationModeChange:value=>change('threadsPublicationMode',value)};
@@ -275,6 +275,10 @@ test("visible options stay controlled across formats, boards, Threads, music and
   await reel.check(); await expect(picker).toHaveAttribute('aria-busy', 'false'); await picker.click();
   const choices = facebook.getByRole('listbox'); await expect(choices).toBeVisible();
   const noMusic = choices.getByRole('option', {name: 'Aucune', exact: true});
+  await expect(picker).toHaveText('Aucune'); await expect(noMusic).toHaveAttribute('aria-selected', 'true');
+  await choices.getByRole('option', {name: 'Auto', exact: true}).click();
+  await expect(picker).toHaveText('Auto');
+  await expect.poll(() => page.evaluate(() => (window as unknown as FixtureWindow).contentsValues.soundtrackByChannel.facebook)).toBeNull();
   await noMusic.click(); await expect(noMusic).toHaveAttribute('aria-selected', 'true');
   await expect(music.locator('.music-preview')).toBeDisabled();
   await expect.poll(() => page.evaluate(() => (window as unknown as FixtureWindow).contentsValues.soundtrackByChannel.facebook)).toBe('none');

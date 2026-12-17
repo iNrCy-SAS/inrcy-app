@@ -7,7 +7,7 @@ import { channelSupportsImages, getBoosterMaxImageCountForChannel, type ChannelK
 import type { PublishFinalReviewItem } from "./PublishFinalReviewModal";
 import { PUBLISH_CHANNEL_IDENTITY } from "./publishChannelIdentity";
 import MediaSoundtrackSelector from "@/app/dashboard/_components/MediaSoundtrackSelector";
-import type { MediaSoundtrackByChannel, MediaSoundtrackChannel } from "@/lib/mediaSoundtrackSelection";
+import { readPublicationSoundtrackId, type MediaSoundtrackByChannel, type MediaSoundtrackChannel } from "@/lib/mediaSoundtrackSelection";
 import css from "./PublishValidationBoard.module.css";
 
 type ReviewItem = PublishFinalReviewItem & { blockerCodes?: string[]; mediaBlockerCodes?: string[]; contentBlockers?: string[]; contentWarnings?: string[]; mediaBlockers?: string[]; mediaWarnings?: string[] };
@@ -167,7 +167,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
             {musicChannel && onSoundtrackChange ? <>
               <span className={css.optionsLabel}>{t("publication_music_label")}</span>
               <div className={css.channelMusic} aria-label={t("publication_music_title")}>
-                <MediaSoundtrackSelector inline assistantUiScope="booster" channelLabel={item.label} soundtrackId={soundtrackByChannel?.[musicChannel] ?? null}
+                <MediaSoundtrackSelector inline assistantUiScope="booster" channelLabel={item.label} soundtrackId={readPublicationSoundtrackId(soundtrackByChannel?.[musicChannel])}
                   channelStyle={{ "--channel-color": identity.color, "--channel-rgb": identity.rgb, "--channel-gradient": identity.gradient } as CSSProperties}
                   onChange={id => onSoundtrackChange(musicChannel, id)}
                   unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t("publication_music_reserved_hint")}

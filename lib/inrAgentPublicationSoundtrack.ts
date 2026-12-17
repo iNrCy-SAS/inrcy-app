@@ -1,4 +1,4 @@
-import { normalizeMediaSoundtrackId } from "./mediaSoundtrackSelection.ts";
+import { normalizeMediaSoundtrackId, readPublicationSoundtrackId } from "./mediaSoundtrackSelection.ts";
 import {
   isInrAgentMetaChannel,
   readInrAgentPublicationSelection,
@@ -15,9 +15,9 @@ export function readInrAgentPublicationSoundtrack(payload: unknown, channel: Inr
   const root = record(payload), nested = record(root.publishPayload);
   for (const source of [root, nested]) {
     const selection = record(source.soundtrackByChannel);
-    if (Object.hasOwn(selection, channel)) return normalizeMediaSoundtrackId(selection[channel]);
+    if (Object.hasOwn(selection, channel)) return readPublicationSoundtrackId(selection[channel]);
   }
-  return normalizeMediaSoundtrackId(Object.hasOwn(root, "soundtrackId") ? root.soundtrackId : nested.soundtrackId);
+  return readPublicationSoundtrackId(Object.hasOwn(root, "soundtrackId") ? root.soundtrackId : nested.soundtrackId);
 }
 
 /** Keep explicit Auto and the other channel at both persistence boundaries. */

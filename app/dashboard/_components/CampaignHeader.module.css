@@ -1,0 +1,143 @@
+.header[data-campaign-header] {
+  display: grid;
+  grid-template-areas: "title mission close";
+  /* Equal side columns keep the mission centred even with different action labels. */
+  grid-template-columns: minmax(0, 1fr) clamp(440px, 100% - 748px, 740px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.header > [data-dashboard-tool-heading] {
+  grid-area: title;
+}
+
+.header [data-dashboard-tool-subtitle] {
+  max-width: 100%;
+}
+
+.header > :last-child {
+  grid-area: close;
+  justify-self: end;
+}
+
+.header .mission {
+  grid-area: mission;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 18px;
+}
+
+.mission .goal {
+  gap: 3px;
+  line-height: 1.2;
+}
+
+.mission .goal > :first-child {
+  font-size: 10px;
+  white-space: normal;
+  letter-spacing: .1em;
+}
+
+.mission .goal > :last-child {
+  font-size: 15px;
+}
+
+.mission .progress,
+.mission .points {
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.mission .progress > span,
+.mission .points > span {
+  min-width: 0;
+  min-height: 32px;
+  height: auto;
+  padding: 5px 10px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+.mission .progress > :first-child {
+  min-width: 52px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1240px) and (max-width: 1380px) {
+  .header .mission {
+    padding: 7px 12px;
+    gap: 8px;
+  }
+
+  .mission .points {
+    display: grid;
+    gap: 2px;
+  }
+
+  .mission .points > span {
+    font-size: 12px;
+    min-height: 0;
+    padding: 3px 8px;
+  }
+}
+
+@media (max-width: 1239px) {
+  .header[data-campaign-header] {
+    grid-template-areas: "title close" "mission mission";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .header .mission {
+    width: min(100%, 740px);
+    justify-self: center;
+    padding: 7px 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 700px) {
+  .header .mission {
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-radius: 14px;
+    padding: 8px 10px;
+    gap: 6px 8px;
+  }
+
+  .mission .goal {
+    justify-self: start;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .mission .goal > :last-child {
+    font-size: 13px;
+  }
+
+  .mission .points {
+    grid-column: 1 / -1;
+  }
+
+  .mission .progress > span,
+  .mission .points > span {
+    min-height: 26px;
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+
+  .mission .progress > :first-child {
+    min-width: 38px;
+    font-size: 14px;
+  }
+}

@@ -59,7 +59,7 @@ function harness() {
     } },
   });
   const api = load<typeof import("../../lib/metaStorySequenceStorage.ts")>("lib/metaStorySequenceStorage.ts");
-  const args = { accountId: account, publicationId: publication, channel: "instagram" as const, remoteAccountId: "12345", accessToken: "fixture-private-token", authMode: "facebook_login" as const, soundtrackPrompt: "Un atelier vivant", photos: [0, 1, 2, 3, 4].map(index => ({ url: `https://storage.example/${index}.jpg`, storagePath: `${account}/photo-${index}.jpg`, sourceIdentity: `jpeg-sha256:${String(index + 1).repeat(64)}` })) };
+  const args = { accountId: account, publicationId: publication, channel: "instagram" as const, remoteAccountId: "12345", accessToken: "fixture-private-token", authMode: "facebook_login" as const, soundtrackPrompt: "Un atelier vivant", soundtrackId: null, photos: [0, 1, 2, 3, 4].map(index => ({ url: `https://storage.example/${index}.jpg`, storagePath: `${account}/photo-${index}.jpg`, sourceIdentity: `jpeg-sha256:${String(index + 1).repeat(64)}` })) };
   return { rows, args, nativeCalls, renderCalls, soundtrackCalls, leases,
     run(overrides: Partial<typeof args> & { resumeRef?: unknown; deadlineAt?: number } = {}) { return api.publishPersistedMetaStorySequence({ ...args, ...overrides }); },
     fail(index: number, unknown = false) { failAt = index; ambiguous = unknown; }, clearFailure() { failAt = -1; },

@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "../../dashboard/dashboard.module.css";
+import campaign from "../_components/CampaignHeader.module.css";
 import b from "./fideliser.module.css";
 import BaseModal from "../_components/WorkflowBaseModal";
 import DetailSequenceNavigation from "../_components/DetailSequenceNavigation";
@@ -408,10 +409,24 @@ export default function FideliserPage() {
 
       <div style={{ filter: active ? "blur(10px)" : "none", opacity: active ? 0.55 : 1, transition: "filter 180ms ease, opacity 180ms ease", pointerEvents: active ? "none" : "auto" }} aria-hidden={active ? true : undefined}>
         <div className={b.container}>
-          <header className={b.headerRow}>
+          <header data-campaign-header className={[b.headerRow, campaign.header].join(" ")}>
             <DashboardToolHeading subtitle={<>{i18nT("faites_revenir_vos_clients_40a33c57")}{" "}<strong>{i18nT("3_actions_997cf6ea")}</strong>{i18nT("maintenant_4590a147")}</>}>
               <div className={b.titleLine}><span aria-hidden className={b.titleIcon}>💌</span><div className={styles.title}>{i18nT("fideliser_8fa9e4f1")}</div></div>
             </DashboardToolHeading>
+            <section data-campaign-mission className={[styles.blockCard, b.missionBanner, campaign.mission, data.missions.featureDone ? b.missionBannerDone : b.missionBannerTodo].join(" ")}>
+              <div className={[b.missionBannerLeft, campaign.goal].join(" ")}>
+                <div className={b.heroEyebrow}>{i18nT("mission_fideliser_4c1796f6")}</div>
+                <div className={b.missionBannerTitle}>{i18nT("1_action_semaine_af4d116e")}</div>
+              </div>
+              <div className={[b.missionBannerCenter, campaign.progress].join(" ")}>
+                <span className={b.missionBannerProgress}>{metricsLoading ? <TinyLoader /> : `${data.missions.completedCount}/1`}</span>
+                <span className={b.missionBannerState}>{metricsLoading ? i18nT("chargement_c7ac0481") : data.missions.featureDone ? i18nT("validee_2cc6c327") : i18nT("a_lancer_244bf2ef")}</span>
+              </div>
+              <div className={[b.missionBannerRight, campaign.points].join(" ")}>
+                <span className={b.missionBannerUi}>{i18nT("jusqu_a_22ae04ef")}{" "}{metricsLoading ? <TinyLoader /> : `+${data.missions.totalAvailable}`} UI</span>
+                <span className={b.missionBannerEarned}>{metricsLoading ? <TinyLoader /> : `+${data.missions.totalEarned}`} {" "}{i18nT("ui_gagnes_cb41480e")}</span>
+              </div>
+            </section>
             <div className={b.closeWrap}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><HelpButton onClick={() => setHelpOpen(true)} title={i18nT("aide_fideliser_a1feee79")} /><ResponsiveActionButton desktopLabel={i18nT("propulser_2de43942")} mobileIcon="P" href="/dashboard/propulser" ariaLabel={i18nT("aller_vers_propulser_f020d44a")} title={i18nT("propulser_2de43942")} className={b.headerBtnBooster} /><Link href="/dashboard/mails?folder=fidelisations" aria-label={i18nT("aller_vers_inr_send_fidelisations_834d32a3")} title={i18nT("ouvrir_inr_send_d4b453c9")} className={`${b.inrSendHeaderShortcut} ${b.headerBtnInrSend}`}>
                     <span className={b.inrSendHeaderText}>{i18nT("inr_send_5c2a3e92")}</span>
                     <img className={b.inrSendHeaderLogo} src="/inrsend-logo-seul.png" alt="" aria-hidden />
@@ -429,21 +444,6 @@ export default function FideliserPage() {
               <strong>{i18nT("toutes_vos_communications_sont_accessibles_dans_66e42690")}</strong><br />
               {i18nT("les_actions_lancees_depuis_fideliser_y_795ea881")}{" "}</div>
           </HelpModal>
-
-          <section className={[styles.blockCard, b.missionBanner, data.missions.featureDone ? b.missionBannerDone : b.missionBannerTodo].join(" ")}>
-            <div className={b.missionBannerLeft}>
-              <div className={b.heroEyebrow}>{i18nT("mission_fideliser_4c1796f6")}</div>
-              <div className={b.missionBannerTitle}>{i18nT("1_action_semaine_af4d116e")}</div>
-            </div>
-            <div className={b.missionBannerCenter}>
-              <span className={b.missionBannerProgress}>{metricsLoading ? <TinyLoader /> : `${data.missions.completedCount}/1`}</span>
-              <span className={b.missionBannerState}>{metricsLoading ? i18nT("chargement_c7ac0481") : data.missions.featureDone ? i18nT("validee_2cc6c327") : i18nT("a_lancer_244bf2ef")}</span>
-            </div>
-            <div className={b.missionBannerRight}>
-              <span className={b.missionBannerUi}>{i18nT("jusqu_a_22ae04ef")}{" "}{metricsLoading ? <TinyLoader /> : `+${data.missions.totalAvailable}`} UI</span>
-              <span className={b.missionBannerEarned}>{metricsLoading ? <TinyLoader /> : `+${data.missions.totalEarned}`} {" "}{i18nT("ui_gagnes_cb41480e")}</span>
-            </div>
-          </section>
 
           <div className={b.desktopOnly}>
             <section className={b.triRow} aria-hidden>

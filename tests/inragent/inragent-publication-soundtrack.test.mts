@@ -46,7 +46,11 @@ test("music selection persists per publication/channel, retaining legacy IDs and
   assert.deepEqual(next.imagesByPlacement, original.imagesByPlacement);
   assert.deepEqual(next.mediaFormatVariants, original.mediaFormatVariants);
   assert.deepEqual(original, snapshot);
-  assert.equal(readInrAgentPublicationSoundtrack({}, "facebook"), null);
+  for (const channel of ["facebook", "instagram"] as const) {
+    assert.equal(readInrAgentPublicationSoundtrack(publicationPayload(), channel), "none");
+    assert.equal(readInrAgentPublicationSoundtrack({ publishPayload: { soundtrackId: null } }, channel), null);
+  }
+  assert.equal(readInrAgentPublicationSoundtrack({ soundtrackByChannel: { instagram: null } }, "facebook"), "none");
   assert.equal(readInrAgentPublicationSoundtrack({ publishPayload: { soundtrackId: "horizon-clair" } }, "facebook"), "horizon-clair");
   assert.throws(() => applyInrAgentPublicationSoundtrack({}, "threads" as "facebook", "jazz-velours"));
   for (const id of ["../jazz-velours", "https://example.org/audio.wav", "", undefined]) {
@@ -321,4 +325,9 @@ test("the actual immediate-dispatch literal forwards the validated channel map w
     ...bindings, payload: silent, nestedPublishPayload: record(silent.publishPayload),
   }));
   assert.deepEqual(silentRun().soundtrackByChannel, { facebook: null, instagram: "none" });
+  const defaults = new Function(...Object.keys(bindings), javascript)(...Object.values({
+    ...bindings, payload: publicationPayload(), nestedPublishPayload: {},
+  }))();
+  assert.equal(defaults.soundtrackId, "none");
+  assert.deepEqual(defaults.soundtrackByChannel, {});
 });
