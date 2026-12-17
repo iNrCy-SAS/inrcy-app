@@ -8,8 +8,9 @@ const list = {kind:'pages',accountId:ACCOUNT,items:[1,2,3].map(id=>({id,modified
 const scope = JSON.stringify(['viewer',ACCOUNT,target.connectionId,target.connectionVersion,'https://atelier.example/']);
 
 function fixture(){
-  const stats={sessions:0,active:0,peak:0,checked:0,publicIds:[],allowed:true};
+  const stats={sessions:0,active:0,peak:0,checked:0,publicIds:[],allowed:true,failures:new Map(),statuses:new Map(),onRead:null};
   class SiteApiError extends Error {constructor(code,status=400){super(code);this.code=code;this.status=status;}}
+  class WordPressConnectorError extends Error {constructor(code){super(code);this.code=code;}}
   const session={siteUrl:'https://atelier.example/',capabilities:{editPages:true,publishPages:true},redact:value=>value,containsSecret:()=>false,
     async get(path,params){
       const id=Number(path.split('/').pop());
@@ -17,6 +18,9 @@ function fixture(){
       stats.active++; stats.peak=Math.max(stats.active,stats.peak);
       await new Promise(resolve=>setImmediate(resolve));
       stats.active--;
+      stats.onRead?.(id);
+      if(stats.failures.has(id))throw stats.failures.get(id);
+      if(stats.statuses.has(id))return {status:stats.statuses.get(id)};
       if(id===4)return {status:404};
       const field=raw=>({raw,rendered:raw});
       return {status:200,data:{id,type:'page',status:id===2?'draft':'publish',title:field('Private title'),content:field('<h1>Atelier</h1>'),
@@ -31,7 +35,7 @@ function fixture(){
       revalidateWorkspaceContext:async()=>{stats.checked++;if(!stats.allowed)throw new SiteApiError('SITE_CONNECTION_CHANGED',409);},
       workspaceError:err=>Response.json({ok:false,code:err.code},{status:err.status??500}),
     },
-    '@/lib/sites/wordpress':{WordPressConnectorError:class extends Error{},
+    '@/lib/sites/wordpress':{WordPressConnectorError,
       async withWordPressRestSession(_creds,_opts,fn){stats.sessions++;return fn(session);}},
     '@/lib/sites/wordpressPreview':{async loadWordPressPublicPage(doc){
       stats.publicIds.push(doc.id);
@@ -44,7 +48,8 @@ function fixture(){
   const detail=load('app/api/sites/wordpress/content/[kind]/[id]/audit/route.ts');
   return {
     stats,
-    batch:ids=>batch.GET(new Request('https://app.example/seo-scores?ids='+encodeURIComponent(ids)),{params:Promise.resolve({kind:'pages'})}),
+    fail:(id,code)=>stats.failures.set(id,new WordPressConnectorError(code)),
+    batch:(ids,signal)=>batch.GET(new Request('https://app.example/seo-scores?ids='+encodeURIComponent(ids),{signal}),{params:Promise.resolve({kind:'pages'})}),
     detail:id=>detail.GET(new Request('https://app.example/audit'),{params:Promise.resolve({kind:'pages',id:String(id)})}),
   };
 }
@@ -73,6 +78,44 @@ test('invalid batches never reach WordPress and a changed connection suppresses 
   const response=await f.batch('1');
   assert.equal(response.status,409);
   assert.equal((await response.json()).scores,undefined);
+});
+
+test('a partial batch identifies only requested transient network failures, never inaccessible or malformed documents',async()=>{
+  const f=fixture();
+  f.fail(5,'WP_TIMEOUT');f.fail(6,'WP_NETWORK_UNAVAILABLE');f.fail(7,'WP_DNS_UNAVAILABLE');
+  f.fail(8,'WP_TLS_FAILED');f.stats.statuses.set(9,403);
+  f.stats.failures.set(10,Object.assign(Error('PRIVATE provider failure'),{code:'WP_TIMEOUT'}));
+  const result=await (await f.batch('1,4,5,6,7,8,9,10')).json();
+  assert.deepEqual(result.retryableIds.toSorted((a,b)=>a-b),[5,6,7]);
+  assert.deepEqual(result.scores.map(row=>row.id),[1]);
+  assert.ok(result.retryableIds.every(id=>!result.scores.some(row=>row.id===id)));
+  assert.equal(f.stats.sessions,1);assert.equal(f.stats.peak,2);assert.equal(f.stats.checked,1);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|WP_TIMEOUT|WP_DNS|credential|password|title/i);
+});
+
+test('omitted missing or permission-denied documents have no retryable marker',async()=>{
+  const f=fixture();f.stats.statuses.set(5,403);
+  const result=await (await f.batch('1,4,5')).json();
+  assert.deepEqual(result.scores.map(row=>row.id),[1]);assert.equal(result.retryableIds,undefined);
+});
+
+test('revoked identity or a changed connection never returns partial scores or retryable IDs',async()=>{
+  for(const mode of ['identity','connection']){
+    const f=fixture();
+    if(mode==='identity')f.fail(5,'WP_AUTH_FAILED');
+    else {f.fail(5,'WP_TIMEOUT');f.stats.allowed=false;}
+    const response=await f.batch('1,5'),result=await response.json();
+    assert.notEqual(response.status,200);assert.equal(result.scores,undefined);assert.equal(result.retryableIds,undefined);
+    assert.equal(result.code,mode==='identity'?'WP_AUTH_FAILED':'SITE_CONNECTION_CHANGED');
+  }
+});
+
+test('an aborted batch cannot classify an interrupted read as a reusable partial result',async()=>{
+  const f=fixture(),controller=new AbortController();f.fail(5,'WP_TIMEOUT');
+  f.stats.onRead=id=>{if(id===5)controller.abort();};
+  const response=await f.batch('5',controller.signal),result=await response.json();
+  assert.notEqual(response.status,200);assert.equal(result.scores,undefined);assert.equal(result.retryableIds,undefined);
+  assert.equal(f.stats.checked,0);
 });
 
 const qualityFor=score=>({version:2,level:score>=85?'good':score>=65?'warning':'poor',score,technicalScore:score,contentScore:score,blockers:0,known:18,total:18});

@@ -20,6 +20,7 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
     const target = workspaceQueryTarget(request);
     const context = await resolveWorkspaceConnection(access, target);
     const scores: SiteContentSeoScores["scores"] = [];
+    const retryableIds: number[] = [];
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]);
     await withWordPressRestSession(context.credentials, { signal }, async session => {
       const remaining = ids.values();
@@ -33,6 +34,7 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof WordPressConnectorError && error.code === "WP_AUTH_FAILED") throw error;
+            if (error instanceof WordPressConnectorError && ["WP_TIMEOUT", "WP_NETWORK_UNAVAILABLE", "WP_DNS_UNAVAILABLE"].includes(error.code)) retryableIds.push(id);
             // A deleted or inaccessible item must not hide the rest or expose the remote error.
           }
         }
@@ -40,6 +42,7 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
       await Promise.all([worker(), worker()]);
     });
     await revalidateWorkspaceContext(request, context);
-    return siteJson({ ok: true, accountId: access.accountId, ...target, kind, scores } satisfies SiteContentSeoScores);
+    return siteJson({ ok: true, accountId: access.accountId, ...target, kind, scores,
+      ...(retryableIds.length ? { retryableIds } : {}) } satisfies SiteContentSeoScores);
   } catch (error) { return workspaceError(error); }
 }

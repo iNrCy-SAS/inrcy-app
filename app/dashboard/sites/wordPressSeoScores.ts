@@ -139,9 +139,12 @@ export async function readWordPressSeoScores(scope: string | null, context: Site
     list.accountId, signal,
   ).catch(error => { failure = error && typeof error.code === "string" ? error.code : undefined; return null; });
   if (signal.aborted || generation !== started) return recentWordPressSeoScores(scope, list);
+  const requested = new Set(items.map(item => item.id));
   const valid = result && result.accountId === list.accountId && result.kind === list.kind &&
     result.connectionId === context.connectionId && result.connectionVersion === context.connectionVersion &&
-    Array.isArray(result.scores);
+    Array.isArray(result.scores) && (result.retryableIds === undefined || Array.isArray(result.retryableIds)
+      && result.retryableIds.length <= Math.min(10, items.length) && new Set(result.retryableIds).size === result.retryableIds.length
+      && result.retryableIds.every(id => Number.isSafeInteger(id) && id > 0 && requested.has(id) && !result.scores.some(row => row?.id === id)));
   const denied = failure && ["SITE_AUTH_REQUIRED", "SITE_AUTH_FAILED", "SITE_INVALID_CREDENTIALS", "SITE_PERMISSION_DENIED", "SITE_ACCESS_DENIED", "SITE_ACCOUNT_CHANGED", "SITE_CONNECTION_CHANGED", "SITE_NOT_CONNECTED", "SITE_CONTENT_CHANGED", "SITE_INVALID_RESPONSE"].includes(failure);
   if (denied || result && !valid) {
     clearWordPressSeoScores();
@@ -149,15 +152,23 @@ export async function readWordPressSeoScores(scope: string | null, context: Site
     onInvalidated?.(failure ?? "SITE_INVALID_RESPONSE");
     return new Map(list.items.map(item => [item.id, unavailable]));
   }
+  const retryable = new Set(valid ? result.retryableIds ?? [] : []);
   for (const item of items) {
     // A temporary revalidation failure does not invalidate a previously verified revision.
     if (!result && scores.has(item.id)) continue;
+    const key = cacheKey(scope, list.kind, item);
+    const previous = scores.get(item.id), retained = key ? cache.get(key) : undefined;
+    if (retryable.has(item.id) && previous?.state === "ready" && retained?.value.state === "ready"
+      && retained.value.score !== null && retained.value.revision === previous.revision && Date.now() - retained.savedAt <= retentionMs) {
+      // This is the already verified version, not a fresh audit. Keep its exact
+      // timestamp so repeated network failures can never extend its lifetime.
+      scores.set(item.id, retained.value); continue;
+    }
     const row = valid && result.scores.find(entry => entry?.id === item.id);
     // A changed post is not the version currently displayed. Wait for a fresh list.
     const value = !row ? unavailable : row.modifiedAt !== item.modifiedAt || row.status !== item.status
       ? unanalysed : checkedScore(row.score, row.revision, row.quality);
     scores.set(item.id, value);
-    const key = cacheKey(scope, list.kind, item);
     if (key) cache.delete(key);
     remember(key, value);
   }
