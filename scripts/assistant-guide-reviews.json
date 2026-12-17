@@ -1379,7 +1379,7 @@
         "app/api/sites/wordpress/rank-math/route.ts": "9adc74df3f22c50cbc1947144dc1671274c967ed82e64d50e17db760e49447f4",
         "app/dashboard/sites/WordPressManagement.tsx": "ff2511d2a2c456ac275a995dafddb0b8eb09ecbd1d104d51b45778bbef8cbbcc",
         "app/dashboard/sites/WordPressRankMath.tsx": "ae31a6a8fdcc9ad850c0d1f3ae2feaddd0322d852e158daf314a8ddab7d979b5",
-        "app/dashboard/sites/WordPressSeo.tsx": "599f3d4cbe4f1c37070ecbccfe84dd093fe34d6f5576dd2c0e65e34f140837a7",
+        "app/dashboard/sites/WordPressSeo.tsx": "ce01f247ed83b21d697c3666d74aa1403ec31b1e8dc3eac8b2a1dc75d47d7910",
         "app/dashboard/sites/wordPressRankMathCopy.ts": "bc42931e7ea73dda7386aec2f1ff34235527c04423d2145e6d94cc470d5d6051",
         "app/dashboard/sites/wordPressSeoCopy.ts": "aa10a564d2bcbc8e41d8962365c6ffe1ff6776b0dd931030f09c8115839a4cd9",
         "app/dashboard/sites/wordPressSeoQuality.ts": "c73b8d538074c6e0c9f1c70996729415e621d0ac5d0ba77a83437326d14c0996",
@@ -1396,7 +1396,7 @@
     "site-generated-seo": {
       "guideDigest": "1d78de345df199a755cc19958b9840834c14362b6acc8239071360f7500c53d7",
       "sources": {
-        "app/dashboard/sites/GeneratedSiteSeo.tsx": "88e89d6b68b8d8e773bed6b1b699f74f2077f25677336741313935830f3ea392",
+        "app/dashboard/sites/GeneratedSiteSeo.tsx": "1b5f2d10ebf03d4a00c2b3a720bde06bf5b2e0b4ed7aac07880a522db815d90d",
         "app/dashboard/sites/SiteFullPreview.tsx": "91ca5979cdc39d24ae14f4c5c454ee794c02ae3f00d89a2dacf5b8962b2a62f6",
         "app/dashboard/sites/SiteQuickCreate.tsx": "602106182caa6c544d2afa0411ad7fb3f19cad3541147cca8a18fb142e8c0954",
         "app/dashboard/sites/generatedSiteSeoCopy.ts": "38f7908896688aca253f68cd5bf0021c3a864e90771c77a0c4ac63b48172660f",

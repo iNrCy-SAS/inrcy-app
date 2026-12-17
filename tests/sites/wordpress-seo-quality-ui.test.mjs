@@ -41,6 +41,20 @@ test('all supported languages have named grades, honest limits and explanations 
   }
 });
 
+test('legacy findings without an evidence array keep the SEO form readable while valid evidence remains available',()=>{
+  for(const code of ['SEO_INDEXABILITY','SEO_TOPIC_ALIGNMENT']){
+    for(const evidence of [undefined,null,'legacy text',{length:1}]){
+      const finding={code,status:'warning',...(evidence===undefined?{}:{evidence})};
+      const html=render({...audit,quality:undefined,findings:[finding]});
+      assert.match(html,/Expression cible/);assert.match(html,/Aperçu dans les résultats Google/);
+      assert.match(html,/data-quality="unknown"/);
+      assert.doesNotMatch(html,/Éléments lus/,'malformed legacy evidence does not produce an empty or broken disclosure');
+    }
+  }
+  const html=render({...audit,findings:[{code:'SEO_INDEXABILITY',status:'warning',evidence:['HTML robots: index,follow','HTTP X-Robots-Tag: noindex']}]});
+  assert.match(html,/Éléments lus/);assert.match(html,/HTML robots: index,follow/);assert.match(html,/HTTP X-Robots-Tag: noindex/);
+});
+
 test('quality presentation keeps blocked, poor and unknown distinct without trusting incomplete good grades',()=>{
   assert.equal(checkedWordPressSeoQuality(undefined),null);
   assert.equal(checkedWordPressSeoQuality({...base,technicalScore:20}),null);

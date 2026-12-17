@@ -101,6 +101,16 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
     if(folder&&engine.name()==='chromium'&&width!==1366&&['Audit','Balises Google'].includes(name))await seo.screenshot({path:path.join(folder,`seo-${name==='Audit'?'audit':'balises'}-${width}.png`)});
    }
   }
+  // Linux system fonts can wrap more than the Windows fonts used locally.
+  // Exercise a wider serif face as well, retaining the same no-scroll contract.
+  await page.setViewportSize({width:390,height:844});
+  const fontStress=await page.addStyleTag({content:'[data-generated-site-seo]{font-family:Georgia,serif;line-height:1.6}'});
+  for(const name of['Audit','Balises Google','Titres','Images']){
+   await seo.getByRole('tab',{name,exact:true}).click();await check();
+   if(name==='Audit')assert.equal(await seo.locator('.qualitySummary').isVisible(),true,'the complete assessment remains available in Audit');
+   else{assert.equal(await seo.locator('.compactQuality').isVisible(),true);assert.ok((await seo.locator('.compactQuality').textContent()).includes('Insuffisant'));}
+  }
+  await fontStress.evaluate(node=>node.remove());
   await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();
   const title=seo.locator('input[maxlength="70"]');await title.fill('Un titre précis et relu pour notre atelier');
   await seo.getByRole('tab',{name:'Titres',exact:true}).click();const h1=seo.locator('input[maxlength="80"]');await h1.fill('Des créations au service de votre projet');
@@ -123,6 +133,7 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.deepEqual([...seen].sort(),['title','description','duplicateTitle','duplicateDescription','h1','headingOrder','imageAlt','linkText','wordCount','canonical','indexability','language','topicAlignment','descriptionAlignment','textRepetition','paragraphDuplication','duplicateContent','internalLinks'].sort());await revealFinding(seo,'canonical');await seo.locator('[data-finding="canonical"]').click();
   assert.equal(await seo.getByRole('tab',{name:'Audit',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('.scope code').textContent(),'https://atelier.example.fr/');
   await page.setViewportSize({width:390,height:480});await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await seo.locator('.content').evaluate(node=>getComputedStyle(node).overflowY),'auto');
+  assert.equal(await seo.evaluate(node=>node.querySelector('footer').getBoundingClientRect().bottom<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1),true,'small-height scrolling keeps the footer and all controls reachable');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
