@@ -9,10 +9,9 @@ const turn = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
 
 function fixture() {
-  const identity = deferred(), introspection = deferred(), calls = [];
+  const identity = deferred(), introspection = deferred(), calls = [], sessions=[];
   let nextIdentity;
-  const load = modules({
-    '@/lib/sites/remoteHttp': {
+  const remote={
       SitesRemoteHttpError: class extends Error {}, validatePublicHttpsUrl: input => new URL(input),
       async requestPublicHttpsJson(input, options) {
         const url = new URL(input); calls.push(url.pathname);
@@ -24,9 +23,13 @@ function fixture() {
         if (url.pathname.endsWith('/users/me')) return nextIdentity ?? identity.promise;
         throw new Error('Unexpected request ' + url.pathname);
       },
-    },
-  });
-  return { api: load('lib/sites/wordpress.ts'), calls, identity, introspection, setNextIdentity: value => { nextIdentity = value; } };
+  };
+  remote.createPublicHttpsJsonSession=()=>{
+    const session={closed:false,requestJson:(...args)=>{assert.equal(session.closed,false);return remote.requestPublicHttpsJson(...args);},close(){session.closed=true;}};
+    sessions.push(session);return session;
+  };
+  const load=modules({'@/lib/sites/remoteHttp':remote});
+  return { api: load('lib/sites/wordpress.ts'), calls, identity, introspection, sessions, setNextIdentity: value => { nextIdentity = value; } };
 }
 
 test('WordPress identity and application-password checks overlap while content stays gated on both', async () => {
@@ -41,6 +44,7 @@ test('WordPress identity and application-password checks overlap while content s
   await turn(); assert.equal(operations, 0);
   f.introspection.resolve(response({ uuid }));
   assert.equal(await result, 'checked'); assert.equal(operations, 1);
+  assert.equal(f.sessions.length,1);assert.equal(f.sessions[0].closed,true);
 });
 
 for (const [label, identity, introspection, code] of [
@@ -55,6 +59,7 @@ for (const [label, identity, introspection, code] of [
   assert.equal(f.calls.length, 3);
   f.identity.resolve(identity); f.introspection.resolve(introspection);
   await rejected; assert.equal(operations, 0);
+  assert.equal(f.sessions.length,1);assert.equal(f.sessions[0].closed,true,'a failed proof always closes its private read transport');
 });
 
 test('a later WordPress read refuses revoked identity instead of reusing the previous successful proof', async () => {
@@ -66,4 +71,11 @@ test('a later WordPress read refuses revoked identity instead of reusing the pre
   assert.equal(operations, 1);
   assert.equal(f.calls.filter(path => path.endsWith('/users/me')).length, 2);
   assert.equal(f.calls.filter(path => path.endsWith('/application-passwords/introspect')).length, 2);
+  assert.equal(f.sessions.length,2);assert.ok(f.sessions.every(session=>session.closed));
+});
+
+test('a callback failure closes the private transport without retrying its GETs',async()=>{
+  const f=fixture();f.identity.resolve(response({id:1,capabilities:{}}));f.introspection.resolve(response({uuid}));
+  await assert.rejects(f.api.withWordPressRestSession(credentials,{},async()=>{throw Error('fixture failure');}),{code:'WP_NETWORK_UNAVAILABLE'});
+  assert.equal(f.sessions.length,1);assert.equal(f.sessions[0].closed,true);assert.equal(f.calls.length,3);
 });

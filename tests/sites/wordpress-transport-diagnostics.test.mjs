@@ -96,6 +96,7 @@ function connector(failingPath,makeError,warn){
     if(url.pathname.endsWith('/users/me'))return response({id:1,capabilities:{edit_pages:true}});
     return response([]);
   }};
+  remote.createPublicHttpsJsonSession=()=>({requestJson:remote.requestPublicHttpsJson,close(){}});
   const source=ts.transpileModule(fs.readFileSync(choose('lib/sites/wordpress.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};
   new Function('module','exports','require','console',source)(record,record.exports,id=>{
@@ -132,6 +133,7 @@ for(const [path,operation,sessionPath] of [
 for(const [diagnostic,phase,duration] of [
   [{phase:secret,durationMs:-5},'unknown',0],
   [{phase:'connect',durationMs:90_000},'connect',60_000],
+  [{phase:'queue',durationMs:8_001},'queue',8_001],
   [{phase:'tls',durationMs:NaN},'tls',null],
   [{phase:'body',durationMs:Infinity},'body',null],
   [{phase:{toJSON:()=>secret},durationMs:secret},'unknown',null],

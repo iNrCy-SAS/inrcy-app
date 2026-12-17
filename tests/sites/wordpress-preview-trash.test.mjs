@@ -58,6 +58,7 @@ test('authenticated transport always uses native DELETE with force=false and ref
       :target.pathname.endsWith('/pages/12')?{id:12,status:'trash'}:{namespaces:['wp/v2']};
     return {status:200,data,headers:new Headers()};
   }};
+  remote.createPublicHttpsJsonSession=()=>({requestJson:remote.requestPublicHttpsJson,close(){}});
   const api=modules({'@/lib/sites/remoteHttp':remote})('lib/sites/wordpress.ts');
   await api.withWordPressRestSession({siteUrl:'https://atelier.example/',username:'editor',applicationPassword:'a'.repeat(24)},{},async session=>{
     await assert.rejects(session.trash('wp/v2/pages/12?force=true'));
