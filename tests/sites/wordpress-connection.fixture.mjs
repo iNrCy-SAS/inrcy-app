@@ -64,7 +64,7 @@ let mountId=0;window.reopenSite=()=>{mountId++;window.setQuota(window.initialQuo
 window.setQuota=(aiEdits,viewerId=${JSON.stringify(ACCOUNT)})=>root.render(React.createElement(load('WordPressConnectionPanel').default,{key:mountId,viewerId,accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
 if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false) {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount) {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -100,7 +100,9 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
     assert.ok(payload,req.method()+' '+url.pathname);
     return route.fulfill({status:payload.ok?200:payload.code==='SITE_AI_EDITS_EXHAUSTED'?429:409,contentType:'application/json',body:JSON.stringify(payload)});
   });
-  await page.goto('https://app.example/'); await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
+  await page.goto('https://app.example/');
+  await beforeMount?.(page);
+  await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
   return {page,requests,errors};
 }
 
