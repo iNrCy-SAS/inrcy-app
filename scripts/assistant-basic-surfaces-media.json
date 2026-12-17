@@ -11174,7 +11174,7 @@
     "sourceFiles": [
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx"
     ],
-    "sourceAnchor": "<MediaSoundtrackSelector inline assistantUiScope=\"booster\" channelLabel={item.label} soundtrackId={soundtrackByChannel?.[musicChannel] ?? null}\n                  channelStyle={{ \"--channel-color\": identity.color, \"--channel-rgb\": identity.rgb, \"--channel-gradient\": identity.gradient } as CSSProperties}\n                  onChange={id => onSoundtrackChange(musicChannel, id)}\n                  unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t(\"publication_music_reserved_hint\")}\n                  scopeKey={`${soundtrackScopeKey || \"\"}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />",
+    "sourceAnchor": "<MediaSoundtrackSelector inline assistantUiScope=\"booster\" channelLabel={item.label} soundtrackId={readPublicationSoundtrackId(soundtrackByChannel?.[musicChannel])}\n                  channelStyle={{ \"--channel-color\": identity.color, \"--channel-rgb\": identity.rgb, \"--channel-gradient\": identity.gradient } as CSSProperties}\n                  onChange={id => onSoundtrackChange(musicChannel, id)}\n                  unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t(\"publication_music_reserved_hint\")}\n                  scopeKey={`${soundtrackScopeKey || \"\"}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />",
     "capabilityId": "publication.options",
     "toolNames": [
       "readPublicationOptions",
@@ -11188,7 +11188,7 @@
     "testAnchor": "native Booster options survive draft and actual dispatch, with owned channel-specific images",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#MediaSoundtrackSelector:d332d2e74af21563:1"
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#MediaSoundtrackSelector:c8714131f9e07e5f:1"
     ],
     "additionalProofs": [
       {

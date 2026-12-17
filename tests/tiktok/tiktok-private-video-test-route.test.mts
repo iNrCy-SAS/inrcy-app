@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { type TestContext } from "node:test";
+import { chromium } from "@playwright/test";
 
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
@@ -141,6 +142,7 @@ test("viewing the test form never checks the video or submits a post", async t =
   const { get, calls } = fixture(t);
   const response = await get();
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("referrer-policy"), "same-origin");
   const html = await response.text();
   assert.match(html, /name="action" value="send"/);
   assert.match(html, /name="confirm" value="yes"/);
@@ -148,9 +150,33 @@ test("viewing the test form never checks the video or submits a post", async t =
   noDispatch(calls);
 });
 
+test("the browser sends the required origin for both private test forms", async t => {
+  const { get, post, calls } = fixture(t);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  const origins: string[] = [];
+  await page.route("**/*", async route => {
+    const request = route.request();
+    if (request.url() !== endpoint) return route.abort();
+    const source = (await request.allHeaders()).origin;
+    if (request.method() === "POST") origins.push(source);
+    const response = request.method() === "GET" ? await get() : await post(request.postData() ?? "", source ?? null);
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto(endpoint);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Publier une copie privée par lien" }).click();
+  assert.deepEqual(origins, [origin]);
+  await page.getByRole("button", { name: "Vérifier le statut" }).click();
+  assert.deepEqual(origins, [origin, origin]);
+  assert.equal(calls.sends.length, 1);
+  assert.deepEqual(calls.statuses, [publishId]);
+});
+
 test("private video requires the exact origin and a single explicit confirmation", async t => {
   const { post, calls } = fixture(t);
-  for (const wrongOrigin of [null, origin + ".example", "http://app.inrcy.com"]) {
+  for (const wrongOrigin of [null, "null", origin + ".example", "http://app.inrcy.com"]) {
     assert.equal((await post(send, wrongOrigin)).ok, false);
   }
   for (const body of [send.replace("&confirm=yes", ""), send + "&action=status", send + "&videoUrl=other", send + "&confirm=yes", send.replace(testId, sourceId), status + "&confirm=yes"]) {

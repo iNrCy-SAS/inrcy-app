@@ -6,7 +6,7 @@ import test from "node:test";
 import { chromium, type Locator, type Page } from "@playwright/test";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
-import { normalizeMediaSoundtrackByChannel } from "../../lib/mediaSoundtrackSelection.ts";
+import { normalizeMediaSoundtrackByChannel, readPublicationSoundtrackId } from "../../lib/mediaSoundtrackSelection.ts";
 import { buildStorySequenceResumeByChannel } from "../../lib/publicationStorySequenceRetry.ts";
 
 const require=createRequire(import.meta.url),read=(file:string)=>readFileSync(new URL(`../../${file}`,import.meta.url),"utf8");
@@ -250,9 +250,12 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
  const reference="11111111-1111-4111-8111-111111111111",summary={entries:[{channel:"instagram",ok:false,status:"failed",retryable:true,story_sequence_resume_ref:reference}]};
  const selection={facebook:catalogue[3].id,instagram:catalogue[7].id};assert.ok(expressions.has("channelUsesGeneratedSoundtrack")&&expressions.has("getPublicationSoundtracks"));
  const isGenerated=(modes:Record<string,string>,facebookPlacement:string,instagramPlacement:string,facebookStoryEnabled=false,instagramStoryEnabled=false)=>evaluate(expressions.get("channelUsesGeneratedSoundtrack")!.getText(source),{resolveChannelMediaMode:(channel:string)=>modes[channel]||"images",facebookPublicationPlacement:facebookPlacement,instagramPublicationPlacement:instagramPlacement,facebookStoryEnabled,instagramStoryEnabled}) as (channel:string)=>boolean;
- const select=(predicate:(channel:string)=>boolean,soundtrackByChannel:Record<string,string|null>)=>evaluate(expressions.get("getPublicationSoundtracks")!.getText(source),{channelUsesGeneratedSoundtrack:predicate,soundtrackByChannel}) as (channels:string[])=>Record<string,string|null>;
+ const select=(predicate:(channel:string)=>boolean,soundtrackByChannel:Record<string,string|null>)=>evaluate(expressions.get("getPublicationSoundtracks")!.getText(source),{channelUsesGeneratedSoundtrack:predicate,soundtrackByChannel,readPublicationSoundtrackId}) as (channels:string[])=>Record<string,string|null>;
  const mixedChannels=["facebook","instagram","gmb","threads","tiktok"],eligible=isGenerated({},"reel","story");
  assert.deepEqual(mixedChannels.map(eligible),[true,true,false,false,false]);
+ assert.deepEqual(select(eligible,{})(mixedChannels),{facebook:"none",instagram:"none"});
+ assert.deepEqual(select(eligible,{instagram:null})(mixedChannels),{facebook:"none",instagram:null});
+ assert.deepEqual(select(isGenerated({facebook:"video",instagram:"video"},"reel","story"),{})(mixedChannels),{});
  const canConfigure=(mode:string,placement:string)=>evaluate(expressions.get('canConfigureChannelSoundtrack')!.getText(source),{resolveChannelMediaMode:()=>mode,facebookPublicationPlacement:placement,instagramPublicationPlacement:placement,facebookStoryEnabled:false,instagramStoryEnabled:false}) as (channel:string)=>boolean;
  assert.equal(canConfigure('none','reel')('facebook'),true,'Music can be prepared before images are selected');assert.equal(canConfigure('video','reel')('facebook'),false);assert.equal(canConfigure('none','classic')('facebook'),false);assert.equal(canConfigure('images','reel')('threads'),false);assert.equal(isGenerated({facebook:'none'},'reel','story')('facebook'),false,'Preparing a choice never enables generated audio without images');
  assert.deepEqual(select(isGenerated({facebook:"video"},"reel","feed"),selection)(mixedChannels),{});
@@ -267,7 +270,16 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
   }
  }
  assert.ok(restoration);
- for(const [payload,expected] of [[{soundtrackByChannel:selection},selection],[{soundtrackId:selection.facebook},{facebook:selection.facebook,instagram:selection.facebook}],[{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:null}},{facebook:null,instagram:selection.facebook}],[{soundtrackByChannel:{instagram:"https://external.invalid/audio.wav"}},{facebook:null,instagram:null}],[{},{facebook:null,instagram:null}],[{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:'none',instagram:null}},{facebook:'none',instagram:null}]] as const){
+ for(const [payload,expected] of [
+  [{soundtrackByChannel:selection},selection],
+  [{soundtrackId:selection.facebook},{facebook:selection.facebook,instagram:selection.facebook}],
+  [{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:null}},{facebook:null,instagram:selection.facebook}],
+  [{soundtrackByChannel:{instagram:"https://external.invalid/audio.wav"}},{facebook:"none",instagram:"none"}],
+  [{},{facebook:"none",instagram:"none"}],
+  [{soundtrackByChannel:{facebook:null}},{facebook:null,instagram:"none"}],
+  [{soundtrackId:null},{facebook:null,instagram:null}],
+  [{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:"none",instagram:null}},{facebook:"none",instagram:null}],
+ ] as const){
   const restored=evaluate(restoration.getText(source),{payload,normalizeMediaSoundtrackByChannel});assert.deepEqual(restored,expected);
  }
  assert.match(source.text,/setSoundtrackByChannel\(nextSoundtrackByChannel\)/);

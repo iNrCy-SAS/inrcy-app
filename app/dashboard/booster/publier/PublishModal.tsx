@@ -40,7 +40,7 @@ import PublishExecutionResultModal, { PublishExecutionResultActions, type Publis
 import { type PublicationProgressDestination } from "../../_components/PublishExecutionProgress";
 
 import { publicationStorySequenceResumeRef } from "@/lib/publicationStorySequenceRetry";
-import { type MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
+import { readPublicationSoundtrackId, type MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
 import { subscribeToChannelConnectionUpdates } from "@/lib/channelConnectionUpdates";
 import { createClient } from "@/lib/supabaseClient";
 import { prewarmBoosterGenerationContextClient } from "@/lib/boosterGenerationContextClient";
@@ -2308,7 +2308,7 @@ export default function PublishModal({
   const getPublicationSoundtracks = (channels: readonly ChannelKey[]): MediaSoundtrackByChannel => {
     const selection: MediaSoundtrackByChannel = {};
     for (const channel of channels) {
-      if ((channel === "facebook" || channel === "instagram") && channelUsesGeneratedSoundtrack(channel)) selection[channel] = soundtrackByChannel[channel] ?? null;
+      if ((channel === "facebook" || channel === "instagram") && channelUsesGeneratedSoundtrack(channel)) selection[channel] = readPublicationSoundtrackId(soundtrackByChannel[channel]);
     }
     return selection;
   };
