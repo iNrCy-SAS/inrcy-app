@@ -65,17 +65,17 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
     await page.route("**/*",route=>route.abort());
     const basicLayouts = new Map<string, { name: string; x: number; y: number; width: number; height: number }[]>();
     for (const edition of ["basic", "standard", "premium"]) for (const admin of [false, true]) {
-     const allowed = edition === "premium" || admin;
+     const allowed = admin;
      await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR", edition === "standard", allowed, edition === "basic")}`);
      const panel = page.getByRole("region", {name: "Outils Premium"});
      const card = panel.locator("article").filter({has:page.getByTestId("dashboard-sites-open")});
-     const open = card.getByRole("button", {name: allowed ? "Ouvrir — Site Web" : "Premium — Site Web"});
-     assert.equal(await open.isEnabled(), true);
+     const open = card.getByRole("button", {name: allowed ? "Ouvrir — Site Web" : "À venir — Site Web"});
+     assert.equal(await open.isEnabled(), allowed);
      assert.equal(await open.getAttribute("data-dashboard-prefetch"), null);
      for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:900});
-      assert.equal(await card.getByText("À venir", {exact:true}).count(), 0);
-      assert.match(await open.innerText(), allowed ? /Ouvrir/ : /Premium/);
+       assert.equal(await card.getByText("À venir", {exact:true}).count(), allowed ? 0 : 1);
+       assert.match(await open.innerText(), allowed ? /Ouvrir/ : /À venir/);
       const art=await card.locator("svg.pilotArtwork").boundingBox(),button=await card.getByTestId("dashboard-sites-open").boundingBox(),copy=await card.locator(".signatureCopy p").boundingBox();
       if (edition !== "premium") {
         const pilot = page.locator("[data-dashboard-relationship-tools]");
@@ -85,7 +85,7 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
         const unlock = panel.getByTestId("dashboard-premium-unlock");
         assert.ok(await unlock.isVisible() && await unlock.isEnabled(), "the subscription lock remains usable");
         assert.equal(await premium.locator("[data-dashboard-prefetch]").count(), 0);
-        assert.equal(await premium.locator("button:enabled").count(), 1, "only the Sites action or its subscription button can open");
+        assert.equal(await premium.locator("button:enabled").count(), allowed ? 1 : 0, "Sites opens only when the verified pilot supplies its action");
         const layout = await page.locator(".signatureCard").evaluateAll(cards => cards.map(article => {
           const { x, y, width, height } = article.getBoundingClientRect();
           return { name: article.className, x, y, width, height };

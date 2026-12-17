@@ -297,7 +297,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     { path: "/dashboard/agenda", title: calendarLabel, description: t.modules.agendaSub, logo: "/mobile-shortcuts/inrcalendar-bubble.png", tone: "calendarCard", glyph: "planning", action: copy.open, panel: "agenda", settingsLabel: t.modules.agendaSettingsAria, premiumOnly: true },
     { path: "/dashboard/ads", title: "iNr’ADS", description: copy.adsDescription, tone: "adsCard", glyph: "ads", action: copy.createCampaign, premiumOnly: true, unavailable: !adsPilotEnabled, testId: adsPilotEnabled ? (standardMode ? "standard-campaign-ads" : "premium-campaign-ads") : "campaign-ads-coming-soon" },
     { path: "/dashboard?action=campaigns", title: copy.mailCampaigns, description: signatureT("mailCampaignDescription"), tone: "campaignCard", glyph: "mail", action: t.modules.campaignsCta, premiumOnly: true, onOpen: openCampaignModal, loading: isVisible("modal:campaigns"), testId: standardMode ? "standard-campaign-mails" : "premium-campaign-open" },
-    { path: "/dashboard/sites", title: siteT("cardTitle"), description: siteT("cardDescription"), tone: "siteCard", glyph: "website", action: onOpenSites ? siteT("cardAction") : siteT("premium"), onOpen: onOpenSites ?? (() => startPanelOpening("abonnement")), loading: !onOpenSites && isPanelLoadingVisible("abonnement"), testId: "dashboard-sites-open" },
+    { path: "/dashboard/sites", title: siteT("cardTitle"), description: siteT("cardDescription"), tone: "siteCard", glyph: "website", action: onOpenSites ? siteT("cardAction") : copy.comingSoon, onOpen: onOpenSites, unavailable: !onOpenSites, testId: "dashboard-sites-open" },
   ];
   const agentControls = (workspace: InrAgentWorkspace, className: string) => {
     const definition = INR_AGENT_WORKSPACES[workspace];
@@ -388,7 +388,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
           disabled={Boolean(standardMode && tool.premiumOnly) || tool.unavailable || tool.loading || isModuleLoadingVisible(tool.path)}
           aria-busy={(standardMode && tool.premiumOnly ? isPanelLoadingVisible("abonnement") : tool.loading || isModuleLoadingVisible(tool.path)) || undefined}
           aria-label={tool.glyph === "website" ? `${tool.action} — ${tool.title}` : tool.title}
-        >{tool.unavailable && tool.glyph !== "website" ? copy.comingSoon : <>{tool.loading || isModuleLoadingVisible(tool.path) ? i18nT("chargement_01cba1df") : tool.action}<ArrowIcon /></>}</button>
+        >{tool.unavailable ? copy.comingSoon : <>{tool.loading || isModuleLoadingVisible(tool.path) ? i18nT("chargement_01cba1df") : tool.action}<ArrowIcon /></>}</button>
         </div>
         {tool.tone === "statsCard" ? agentControls("stats", signatureStyles.statsAgent) : null}
         {tool.tone === "campaignCard" ? agentControls("campaigns", signatureStyles.compactCampaignAgent) : null}
