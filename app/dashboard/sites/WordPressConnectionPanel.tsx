@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
-import { siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
+import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
 import { clearWordPressReads, requestWordPressJson, wordPressReadScope, recentWordPressState, rememberWordPressState } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
@@ -158,8 +158,10 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   const t = useTranslations("dashboard.siteWorkspace");
   const cacheScope = wordPressReadScope(viewerId, accountId);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => recentWordPressState(cacheScope));
+  const activeSnapshot=useRef(snapshot);activeSnapshot.current=snapshot;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshWarning, setRefreshWarning] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<"connectionSaved" | "connectionRemoved" | null>(null);
   const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
@@ -185,12 +187,12 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   const refresh = useCallback(async () => {
     controller.current?.abort();
     const request = new AbortController(); controller.current = request;
-    setLoading(true); setLoadError(null); setErrorCode(null); setNotice(null);
+    setLoading(true); setLoadError(null); setRefreshWarning(false); setErrorCode(null); setNotice(null);
     try {
       const result = await requestWordPressJson<Snapshot>("/api/sites/wordpress", accountId, request.signal);
       if (!alive.current || request.signal.aborted) return;
       if (result.accountId !== accountId || typeof result.persistence?.ready !== "boolean"
-        || (result.connection !== null && !isConnection(result.connection))) throw new Error();
+        || (result.connection !== null && !isConnection(result.connection))) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
       setSnapshot(result);
       rememberWordPressState(cacheScope,result);
       // A retry is a read. Never resubmit the credentials after an unknown result.
@@ -204,8 +206,20 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
       setUnconfirmed(false);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
+      const code=siteRequestErrorCode(error), active=activeSnapshot.current, known=recentWordPressState(cacheScope);
+      // Only a retained snapshot for this exact viewer/account and unchanged
+      // connection can survive a temporary read failure. Refusals still clear it.
+      if ((["SITE_TIMEOUT","SITE_NETWORK_UNAVAILABLE"].includes(code) || (code==="SITE_REQUEST_FAILED" && error instanceof TypeError))
+        && active?.accountId===accountId && known?.accountId===accountId
+        && active.persistence.ready && known.persistence.ready
+        && active.connection?.status==="connected" && known.connection?.status==="connected"
+        && active.connection.id===known.connection.id && active.connection.version===known.connection.version
+        && active.connection.siteUrl===known.connection.siteUrl) {
+        setErrorCode(code);setRefreshWarning(true);return;
+      }
       clearWordPressReads();
-      setLoadError(siteRequestErrorCode(error));
+      setSnapshot(null);
+      setLoadError(code);
     } finally { if (alive.current && !request.signal.aborted) setLoading(false); }
   }, [accountId,cacheScope]);
 
@@ -275,7 +289,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   const feedback = persistenceBlocked || errorKey ? (
     <div className={css.wpNotice} role="alert" id="wordpress-request-error">
       <p>{t(persistenceBlocked ? "connectionErrorStorage" : errorKey!)}</p>
-      {persistenceBlocked || unconfirmed ? retry : null}
+      {persistenceBlocked || unconfirmed || refreshWarning ? retry : null}
     </div>
   ) : null;
 
