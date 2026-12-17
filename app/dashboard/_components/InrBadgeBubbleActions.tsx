@@ -1,7 +1,7 @@
 "use client";
 
 import { useInrAssistantRenderedPublicLink } from "../_hooks/useInrAssistantNativeChannelLinks";
-import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { createInrBadgeQrMatrix } from "@/lib/inrBadgeQr";
 import { createInrBadgeQrTrackingUrl, type InrBadgeProfileSummary } from "@/lib/inrBadge";
@@ -28,7 +28,14 @@ function useBadgePopover(width: number) {
   return { id, trigger, menu, position, place };
 }
 
-export function InrBadgeQrButton({ publicUrl, companyName, compact = false }: { publicUrl: string; companyName?: string; compact?: boolean }) {
+type BadgeQrProps = {
+  publicUrl: string;
+  companyName?: string;
+  compact?: boolean;
+  dock?: { className: string; icon: ReactNode; onOpen: (available: boolean) => void };
+};
+
+export function InrBadgeQrButton({ publicUrl, companyName, compact = false, dock }: BadgeQrProps) {
   const t = useTranslations("settings");
   const bubble = useTranslations("dashboard.channelBubble");
   const { id, trigger, menu, position, place } = useBadgePopover(380);
@@ -39,15 +46,23 @@ export function InrBadgeQrButton({ publicUrl, companyName, compact = false }: { 
   }, [publicUrl]);
   const size = matrix.length + 8;
   const publicAnchor = useRef<HTMLAnchorElement>(null);
-  useInrAssistantRenderedPublicLink("inr_badge", publicUrl, publicAnchor, matrix.length > 0);
-  useInrAssistantNativePopover("badge_qr_options", menu, true, !matrix.length);
-  return <div className={compact ? styles.badgeCopyAction : styles.resourceGroup}>
-    <button ref={trigger} type="button" className={compact ? styles.iconAction : `${styles.resourcePill} ${styles.badgeQrTrigger}`} aria-label={t("qr_code_44742187")} title={t("qr_code_44742187")} disabled={!matrix.length} popoverTarget={id}><BadgeActionIcon kind="qr" />{compact ? null : t("qr_code_44742187")}</button>
+  // Only the channel workspace owns the assistant's native QR and public-link controls.
+  useInrAssistantRenderedPublicLink("inr_badge", publicUrl, publicAnchor, !dock && matrix.length > 0);
+  useInrAssistantNativePopover("badge_qr_options", menu, !dock, !matrix.length);
+  const label = dock ? `${t("qr_code_44742187")} iNr’Badge` : t("qr_code_44742187");
+  return <div className={dock ? undefined : compact ? styles.badgeCopyAction : styles.resourceGroup}>
+    <button ref={trigger} type="button" className={dock?.className ?? (compact ? styles.iconAction : `${styles.resourcePill} ${styles.badgeQrTrigger}`)}
+      aria-label={label} title={label} data-testid={dock ? "dashboard-badge-qr-open" : undefined}
+      disabled={!dock && !matrix.length} popoverTarget={matrix.length ? id : undefined}
+      onClick={dock ? () => dock.onOpen(matrix.length > 0) : undefined}>
+      {dock ? dock.icon : <BadgeActionIcon kind="qr" />}{dock || compact ? null : t("qr_code_44742187")}
+    </button>
+    {matrix.length > 0 && (
     <CompatiblePopover ref={menu} id={id} popover="auto" role="group" aria-label={t("qr_code_44742187")} className={`${styles.typesMenu} ${styles.badgeQrFrame}`} style={position} onBeforeToggle={place} onToggle={place}>
       <header className={`${styles.popoverHeader} ${styles.badgeQrHeader}`}><strong>{t("qr_code_44742187")}</strong><span className={styles.badgeQrCompany} title={companyName}>{companyName}</span><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={bubble("close")}>×</button></header>
       <figure className={styles.badgeQrPaper}><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${t("qr_code_44742187")} — ${companyName || "iNrCy"}`} className={styles.badgeQrCode} shapeRendering="crispEdges"><rect width={size} height={size} fill="white" /><path fill="#111827" d={matrix.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])).join("")} /></svg></figure>
       {publicUrl ? <a ref={publicAnchor} className={styles.badgeQrLink} href={publicUrl} target="_blank" rel="noopener noreferrer">{publicUrl}</a> : null}
-    </CompatiblePopover>
+    </CompatiblePopover>)}
   </div>;
 }
 

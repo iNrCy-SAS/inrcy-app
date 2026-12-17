@@ -3,7 +3,7 @@
 import { useId } from "react";
 import styles from "./DashboardNavigationIcon.module.css";
 
-export type DashboardNavigationIconKind = "bell" | "gps" | "contact" | "contacts" | "reviews" | "shop" | "cash" | "admin" | "account" | "logout" | "help" | "refresh" | "building";
+export type DashboardNavigationIconKind = "bell" | "gps" | "contact" | "contacts" | "reviews" | "qr" | "shop" | "cash" | "admin" | "account" | "logout" | "help" | "refresh" | "building";
 
 const PALETTES: Record<DashboardNavigationIconKind, readonly [string, string, string, string]> = {
   bell: ["#ffda54", "#f2b323", "#cf8610", "#885015"],
@@ -11,6 +11,7 @@ const PALETTES: Record<DashboardNavigationIconKind, readonly [string, string, st
   contact: ["#ff9b9b", "#f56a8c", "#d94377", "#932e5c"],
   contacts: ["#a3f4df", "#53cbbd", "#299caa", "#1c617e"],
   reviews: ["#fff4c9", "#f6d77e", "#d8a13f", "#996625"],
+  qr: ["#dafaff", "#70daff", "#669af8", "#6752cf"],
   shop: ["#ed83df", "#cb50c5", "#9938b5", "#602b85"],
   cash: ["#6ce6bc", "#2dbe9c", "#12947f", "#0c625d"],
   admin: ["#b5c8eb", "#829ec8", "#5c77a7", "#394e7a"],
@@ -66,6 +67,15 @@ export default function DashboardNavigationIcon({ kind, className }: { kind: Das
         <path d="m23 12-3 7" stroke="#ffb2af" strokeWidth=".8" strokeLinecap="round" opacity=".7" />
         <circle cx="19" cy="19" r="1.8" fill="#e7faff" stroke="#548eaa" strokeWidth=".8" />
         <path d="M10 10a12 12 0 0 1 12-2" stroke="#aaf0f5" strokeWidth="1" strokeLinecap="round" opacity=".5" />
+      </> : null}
+
+      {kind === "qr" ? <>
+        <rect x="6" y="6" width="30" height="30" rx="7" fill={edge} />
+        <rect x="4" y="4" width="30" height="30" rx="7" fill={body} stroke="#bce9ff" />
+        <g fill="#102453">
+          <path fillRule="evenodd" d="M8 8h9v9H8zM10 10v5h5v-5zM21 8h9v9h-9zM23 10v5h5v-5zM8 21h9v9H8zM10 23v5h5v-5z" />
+          <path d="M11 11h3v3h-3zM24 11h3v3h-3zM11 24h3v3h-3zM20 20h6v3h-3v4h-3zM27 24h3v6h-6v-3h3zM28 19h2v3h-2zM19 28h3v2h-3z" />
+        </g>
       </> : null}
 
       {kind === "contact" ? <>

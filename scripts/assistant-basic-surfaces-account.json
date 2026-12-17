@@ -4464,14 +4464,14 @@
   },
   {
     "id": "account-0a89aec65c8e8de3",
-    "label": "InrBadgeBubbleActions — button (ligne 44)",
+    "label": "Afficher le QR code de la fiche iNr’Badge",
     "domain": "channels",
     "sourceFiles": [
       "app/dashboard/_components/InrBadgeBubbleActions.tsx"
     ],
-    "sourceAnchor": "<button ref={trigger} type=\"button\" className={compact ? styles.iconAction : `${styles.resourcePill} ${styles.badgeQrTrigger}`} aria-label={t(\"qr_code_44742187\")} title={t(\"qr_code_44742187\")} disabled={!matrix.length} popoverTarget={id}>",
+    "sourceAnchor": "useInrAssistantNativePopover(\"badge_qr_options\", menu, !dock, !matrix.length);",
     "controlIds": [
-      "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:4a8b16ef884d6f24:1"
+      "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:07f5672b9dd187d5:1"
     ],
     "capabilityId": "navigation.local-controls",
     "toolNames": [
@@ -4490,7 +4490,17 @@
     },
     "coverageStatus": "implemented",
     "status": "native_hook_runtime",
-    "notes": "Commande locale finie, montage/compte/acteur/révision vérifiés. Le composant relit son état après rendu ; cette preuve ne certifie pas un appel fournisseur réel."
+    "notes": "Le canal iNr’Badge enregistre le contrôle local badge_qr_options. Le raccourci de l’accueil réutilise le même composant sans créer une seconde commande. La révision, le compte et l’acteur sont vérifiés avant l’ouverture, puis l’état de la fenêtre est relu.",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/channel-bubble-workspace-runtime.test.mts",
+        "testAnchor": "iNrBadge displays the QR for the same tracked badge URL used by its existing exports"
+      },
+      {
+        "file": "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts",
+        "testAnchor": "the desktop header keeps support next to the account and opens the tracked badge QR instead of settings once available"
+      }
+    ]
   },
   {
     "id": "account-f11d69183a58e02e",

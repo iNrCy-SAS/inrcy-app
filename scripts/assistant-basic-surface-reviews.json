@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "be005799d9601a6d2e8ef35b030111af099a45c5f908cd7483bce2b73262e8ce",
+  "fragmentsDigest": "e5b55976b06b3f524c3f8bf11b897890631cc3b182eee5a30dc091a483b342b0",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -151,7 +151,7 @@
     "app/api/stats/channel-refresh/route.ts": "fee1aa2588b951c6ddc57883998dfe255e642d7f38e684e2fd451a3b030474da",
     "app/api/stats/daily-refresh/route.ts": "7001c60a8c5f8f9388e36e1f078387bf0ee69252c209a5c426223452065a3847",
     "app/api/stats/overview/route.ts": "c566a1ea5e8f42da292ee8ce2a64d624e221a754c9bf99556ced59de56a25963",
-    "app/dashboard/DashboardClient.tsx": "add40aa4a20b7b9fcc88097563ec5fe719c0d9abdc28e117ef0f713ee4864f86",
+    "app/dashboard/DashboardClient.tsx": "aecba64cf00071969f6f084380e5a7953a245c691db0fca4dda6f9ca03f5a759",
     "app/dashboard/DrawerHeaderTabs.module.css": "b7a28d8033fa9beaa7b54fe9430906c06639afce0f9669fa27929f0b2799d7c2",
     "app/dashboard/DrawerHeaderTabs.tsx": "eda605bfaf116415363e91a3b33f4af0b9c7a0162b3d349bc8371e11b9945b84",
     "app/dashboard/SettingsDrawer.tsx": "437bae1f4fbc1eff13d2e6016537c3d5269d97bbc11cc9a8a673b7c313cd49cf",
@@ -205,7 +205,7 @@
     "app/dashboard/_components/DashboardChannelsModal.tsx": "c698ffbf9676507a2330352f6625f0cdec64a31213729df57e10c46c7999bddf",
     "app/dashboard/_components/DashboardChannelsSection.tsx": "ec8ab49c38340720b4b55ea7398e029b025cc3a6a06d854416830410da083195",
     "app/dashboard/_components/DashboardCompletionBypassProvider.tsx": "4f5bf8e2737c66041581e2455e781723ec861ddadc3bcb987ee205aaed892696",
-    "app/dashboard/_components/DashboardDesktopDock.module.css": "ab1763235601a0d79f423677cbe5570b0d643497adf04e72637fa7968d8aa62b",
+    "app/dashboard/_components/DashboardDesktopDock.module.css": "487c77c11f99761ec1d92f24a2afa034327f665ba094fd286aad2960181de8eb",
     "app/dashboard/_components/DashboardEditionProvider.tsx": "062133318abcb89631484a55d0432c89221fd3a39bbb85848dc902b49801887f",
     "app/dashboard/_components/DashboardExperience.module.css": "316288df5d6fe3511243b0abc7e13dc949cda18f3e2d0c2fb1a7d361c29aea62",
     "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
@@ -222,7 +222,7 @@
     "app/dashboard/_components/DashboardMobileSelect.tsx": "d8d380d2f8e4ab715b7a40e6c293032dcedcccfcb8996b96e33f58326f252e3c",
     "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
     "app/dashboard/_components/DashboardNavigationIcon.module.css": "1c2b4f906f1e114cdb5fd9f9bd80003d78a2f748a532c40a79190302aa9034ac",
-    "app/dashboard/_components/DashboardNavigationIcon.tsx": "cc72ee51ddb68c3cbafbf3c9f4c85529327ec806f6c1eeebab2a13290c88684b",
+    "app/dashboard/_components/DashboardNavigationIcon.tsx": "3a9b79791042a294a879c28feb27487641a4c9ff8e1c272c795bdff83ee08870",
     "app/dashboard/_components/DashboardPersistentImageCache.tsx": "4a34a4273045a60ceda9ae71c8329f70a806bb78eef1071b27ea955ecc8e81f3",
     "app/dashboard/_components/DashboardPremiumCrown.tsx": "fdda74d2dd56c2a13ec2cccaef38d4e9dc0eb8b25cd6f184a81053245c8851ed",
     "app/dashboard/_components/DashboardPremiumLockIcon.tsx": "46033a4d3f4362f47b6c066d965ae3b2563f84efa14db5f84f0de2376b2af82a",
@@ -236,7 +236,7 @@
     "app/dashboard/_components/DashboardToolHeading.module.css": "15382765e7e70dd039574a658d4e3cd38abc76426d94df3a189dea5f593fad9f",
     "app/dashboard/_components/DashboardToolHeading.tsx": "c610ab83c7f0c2fbc932806860840d204ba2902eee3a75aa9d77fe0fd186bb4f",
     "app/dashboard/_components/DashboardToolWarmup.tsx": "48974c2b2bbc52532f977a28c24134fee53355ce8a02662b4a4945f4780a3806",
-    "app/dashboard/_components/DashboardTopbar.tsx": "0180ccbdbe4fab200dbf1ba735791d93274cab871c10aaf1621fd647e95b6e45",
+    "app/dashboard/_components/DashboardTopbar.tsx": "d71c2ee4a64e84777e314ba3cfd80fbb8e84b016aa1770772f88cf4c7c33df7c",
     "app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx": "ecb3124d4670ce517e9ab69006451ddeccde8448e1db127dca7395831325ac5d",
     "app/dashboard/_components/DashboardUsageGuide.module.css": "acd210b7470972c743d5651f6e6e49d6dbf0d1b049b25c9ac32e08ca0c337a9f",
     "app/dashboard/_components/DashboardUsageGuide.tsx": "5b3e3fad16063d1e5d49183fff377c619444a3f328bb94986295ea8bc0f5f02c",
@@ -260,7 +260,7 @@
     "app/dashboard/_components/HelpModal.module.css": "ef121b936c187136fb2d51d2bcc8a5f5e8d5506bfe47e4373d1ce566998152da",
     "app/dashboard/_components/HelpModal.tsx": "0881186102ba165135be50aecb386d6856e205cac057429148fad62e62dc22fd",
     "app/dashboard/_components/HelpModalNativeLayer.module.css": "42561743f87b6780c2946fb29bf251987312614a2bf255ec887d6028daf4b6b9",
-    "app/dashboard/_components/InrBadgeBubbleActions.tsx": "dc3c0662e06c3e2f9ccb5b730c32130784e64f095c282dcaf8b9f1ffaf0be835",
+    "app/dashboard/_components/InrBadgeBubbleActions.tsx": "bd867a3aa701afa5b854e6417b55f02aad5deaa2028585c9f287d97a2b613966",
     "app/dashboard/_components/InrBadgePreviewModal.tsx": "b3abe2253067b2c921cc7fbfa3d5c8b28cb79a4de699c3e7bfea0488e96adb8d",
     "app/dashboard/_components/InrBadgeQrCode.tsx": "f2969dad3ca0a80d784afa5bb177d270e014cd80bc44fe999dc14306ba901bf4",
     "app/dashboard/_components/InrcyCameraCaptureModal.tsx": "20ba48f6bb2db0705df5d7d4fa3d15eb011de45e5702e14ab3693596987dd3c7",
@@ -1415,7 +1415,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "89445e2c90ed3d6b7f877292d0d5379bfccdfc04ab3cf704c150e9d666c21aa7",
+    "lib/inrAssistantCodeIndex.generated.ts": "0aad34f79a568647433a2ac7dc96256954b27302e216720c5e4e6fecce5d2ed0",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1446,7 +1446,7 @@
     "lib/inrAssistantGoogleBusinessDraftUiTools.ts": "cf6e0c4c8e0700629517bf1ab91e06387520f5d76325ad8ef05370b45a7bfa55",
     "lib/inrAssistantGoogleReviewDraftIntent.ts": "bb7a17f0441ef4b812427babe3a80b5cdc268b784867cf4a05d533ada27fd538",
     "lib/inrAssistantGoogleReviewTools.ts": "320906763262c5363b5a4072db20c6ef6f88442f5cdbe3578496f7e15c6d01bc",
-    "lib/inrAssistantGuidesAccount.ts": "df81a8505834bbe83372a2ac53f69d6ee0ee2c2be0e125571a7cc40a45e6c684",
+    "lib/inrAssistantGuidesAccount.ts": "4fa9071e6dd0e5dc8eec7462044ec3281f554c90c782fb44033254037c2a2528",
     "lib/inrAssistantGuidesBasic.ts": "ce7ec804a69aaa34ee03091214a0b38ce8b79561cb59f00535da043b540c62ed",
     "lib/inrAssistantGuidesContentLimits.ts": "6f74a16dc97cbd3909ff15c242852e40f3ddcfe2a3af38fb70c904e0d0787154",
     "lib/inrAssistantGuidesCreation.ts": "69fc29165a707a1477086c65631d111e8f336b14b65a85b002df5e6a5868e379",
@@ -2520,7 +2520,8 @@
     "tests/dashboard/dashboard-assistant-runtime-harness.mts": "7390205832769714a3d42b7e6edfc4c424053c61bbcc499432e629aef5dd585e",
     "tests/dashboard/dashboard-assistant-ui-actions-browser.test.mts": "3d80e49c7516e1acf0061f843f12415f8eba000e14c532b30f7c1636ef219763",
     "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts": "e9f295c19f05a56ac91d3d514e6fff2b5baf4816dd94aefe5ea6548b74018d9a",
-    "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts": "32c26afffa0c04ca658ea766b0edab4d2ebd9bf96439092dc8cc102281874833",
+    "tests/dashboard/dashboard-desktop-dock-runtime.test.mts": "11216990bd17c8331d2178e73865c0621abab87569eecaf4bfb5e84af83258b6",
+    "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts": "3a940647179d4d7d6669db7d5dbae0501da19cad34e44b3694ed796a2425259d",
     "tests/dashboard/dashboard-help-navigation-runtime.test.mts": "59b78b6542b6131f209e3a307c30dc969630e9bb7a682f6da8bdb0519007cb55",
     "tests/dashboard/dashboard-mobile-menu-runtime.test.mts": "110a09cc146fee0b452ab501a54e7862ab11596b51872dbeac0dd743ec178747",
     "tests/dashboard/dashboard-notification-mutation-scope-runtime.test.mts": "901916d6a5fc3abe2f4b70175d3f578555dd9db1f7d0a02839d7ab014aacbf6e",
@@ -2622,7 +2623,7 @@
         "app/dashboard/DashboardClient.tsx"
       ],
       "gateAnchor": "\"use client\";\nimport { useInrAssistantLocalInterface } from \"./_hooks/useInrAssi",
-      "sourceDigest": "add40aa4a20b7b9fcc88097563ec5fe719c0d9abdc28e117ef0f713ee4864f86",
+      "sourceDigest": "aecba64cf00071969f6f084380e5a7953a245c691db0fca4dda6f9ca03f5a759",
       "controlIds": [
         "app/dashboard/DashboardClient.tsx#HelpButton:0ff768e85f5abf4b:1",
         "app/dashboard/DashboardClient.tsx#DashboardAccountTabs:c32d34439d636788:1",
@@ -3300,12 +3301,13 @@
     },
     "app/dashboard/_components/DashboardTopbar.tsx": {
       "disposition": "basic",
-      "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser soumis au droit comptable explicite de l’établissement quel que soit le forfait et administration réservée aux rôles habilités. La cloche est déplacée sans modification de ses droits.",
+      "reason": "Sur ordinateur, Mon compte, Nous contacter, la langue et la déconnexion sont réunis dans l’en-tête. Le groupe de droite donne accès aux Contacts pro, aux Avis Google, au QR code iNr’Badge et à la Boutique. Encaisser reste soumis au droit comptable explicite et l’administration aux rôles habilités. Les contrôles des ateliers au premier plan, de la session et des offres restent applicables.",
       "gateFiles": [
         "app/dashboard/_components/DashboardTopbar.tsx",
-        "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
+        "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts",
+        "app/dashboard/_components/InrBadgeBubbleActions.tsx"
       ],
-      "gateAnchor": "\"use client\";\nimport Image from \"next/image\";\n\nimport type { DashboardPanelName ",
+      "gateAnchor": "data-dashboard-desktop-dock=\"right\" {...backgroundHeaderProps}",
       "exclusions": {
         "app/dashboard/_components/DashboardTopbar.tsx#button:93dd567f035e515e:1": {
           "reason": "Agent Standard indisponible en Basique : bouton désactivé et garde explicite avant navigation.",
@@ -3328,18 +3330,19 @@
           "gateAnchor": "isAdmin &&"
         }
       },
-      "sourceDigest": "0180ccbdbe4fab200dbf1ba735791d93274cab871c10aaf1621fd647e95b6e45",
+      "sourceDigest": "d71c2ee4a64e84777e314ba3cfd80fbb8e84b016aa1770772f88cf4c7c33df7c",
       "controlIds": [
         "app/dashboard/_components/DashboardTopbar.tsx#button:93dd567f035e515e:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ca1b29113af81:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0655a0592c26c681:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:c4bf1ba0981f1147:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0840f8524c1eb84f:1",
+        "app/dashboard/_components/DashboardTopbar.tsx#InrBadgeQrButton:0e0fa541fc57a60c:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:9a24e094f5b3e9f7:1",
-        "app/dashboard/_components/DashboardTopbar.tsx#button:0a3414b334406ab4:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:f28dd9cee2514336:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ebab69e22b72a:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0a3d063955665f29:1",
+        "app/dashboard/_components/DashboardTopbar.tsx#button:8a5f9e3bedb2551d:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:a97d612d6d12c258:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:63524e922ae870dc:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:6dfbdfd217e58c04:1"
@@ -3582,14 +3585,16 @@
     },
     "app/dashboard/_components/InrBadgeBubbleActions.tsx": {
       "disposition": "basic",
-      "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",
+      "reason": "Le canal iNr’Badge et le raccourci du tableau de bord utilisent le QR code de la fiche active. Le canal conserve les commandes locales de l’assistant, l’accès au lien public, la copie et le téléchargement. Le raccourci ouvre les réglages si le code est indisponible.",
       "gateFiles": [
-        "app/dashboard/_components/DashboardChannelWorkspace.tsx"
+        "app/dashboard/_components/DashboardChannelWorkspace.tsx",
+        "app/dashboard/_components/DashboardTopbar.tsx",
+        "app/dashboard/_components/InrBadgeBubbleActions.tsx"
       ],
       "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;",
-      "sourceDigest": "dc3c0662e06c3e2f9ccb5b730c32130784e64f095c282dcaf8b9f1ffaf0be835",
+      "sourceDigest": "bd867a3aa701afa5b854e6417b55f02aad5deaa2028585c9f287d97a2b613966",
       "controlIds": [
-        "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:4a8b16ef884d6f24:1",
+        "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:07f5672b9dd187d5:1",
         "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:4a9df0f534ef6a3c:1",
         "app/dashboard/_components/InrBadgeBubbleActions.tsx#a:e64d21ca40d9d346:1",
         "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:5e1028f59486e496:1",

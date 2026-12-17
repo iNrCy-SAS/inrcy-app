@@ -76,9 +76,7 @@
     height: 42px;
   }
 
-  .headerRightSlot > :nth-child(1) { order: 1; }
-  .headerRightSlot > :nth-child(2) { order: 2; }
-  .headerRightSlot > :nth-child(3) { order: 3; }
+  .topbar .headerRightSlot > * { order: 0; }
 
   .establishmentSlot .establishmentButton {
     width: auto;
@@ -276,6 +274,18 @@
     background: linear-gradient(110deg, #159fd8, #685cdd 58%, #bc4bd6) !important;
   }
 
+  .headerRightSlot .headerButton.headerButton[data-dashboard-action="logout"],
+  .headerRightSlot > div > button[aria-haspopup="menu"] {
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 42px !important;
+    max-height: 42px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+  }
+
+  .headerRightSlot > div > button[aria-haspopup="menu"] > span[aria-hidden] { display: none; }
+
   .centralGroup [data-dashboard-panel="boutique"] { color: #ffe3a4; }
   .centralGroup [data-dashboard-action="cash"] { color: #98efc9; }
 
@@ -287,6 +297,11 @@
     overflow: auto;
     z-index: 100;
   }
+}
+
+@media (min-width: 1101px) and (max-width: 1280px) {
+  .topbar .headerRightSlot { gap: 5px; }
+  .headerRightSlot .headerButton.headerButton { padding-inline: 8px !important; gap: 4px; }
 }
 
 

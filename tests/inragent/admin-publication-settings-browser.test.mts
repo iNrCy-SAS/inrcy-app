@@ -440,6 +440,8 @@ for (const engine of [chromium, webkit]) {
         await expect(options.getByRole("option")).toHaveCount(2);
         const add = options.getByRole("button", { name: "3 fois — Ajouter l’option", exact: true });
         await expect(add).toHaveText("3 fois — Ajouter l’option+");
+        // The native popover is visible before its toggle event gives focus to the selected option.
+        await expect(options.getByRole("option", { name: "1 fois", exact: true })).toBeFocused();
         await page.keyboard.press("End");
         await expect(add).toBeFocused();
         await page.keyboard.press("Enter");

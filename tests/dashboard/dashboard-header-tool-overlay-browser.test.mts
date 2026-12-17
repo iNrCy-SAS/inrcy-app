@@ -6,6 +6,8 @@ import test from "node:test";
 import { chromium, webkit, type Page } from "@playwright/test";
 import postcss from "postcss";
 import ts from "typescript";
+import { createInrBadgeQrMatrix } from "../../lib/inrBadgeQr.ts";
+import { createInrBadgeQrTrackingUrl } from "../../lib/inrBadge.ts";
 
 const require = createRequire(import.meta.url);
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -23,22 +25,35 @@ async function mount(page: Page) {
   const dashboard = cssModule("app/dashboard/dashboard.module.css", "dash"), dock = cssModule("app/dashboard/_components/DashboardDesktopDock.module.css", "dock"), agent = cssModule("app/dashboard/agent/agent.module.css", "agent");
   const globals = postcss.parse(read("app/globals.css"));
   globals.walkRules(rule => { if (!rule.selector.includes("[data-inrcy-tool-")) rule.remove(); });
-  const messages = { dashboard: JSON.parse(read("messages/fr-FR/dashboard.json")), shell: JSON.parse(read("messages/fr-FR/shell.json")), agent: JSON.parse(read("messages/fr-FR/agent.json")) };
+  const badge = cssModule("app/dashboard/_components/DashboardChannelBubble.module.css", "bubble");
+  const icon = cssModule("app/dashboard/_components/DashboardNavigationIcon.module.css", "icon");
+  const messages = { dashboard: JSON.parse(read("messages/fr-FR/dashboard.json")), shell: JSON.parse(read("messages/fr-FR/shell.json")), agent: JSON.parse(read("messages/fr-FR/agent.json")), settings: JSON.parse(read("messages/fr-FR/settings.json")) };
   const sources = {
     react: packageSource("react", "react.development.js"), "react/jsx-runtime": packageSource("react", "react-jsx-runtime.development.js"),
     "react-dom": packageSource("react-dom", "react-dom.development.js"), "react-dom/client": packageSource("react-dom", "react-dom-client.development.js"), scheduler: packageSource("scheduler", "scheduler.development.js"),
     Header: compile("app/dashboard/_components/DashboardTopbar.tsx"), Planning: compile("app/dashboard/agent/_components/AgentActionModals.tsx"),
+    "./DashboardNavigationIcon": compile("app/dashboard/_components/DashboardNavigationIcon.tsx"),
+    "./LanguageSelector": compile("app/dashboard/_components/LanguageSelector.tsx"),
+    "@/lib/appLanguage": compile("lib/appLanguage.ts"),
+    "./InrBadgeBubbleActions": compile("app/dashboard/_components/InrBadgeBubbleActions.tsx"),
+    "./CompatiblePopover": compile("app/dashboard/_components/CompatiblePopover.tsx"),
+    "./channel-popover-position": compile("app/dashboard/_components/channel-popover-position.ts"),
+    "@/lib/browserPopover": compile("lib/browserPopover.ts"),
+    "@/lib/inrBadge": compile("lib/inrBadge.ts"),
+    "@/lib/inrBadgeQr": compile("lib/inrBadgeQr.ts"),
     "../_hooks/useDashboardToolOverlayOpen": compile("app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"),
     "@/lib/inrAgentPublicationHistory": compile("lib/inrAgentPublicationHistory.ts"),
     "@/lib/publicationScheduleTime": compile("lib/publicationScheduleTime.ts"),
     "@/lib/dashboardEdition": compile("lib/dashboardEdition.ts"),
     "./reviewerAccess.ts": compile("lib/reviewerAccess.ts"),
   };
-  const cssModules = { "../dashboard.module.css": dashboard.classes, "./DashboardDesktopDock.module.css": dock.classes, "../agent.module.css": agent.classes };
+  const cssModules = { "../dashboard.module.css": dashboard.classes, "./DashboardDesktopDock.module.css": dock.classes, "../agent.module.css": agent.classes,
+    "./DashboardChannelBubble.module.css": badge.classes, "./DashboardNavigationIcon.module.css": icon.classes };
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => route.abort());
   await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><div id="left-host"></div><div id="right-host"></div></body></html>');
+  await page.addStyleTag({ content: badge.css + icon.css });
   await page.addStyleTag({ content: `*{box-sizing:border-box}:root{--inrcy-safe-area-top:0px;--inrcy-safe-area-right:0px;--inrcy-safe-area-bottom:0px;--inrcy-safe-area-left:0px}body{margin:0;font-family:Arial;background:#07112a}#left-host,#right-host{position:relative;z-index:6}button{font:inherit}${globals.toString()}${dashboard.css}${dock.css}${agent.css}` });
   await page.addScriptTag({ content: `
     const sources=${JSON.stringify(sources)}, cssModules=${JSON.stringify(cssModules)}, messages=${JSON.stringify(messages)};
@@ -55,10 +70,12 @@ async function mount(page: Page) {
       if(name==='./DashboardViewerAccessProvider')return{useDashboardViewerAccess:()=>({accountingAccess:false})};
       if(name==='./DashboardAssistantProvider')return{useDashboardAssistant:()=>({toggleAssistant(){},assistantLabel:'Ouvrir iNrAssistant',assistantOpen:false})};
       if(name==='./DashboardAssistantTrigger')return{DashboardAssistantBadge:()=>null};
-      if(name==='./DashboardNavigationIcon')return{__esModule:true,default:()=>null};
+      if(name==='../_hooks/useDashboardLanguage')return{useDashboardLanguage:()=>({language:'fr-FR',setLanguage(){}})};
+      if(name==='../_hooks/useInrAssistantVisibleControl')return{useInrAssistantVisibleControl:()=>true};
+      if(name==='../_hooks/useInrAssistantNativeChannelLinks')return{useInrAssistantRenderedPublicLink(){}};
+      if(name==='../_hooks/useInrAssistantNativePopover')return{useInrAssistantNativePopover(){}};
       if(name==='./NotificationMenu')return{__esModule:true,default:()=>require('react').createElement('button',null,'Notifications')};
       if(name==='./EstablishmentMenu')return{__esModule:true,default:props=>require('react').createElement('div',null,require('react').createElement('button',{className:props.buttonClassName,'data-header-business':true},'Établissements'),require('react').createElement('div',{style:{position:'absolute',zIndex:130},'data-header-menu':true},'Établissement courant'))};
-      if(name==='./LanguageSelector')return{__esModule:true,default:()=>require('react').createElement('button',{'data-header-language':true},'Langue')};
       if(name.endsWith('/useInrAssistantLocalInterface'))return{useInrAssistantLocalInterface(){}};
       if(name==='@/lib/inrAssistantHistoryUiSelection')return{};
       if(name==='../../_components/MediaLibraryPickerModal')return{__esModule:true,default:()=>null};
@@ -70,14 +87,16 @@ async function mount(page: Page) {
     }
     const React=require('react'),Header=require('Header').default,Planning=require('Planning').AgentScheduleModal;
     const root=require('react-dom/client').createRoot(document.getElementById('root'));
-    window.calls={account:0,logout:0};window.fixture={setOpen:null};
+    window.calls={account:0,logout:0,panels:[]};window.fixture={setOpen:null};
     function App(){
       const[open,setOpen]=React.useState(false);window.fixture.setOpen=setOpen;
+      const[badge,setBadge]=React.useState('');window.fixture.setBadge=setBadge;
       return React.createElement('main',{className:${JSON.stringify(dashboard.classes.page)}},React.createElement(Header,{
+        inrBadgePublicUrl:badge,inrBadgeCompanyName:'Atelier',
         desktopLeftHost:document.getElementById('left-host'),desktopRightHost:document.getElementById('right-host'),
         desktopNotificationMenuRef:{current:null},mobileNotificationMenuRef:{current:null},userMenuRef:{current:null},
         notificationMenuOpen:false,setNotificationMenuOpen(){},unreadNotificationsCount:0,refreshNotifications(){},notificationsLoading:false,notifications:[],notificationsError:null,
-        markAllNotificationsRead(){},markNotificationRead(){},deleteNotification(){},onNavigateCta(){},openPanel(){window.calls.account++},inrAgentEnabled:false,showInrAgent:false,isAdmin:false,
+        markAllNotificationsRead(){},markNotificationRead(){},deleteNotification(){},onNavigateCta(){},openPanel(name){window.calls.panels.push(name);if(name==='compte')window.calls.account++},inrAgentEnabled:false,showInrAgent:false,isAdmin:false,
         userEmail:null,userFirstLetter:'Q',profileIncomplete:false,activityIncomplete:false,userMenuOpen:false,setUserMenuOpen(){},onOpenHelp(){},handleLogout(){window.calls.logout++}
       }),React.createElement('button',{'data-open-planning':true,style:{position:'fixed',bottom:20,left:20},onClick:()=>setOpen(true)},'Ouvrir le planning'),React.createElement(Planning,{
         open,items:[],mutationState:'idle',showStats:false,showCampaigns:false,onClose:()=>setOpen(false),onOpenContent(){},onReschedule(){},onDelete(){}
@@ -88,6 +107,54 @@ async function mount(page: Page) {
   try { await page.locator("[data-dashboard-topbar]").waitFor({ state: "attached" }); } catch (error) { if (errors.length) throw new Error(errors.join("\n")); throw error; }
   return { errors, title: messages.agent.actions_programmees_77ae2684 };
 }
+
+test("the desktop header keeps support next to the account and opens the tracked badge QR instead of settings once available", async () => {
+  const browser = await browserType.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 842 } });
+    const { errors } = await mount(page);
+    const controls = page.locator(".dock_headerRightSlot button");
+    const boxes = await controls.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()));
+    assert.equal(boxes.length, 4);
+    assert.ok(boxes.every((box, index) => box.width > 0 && (index === 0 || boxes[index - 1].right <= box.left)),
+      "account, support, language and logout must appear side by side in tab order");
+    assert.equal(await controls.nth(0).getAttribute("data-dashboard-action"), "account");
+    assert.equal(await controls.nth(1).getAttribute("data-dashboard-action"), "contact");
+    assert.equal(await controls.nth(2).getAttribute("aria-haspopup"), "menu");
+    assert.equal(await controls.nth(2).locator("img").count(), 1);
+    assert.equal(await controls.nth(2).locator(".dash_languageShort").count(), 0);
+    assert.equal(await controls.nth(3).getAttribute("data-dashboard-action"), "logout");
+    assert.equal(await controls.nth(3).locator("svg").count(), 1);
+    assert.equal(boxes[2].width, boxes[3].width);
+    assert.equal(boxes[2].height, boxes[3].height);
+    await controls.nth(1).click();
+
+    const shortcut = page.getByTestId("dashboard-badge-qr-open");
+    const right = page.locator('[data-dashboard-desktop-dock="right"]');
+    assert.equal(await right.getByTestId("dashboard-badge-qr-open").count(), 1);
+    const positions = await Promise.all([right.getByTestId("dashboard-contacts-open"), right.getByTestId("dashboard-google-reviews-open"),
+      shortcut, right.locator('[data-dashboard-panel="boutique"]')].map(button => button.boundingBox()));
+    assert.ok(positions.every((box, index) => box && box.width > 0 && (index === 0 || positions[index - 1]!.x + positions[index - 1]!.width <= box.x)));
+    await shortcut.click();
+    assert.deepEqual(await page.evaluate("window.calls.panels"), ["contact", "inrbadge"]);
+    const url = "https://app.inrcy.com/badge/fixture";
+    await page.evaluate((url) => (window as unknown as { fixture: { setBadge: (value: string) => void } }).fixture.setBadge(url), url);
+    const panel = right.locator("dialog").filter({ has: page.locator(`a[href="${url}"]`) });
+    await panel.waitFor({ state: "attached" });
+    assert.equal(await panel.isVisible(), false);
+    await shortcut.press("Enter");
+    await panel.waitFor();
+    const code = panel.getByRole("img", { name: /Atelier/ });
+    const matrix = createInrBadgeQrMatrix(createInrBadgeQrTrackingUrl(url));
+    const path = matrix.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])).join("");
+    assert.equal(await code.locator("path").getAttribute("d"), path, "The QR represents this badge's tracked link");
+    assert.equal(await panel.getByRole("link").getAttribute("href"), url);
+    assert.deepEqual(await page.evaluate("window.calls.panels"), ["contact", "inrbadge"]);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
 
 for (const viewport of [
   { width: 1366, height: 842 }, { width: 1707, height: 842 }, { width: 390, height: 842 },

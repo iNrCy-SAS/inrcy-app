@@ -283,12 +283,13 @@
   },
   "app/dashboard/_components/DashboardTopbar.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser soumis au droit comptable explicite de l’établissement quel que soit le forfait et administration réservée aux rôles habilités. La cloche est déplacée sans modification de ses droits.",
+    "reason": "Sur ordinateur, Mon compte, Nous contacter, la langue et la déconnexion sont réunis dans l’en-tête. Le groupe de droite donne accès aux Contacts pro, aux Avis Google, au QR code iNr’Badge et à la Boutique. Encaisser reste soumis au droit comptable explicite et l’administration aux rôles habilités. Les contrôles des ateliers au premier plan, de la session et des offres restent applicables.",
     "gateFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx",
-      "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
+      "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts",
+      "app/dashboard/_components/InrBadgeBubbleActions.tsx"
     ],
-    "gateAnchor": "\"use client\";\nimport Image from \"next/image\";\n\nimport type { DashboardPanelName ",
+    "gateAnchor": "data-dashboard-desktop-dock=\"right\" {...backgroundHeaderProps}",
     "exclusions": {
       "app/dashboard/_components/DashboardTopbar.tsx#button:93dd567f035e515e:1": {
         "reason": "Agent Standard indisponible en Basique : bouton désactivé et garde explicite avant navigation.",

@@ -1268,14 +1268,15 @@
     ]
   },
   {
-    "id": "shell-51705ce5a6d7c27c",
-    "label": "Ouvrir le contact de l’équipe",
+    "id": "shell-dashboard-badge-qr",
+    "label": "Accéder au QR code ou aux réglages de la carte iNr’Badge",
     "domain": "navigation",
     "sourceFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx",
-      "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
+      "app/dashboard/_components/InrBadgeBubbleActions.tsx",
+      "lib/inrAssistantNavigation.ts"
     ],
-    "sourceAnchor": "<button\n        type=\"button\"\n        className={`${styles.ghostBtn} ${styles.contactTopbarBtn} ${dockStyles.iconButton}`}\n        onClick={() => openPanel(\"contact\")}\n        aria-label={t.topbar.contact}\n        title=",
+    "sourceAnchor": "<InrBadgeQrButton key={inrBadgePublicUrl} publicUrl={inrBadgePublicUrl} companyName={inrBadgeCompanyName}",
     "capabilityId": "navigation.screen",
     "toolNames": [
       "navigateApplication"
@@ -1286,7 +1287,52 @@
     ],
     "testAnchor": "navigation validates current instruction and active account before emitting a UI command",
     "controlIds": [
-      "app/dashboard/_components/DashboardTopbar.tsx#button:0a3414b334406ab4:1"
+      "app/dashboard/_components/DashboardTopbar.tsx#InrBadgeQrButton:0e0fa541fc57a60c:1"
+    ],
+    "status": "implemented",
+    "notes": "Le raccourci affiche le QR code de la fiche active ou ouvre ses réglages si le code est indisponible. L’assistant ouvre le canal iNr’Badge avec navigateApplication. Dans le canal chargé, controlLocalInterface ouvre le même QR code via badge_qr_options. La navigation seule ne confirme ni l’affichage du code ni un téléchargement.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "see_named_test",
+      "provider": "not_certified"
+    },
+    "coverageStatus": "implemented",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts",
+        "testAnchor": "the desktop header keeps support next to the account and opens the tracked badge QR instead of settings once available"
+      },
+      {
+        "file": "tests/dashboard/dashboard-desktop-dock-runtime.test.mts",
+        "testAnchor": "the desktop QR uses the current business badge and never opens settings when the badge is available"
+      },
+      {
+        "file": "tests/ai-assistant/business-local-controls.test.mts",
+        "testAnchor": "Basic native popover controls use only their explicit element and wait for the real toggle rendering"
+      }
+    ]
+  },
+  {
+    "id": "shell-51705ce5a6d7c27c",
+    "label": "Ouvrir Nous contacter à côté de Mon compte",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/_components/DashboardTopbar.tsx",
+      "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
+    ],
+    "sourceAnchor": "aria-label={t.topbar.contact} title={t.topbar.contact} data-dashboard-action=\"contact\"\n            onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); openPanel(\"contact\"); }}>",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "navigate",
+    "testFiles": [
+      "tests/ai-assistant/ui-tools.test.mts"
+    ],
+    "testAnchor": "navigation validates current instruction and active account before emitting a UI command",
+    "controlIds": [
+      "app/dashboard/_components/DashboardTopbar.tsx#button:8a5f9e3bedb2551d:1"
     ],
     "status": "implemented",
     "notes": "Navigation native soumise aux droits de l’offre, au compte actif et à la protection des saisies. Une demande de navigation ne prouve pas encore l’ouverture.",
@@ -1301,6 +1347,10 @@
       {
         "file": "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts",
         "testAnchor": "the real overlay hook keeps the dashboard suppressed until the final visible workspace closes, and ignores compact or hidden workspaces"
+      },
+      {
+        "file": "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts",
+        "testAnchor": "the desktop header keeps support next to the account and opens the tracked badge QR instead of settings once available"
       }
     ]
   },
