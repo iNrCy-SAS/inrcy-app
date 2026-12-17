@@ -347,7 +347,7 @@ Les boutons de validation restent soumis à la disponibilité réelle des connec
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("campaigns", false)} Choisir ensuite le parcours ; accès Premium, pas Basique ni Standard/essai.
 [Propulser](/dashboard/propulser) : Valoriser, Récolter ou Offrir, bouton « Lancer ». Accès directs : /dashboard/propulser?action=valorize ; /dashboard/propulser?action=reviews ; /dashboard/propulser?action=promo.
 [Fidéliser](/dashboard/fideliser) : Informer, Suivre ou Enquêter, bouton « Envoyer » de la carte (il ouvre d’abord le modèle). Accès directs : /dashboard/fideliser?action=inform ; /dashboard/fideliser?action=thanks ; /dashboard/fideliser?action=satisfaction.
-Dans l’action, choisir un modèle dans « Choisir un modèle », modifier Objet et Message, ou utiliser « ✨ Générer avec iNrCy ». Vérifier le texte généré, les informations de l’entreprise et les zones encore à compléter. Joindre les pièces utiles via le sélecteur de pièces jointes. Le header propose Brouillons et l’icône « Enregistrer le brouillon » ; sauvegarder permet de reprendre plus tard.
+Dans « Modèle dédié », choisir un modèle puis modifier Objet et Message. Avec « Sujet libre », remplir « Consigne » puis cliquer sur « ✨ Générer avec iNrCy ». L’IA rédige l’objet et le message selon le thème. Les deux restent modifiables. Vérifier le texte et les informations à compléter. Joindre les pièces utiles. En haut, « Enregistrer le brouillon » permet de reprendre via « Brouillons ».
 « Suivant » transmet la préparation à iNr’Send, sans envoyer immédiatement le mail. Choisir une boîte d’envoi connectée, renseigner/vérifier les destinataires, objet, message et pièces jointes. Selon l’action, des contacts ou destinataires peuvent être préparés : contrôler la liste finale et éviter les doublons.
 Finalisation : « Envoyer » envoie réellement ; « Programmer » confie la date/heure à iNr’Agent. Respecter le fuseau affiché ; heure ambiguë/inexistante refusée. Faire confirmer puis annoncer le résultat vérifié. Brouillon/mise en file ne prouve pas la livraison.
 Historique : [Propulsions dans iNr’Send](/dashboard/mails?folder=propulsions) et [Fidélisations dans iNr’Send](/dashboard/mails?folder=fidelisations). Les finalisations Informer/Suivre/Enquêter utilisent respectivement les dossiers informations/suivis/enquetes. Le header permet de passer de Propulser à Fidéliser et inversement.
@@ -363,6 +363,8 @@ Campagne en pause : lire le motif et le délai dans ses détails avant « Repren
       "app/dashboard/fideliser/components/informer/InformerModal.tsx",
       "app/dashboard/fideliser/components/suivre/SuivreModal.tsx",
       "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx",
+      "app/dashboard/_components/CampaignInstruction.tsx",
+      "app/dashboard/_hooks/useCampaignTemplateChoice.ts",
       "app/dashboard/mails/_components/MailboxComposeModal.tsx",
       "app/dashboard/mails/MailboxClient.tsx",
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx",

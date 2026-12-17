@@ -4489,6 +4489,74 @@
   text-shadow: none;
 }
 
+/* The workflow scrolls when the controls and editor no longer fit. Its
+   height is intrinsic, so a percentage height cannot size the composer. */
+.campaignTemplateStack {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.campaignTemplateMessage {
+  display: flex;
+  flex-direction: column;
+  /* WebKit needs a definite height for the nested contenteditable. */
+  height: 240px;
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.campaignInstruction {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.campaignInstruction > span {
+  color: rgba(255,255,255,.72);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.campaignInstruction > textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 47px;
+  padding: 5px 14px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 16px;
+  background: linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.06));
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 18px;
+  resize: none;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.campaignInstruction > textarea::placeholder {
+  color: #c1ccdf;
+}
+
+.campaignInstruction > textarea:focus {
+  outline: 2px solid #67d4ff;
+  outline-offset: 1px;
+}
+
+@media (max-width: 768px) {
+  .campaignInstruction > textarea {
+    font-size: 16px;
+    height: 66px;
+  }
+}
+
 .campaignTemplateIntro {
   display: flex;
   align-items: baseline;

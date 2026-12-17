@@ -3,7 +3,9 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { getClientUserFacingErrorMessage } from "@/lib/userFacingErrors";
 import { useRouter, useSearchParams } from "next/navigation";
 import stylesDash from "../../../dashboard.module.css";
-import { getTemplates, type TemplateDef } from "@/lib/messageTemplates";
+import { getTemplates } from "@/lib/messageTemplates";
+import { useCampaignTemplateChoice } from "@/app/dashboard/_hooks/useCampaignTemplateChoice";
+import CampaignInstruction from "@/app/dashboard/_components/CampaignInstruction";
 import { useBusinessTemplateContext } from "@/app/dashboard/_hooks/useBusinessTemplateContext";
 import RichMailEditor from "@/app/dashboard/_components/RichMailEditor";
 import CampaignFullscreenComposerHeader from "@/app/dashboard/_components/CampaignFullscreenComposerHeader";
@@ -46,32 +48,11 @@ export default function InformerModal({
   const { sectorCategory, profession } = useBusinessTemplateContext();
 
   const templates = useMemo(() => getTemplates("informations", undefined, sectorCategory, profession), [sectorCategory, profession]);
-  const categories = useMemo(() => {
-    const map = new Map<string, TemplateDef>();
-    for (const t of templates) {
-      if (!map.has(t.category)) map.set(t.category, t);
-    }
-    return Array.from(map.values());
-  }, [templates]);
-
-  const [selectedKey, setSelectedKey] = useState<string>("");
-  const selected = useMemo(
-    () => templates.find((t) => t.key === selectedKey) ?? categories[0] ?? templates[0],
-    [templates, categories, selectedKey]
-  );
-
   const [subject, setSubject] = useState("");
-  useEffect(() => {
-    if (restoredWorkflowKeyRef.current) return;
-    if (!categories.length) {
-      setSelectedKey("");
-      return;
-    }
-    setSelectedKey(categories[0]?.key ?? "");
-  }, [categories]);
-
   const [body, setBody] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
+  const { selected, selectedKey, setSelectedKey, options, instructionField, canGenerate, captureRevision } =
+    useCampaignTemplateChoice(templates, restoreKey, subject, bodyHtml);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState("");
   const [aiContentGenerated, setAiContentGenerated] = useState(false);
@@ -100,6 +81,7 @@ export default function InformerModal({
     setSubject(subj);
     setBody(txt);
     setBodyHtml(textToRichMailHtml(txt));
+    if (selected.key === "free_subject") return;
 
     // Auto-remplissage (profil unifié / liens connectés)
     let cancelled = false;
@@ -151,10 +133,11 @@ export default function InformerModal({
     setAttachments(restored.attachments || []);
     setWorkflowDraftId(restored.draftId || null);
     if (restored.aiEngine) setAiEngine(restored.aiEngine);
-  }, [restoreKey, setAiEngine]);
+  }, [restoreKey, setAiEngine, setSelectedKey]);
 
   const generateAiTemplateContent = async () => {
-    if (!selected || aiGenerating) return;
+    if (!selected || aiGenerating || !canGenerate) return;
+    const isCurrent = captureRevision();
     setAiError("");
     setAiGenerating(true);
     try {
@@ -167,8 +150,7 @@ export default function InformerModal({
           template_key: selected.key,
           template_title: selected.title,
           template_category: selected.category,
-          subject,
-          body,
+          ...(instructionField ? { instruction: instructionField.value.trim() } : { subject, body }),
           attachments,
           engine: aiEngine,
         }),
@@ -179,6 +161,10 @@ export default function InformerModal({
       const nextBody = String(j?.body_text || "").trim();
       if (!nextSubject || !nextBody) {
         throw new Error("La génération IA a renvoyé un contenu incomplet. Merci de réessayer.");
+      }
+      if (!isCurrent()) {
+        setAiError(i18nT("campaign_changed_during_generation"));
+        return;
       }
       setSubject(nextSubject);
       setBody(nextBody);
@@ -287,8 +273,8 @@ export default function InformerModal({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, minWidth: 0 }}>
-      <div className={styles.blockCard} style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", height: "100%" }}>
+    <div className={styles.campaignTemplateStack}>
+      <div className={`${styles.blockCard} ${styles.campaignTemplateStack}`}>
         <div className={styles.campaignTemplateIntro} style={{ display: isMobile ? "none" : undefined }}>
           <div className={styles.blockTitle}>{i18nT("modele_d_email_informer_2f1ef44a")}</div>
           <div className={styles.subtitle}>{i18nT("choisissez_un_email_preconcu_modifiez_si_6736bfa1")}</div>
@@ -298,7 +284,9 @@ export default function InformerModal({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "minmax(0, 1fr) 280px auto",
+              gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : instructionField
+                ? "repeat(2, minmax(0, 1fr)) 280px auto"
+                : "minmax(0, 1fr) 280px auto",
               alignItems: "end",
               gap: 10,
               minWidth: 0,
@@ -309,7 +297,7 @@ export default function InformerModal({
                 {i18nT("modele_dedie_c1a52e79")}{" "}</div>
               <select
               value={selectedKey}
-              onChange={(e) => { restoredWorkflowKeyRef.current = ""; setSelectedKey(e.target.value); }}
+              onChange={(e) => { restoredWorkflowKeyRef.current = ""; setAiError(""); setSelectedKey(e.target.value); }}
               aria-label={i18nT("choisir_un_modele_426a410c")}
               style={{
                 width: '100%',
@@ -328,13 +316,14 @@ export default function InformerModal({
                 display: 'block',
               }}
             >
-              {categories.map((tpl, index) => (
-                <option key={tpl.category} value={tpl.key} style={{ color: '#111111' }}>
-                  {index + 1}. {tpl.title}
+              {options.map(option => (
+                <option key={option.value} value={option.value} style={{ color: "#111111" }}>
+                  {option.label}
                 </option>
               ))}
             </select>
             </div>
+            {instructionField && <CampaignInstruction {...instructionField} />}
 
             <TemplateAiEngineSelector
               value={aiEngine}
@@ -350,7 +339,8 @@ export default function InformerModal({
                 type="button"
                 className={`${styles.secondaryBtn} ${styles.aiGenerateBtn}`}
                 onClick={generateAiTemplateContent}
-                disabled={aiGenerating || !selected}
+                disabled={aiGenerating || !canGenerate}
+                title={!canGenerate && instructionField ? i18nT("campaign_free_required") : undefined}
                 style={{ minHeight: 46, height: 46, padding: "10px 16px", fontWeight: 900, borderRadius: 999, opacity: aiGenerating ? 0.7 : 1, whiteSpace: "nowrap", width: "100%" }}
               >
                 {aiGenerating ? i18nT("generation_ce4e3498") : i18nT("generer_avec_inrcy_58900495")}
@@ -360,7 +350,7 @@ export default function InformerModal({
           {aiError ? <div style={{ marginTop: 8, width: "100%", color: "#fecaca", fontSize: 13, fontWeight: 700 }}>{aiError}</div> : null}
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0, overflow: "hidden" }}>
+        <div className={styles.campaignTemplateStack} style={{ gap: 10 }}>
           <div style={isMobile ? mobileSubjectSectionStyle : sectionStyle}>
             {isMobile ? (
               <TemplateSubjectInlineEditor value={subject} onChange={setSubject} />
@@ -378,7 +368,7 @@ export default function InformerModal({
             )}
           </div>
 
-          <div style={{ ...sectionStyle, ...messageSectionStyle }}>
+          <div className={styles.campaignTemplateMessage} style={sectionStyle}>
             <RichMailEditor
               text={body}
               html={bodyHtml}
@@ -398,17 +388,16 @@ export default function InformerModal({
                   selectedKey={selectedKey}
                   onTemplateChange={(nextKey) => {
                     restoredWorkflowKeyRef.current = "";
+                    setAiError("");
                     setSelectedKey(nextKey);
                   }}
-                  options={categories.map((template, index) => ({
-                    value: template.key,
-                    label: `${index + 1}. ${template.title}`,
-                  }))}
+                  options={options}
+                  instructionField={instructionField}
                   aiEngine={aiEngine}
                   defaultAiEngine={defaultAiEngine}
                   onAiEngineChange={setAiEngine}
                   aiGenerating={aiGenerating}
-                  canGenerate={Boolean(selected)}
+                  canGenerate={canGenerate}
                   onGenerate={generateAiTemplateContent}
                   error={aiError}
                 />
@@ -477,15 +466,6 @@ const sectionHeaderStyle: CSSProperties = {
   marginBottom: 8,
 };
 
-
-const messageSectionStyle: CSSProperties = {
-  ...sectionStyle,
-  flex: "1 1 0",
-  minHeight: 0,
-  display: "flex",
-  flexDirection: "column",
-  overflow: "hidden",
-};
 
 const messageTextareaStyle: CSSProperties = {
   width: "100%",

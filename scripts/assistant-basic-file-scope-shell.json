@@ -72,6 +72,14 @@
     ],
     "gateAnchor": "\"use client\";\n\nimport { useTranslations } from \"next-intl\";\nimport { useInrAssis"
   },
+  "app/dashboard/_components/CampaignInstruction.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La consigne de Sujet libre est réservée aux six éditeurs de campagnes Premium de Propulser et Fidéliser, y compris en plein écran.",
+    "gateFiles": [
+      "lib/dashboardEdition.ts"
+    ],
+    "gateAnchor": "\"/dashboard/propulser\","
+  },
   "app/dashboard/_components/CampaignFullscreenComposerHeader.tsx": {
     "disposition": "out_of_pack",
     "reason": "Auxiliaire utilisé exclusivement par les écrans Premium de campagnes Propulser/Fidéliser, de composeur mail individuel ou de CRM/agenda ; aucun de ces appels n’est un parcours Basique. Les droits de destination et API sont revérifiés côté serveur.",

@@ -676,7 +676,10 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   const usageForGuard = usage.totalTokens > 0
     ? usage
     : estimatedUsage;
-  const contentText = extractAiGatewayResponseText(json);
+  const manualTemplate = opts.feature === "templates.generate";
+  const contentText = extractAiGatewayResponseText(manualTemplate && Array.isArray(json?.output)
+    ? { ...json, output: json.output.filter((item: { type?: string } | null) => item?.type === "message") }
+    : json);
 
   await commitAiGatewayAccountAttempt({
     reservation: successfulReservation,
@@ -747,7 +750,13 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   }
 
   try {
-    const parsed = parseAiGatewayJsonObject<T>(contentText);
+    // A partial response can contain a valid-looking JSON object (for example
+    // in a reasoning block). Never salvage a fragment as an editable email.
+    if (manualTemplate && (json?.status === "incomplete" || json?.incomplete_details?.reason ||
+      (usage.outputTokens >= args.policyMaxOutputTokens && json?.status !== "completed"))) {
+      throw new Error("Sortie JSON incomplète.");
+    }
+    const parsed = manualTemplate ? JSON.parse(contentText) as T : parseAiGatewayJsonObject<T>(contentText);
     const normalized = normalizeAiJsonResponseBeforeValidation(
       parsed,
       opts.normalizeResponseBeforeValidation,
@@ -757,6 +766,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
     }
     return normalized as T;
   } catch (error) {
+    // JSON.parse and schema errors may include fragments of the professional's content.
+    const safeError = manualTemplate ? new Error("Sortie JSON incomplète ou invalide.") : error;
     console.error("[ai-generation] invalid structured output", {
       feature: opts.feature,
       model: target.accountingModel,
@@ -767,9 +778,9 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       structuredOutput: Boolean(structuredFormat),
       contentChars: contentText.length,
       ...getOutputDiagnostics(json),
-      message: error instanceof Error ? error.message : String(error),
+      message: safeError instanceof Error ? safeError.message : String(safeError),
     });
-    throw error;
+    throw safeError;
   }
 }
 

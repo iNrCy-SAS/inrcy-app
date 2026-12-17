@@ -4,6 +4,7 @@ import { useId } from "react";
 import { useTranslations } from "next-intl";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import TemplateAiEngineSelector from "./TemplateAiEngineSelector";
+import CampaignInstruction, { type CampaignInstructionField } from "./CampaignInstruction";
 import styles from "./CampaignFullscreenComposerHeader.module.css";
 
 export type CampaignTemplateOption = {
@@ -17,6 +18,7 @@ type CampaignFullscreenComposerHeaderProps = {
   selectedKey: string;
   onTemplateChange: (value: string) => void;
   options: CampaignTemplateOption[];
+  instructionField?: CampaignInstructionField;
   aiEngine: AiPreferredEngine;
   defaultAiEngine: AiPreferredEngine;
   onAiEngineChange: (value: AiPreferredEngine) => void;
@@ -32,6 +34,7 @@ export default function CampaignFullscreenComposerHeader({
   selectedKey,
   onTemplateChange,
   options,
+  instructionField,
   aiEngine,
   defaultAiEngine,
   onAiEngineChange,
@@ -45,7 +48,7 @@ export default function CampaignFullscreenComposerHeader({
   const templateId = useId();
 
   return (
-    <section className={styles.shell} aria-label={i18nT("generer_avec_inrcy_58900495")}>
+    <section className={instructionField ? `${styles.shell} ${styles.withInstruction}` : styles.shell} aria-label={i18nT("generer_avec_inrcy_58900495")}>
       <label className={styles.field} htmlFor={templateId}>
         <span className={styles.label}>{i18nT("modele_dedie_c1a52e79")}</span>
         <select
@@ -63,6 +66,7 @@ export default function CampaignFullscreenComposerHeader({
         </select>
       </label>
 
+      {instructionField && <CampaignInstruction {...instructionField} />}
       <div className={styles.engineField}>
         <TemplateAiEngineSelector
           value={aiEngine}

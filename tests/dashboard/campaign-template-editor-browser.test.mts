@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { chromium, webkit, type Locator } from "@playwright/test";
+import ts from "typescript";
+
+const require = createRequire(import.meta.url);
+const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+const compile = (file: string) => ts.transpileModule(read(file), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+}).outputText;
+const campaigns = { fideliser: ["Informer", "Suivre", "Enqueter"], propulser: ["Offrir", "Valoriser", "Recolter"] };
+const sources: Record<string, string> = {};
+for (const [name, file] of Object.entries({
+  react: "react.production.js", "react/jsx-runtime": "react-jsx-runtime.production.js",
+  "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js",
+})) sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
+for (const name of ["WorkflowBaseModal", "RichMailEditor", "TemplateSubjectInlineEditor", "TemplateAiEngineSelector",
+  "TemplateAttachmentPicker", "AiContentReportButton", "EmojiPickerButton", "CampaignInstruction", "CampaignFullscreenComposerHeader"]) {
+  sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
+}
+sources.useCampaignTemplateChoice = compile("app/dashboard/_hooks/useCampaignTemplateChoice.ts");
+for (const name of ["mailRichText", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
+for (const [tool, names] of Object.entries(campaigns)) for (const name of names) {
+  sources[name] = compile(`app/dashboard/${tool}/components/${name.toLowerCase()}/${name}Modal.tsx`);
+}
+const messages = Object.fromEntries(["growth", "mails", "shell", "media"].map(name => [name, JSON.parse(read(`messages/fr-FR/${name}.json`))]));
+const css = read("app/globals.css").replace('@import "tailwindcss";', readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")) +
+  read("app/dashboard/dashboard.module.css").replace(/:global\(([^)]+)\)/g, "$1") +
+  read("app/dashboard/_components/WorkflowBaseModal.module.css") + read("app/dashboard/_components/AiContentReportButton.module.css") +
+  read("app/dashboard/_components/CampaignFullscreenComposerHeader.module.css").replace(/\.([a-zA-Z_][\w-]*)/g, ".composer-$1");
+
+// Use the same non-step workspace as both campaign pages. Isolate account, AI and media services.
+const fixture = `
+const sources=${JSON.stringify(sources)}, messages=${JSON.stringify(messages)}, cache={};
+const styles=new Proxy({}, {get:(_,key)=>key});
+const mocks={
+  'next-intl': {useTranslations: ns=>key=>messages[ns][key] || key, useLocale:()=>'fr-FR'},
+  'next/navigation': {useRouter:()=>({}), useSearchParams:()=>new URLSearchParams()},
+  messageTemplates: {getTemplates:()=>[{key:'example',category:'test',title:'Actualités',subject:'Nos nouvelles',body:'Bonjour à tous'}]},
+  useBusinessTemplateContext: {useBusinessTemplateContext:()=>({})},
+  useInrAssistantLocalInterface: {useInrAssistantLocalInterface(){}},
+  useInrAssistantContentReport: {useInrAssistantContentReport(){}},
+  useTemplateAiEngine: {useTemplateAiEngine:()=>({engine:'auto',defaultEngine:'auto'})}
+};
+function load(id) {
+  const name=sources[id] || mocks[id] ? id : id.split('/').pop();
+  if (name==='CampaignFullscreenComposerHeader.module.css') return {__esModule:true,default:new Proxy({}, {get:(_,key)=>'composer-'+key})};
+  if (name.endsWith('.module.css')) return {__esModule:true,default:styles};
+  if (mocks[name]) return mocks[name];
+  if (['DashboardAssistantTrigger','AiEngineInfoModal','MediaLibraryPickerModal','MediaOptimizerModal'].includes(name)) return ()=>null;
+  if (['browserAccountCache','inrcyDialog','inrAssistantShellSelection','mailboxPhase25','mediaLibraryOptimizationPolicy',
+    'mediaUploadPolicy','supabaseClient','userFacingErrors','workflowMailPrefillAttachments','workflowCampaignState'].includes(name)) return {};
+  if (!sources[name]) throw Error('Unexpected campaign dependency '+id);
+  if (!cache[name]) {
+    const module=cache[name]={exports:{}};
+    new Function("require","module","exports",sources[name])(load,module,module.exports);
+  }
+  return cache[name].exports;
+}
+window.fetch=async(url, init)=>{
+  if(url==='/api/templates/render') return Response.json({});
+  if(url!=='/api/templates/generate-ai') throw Error('Unexpected request '+url);
+  window.generation=JSON.parse(init.body);
+  return Response.json({subject:'Objet proposé par le service',body_text:'Message généré pour vous'});
+};
+const h=load('react').createElement, root=load('react-dom/client').createRoot(document.querySelector('main'));
+window.mount=(tool,name)=>root.render(h(load('WorkflowBaseModal').default,
+  {key:name, title:name, moduleLabel:tool, wideOnDesktop:true, titleOnLeftOnMobile:true, hideModuleLabelOnMobile:true, onClose(){}},
+  h(load(name).default,{styles,onClose(){}})));
+`;
+
+type Fixture = typeof window & { mount: (tool: string, name: string) => void; generation: { instruction: string } };
+
+async function checkEditing(editor: Locator, context: string, replacement: string) {
+  const bounds = await editor.evaluate(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { width, height, hit: node.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+  });
+  assert.ok(bounds.height >= 120 && bounds.width >= 240 && bounds.hit,
+    `${context}: the message area must fit multiple lines and accept clicks, got ${JSON.stringify(bounds)}`);
+  await editor.click();
+  await editor.press("ControlOrMeta+a");
+  await editor.page().keyboard.insertText(replacement);
+  assert.equal(await editor.innerText(), replacement, context);
+}
+
+for (const engine of [chromium, webkit]) test(`campaign editors stay visible and editable in the first step (${engine.name()})`, async t => {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    await page.route("**/*", route => route.abort());
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.stack ?? error.message));
+    await page.setContent(`<!doctype html><html lang="fr"><style>${css}</style><main class="page"></main></html>`);
+    await page.addScriptTag({ content: fixture });
+    for (const width of [1707, 390]) {
+      await page.setViewportSize({ width, height: 842 });
+      for (const [tool, names] of Object.entries(campaigns)) for (const name of names) {
+        const context = `${tool} / ${name}, ${width}px`;
+        await page.evaluate(([tool, name]) => (window as Fixture).mount(tool, name), [tool, name]);
+        const dialog = page.getByRole("dialog", { name, exact: true });
+        const editor = dialog.locator('[contenteditable="true"][aria-multiline="true"]');
+        await editor.filter({ hasText: "Bonjour à tous" }).waitFor({ state: "attached" });
+        await checkEditing(editor, context, "Nouveau message");
+        const menu = dialog.getByRole("combobox", { name: "Choisir un modèle" });
+        assert.equal(await menu.getByRole("option", { name: /Sujet libre/ }).count(), 1, context);
+        if (name === names[0]) {
+          await menu.selectOption("free_subject");
+          const instruction = `Présenter les actualités de la boutique pour ${name}`;
+          const prompt = dialog.getByRole("textbox", { name: "Consigne" });
+          const generate = dialog.getByRole("button", { name: /Générer avec iNrCy/ });
+          assert.ok(await generate.isDisabled(), context);
+          await prompt.fill(instruction);
+          if (width === 1707) {
+            const model = await menu.boundingBox(), field = await prompt.boundingBox();
+            assert.ok(model && field && field.x > model.x && Math.abs(model.width - field.width) <= 1, context);
+          }
+          await generate.click();
+          await editor.filter({ hasText: "Message généré pour vous" }).waitFor();
+          assert.equal(await page.evaluate(() => (window as Fixture).generation.instruction), instruction, context);
+          const subject = dialog.locator('input:not([type]), span[contenteditable="true"]');
+          assert.equal(await subject.evaluate(node => node instanceof HTMLInputElement ? node.value : node.textContent),
+            "Objet proposé par le service", context);
+          await checkEditing(editor, context, "Message retravaillé");
+          await dialog.getByRole("button", { name: /Agrandir l.éditeur/ }).click();
+          const expanded = page.getByRole("dialog", { name: "Éditeur de message en plein écran" });
+          assert.equal(await expanded.getByRole("textbox", { name: "Consigne" }).inputValue(), instruction, context);
+          assert.equal(await expanded.getByRole("combobox", { name: "Choisir un modèle" }).inputValue(), "free_subject", context);
+          await expanded.getByRole("button", { name: /Réduire l.éditeur/ }).click();
+          await editor.filter({ hasText: "Message retravaillé" }).waitFor();
+        }
+      }
+    }
+    t.diagnostic("All six campaign editors accepted input at 1707 × 842 and 390 × 842.");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

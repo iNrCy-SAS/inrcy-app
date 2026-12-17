@@ -8,7 +8,7 @@ import * as dashboardEdition from "../../lib/dashboardEdition.ts";
 
 type Row = Record<string, unknown>;
 type GatewayRequest = { url: string; model: string; body: { model: string; reasoning?: { effort: string }; max_output_tokens: number; input: Array<{ content: Row[] }>; text?: { format?: { schema?: { properties?: { versions?: { properties?: Row } } } } } }; attempt: number; timeoutMs: number; deadlineAt: number };
-type HttpPlan = { durationMs: number; value?: unknown; error?: Error; status?: number };
+type HttpPlan = { durationMs: number; value?: unknown; envelope?: Row; error?: Error; status?: number };
 type HttpOptions = { body: string; retries: number; timeoutMs: number; deadlineAt: number; onAttempt?: (attempt: number) => Promise<void>; onAttemptSettled?: (result: { attempt: number; error?: Error; response?: Response; willRetry: boolean }) => Promise<void> };
 const root = path.resolve(import.meta.dirname, "../..");
 const nativeRequire = createRequire(import.meta.url);
@@ -20,6 +20,7 @@ function runtime(options: {
   gateway?: boolean;
   direct?: boolean;
   env?: Record<string, string>;
+  fixtures?: Record<string, Row>;
   http?: (request: GatewayRequest, index: number) => HttpPlan;
 } = {}) {
   const publication = options.publication === true;
@@ -42,6 +43,7 @@ function runtime(options: {
     normalizeGatewayModelId: (value: unknown) => String(value || "").trim(),
   };
   const overrides: Row = {
+    ...options.fixtures,
     "lib/aiGatewayConfig.ts": config,
     "lib/aiGatewayAccountGuard.ts": {
       reserveAiGatewayAccountAttempt: async () => { accounting.reserved++; return {}; },
@@ -69,7 +71,7 @@ function runtime(options: {
             }
             const response = plan.status && plan.status >= 400
               ? Response.json({ error: "Provider unavailable" }, { status: plan.status })
-              : Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(plan.value || payload) }] }], usage: { input_tokens: 100, output_tokens: 100, total_tokens: 200 } });
+              : Response.json(plan.envelope ?? { output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(plan.value || payload) }] }], usage: { input_tokens: 100, output_tokens: 100, total_tokens: 200 } });
             await httpOptions.onAttemptSettled?.({ attempt, response, willRetry: false });
             return response;
           }
@@ -142,6 +144,170 @@ function runtime(options: {
   }
   return { load, requests, accounting, diagnostics, elapsed: () => now - startedAt, payload };
 }
+
+const completeMail = {
+  subject: "Des nouvelles de notre atelier",
+  body_text: "Bonjour,\n\nDécouvrez les bouquets de saison de notre atelier. Pour choisir les fleurs de votre prochain événement, écrivez-nous.",
+};
+
+function templateRuntime(http: (request: GatewayRequest, index: number) => HttpPlan, contextFailure = false) {
+  const credits = { reserved: 0, committed: 0, rolledBack: 0 };
+  const h = runtime({ http, fixtures: {
+    "lib/rateLimit.ts": { enforceRateLimit: async () => null },
+    "lib/aiUsageQuota.ts": {
+      isAdminUserForAi: async () => false,
+      computeTemplateAiCredits: () => 1,
+      reserveAiCredits: async () => { credits.reserved++; return { reservation: {} }; },
+      commitAiCredits: async () => { credits.committed++; },
+      rollbackAiCredits: async () => { credits.rolledBack++; },
+    },
+    "lib/aiProfessionalGenerationContext.ts": {
+      getAiProfessionalGenerationContext: async () => {
+        if (contextFailure) throw new Error("context unavailable");
+        return { profile: { company_legal_name: "Atelier" }, business: { ai_preferred_engine: "mistral" } };
+      },
+    },
+    "lib/aiAttachmentContext.ts": {
+      buildMailAttachmentAiPromptSection: async (_db: unknown, refs: unknown[]) => refs.length ? "Catalogue des fleurs de saison" : "",
+    },
+  } });
+  const service = h.load("lib/templateAiGeneration.ts") as typeof import("../../lib/templateAiGeneration.ts");
+  const supabase = { from: () => ({ select: () => ({ eq: () => ({
+    maybeSingle: async () => ({ data: {} }), in: async () => ({ data: [] }),
+  }) }) }) };
+  const generate = (input: Row = {}, aiFeature?: "templates.generate" | "agent.campaign") =>
+    service.generateTemplateAiContent({
+      supabase, userId: "test-person", aiFeature,
+      input: { module: "fideliser", mission: "Informer", template_title: "Actualité entreprise",
+        subject: "Les dernières nouvelles de {{nom_entreprise}}", body: "Petit point d’actualité sur notre activité.", ...input },
+    });
+  return { ...h, generate, credits };
+}
+
+test("Fidéliser Informer reserves room for a complete Mistral email with the default account engine", async () => {
+  const h = templateRuntime(({ body }) => ({
+    durationMs: 12_800,
+    value: body.reasoning?.effort === "low" && body.max_output_tokens > 1300 ? completeMail : {},
+  }));
+  assert.deepEqual(await h.generate(), completeMail);
+  assert.equal(h.requests.length, 1);
+  const { body, timeoutMs } = h.requests[0];
+  assert.equal(body.model, "mistral/mistral-large-4");
+  assert.deepEqual(Object.keys(body.text?.format?.schema?.properties ?? {}).sort(), ["body_text", "subject"]);
+  assert.doesNotMatch(JSON.stringify(body.input), /campagne automatique/);
+  assert.ok(timeoutMs > 12_800);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("Propulser retries an unfinished draft within the same budget and charges only once", async () => {
+  const h = templateRuntime((_, index) => ({ durationMs: 12_800, value: index ? completeMail : { ...completeMail, body_text: "Brouillon" } }));
+  assert.deepEqual(await h.generate({ module: "propulser", mission: "Offrir", engine: "mistral", automatic_campaign: true }), completeMail);
+  assert.deepEqual(h.requests.map(r => r.body.max_output_tokens), [2500, 3000]);
+  assert.equal(h.requests[0].deadlineAt, h.requests[1].deadlineAt);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("a truncated Mistral response cannot pass as a complete template even with parseable JSON", async () => {
+  const h = templateRuntime(({ body }, index) => index ? { durationMs: 3000, value: completeMail } : {
+    durationMs: 12_800,
+    envelope: {
+      status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+      output_text: JSON.stringify({ ...completeMail, subject: "Incomplet" }),
+      usage: { output_tokens: body.max_output_tokens },
+    },
+  });
+  assert.deepEqual(await h.generate(), completeMail);
+  assert.deepEqual(h.requests.map(r => r.model), ["mistral/mistral-large-4", "openai/gpt-5.6-luna"]);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("manual campaigns do not salvage malformed JSON, expose the draft in diagnostics or spend a credit on failure", async () => {
+  const h = templateRuntime(() => ({ durationMs: 3000, envelope: { output_text: "confidential-test " + JSON.stringify(completeMail) } }));
+  await assert.rejects(h.generate(), /JSON/);
+  assert.doesNotMatch(JSON.stringify(h.diagnostics), /confidential-test|bouquets/);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 0, rolledBack: 1 });
+});
+
+test("an account context failure releases the reserved credit before any provider call", async () => {
+  const h = templateRuntime(() => assert.fail("provider must not be called"), true);
+  await assert.rejects(h.generate(), /context unavailable/);
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 0, rolledBack: 1 });
+});
+
+test("the server selects manual or Agent errors and cannot be tricked into returning an unfinished email", async () => {
+  for (const agent of [true, false]) {
+    const h = templateRuntime(() => ({ durationMs: 3000, value: { ...completeMail, subject: "{{nom_entreprise}}" } }));
+    await assert.rejects(h.generate({ automatic_campaign: !agent }, agent ? "agent.campaign" : "templates.generate"), {
+      code: agent ? "unfinished_automatic_campaign" : "unfinished_template", status: 502,
+    });
+    assert.equal(h.requests.length, 2);
+    if (agent) {
+      assert.equal(h.requests[0].body.reasoning, undefined);
+      assert.equal(h.requests[0].body.max_output_tokens, 1300);
+    }
+    assert.deepEqual(h.credits, { reserved: 1, committed: 0, rolledBack: 1 });
+  }
+});
+
+test("Fidéliser free subject writes both fields from an instruction with no existing draft", async () => {
+  const h = templateRuntime(() => ({ durationMs: 2000, value: completeMail }));
+  const instruction = "Annonce notre sélection de fleurs de saison et invite à nous écrire.";
+  const result = await h.generate({
+    template_key: "free_subject", instruction, subject: "", body: "",
+    attachments: [{ bucket: "test", path: "atelier/catalogue.pdf" }],
+  });
+  assert.deepEqual(result, completeMail);
+  const prompt = JSON.stringify(h.requests[0].body.input);
+  assert.ok(prompt.includes(instruction));
+  assert.match(prompt, /Module : fideliser/);
+  assert.match(prompt, /Mission : Informer/);
+  assert.match(prompt, /Catalogue des fleurs de saison/);
+  assert.doesNotMatch(prompt, /Objet actuel du modèle|Actualité entreprise|Réécris un nouvel objet/);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("Propulser free subject follows Offrir and ignores old editor fields, even on a retry", async () => {
+  const instruction = "Présente notre offre de bouquets personnalisés pour les mariages.";
+  const offer = { subject: "Un bouquet pour votre mariage", body_text: "Nous composons votre bouquet de mariage selon les couleurs de votre choix. Écrivez-nous pour en parler ensemble." };
+  const h = templateRuntime((_, i) => ({ durationMs: 2000, value: i ? offer : { ...offer, subject: instruction } }));
+  const result = await h.generate({
+    module: "propulser", mission: "Offrir", template_key: "free_subject", instruction,
+    subject: "Ancien objet privé", body: "Ancien message privé",
+  });
+  assert.deepEqual(result, offer);
+  assert.equal(h.requests.length, 2);
+  for (const request of h.requests) {
+    const prompt = JSON.stringify(request.body.input);
+    assert.ok(prompt.includes(instruction));
+    assert.match(prompt, /Module : propulser/);
+    assert.match(prompt, /Mission : Offrir/);
+    assert.match(prompt, /sans inventer de remise/);
+    assert.doesNotMatch(prompt, /Ancien objet privé|Ancien message privé/);
+  }
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("free subject rejects absent, blank, malformed and oversized instructions before reserving credits", async () => {
+  const h = templateRuntime(() => assert.fail("provider must not be called"));
+  for (const instruction of [undefined, "  \n ", 42, "a".repeat(2001)]) {
+    await assert.rejects(h.generate({ template_key: "free_subject", instruction }), { status: 400, code: "invalid_template_instruction" });
+  }
+  assert.equal(h.credits.reserved, 0);
+  assert.equal(h.requests.length, 0);
+});
+
+test("free subject is manual only and an instruction never overrides a regular campaign template", async () => {
+  const h = templateRuntime(() => ({ durationMs: 1000, value: completeMail }));
+  const instruction = "Private instruction";
+  await h.generate({ template_key: "free_subject", instruction }, "agent.campaign");
+  await h.generate({ template_key: "actualite", instruction });
+  for (const request of h.requests) {
+    const prompt = JSON.stringify(request.body.input);
+    assert.doesNotMatch(prompt, /Private instruction|Consigne du professionnel/);
+    assert.match(prompt, /Les dernières nouvelles de Atelier/);
+  }
+});
 
 test("Turkish generation settings, local instructions and CTAs agree across Booster and Agent", () => {
   const h = runtime();
