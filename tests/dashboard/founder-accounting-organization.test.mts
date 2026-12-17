@@ -93,7 +93,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.match(source, /const studioPath = "\/dashboard\/generer-media"/);
   assert.match(source, /const standardMode = standardModeOverride \|\| isStandardDashboardEdition\(dashboardEdition\)/);
   assert.match(source, /mobile-shortcuts\/inrcalendar-bubble\.png/);
-  assert.match(source, /glyph: "website", action: onOpenSites \? siteT\("cardAction"\) : siteT\("premium"\)/);
+  assert.match(source, /glyph: "website", action: onOpenSites \? siteT\("cardAction"\) : copy\.comingSoon/);
   assert.match(source, /const calendarLabel = i18nT\("inr_calendar_a9473176"\)\.replace/);
   assert.match(source, /const sendLabel = i18nT\("inr_send_fd44a9fa"\)\.replace/);
   assert.match(source, /const statsLabel = i18nT\("inr_stats_881d9239"\)\.replace/);

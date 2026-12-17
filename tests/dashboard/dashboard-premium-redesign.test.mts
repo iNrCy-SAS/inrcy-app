@@ -59,7 +59,7 @@ test("le socle réunit Stats puis Send et Studio, et Premium regroupe quatre out
 });
 test("les cartes Premium partagent le rendu, les agents et le verrouillage de section", () => {
   assert.match(modules, /const renderSignatureTool/);
-  assert.match(modules, /glyph: "website"[^\n]*action: onOpenSites \? siteT\("cardAction"\) : siteT\("premium"\)/);
+  assert.match(modules, /glyph: "website"[^\n]*action: onOpenSites \? siteT\("cardAction"\) : copy\.comingSoon/);
   assert.doesNotMatch(modules, /comingSoonBadge/);
   assert.match(modules, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
   assert.match(modules, /tone: "campaignCard"[^\n]*premiumOnly: true[^\n]*onOpen: openCampaignModal/);

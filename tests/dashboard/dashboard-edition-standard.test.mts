@@ -498,7 +498,7 @@ test("le CTA Booster Standard reste accessible quel que soit l'état du profil",
 
 test("Basique et Standard affichent un cadenas de section et des actions Premium normales désactivées", () => {
   assert.match(sharedModulesSource, /path: "\/dashboard\/agenda"[^\n]*premiumOnly: true/);
-  assert.match(sharedModulesSource, /path: "\/dashboard\/sites"[^\n]*onOpen: onOpenSites \?\? \(\(\) => startPanelOpening\("abonnement"\)\)/);
+  assert.match(sharedModulesSource, /path: "\/dashboard\/sites"[^\n]*onOpen: onOpenSites, unavailable: !onOpenSites/);
   assert.doesNotMatch(sharedModulesSource, /<fieldset[^>]*disabled[^>]*data-dashboard-premium-tools="true"/);
   assert.match(sharedModulesSource, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
   assert.match(sharedModulesSource, /standardMode \? <button type="button" className=\{signatureStyles\.premiumGateLock\}[^>]*onClick=\{\(\) => startPanelOpening\("abonnement"\)\}/);

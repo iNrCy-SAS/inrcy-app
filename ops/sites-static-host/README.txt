@@ -1,5 +1,16 @@
 STATIC HOST V1 — CANDIDATE, NO REMOTE INSTALLATION PERFORMED
 
+Site Web is currently reserved for the approved administrator pilot. Other
+accounts must see the tool as coming soon, including Premium accounts.
+Keep INRCY_SITE_RELEASE_AUDIENCE=admin and all INRCY_SITE_PREMIUM_* activation
+flags false. Keep the approved administrator pilot enabled. A general request
+to deploy application updates does not reopen this tool. Reopening requires
+an explicit instruction covering Site Web after its validation.
+
+Changing these environment settings requires a new production deployment.
+Do not delete sites, drafts, connections, receipts or domain records to close
+professional access. Preserve the existing administrator pilot identity.
+
 This package is isolated from the native WCD/WordPress service. Sites contain
 only HTML/CSS/JS/XML/TXT and the exact generated inrcy-manifest.json. PHP runs
 only the authenticated file deployment endpoint. No SQL, PDO, WordPress,
