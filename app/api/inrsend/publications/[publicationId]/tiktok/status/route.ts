@@ -362,16 +362,18 @@ async function persistTerminalParentTiktokResult(params: {
       : {}),
   };
 
-  if (params.context.parent?.id) {
-    const { error } = await supabaseAdmin
-      .from("app_events")
-      .update({ payload: nextPayload })
-      .eq("id", params.context.parent.id)
-      .eq("user_id", params.userId)
-      .eq("type", "publish");
-    if (error) throw error;
-  }
-
+  if (!params.context.parent?.id || isTiktokCancelledResult(params.context.result)) return null;
+  const expectedId = String(params.context.result.external_id || asRecord(params.context.result.diagnostics).publish_id || "").trim();
+  if (expectedId !== params.nextResult.external_id) return null;
+  const { data: saved, error } = await supabaseAdmin.rpc("inrsend_compare_and_swap_event_payload", {
+    p_user_id: params.userId,
+    p_event_id: params.context.parent.id,
+    p_publication_id: params.context.parentPayload.publication_id,
+    p_expected_payload: params.context.parentPayload,
+    p_next_payload: nextPayload,
+  });
+  if (error) throw error;
+  if (saved !== true) return null;
   return nextPayload;
 }
 
@@ -546,6 +548,9 @@ async function persistTiktokStatus({
   const nextResult: JsonRecord = {
     ...current,
     ok: status.complete ? true : status.failed ? false : current.ok !== false,
+    status: status.failed ? "failed" : status.complete ? "delivered" : "processing",
+    pending: !status.complete && !status.failed,
+    processing: !status.complete && !status.failed,
     external_id: publishId,
     share_url: status.shareUrl || current.share_url || null,
     external_url: status.shareUrl || current.share_url || current.external_url || current.profile_url || null,
@@ -592,7 +597,7 @@ async function persistTiktokStatus({
   );
 
   if (shouldPersistEvent) {
-    nextPayload = context.async
+    const savedPayload = context.async
       ? await persistAsyncTiktokResult({
           userId,
           publicationId,
@@ -606,6 +611,8 @@ async function persistTiktokStatus({
           nextResult,
           terminal: providerTerminal,
         });
+    if (!savedPayload) return null;
+    nextPayload = savedPayload;
   }
 
   const nextDeliveryStatus = status.failed
@@ -619,7 +626,7 @@ async function persistTiktokStatus({
     nextDeliveryStatus,
     nextDeliveryError,
   );
-  if (shouldPersistDelivery) {
+  if (shouldPersistDelivery && deliveryState) {
     const { error: deliveryUpdateError } = await supabaseAdmin
       .from("publication_deliveries")
       .update({
@@ -629,7 +636,8 @@ async function persistTiktokStatus({
       .eq("user_id", userId)
       .eq("publication_id", publicationId)
       .eq("channel", "tiktok")
-      .neq("status", "deleted");
+      .neq("status", "deleted")
+      .eq("status", deliveryState.status);
     if (deliveryUpdateError) throw deliveryUpdateError;
   }
 
@@ -720,6 +728,11 @@ async function handler(_request: Request, context: { params: Promise<{ publicati
         : null,
       eventContext,
     });
+
+    if (!persisted) {
+      // Another check won the race. Let the client reload the latest history.
+      return NextResponse.json({ ok: true, changed: true, publication_id: publicationId, channel: "tiktok" });
+    }
 
     return NextResponse.json({
       ok: status.ok,

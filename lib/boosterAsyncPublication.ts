@@ -1059,15 +1059,22 @@ async function runFinalizationSideEffects(params: {
       params.descriptor.selected.map(async (channel) => {
         const result = asRecord(params.results[channel]);
         const failed = result.ok === false;
+        // A completed worker can still be waiting for provider confirmation.
+        // Keep the receipt visible to the watcher without reopening the job.
+        const pending = !failed && params.summary.entries.some(
+          (entry) => entry.channel === channel && entry.status === "processing",
+        );
         const { error } = await supabaseAdmin
           .from("publication_deliveries")
           .update({
-            status: failed ? "failed" : "delivered",
+            status: failed ? "failed" : pending ? "processing" : "delivered",
             error: failed ? cleanString(result.error) || "Échec de publication." : null,
           })
           .eq("publication_id", params.publicationId)
           .eq("user_id", params.userId)
-          .eq("channel", channel);
+          .eq("channel", channel)
+          // A watcher or cancellation may already have settled this delivery.
+          .in("status", pending ? ["queued"] : ["queued", "processing"]);
         if (error) throw error;
       }),
     ),
