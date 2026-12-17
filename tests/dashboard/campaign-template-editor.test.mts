@@ -98,5 +98,7 @@ test("rich mail editor restores external generated HTML even after its cache cha
   const editor = read("app/dashboard/_components/RichMailEditor.tsx");
 
   assert.doesNotMatch(editor, /if \(lastHtmlRef\.current === nextHtml\) return/);
-  assert.match(editor, /if \(node\.innerHTML === nextHtml\) \{[\s\S]*?lastHtmlRef\.current = nextHtml;[\s\S]*?return;[\s\S]*?node\.innerHTML = nextHtml;/);
+  assert.match(editor, /pending\?\.node === node && pending\.text === text && pending\.html === html &&\s*pending\.highlightTemplatePlaceholders === highlightTemplatePlaceholders\) return;/);
+  assert.match(editor, /if \(node\.innerHTML !== nextHtml\) node\.innerHTML = nextHtml;/);
+  assert.match(editor, /\[highlightTemplatePlaceholders, html, isExpanded, text\]/);
 });

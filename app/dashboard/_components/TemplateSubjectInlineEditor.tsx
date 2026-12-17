@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 
-import { useEffect, useRef, useState, type CSSProperties, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ClipboardEvent, type KeyboardEvent } from "react";
 
 type TemplateSubjectInlineEditorProps = {
   value: string;
@@ -21,7 +21,8 @@ export default function TemplateSubjectInlineEditor({
   const [isFocused, setIsFocused] = useState(false);
   const showPlaceholder = !value.trim() && !isFocused;
 
-  useEffect(() => {
+  // Keep the inline subject and rich body in the same frame on draft changes.
+  useLayoutEffect(() => {
     const node = editableRef.current;
     if (!node) return;
     if (document.activeElement === node) return;
