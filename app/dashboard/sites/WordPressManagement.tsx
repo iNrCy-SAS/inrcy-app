@@ -15,7 +15,8 @@ import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, fres
 import { recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
-import { wordPressSeoRequest } from "./wordPressSeoCopy";
+import { wordPressSeoQualityCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
+import { wordPressSeoQualityTone } from "./wordPressSeoQuality";
 import WordPressRankMath from "./WordPressRankMath";
 import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
 import WordPressDictation from "./WordPressDictation";
@@ -108,7 +109,7 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
 }
 
 export default function WordPressManagement({ accountId, viewerId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
-  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
+  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale), qualityCopy = wordPressSeoQualityCopy(locale);
   wordPressReadScope(viewerId,accountId);
   const keyFor = useCallback((path:string) => viewerId ? JSON.stringify([viewerId,accountId,connection.siteUrl,path]) : null,[viewerId,accountId,connection.siteUrl]);
   const scoreScope = useMemo(()=>viewerId ? JSON.stringify([viewerId,accountId,connection.id,connection.version,connection.siteUrl]) : null,[viewerId,accountId,connection.id,connection.version,connection.siteUrl]);
@@ -640,8 +641,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           {displayedList?.items.map(item => {
             const name = plainSiteText(item.title) || t("workspaceUntitled");
             const score=(scoresListKey===expectedListKey && scoresForList===displayedList?scores:recentWordPressSeoScores(scoreScope,displayedList)).get(item.id), scoreLabels=seoStates[locale.split("-")[0]] ?? seoStates.en;
-            const scoreText=score?.state==="ready" && score.score!==null ? `${score.score}/100` : scoreLabels[score?.state==="unavailable"?1:0];
-            const scoreTone=score?.state==="ready" && score.score!==null ? score.score>=80?"good":score.score>=50?"improve":"low" : "unknown";
+            const quality=score?.state==="ready"?score.quality:undefined, scoreLevel=quality?.level??"unknown";
+            const scoreText=quality ? `${qualityCopy[scoreLevel]}${quality.score===null?"":` · ${quality.score}/100`}` : score?.state==="ready" ? qualityCopy.unknown : scoreLabels[score?.state==="unavailable"?1:0];
+            const scoreTone=wordPressSeoQualityTone(scoreLevel);
             return <article className={css.contentRow} key={item.id} aria-label={name}>
               <button type="button" className={css.rowOpen} onClick={() => openDocument(item.id)} disabled={busy}>
                 <span className={css.contentIcon}><Icon name={kind === "pages" ? "page" : "post"} /></span>
@@ -653,7 +655,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
                 <button type="button" disabled={busy} onClick={()=>openDocument(item.id)}><Icon name="pencil"/>{t("wpEdit")}</button>
                 <span className={css.seoAction}>
                   <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
-                  <span className={css.seoScore} data-tone={scoreTone} data-wordpress-seo-score={item.id} title={t("workspaceIndicativeScore")} aria-label={`${t("workspaceIndicativeScore")} ${scoreText}`}>{scoreText}</span>
+                  <span className={css.seoScore} data-tone={scoreTone} data-quality={scoreLevel} data-wordpress-seo-score={item.id} title={`${t("workspaceIndicativeScore")} · ${scoreText}`} aria-label={`${t("workspaceIndicativeScore")} ${scoreText}`}>{scoreText}</span>
                 </span>
                 <button type="button" className={css.designAction} disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
                 <button type="button" disabled={busy || Boolean(pending)} onClick={()=>void trash(item)}><Icon name="trash"/>{t("wpDelete")}</button>

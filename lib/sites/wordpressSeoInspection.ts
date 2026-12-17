@@ -7,7 +7,7 @@ import { auditWordPressSeo } from "@/lib/sites/wordpressSeo";
  * Drafts and failed public reads are audited on WordPress content alone. */
 export async function inspectWordPressSeo(document: WordPressContentDocument, signal: AbortSignal) {
   const page = document.status === "publish" && document.url
-    ? await loadWordPressPublicPage(document, { signal }).catch(() => null) : null;
+    ? await loadWordPressPublicPage(document, { signal, auditOnly: true }).catch(() => null) : null;
   signal.throwIfAborted();
   return auditWordPressSeo(document, page?.metadata);
 }

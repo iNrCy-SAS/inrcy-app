@@ -12,6 +12,17 @@ function elements(html){const output=[];const walk=node=>{if(node.tagName)output
 const attr=(node,name)=>node.attrs.find(item=>item.name===name)?.value;
 const text=node=>(node.childNodes??[]).map(child=>child.value??text(child)).join('');
 const props=()=>({project:project(),busy:false,enabled:true,canGenerate:true,onClose(){},onRefine:async()=>true,onSave:async()=>true});
+async function revealFinding(seo,code){
+ const next=seo.getByRole('button',{name:'Suivant · Audit',exact:true});
+ const previous=seo.getByRole('button',{name:'Précédent · Audit',exact:true});
+ while(!await previous.isDisabled())await previous.click();
+ for(let index=0;index<30;index++){
+  if(await seo.locator(`[data-finding="${code}"]`).count())return;
+  if(await next.isDisabled())break;
+  await next.click();
+ }
+ assert.fail('Missing audit finding '+code);
+}
 
 test('post-generation SEO renders the actual page audit and manual title/description/headings with a search preview',()=>{
  const html=renderToStaticMarkup(React.createElement(GeneratedSiteSeo,props())),nodes=elements(html);
@@ -24,6 +35,19 @@ test('post-generation SEO renders the actual page audit and manual title/descrip
  assert.ok(nodes.some(node=>node.tagName==='input'&&attr(node,'maxlength')==='80'));
  assert.ok(nodes.some(node=>node.tagName==='select'&&node.childNodes.filter(child=>child.tagName==='option').length===props().project.pages.length));
  assert.ok(!html.includes('Search Console')&&!html.includes('Analytics'));
+});
+test('quality labels expose the actual weighted category scores, coverage and unknown state independently from colour',()=>{
+ const audit=load('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(props().project).pages[0];
+ let nodes=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,props())));
+ const summary=nodes.find(node=>attr(node,'data-quality')&&text(node).includes('Contrôles techniques'));
+ assert.equal(attr(summary,'data-quality'),audit.quality.level);assert.match(text(summary),/Insuffisant/u);
+ assert.ok(text(summary).includes(`Contrôles techniques ${audit.quality.technicalScore}/100`));assert.ok(text(summary).includes(`Contrôles du contenu ${audit.quality.contentScore}/100`));assert.ok(text(summary).includes(`${audit.quality.known}/${audit.quality.total}`));
+ const p=project();p.pages.forEach(page=>page.sections.forEach(section=>{section.body='Merci.';section.items=[];}));
+ nodes=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,{...props(),project:p})));
+ assert.equal(attr(nodes.find(node=>attr(node,'data-quality')&&text(node).includes('Contrôles techniques')),'data-quality'),'unknown');
+ assert.ok(nodes.some(node=>node.tagName==='strong'&&text(node)==='Non évalué'));
+ assert.ok(nodes.some(node=>node.tagName==='summary'&&text(node)==='Méthode et limites'));
+ assert.ok(nodes.some(node=>node.tagName==='p'&&text(node).includes('pertinence humaine, vitesse, indexation réelle')));
 });
 
 function browserBundle(){
@@ -54,6 +78,17 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   await page.setContent('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#0d172b}</style><main></main>');
   await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});await page.addScriptTag({content:browserBundle()});
   const seo=page.locator('[data-generated-site-seo]');await seo.waitFor();
+  assert.equal(await seo.locator('.score').getAttribute('data-quality'),'poor');
+  const measured=await page.evaluate(()=>load('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(window.current).pages[0]);
+  assert.equal(measured.quality.technicalScore,100,'Unicode prose must not hide rendered headings in WebKit');assert.deepEqual(measured.h1,['Un savoir-faire à votre service']);assert.equal(measured.findings.find(item=>item.code==='paragraphDuplication').status,'fail');
+  const unicode=await page.evaluate(()=>['L’atelier et ses créations','Notre atelier 🪵'].map(title=>{
+   const project=structuredClone(window.current);project.pages[0].title=title;
+   const page=load('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(project).pages[0];
+   return {title,h1:page.h1,repeated:page.findings.find(item=>item.code==='paragraphDuplication').status};
+  }));
+  for(const item of unicode){assert.deepEqual(item.h1,[item.title]);assert.equal(item.repeated,'fail');}
+  assert.equal(await seo.locator('.score').evaluate(node=>getComputedStyle(node).borderTopColor),'rgb(252, 131, 152)');
+  assert.ok((await seo.locator('.qualitySummary').textContent()).includes('Insuffisant'));
   const check=async()=>{
    const geometry=await seo.evaluate(node=>{const panel=node.querySelector('.content'),footer=node.querySelector('footer').getBoundingClientRect();return{scroll:panel.scrollHeight>panel.clientHeight+1,horizontal:document.documentElement.scrollWidth>innerWidth+1,footerVisible:footer.bottom<=innerHeight+1};});
    assert.deepEqual(geometry,{scroll:false,horizontal:false,footerVisible:true},JSON.stringify(await seo.evaluate(node=>({width:innerWidth,height:innerHeight,tab:node.querySelector('[aria-selected=true]')?.textContent,scroll:node.querySelector('.content').scrollHeight,available:node.querySelector('.content').clientHeight}))));
@@ -82,9 +117,10 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   await seo.locator('.ai input').fill('atelier');await seo.locator('.ai button').click();await page.waitForFunction(()=>window.requests.length===1);
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');
   await seo.getByRole('tab',{name:'Audit',exact:true}).click();await seo.getByRole('button',{name:'Tous les contrôles',exact:true}).click();
-  await seo.locator('[data-finding="title"]').click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');await seo.getByRole('tab',{name:'Audit',exact:true}).click();
-  const seen=new Set();for(let index=0;index<10;index++){for(const code of await seo.locator('[data-finding]').evaluateAll(nodes=>nodes.map(node=>node.dataset.finding)))seen.add(code);if(await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).isDisabled())break;await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).click();}
-  assert.equal(seen.size,11);while(await seo.locator('[data-finding="canonical"]').count()===0)await seo.getByRole('button',{name:'Précédent · Audit',exact:true}).click();await seo.locator('[data-finding="canonical"]').click();
+  await revealFinding(seo,'title');await seo.locator('[data-finding="title"]').click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');await seo.getByRole('tab',{name:'Audit',exact:true}).click();
+  while(!await seo.getByRole('button',{name:'Précédent · Audit',exact:true}).isDisabled())await seo.getByRole('button',{name:'Précédent · Audit',exact:true}).click();
+  const seen=new Set();for(let index=0;index<30;index++){for(const code of await seo.locator('[data-finding]').evaluateAll(nodes=>nodes.map(node=>node.dataset.finding)))seen.add(code);if(await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).isDisabled())break;await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).click();}
+  assert.deepEqual([...seen].sort(),['title','description','duplicateTitle','duplicateDescription','h1','headingOrder','imageAlt','linkText','wordCount','canonical','indexability','language','topicAlignment','descriptionAlignment','textRepetition','paragraphDuplication','duplicateContent','internalLinks'].sort());await revealFinding(seo,'canonical');await seo.locator('[data-finding="canonical"]').click();
   assert.equal(await seo.getByRole('tab',{name:'Audit',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('.scope code').textContent(),'https://atelier.example.fr/');
   await page.setViewportSize({width:390,height:480});await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await seo.locator('.content').evaluate(node=>getComputedStyle(node).overflowY),'auto');
   assert.deepEqual(errors,[]);
@@ -114,7 +150,7 @@ test('audit AI corrects only the requested draft field once, preserves manual wo
  const browser=await require('@playwright/test').chromium.launch();try{
   const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
   await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});await page.addScriptTag({content:browserBundle()});
-  const seo=page.locator('[data-generated-site-seo]'),optimize=seo.getByRole('button',{name:'Optimiser avec l’IA · Meta description',exact:true});await optimize.waitFor();
+  const seo=page.locator('[data-generated-site-seo]'),optimize=seo.getByRole('button',{name:'Optimiser avec l’IA · Meta description',exact:true});await seo.waitFor();await revealFinding(seo,'duplicateDescription');await optimize.waitFor();
   const original=await page.evaluate(()=>window.current);
   await page.evaluate(()=>window.deferAI=true);await optimize.evaluate(button=>{button.click();button.click();});await page.waitForFunction(()=>window.requests.length===1);
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');assert.ok((await page.evaluate(()=>window.requests[0].instruction)).startsWith('[GENERATED_SEO:home:description]'));

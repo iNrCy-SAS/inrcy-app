@@ -19,7 +19,8 @@ export class SitesRemoteHttpError extends Error {
   }
 }
 
-export type SitesRemoteJsonResponse = { status: number; headers: Headers; data: unknown };
+export type SitesRobotsHeaders = { lines: string[]; truncated: boolean };
+export type SitesRemoteJsonResponse = { status: number; headers: Headers; data: unknown; robotsHeaders?: SitesRobotsHeaders };
 export type SitesRemoteJsonOptions = {
   signal?: AbortSignal;
   authorization?: string;
@@ -62,6 +63,33 @@ async function resolveTarget(hostname: string, signal: AbortSignal) {
       }),
     ]);
   } finally { removeAbort(); }
+}
+
+/** Preserve only this allowlisted header's field boundaries: a global rule in
+ * a later field must not inherit another field's crawler-specific prefix. */
+function readRobotsHeaders(incoming: IncomingMessage): SitesRobotsHeaders {
+  const result: SitesRobotsHeaders = { lines: [], truncated: false };
+  const raw = incoming.rawHeaders;
+  const values: string[] = [];
+  if (Array.isArray(raw)) {
+    for (let index = 0; index + 1 < raw.length; index += 2) if (raw[index].toLowerCase() === "x-robots-tag") values.push(raw[index + 1]);
+  } else {
+    const merged = incoming.headers["x-robots-tag"];
+    if (typeof merged === "string") { values.push(merged); result.truncated = true; }
+  }
+  let total = 0;
+  for (const value of values) {
+    if (result.lines.length >= 16 || total >= 4096 || /[\r\n\0]/u.test(value)) { result.truncated = true; continue; }
+    const clean = value.trim();
+    let bounded = clean.slice(0, Math.min(512, 4096 - total));
+    if (bounded.length !== clean.length) {
+      result.truncated = true;
+      // Do not turn a cut-off token such as "noindex-other" into "noindex".
+      bounded = bounded.slice(0, Math.max(0, bounded.lastIndexOf(",")));
+    }
+    result.lines.push(bounded); total += bounded.length;
+  }
+  return result;
 }
 
 /** Bounded HTTPS GET/explicit JSON POST. Every A/AAAA answer is validated, then the socket is pinned
@@ -159,7 +187,7 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
       if (typeof value === "string" && /^\d{1,9}$/u.test(value)) headers.set(key, value);
     }
     if (format === "text") { const robots = incoming.headers["x-robots-tag"]; if (typeof robots === "string" && robots.length <= 512 && !/[\r\n\0]/u.test(robots)) headers.set("x-robots-tag",robots); }
-    return { status, headers, data };
+    return { status, headers, data, ...(format === "text" ? { robotsHeaders: readRobotsHeaders(incoming) } : {}) };
   } catch (error) {
     throw safeNetworkError(error, signal, deadline.signal.aborted);
   } finally {
@@ -170,10 +198,10 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
 
 export function requestPublicHttpsJson(input: string, options: SitesRemoteJsonOptions = {}): Promise<SitesRemoteJsonResponse> { return requestPublicHttpsData(input,options,"json"); }
 /** Public frontend audit only: GET and no Authorization, including after domain ownership is verified. */
-export async function requestPublicHttpsText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string}> {
+export async function requestPublicHttpsText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string;robotsHeaders?:SitesRobotsHeaders}> {
   const result = await requestPublicHttpsData(input,{method:"GET",signal:options.signal,timeoutMs:options.timeoutMs,maxBytes:options.maxBytes},"text");
   if(typeof result.data !== "string")throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
-  return {status:result.status,headers:result.headers,text:result.data};
+  return {status:result.status,headers:result.headers,text:result.data,...(result.robotsHeaders ? {robotsHeaders:result.robotsHeaders} : {})};
 }
 
 /** Public JSON artifact, returned byte-faithful as UTF-8 text. GET only, no credentials. */

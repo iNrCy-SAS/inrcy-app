@@ -38,3 +38,8 @@
  .root .actions>p{font-size:11px}
 }
 @media(max-width:360px){.auditToolbar{flex-wrap:wrap}.auditToolbar .pager{margin-inline-start:auto}}
+.score[data-quality=good]{border-color:#5ed8ad;color:#b8f5de}.score[data-quality=warning]{border-color:#edb452;color:#ffe0a6}.score[data-quality=poor],.score[data-quality=blocked]{border-color:#fc8398;color:#ffc2ce}.score[data-quality=unknown]{border-color:#8c9aaf;color:#d0d9e7}
+.qualitySummary{display:grid;gap:2px;max-width:380px;margin-inline-start:auto;min-width:0;font-size:11px;color:#c3cee0}.qualitySummary>strong{font-size:13px;font-weight:650}.qualitySummary[data-quality=good]>strong{color:#a1e8cd}.qualitySummary[data-quality=warning]>strong{color:#ffda99}.qualitySummary[data-quality=poor]>strong,.qualitySummary[data-quality=blocked]>strong{color:#ffb6c4}.qualitySummary>span{font-size:11px}.qualitySummary b{font-weight:550;white-space:nowrap}.qualitySummary>small{font-size:10px;color:#abbad1}.qualityLimits{font-size:10px;line-height:1.45;color:#afbdd3}.finding[data-status=unknown]>span{background:#374154;color:#d4deed}.findingCard[data-status=fail]{border-color:#ed8e9b55}.finding[data-status=fail]>span{background:#6f3141;color:#ffd2da}
+@media(max-width:720px){.overview{display:grid;grid-template-columns:48px minmax(0,1fr);gap:5px 12px}.qualitySummary{grid-column:1/-1;width:100%;max-width:none;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1px 9px;margin:0}.qualitySummary>strong{font-size:11px}.qualitySummary>span{font-size:10px}.qualitySummary>small{width:100%;font-size:9px}.qualityLimits{font-size:9px;line-height:1.4}}
+.qualityLimits summary{cursor:pointer;color:#c5d0e4;font-size:11px}.qualityLimits p{margin-top:5px}
+@media(max-width:720px){.content{padding-block:8px}}
