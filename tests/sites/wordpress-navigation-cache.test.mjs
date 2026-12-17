@@ -175,7 +175,11 @@ test('a visited SEO audit opens immediately and background revalidation preserve
         if(hold)await new Promise(resolve=>{release=resolve;});
         return {ok:true,accountId:ACCOUNT,document:doc,audit};
       }
-    },{wallet:'studio',limit:1390,remaining:1390,nextEligibleAt:null});
+    },{wallet:'studio',limit:1390,remaining:1390,nextEligibleAt:null},false,async page=>{
+      // Installing the clock mid-warmup briefly exposes epoch time and can
+      // corrupt fixture cache dates. Install before React, then advance below.
+      await page.clock.install({time:new Date()});
+    });
     const optimize=()=>page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:words.wpOptimize,exact:true});
     await optimize().click();
     await page.locator('#wordpress-rank-math-snippet textarea').first().waitFor();
