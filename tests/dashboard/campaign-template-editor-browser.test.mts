@@ -105,6 +105,7 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
   const browser = await engine.launch();
   try {
     const page = await browser.newPage();
+    await page.bringToFront();
     page.setDefaultTimeout(5000);
     await page.route("**/*", route => route.abort());
     const errors: string[] = [];
@@ -113,6 +114,8 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
     await page.addScriptTag({ content: fixture });
     for (const width of [1707, 390]) {
       await page.setViewportSize({ width, height: 842 });
+      // Let WebKit paint the new viewport before timing user interactions.
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       for (const [tool, names] of Object.entries(campaigns)) for (const name of names) {
         const context = `${tool} / ${name}, ${width}px`;
         await page.evaluate(([tool, name]) => (window as Fixture).mount(tool, name), [tool, name]);
