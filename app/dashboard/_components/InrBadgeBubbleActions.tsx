@@ -29,11 +29,12 @@ function BadgeActionIcon({ kind }: { kind: "qr" | "download" | "link" }) {
   </svg>;
 }
 
-function useBadgePopover(width: number) {
+function useBadgePopover(width: number | "centered") {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const [position, setPosition] = useState<CSSProperties>({});
+  if (width === "centered") return { id, trigger, menu, position: undefined, place: undefined };
   const place = (event: { newState: string }) => {
     if (event.newState === "open" && trigger.current) setPosition(getChannelPopoverPlacement(trigger.current, menu.current, width));
   };
@@ -50,7 +51,7 @@ type BadgeQrProps = {
 export function InrBadgeQrButton({ publicUrl, companyName, compact = false, dock }: BadgeQrProps) {
   const t = useTranslations("settings");
   const bubble = useTranslations("dashboard.channelBubble");
-  const { id, trigger, menu, position, place } = useBadgePopover(380);
+  const { id, trigger, menu, position, place } = useBadgePopover(dock ? "centered" : 380);
   const matrix = useMemo(() => {
     if (!publicUrl) return [];
     try { return createInrBadgeQrMatrix(createInrBadgeQrTrackingUrl(publicUrl)); }
@@ -70,7 +71,9 @@ export function InrBadgeQrButton({ publicUrl, companyName, compact = false, dock
       <BadgeActionIcon kind="qr" />{dock || compact ? null : t("qr_code_44742187")}
     </button>
     {matrix.length > 0 && (
-    <CompatiblePopover ref={menu} id={id} popover="auto" role="group" aria-label={t("qr_code_44742187")} className={`${styles.typesMenu} ${styles.badgeQrFrame}`} style={position} onBeforeToggle={place} onToggle={place}>
+    <CompatiblePopover ref={menu} id={id} popover="auto" role="group" aria-label={t("qr_code_44742187")}
+      className={`${styles.typesMenu} ${styles.badgeQrFrame}${dock ? ` ${styles.badgeQrCentered}` : ""}`}
+      style={position} onBeforeToggle={place} onToggle={place}>
       <header className={`${styles.popoverHeader} ${styles.badgeQrHeader}`}><strong>{t("qr_code_44742187")}</strong><span className={styles.badgeQrCompany} title={companyName}>{companyName}</span><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={bubble("close")}>×</button></header>
       <figure className={styles.badgeQrPaper}><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${t("qr_code_44742187")} — ${companyName || "iNrCy"}`} className={styles.badgeQrCode} shapeRendering="crispEdges"><rect width={size} height={size} fill="white" /><path fill="#111827" d={matrix.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])).join("")} /></svg></figure>
       {publicUrl ? <a ref={publicAnchor} className={styles.badgeQrLink} href={publicUrl} target="_blank" rel="noopener noreferrer">{publicUrl}</a> : null}

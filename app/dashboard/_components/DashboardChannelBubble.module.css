@@ -751,6 +751,16 @@
 .badgeQrTrigger svg { width: 20px; height: 20px; }
 .badgeQrTrigger:disabled { opacity: .45; cursor: default; }
 .badgeQrFrame { text-align: center; }
+.badgeQrCentered {
+  inset: 0;
+  margin: auto;
+  width: 380px;
+  height: fit-content;
+}
+.badgeQrCentered .badgeQrPaper {
+  max-width: clamp(152px, 100dvh - 156px, 100%);
+  margin-inline: auto;
+}
 .badgeQrHeader { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); gap: 8px; }
 .badgeQrHeader > strong { justify-self: start; }
 .badgeQrHeader > button { justify-self: end; }
