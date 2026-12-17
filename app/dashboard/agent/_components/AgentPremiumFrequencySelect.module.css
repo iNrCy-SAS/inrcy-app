@@ -93,7 +93,27 @@
   width: 16px;
   height: 16px;
 }
-.addon { display: grid; place-items: center; flex: 0 0 19px; width: 19px; height: 19px; margin-inline-start: auto; border: 1px solid #8a6ac8; border-radius: 6px; background: #5f389133; color: #dec7ff; font-size: 15px; font-weight: 800; }
+.option.action {
+  margin-top: 4px;
+  border: 1px solid #ac8af063;
+  background: #9364eb20;
+  color: #e4d6ff;
+  font-weight: 650;
+}
+.option.action:not(:disabled):hover { background: #8955da4d; }
+.addon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  height: 26px;
+  margin-inline-start: auto;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #5f57da, #9236c1);
+  color: white;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
 
 @media (max-width: 760px) {
   .field > span { min-height: 0; }

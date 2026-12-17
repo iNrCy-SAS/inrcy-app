@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="background" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop stop-color="#ff7b5b"/>
+      <stop offset="1" stop-color="#dd265f"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="32" fill="url(#background)"/>
+  <path fill="#fff" fill-rule="evenodd" d="M32 53s16-15.6 16-26a16 16 0 0 0-32 0c0 10.4 16 26 16 26Zm0-19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z"/>
+</svg>

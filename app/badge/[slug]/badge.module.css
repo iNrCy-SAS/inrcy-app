@@ -529,7 +529,7 @@
 .channelsGrid {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 10px;
   margin: 0;
@@ -544,7 +544,8 @@
 }
 
 .channelsRow > .actionIconOnly {
-  flex: 0 0 84px;
+  flex: 0 1 84px;
+  min-width: 0;
   width: 84px;
   max-width: 84px;
   min-height: 78px;

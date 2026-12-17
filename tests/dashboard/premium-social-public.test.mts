@@ -50,6 +50,7 @@ function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = f
   let premium = false, enabled = true, edition = "premium";
   const writes: Row[] = [];
   const socialChecks: unknown[][] = [];
+  let revision = 0;
   let settings: Row = { inrBadgeShareSettings:{ snapchat:false, bluesky:true, threads:false }, other:"preserved" };
   const events = ["facebook",...channels,...(publicAnalytics ? ["x"] : [])].map(key => ({event_type:"action_click", action_key:key, created_at:new Date().toISOString()}));
   const db = { from(table: string) {
@@ -90,7 +91,14 @@ function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = f
           return {data:{id:"integration",updated_at:"version",meta:{identity:"unchanged"}}};
         }
         assert.equal(table,"pro_tools_configs");
-        return {data:{settings}};
+        if (patch) {
+          assert.equal(filters.get("updated_at"), revision);
+          settings = patch.settings as Row;
+          writes.push(patch);
+          revision++;
+          return { data: { user_id: account } };
+        }
+        return {data:{settings,updated_at:revision}};
       },
     };
     return query;
@@ -104,7 +112,7 @@ function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = f
     "@/lib/sitePresenceSync": {},
     "@/lib/metaChannelRolloutServer": { isMetaChannelPilotEnabledForActorAndAccount: async () => false, isMetaChannelPilotEnabledForAccount:async () => false },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: (error: Error) => { throw error; } },
-    "@/lib/dashboardEditionServer": { getDashboardEditionForAuthUser: async () => edition },
+    "@/lib/dashboardEditionServer": { getDashboardEditionForAuthUser: async () => edition, getDashboardEditionForAccountId: async () => edition },
     "@/lib/xChannelAccess": { hasXChannelAccess: async (id: string, user: string) => {
       assert.equal(id, account);
       assert.equal(user, publicAnalytics ? undefined : authUserId);

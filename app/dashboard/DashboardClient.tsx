@@ -4063,6 +4063,8 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
   return (
     <main id={DASHBOARD_TOP_ANCHOR_ID} className={`${styles.page} ${experienceStyles.dashboard}`}>
       <DashboardTopbar
+        inrBadgePublicUrl={activeAccountId && inrBadgeProfile.userId === activeAccountId ? inrBadgePublicUrl : ""}
+        inrBadgeCompanyName={inrBadgeProfile.companyLegalName}
         desktopLeftHost={desktopLeftHost}
         desktopRightHost={desktopRightHost}
         desktopNotificationsHost={desktopNotificationsHost}

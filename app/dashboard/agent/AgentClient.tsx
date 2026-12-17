@@ -8640,29 +8640,17 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   <h3 className={styles.settingsSectionHeading}>{i18nT("settings_section_planning")}</h3>
                 </div>
                 <div className={styles.settingsPlanningControls}>
-                  {settingsMaxPublicationsPerDay < 3 ? (
-                    <AgentPremiumFrequencySelect
-                      label={i18nT("agent_publish_per_day")}
-                      preserveLockedValue
-                      value={String(settingsConfig.publicationsPerDay ?? 1)}
-                      options={[1, 2, 3].map(count => ({
-                        value: String(count),
-                        label: count === 3 ? i18nT(settingsConfig.publicationsPerDay === 3 ? "agent_publish_daily_addon_inactive" : "agent_publish_daily_addon", { count: "3" })
-                          : count <= settingsMaxPublicationsPerDay ? String(count) : i18nT("agent_publish_premium_frequency", { frequency: String(count) }),
-                        disabled: count > settingsMaxPublicationsPerDay,
-                        badge: count === 3 ? "option" as const : undefined,
-                      }))}
-                      onChange={value => updateConfig("publish", { publicationsPerDay: value === "2" && settingsMaxPublicationsPerDay >= 2 ? 2 : 1 })}
-                    />
-                  ) : (
-                    <label>
-                      <span>{i18nT("agent_publish_per_day")}</span>
-                      <select value={settingsConfig.publicationsPerDay ?? 1}
-                        onChange={event => updateConfig("publish", { publicationsPerDay: Number(event.target.value) === 3 ? 3 : Number(event.target.value) === 2 ? 2 : 1 })}>
-                        {[1, 2, 3].map(count => <option key={count} value={count}>{count}</option>)}
-                      </select>
-                    </label>
-                  )}
+                  <AgentDailyOption
+                    key={`${activeAccountId}:${actorUserId}`}
+                    accountId={activeAccountId}
+                    actorUserId={actorUserId}
+                    count={settingsConfig.publicationsPerDay ?? 1}
+                    maximum={settingsMaxPublicationsPerDay}
+                    manageOnly={subscriptionEdition !== "premium"}
+                    active={(subscriptionEdition === "premium" || subscriptionEdition === "standard") && !publicationIdeasOpen && settingsKey === "publish"}
+                    onChange={publicationsPerDay => updateConfig("publish", { publicationsPerDay })}
+                    onAccessChange={access => setDailyOptionAccess({ accountId: access.accountId, actorUserId, max: access.maxPublicationsPerDay, paidUntil: access.paidUntil })}
+                  />
                   {!publicationOptionAccess.highFrequency && publicationOptionAccess.automaticPublish ? (
                     <AgentPremiumFrequencySelect
                       label={i18nT("agent_publish_days")}
@@ -8710,7 +8698,6 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 </div>
                 {(settingsConfig.publicationsPerDay ?? 1) > 1 ? <p className={styles.settingsPlanningHint}>{i18nT("agent_publish_per_day_hint")}</p> : null}
                 {settingsPublishDaily ? <p id="agent-publish-daily-hint" className={styles.settingsPlanningHint}>{i18nT("agent_admin_publish_daily_hint")}</p> : null}
-                <div className={styles.settingsPlanningFooter}>
                 <AgentSchedulePopover
                   label={i18nT("settings_section_planning")}
                   dayLabel={i18nT(settingsMonthlyDateCount > 0 ? "date_eb9a4bc1" : "jour_240ce85d")}
@@ -8735,11 +8722,6 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     }
                   }}
                 />
-                {subscriptionEdition === "premium" || subscriptionEdition === "standard" ? <AgentDailyOption key={`${activeAccountId}:${actorUserId}`} accountId={activeAccountId} actorUserId={actorUserId}
-                  manageOnly={subscriptionEdition !== "premium"}
-                  active={!publicationIdeasOpen && settingsKey === "publish"}
-                  onAccessChange={access => setDailyOptionAccess({ accountId: access.accountId, actorUserId, max: access.maxPublicationsPerDay, paidUntil: access.paidUntil })} /> : null}
-                </div>
               </section>
               <section className={`${styles.modalSection} ${styles.settingsPreferredMediaFullWidth}`}>
                 <div className={styles.settingsCardHeading}>

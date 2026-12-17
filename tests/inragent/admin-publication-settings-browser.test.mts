@@ -199,7 +199,8 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
   await page.setContent(`<!doctype html><html><head><base href="https://settings.test/"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${workspace ? shell : root}</body></html>`);
   if (complete) await page.addStyleTag({ content: readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace(/^@import[^;]*;/gm,"") });
   if (workspace) await page.addStyleTag({ content: workspaceCss.join("\n") });
-  await page.addStyleTag({ content: complete ? moduleCss.join("\n") : moduleCss.find(sheet => sheet.includes(".AgentSchedulePopover_")) || "" });
+  const stylesheets = complete ? moduleCss : moduleCss.filter(sheet => /\.Agent(SchedulePopover|SettingsPopover|PremiumFrequencySelect|DailyOption)_/.test(sheet));
+  await page.addStyleTag({ content: stylesheets.join("\n") });
   await page.addScriptTag({ content: `
     const sources=${JSON.stringify(sources)},links=${JSON.stringify(links)},cache={},process={env:{NODE_ENV:'development'}},messages=${JSON.stringify(catalog(locale))},locale=${JSON.stringify(locale)},automationKey=${JSON.stringify(automationKey)},formats=new Map(),noOp=()=>{};
     window.completeSettingsModal=${JSON.stringify(complete)};
@@ -278,16 +279,27 @@ const personReferences = (count: number, animationProviderConsent: string | null
 });
 const savedReferences = (value: Snapshot) => value.saved.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
 const submittedReferences = (value: Snapshot) => value.writes.at(-1)!.settings.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
-const dailyControl = (page: Page) => page.getByRole("combobox", { name: "Publications par jour", exact: true }).or(page.getByRole("button", { name: /^Publications par jour/ }));
+const dailyControl = (page: Page) => page.getByRole("button", { name: /^Publications par jour/ });
 async function chooseDailyCount(page: Page, count: number) {
-  const control = dailyControl(page);
-  if (await control.evaluate(element => element.tagName === "SELECT")) await control.selectOption(String(count));
-  else { await control.click(); await page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("option", { name: String(count), exact: true }).click(); }
+  await dailyControl(page).click();
+  await page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("option", { name: `${count} fois`, exact: true }).click();
 }
 async function expectDailyCount(page: Page, count: number) {
-  const control = dailyControl(page);
-  if (await control.evaluate(element => element.tagName === "SELECT")) await expect(control).toHaveValue(String(count));
-  else await expect(control).toHaveAccessibleName(`Publications par jour ${count}`);
+  await expect(dailyControl(page)).toHaveAccessibleName(`Publications par jour ${count} fois`);
+}
+async function openDailyOption(page: Page, manage = false, locale = "fr-FR") {
+  const field = t(locale, "agent_publish_per_day");
+  const name = t(locale, manage ? "daily_option_manage_existing" : "daily_option_open");
+  const trigger = page.getByRole("button", { name: new RegExp("^" + field) });
+  const menu = page.getByRole("dialog", { name: field, exact: true });
+  const action = menu.getByRole("button", { name, exact: true });
+  await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await trigger.click();
+  await expect(action).toBeVisible();
+  await expectHitTarget(action, 44);
+  assert.ok(await menu.evaluate(element => element.scrollWidth <= element.clientWidth + 1), locale);
+  await action.click();
+  await expect(menu).toBeHidden();
 }
 
 for (const engine of [chromium, webkit]) {
@@ -371,14 +383,17 @@ for (const engine of [chromium, webkit]) {
       const { errors, network } = await mount(page, { admin: false, edition: "standard", complete: true });
       await page.getByRole("button", { name: /^Publications par jour/ }).click();
       const options = page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("listbox");
-      await expect(options.getByRole("option", { name: "1", exact: true })).toBeEnabled();
+      await expect(options.getByRole("option", { name: "1 fois", exact: true })).toBeEnabled();
       for (const count of [2, 3]) {
-        const option = options.getByRole("option", { name: `${count} — ${count === 3 ? "Option" : "Premium"}`, exact: true });
+        const option = options.getByRole("option", { name: `${count} fois — ${count === 3 ? "Option" : "Premium"}`, exact: true });
         await expect(option).toBeDisabled();
         assert.equal(await option.locator("svg").count(), count === 3 ? 0 : 1, "the add-on is distinct from the included Premium benefit");
       }
-      await options.press("End");
-      await expect(options.getByRole("option", { name: "1", exact: true })).toBeFocused();
+      await page.keyboard.press("End");
+      await expect(page.getByRole("button", { name: t("fr-FR", "daily_option_manage_existing"), exact: true })).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(options.getByRole("option", { name: "1 fois", exact: true })).toBeFocused();
+      await expect(page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true })).toHaveCount(0);
       assert.deepEqual((await snapshot(page)).writes, []);
       assert.equal(await page.evaluate("window.adminSettings.configs.publish.publicationsPerDay"), 1);
       assert.deepEqual({ errors, network }, { errors: [], network: [] });
@@ -390,7 +405,7 @@ for (const engine of [chromium, webkit]) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
       const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, serverAccess: { highFrequency: true, automaticPublish: true, maxPublicationsPerDay: 3 } });
       const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
-      await dialog.getByRole("combobox", { name: "Publications par jour", exact: true }).selectOption("3");
+      await chooseDailyCount(page, 3);
       await dialog.getByRole("combobox", { name: "Jours de publication", exact: true }).selectOption("Publier tous les jours");
       await dialog.getByRole("button", { name: "Planning", exact: true }).click();
       const popover = page.getByRole("dialog", { name: "Planning", exact: true });
@@ -420,10 +435,25 @@ for (const engine of [chromium, webkit]) {
         const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, serverAccess });
         await dailyControl(page).click();
         const options = page.getByRole("dialog", { name: "Publications par jour", exact: true });
-        await expect(options.getByRole("option", { name: "2", exact: true })).toBeEnabled();
-        await expect(options.getByRole("option", { name: "3 — Option", exact: true })).toBeDisabled();
-        assert.equal(await options.getByRole("option", { name: "3 — Option", exact: true }).locator("svg").count(), 0);
-        await options.getByRole("option", { name: "2", exact: true }).click();
+        await expect(options.getByRole("option", { name: "1 fois", exact: true })).toBeEnabled();
+        await expect(options.getByRole("option", { name: "2 fois", exact: true })).toBeEnabled();
+        await expect(options.getByRole("option")).toHaveCount(2);
+        const add = options.getByRole("button", { name: "3 fois — Ajouter l’option", exact: true });
+        await expect(add).toHaveText("3 fois — Ajouter l’option+");
+        // The native popover is visible before its toggle event gives focus to the selected option.
+        await expect(options.getByRole("option", { name: "1 fois", exact: true })).toBeFocused();
+        await page.keyboard.press("End");
+        await expect(add).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(options).toBeHidden();
+        const billing = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
+        await expect(billing).toBeVisible();
+        await billing.getByRole("button", { name: "Fermer", exact: true }).click();
+        await expect(dailyControl(page)).toBeFocused();
+        await expectDailyCount(page, 1);
+        assert.deepEqual(await page.evaluate("window.adminSettings.billingRequests"), [{ method: "GET", body: null }]);
+        await chooseDailyCount(page, 2);
+        assert.equal(await page.evaluate("window.adminSettings.billingRequests.length"), 1);
         await expectDailyCount(page, 2);
         assert.deepEqual((await snapshot(page)).writes, [], "selecting the included allowance never starts a purchase or saves implicitly");
         assert.equal(await page.evaluate("window.adminSettings.save()"), true);
@@ -442,7 +472,7 @@ for (const engine of [chromium, webkit]) {
       await chooseDailyCount(page, 2);
       await settings.getByRole("combobox", { name: "Jours de publication", exact: true }).selectOption("3 fois par semaine");
       const draft = await page.evaluate("JSON.stringify(window.adminSettings.configs)");
-      await settings.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await openDailyOption(page);
       const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
       await option.getByRole("button", { name: t("fr-FR", "daily_option_review"), exact: true }).click();
       await expect(option.getByRole("heading", { name: t("fr-FR", "daily_option_review_title"), exact: true })).toBeVisible();
@@ -466,7 +496,7 @@ for (const engine of [chromium, webkit]) {
       await expectDailyCount(page, 2);
       assert.equal(await page.evaluate("JSON.stringify(window.adminSettings.configs)"), draft);
       assert.deepEqual((await snapshot(page)).writes, []);
-      await settings.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await openDailyOption(page, true);
       await expect(option.getByRole("button", { name: t("fr-FR", "daily_option_check"), exact: true })).toBeVisible();
       await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z',renewalAt:'2030-02-01T10:00:00Z',pendingQuoteId:null,paymentUrl:null})");
       await option.getByRole("button", { name: t("fr-FR", "daily_option_check"), exact: true }).click();
@@ -488,7 +518,7 @@ for (const engine of [chromium, webkit]) {
       const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
       const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true });
       await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z',renewalAt:'2030-02-01T10:00:00Z'});window.adminSettings.billingConfirmState={...window.adminSettings.billingState,status:'canceling',hasSubscriptionItem:false,willRenew:false,canStop:false,renewalAt:null}");
-      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await openDailyOption(page);
       const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
       await option.getByRole("button", { name: t("fr-FR", "daily_option_stop"), exact: true }).click();
       await expect(option.getByRole("heading", { name: t("fr-FR", "daily_option_stop_title"), exact: true })).toBeVisible();
@@ -500,10 +530,10 @@ for (const engine of [chromium, webkit]) {
       await chooseDailyCount(page, 3);
       assert.deepEqual((await snapshot(page)).writes, []);
       await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'inactive',active:false,hasSubscriptionItem:false,willRenew:false,canStop:false,maxPublicationsPerDay:2,paidUntil:null,renewalAt:null})");
-      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await openDailyOption(page, true);
       await expect(option.getByText(t("fr-FR", "daily_option_inactive"), { exact: true })).toBeVisible();
       await option.getByRole("button", { name: "Fermer", exact: true }).click();
-      await expect(dailyControl(page)).toHaveAccessibleName("Publications par jour 3 — Option inactive");
+      await expect(dailyControl(page)).toHaveAccessibleName("Publications par jour 3 fois — Option inactive");
       assert.equal(await page.evaluate("window.adminSettings.configs.publish.publicationsPerDay"),3,"losing the option never replaces or saves the unsent draft");
       await chooseDailyCount(page,2);
       await expectDailyCount(page,2);
@@ -526,7 +556,7 @@ for (const engine of [chromium, webkit]) {
           fixture.billingConfirmState={...fixture.billingState,hasSubscriptionItem:false,willRenew:false,canStop:false,renewalAt:null};
         },{edition,paidUntil});
         const draft=await page.evaluate("JSON.stringify(window.adminSettings.configs)");
-        await page.getByRole("button", { name: t("fr-FR",edition==="premium"?"daily_option_open":"daily_option_manage_existing"), exact: true }).click();
+        await openDailyOption(page, edition === "standard");
         const option=page.getByRole("dialog", { name:t("fr-FR","daily_option_title"),exact:true });
         await expect(option.getByText(t("fr-FR","daily_option_needs_attention"),{exact:true})).toBeVisible();
         assert.equal(await option.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true}).count(),0,"an existing item never offers a second purchase");
@@ -544,7 +574,7 @@ for (const engine of [chromium, webkit]) {
           assert.equal(await option.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true}).count(),0);
           await option.getByRole("button",{name:"Fermer",exact:true}).click();
           await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'payment_pending',hasSubscriptionItem:true,canStop:false,pendingQuoteId:'pending_old',paymentUrl:'https://invoice.stripe.com/i/old'})");
-          await page.getByRole("button",{name:t("fr-FR","daily_option_manage_existing"),exact:true}).click();
+          await openDailyOption(page, true);
           await expect(option.getByText(t("fr-FR","daily_option_pending"),{exact:true})).toBeVisible();
           assert.equal(await option.getByRole("link").count(),0,"Standard management never offers payment or activation for this Premium-only add-on");
         }
@@ -561,7 +591,7 @@ test("the paid option translates its review in all ten languages and keeps confi
     for (const locale of locales) {
       const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
       const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, locale });
-      await page.getByRole("button", { name: t(locale, "daily_option_open"), exact: true }).click();
+      await openDailyOption(page, false, locale);
       const option = page.getByRole("dialog", { name: t(locale, "daily_option_title"), exact: true });
       await option.getByRole("button", { name: t(locale, "daily_option_review"), exact: true }).click();
       const confirm = option.getByRole("button", { name: t(locale, "daily_option_confirm"), exact: true });
@@ -594,14 +624,16 @@ test("billing review rejects foreign accounts, unsafe invoice links and expired 
         if (value === "network") fixture.billingNetworkFailure = true;
         if (value === "contract") Object.assign(fixture.billingState,{status:"unavailable",canManage:false,billingUnavailable:true,unavailableReason:"contract_not_editable"});
       }, scenario);
-      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await openDailyOption(page);
       const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
       if (scenario === "closed-read") {
         await expect.poll(()=>page.evaluate("typeof window.adminSettings.releaseBilling")).toBe("function");
         await option.getByRole("button", { name: "Fermer", exact: true }).click();
         await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z'});window.adminSettings.billingHold=false;window.adminSettings.releaseBilling()");
         await dailyControl(page).click();
-        await expect(page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("option", { name: "3 — Option", exact: true })).toBeDisabled();
+        const menu = page.getByRole("dialog", { name: "Publications par jour", exact: true });
+        await expect(menu.getByRole("option", { name: "3 fois", exact: true })).toHaveCount(0);
+        await expect(menu.getByRole("button", { name: "3 fois — Ajouter l’option", exact: true })).toBeVisible();
       } else if (scenario === "owner" || scenario === "ineligible" || scenario === "contract") {
         await expect(option.getByText(t("fr-FR", scenario === "contract" ? "daily_option_contract_not_editable" : scenario === "owner" ? "daily_option_owner_only" : "daily_option_premium_only"), { exact: true })).toBeVisible();
         if (scenario === "contract") assert.equal(await option.getByRole("alert").count(),0,"an unsupported contract is not presented as a temporary network failure");
@@ -1248,7 +1280,7 @@ for (const engine of [chromium,webkit]) test(`${engine.name()} server-limited Pr
     await expect(page.getByRole("option",{name:"5 jours par semaine — Premium",exact:true})).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("option",{name:"Publier sans validation préalable",exact:true})).toHaveJSProperty("disabled",false);
-    await page.getByRole("button",{name:t("fr-FR","daily_option_open"),exact:true}).click();
+    await openDailyOption(page);
     const billing=page.getByRole("dialog",{name:t("fr-FR","daily_option_title"),exact:true});
     await expect(billing.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true})).toBeVisible();
     await billing.getByRole("button",{name:"Fermer",exact:true}).click();

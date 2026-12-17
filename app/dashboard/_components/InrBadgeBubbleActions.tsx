@@ -12,8 +12,20 @@ import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInt
 import CompatiblePopover from "./CompatiblePopover";
 
 function BadgeActionIcon({ kind }: { kind: "qr" | "download" | "link" }) {
+  if (kind === "qr") return (
+    <svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true" focusable="false" data-badge-qr-icon="">
+      <g fill="none" stroke="#fff" strokeWidth="2">
+        <rect x="2" y="2" width="8" height="8" rx="2" />
+        <rect x="14" y="2" width="8" height="8" rx="2" />
+        <rect x="2" y="14" width="8" height="8" rx="2" />
+      </g>
+      <path d="M5 5h2v2H5zM17 5h2v2h-2zM5 17h2v2H5zM13 13h6v3h-3v3h-3zM20 17h3v6h-6v-3h3z" />
+      <rect x="20" y="13" width="3" height="3" rx=".7" fill="#62edff" />
+      <rect x="13" y="20" width="3" height="3" rx=".7" fill="#daafff" />
+    </svg>
+  );
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === "download" ? <><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></> : kind === "link" ? <><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 0)" /></> : <><rect x="3" y="3" width="6" height="6" rx="1" /><rect x="15" y="3" width="6" height="6" rx="1" /><rect x="3" y="15" width="6" height="6" rx="1" /><path d="M15 15h3v3h3m-6 3v-3m6-3v-3M3 12h3m6-9v3m0 6h3" /></>}
+    {kind === "download" ? <><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></> : <><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 0)" /></>}
   </svg>;
 }
 
@@ -28,7 +40,14 @@ function useBadgePopover(width: number) {
   return { id, trigger, menu, position, place };
 }
 
-export function InrBadgeQrButton({ publicUrl, companyName, compact = false }: { publicUrl: string; companyName?: string; compact?: boolean }) {
+type BadgeQrProps = {
+  publicUrl: string;
+  companyName?: string;
+  compact?: boolean;
+  dock?: { className: string; onOpen: (available: boolean) => void };
+};
+
+export function InrBadgeQrButton({ publicUrl, companyName, compact = false, dock }: BadgeQrProps) {
   const t = useTranslations("settings");
   const bubble = useTranslations("dashboard.channelBubble");
   const { id, trigger, menu, position, place } = useBadgePopover(380);
@@ -39,15 +58,23 @@ export function InrBadgeQrButton({ publicUrl, companyName, compact = false }: { 
   }, [publicUrl]);
   const size = matrix.length + 8;
   const publicAnchor = useRef<HTMLAnchorElement>(null);
-  useInrAssistantRenderedPublicLink("inr_badge", publicUrl, publicAnchor, matrix.length > 0);
-  useInrAssistantNativePopover("badge_qr_options", menu, true, !matrix.length);
-  return <div className={compact ? styles.badgeCopyAction : styles.resourceGroup}>
-    <button ref={trigger} type="button" className={compact ? styles.iconAction : `${styles.resourcePill} ${styles.badgeQrTrigger}`} aria-label={t("qr_code_44742187")} title={t("qr_code_44742187")} disabled={!matrix.length} popoverTarget={id}><BadgeActionIcon kind="qr" />{compact ? null : t("qr_code_44742187")}</button>
+  // Only the channel workspace owns the assistant's native QR and public-link controls.
+  useInrAssistantRenderedPublicLink("inr_badge", publicUrl, publicAnchor, !dock && matrix.length > 0);
+  useInrAssistantNativePopover("badge_qr_options", menu, !dock, !matrix.length);
+  const label = dock ? `${t("qr_code_44742187")} iNr’Badge` : t("qr_code_44742187");
+  return <div className={dock ? undefined : compact ? styles.badgeCopyAction : styles.resourceGroup}>
+    <button ref={trigger} type="button" className={dock?.className ?? (compact ? styles.iconAction : `${styles.resourcePill} ${styles.badgeQrTrigger}`)}
+      aria-label={label} title={label} data-testid={dock ? "dashboard-badge-qr-open" : undefined}
+      disabled={!dock && !matrix.length} popoverTarget={matrix.length ? id : undefined}
+      onClick={dock ? () => dock.onOpen(matrix.length > 0) : undefined}>
+      <BadgeActionIcon kind="qr" />{dock || compact ? null : t("qr_code_44742187")}
+    </button>
+    {matrix.length > 0 && (
     <CompatiblePopover ref={menu} id={id} popover="auto" role="group" aria-label={t("qr_code_44742187")} className={`${styles.typesMenu} ${styles.badgeQrFrame}`} style={position} onBeforeToggle={place} onToggle={place}>
       <header className={`${styles.popoverHeader} ${styles.badgeQrHeader}`}><strong>{t("qr_code_44742187")}</strong><span className={styles.badgeQrCompany} title={companyName}>{companyName}</span><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={bubble("close")}>×</button></header>
       <figure className={styles.badgeQrPaper}><svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${t("qr_code_44742187")} — ${companyName || "iNrCy"}`} className={styles.badgeQrCode} shapeRendering="crispEdges"><rect width={size} height={size} fill="white" /><path fill="#111827" d={matrix.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x + 4} ${y + 4}h1v1h-1z`] : [])).join("")} /></svg></figure>
       {publicUrl ? <a ref={publicAnchor} className={styles.badgeQrLink} href={publicUrl} target="_blank" rel="noopener noreferrer">{publicUrl}</a> : null}
-    </CompatiblePopover>
+    </CompatiblePopover>)}
   </div>;
 }
 

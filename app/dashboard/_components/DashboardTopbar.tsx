@@ -12,6 +12,7 @@ import styles from "../dashboard.module.css";
 import dockStyles from "./DashboardDesktopDock.module.css";
 import NotificationMenu from "./NotificationMenu";
 import DashboardNavigationIcon from "./DashboardNavigationIcon";
+import { InrBadgeQrButton } from "./InrBadgeBubbleActions";
 import LanguageSelector from "./LanguageSelector";
 import EstablishmentMenu from "./EstablishmentMenu";
 import { useDashboardI18n } from "../_hooks/useDashboardI18n";
@@ -57,6 +58,8 @@ function preloadInrAgentImages() {
 }
 
 type DashboardTopbarProps = {
+  inrBadgePublicUrl?: string;
+  inrBadgeCompanyName?: string;
   desktopLeftHost?: HTMLElement | null;
   desktopRightHost?: HTMLElement | null;
   desktopNotificationsHost?: HTMLElement | null;
@@ -89,6 +92,8 @@ type DashboardTopbarProps = {
 };
 
 export default function DashboardTopbar({
+  inrBadgePublicUrl = "",
+  inrBadgeCompanyName,
   desktopLeftHost = null,
   desktopRightHost = null,
   desktopNotificationsHost = null,
@@ -255,22 +260,20 @@ export default function DashboardTopbar({
         onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard?googleReviews=1&googleReviewsFrom=dashboard"); }}>
         <span aria-hidden="true"><DashboardNavigationIcon kind="reviews" className={dockStyles.navigationIcon} /></span>
       </button>
+      <InrBadgeQrButton key={inrBadgePublicUrl} publicUrl={inrBadgePublicUrl} companyName={inrBadgeCompanyName}
+        dock={{
+          className: `${styles.ghostBtn} ${dockStyles.iconButton}`,
+          onOpen: (available) => {
+            setUserMenuOpen(false);
+            setNotificationMenuOpen(false);
+            if (!available) openPanel("inrbadge");
+          },
+        }} />
       <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
         aria-label={t.userMenu.shop} title={t.userMenu.shop} data-dashboard-panel="boutique"
         onClick={() => { setUserMenuOpen(false); openPanel("boutique"); }}>
         <span aria-hidden="true"><DashboardNavigationIcon kind="shop" className={dockStyles.navigationIcon} /></span>
       </button>
-      <button
-        type="button"
-        className={`${styles.ghostBtn} ${styles.contactTopbarBtn} ${dockStyles.iconButton}`}
-        onClick={() => openPanel("contact")}
-        aria-label={t.topbar.contact}
-        title={t.topbar.contact}
-      >
-        <span className={styles.contactTopbarIcon} aria-hidden="true"><DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /></span>
-        {t.topbar.contact}
-      </button>
-
       {accountingEnabled ? (
         <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
           aria-label={t.modules.cashTitle} title={t.modules.cashTitle} data-dashboard-action="cash"
@@ -332,7 +335,13 @@ export default function DashboardTopbar({
             onClick={() => { setUserMenuOpen(false); openPanel("compte"); }}>
             <DashboardNavigationIcon kind="account" className={dockStyles.navigationIcon} /><span>{topbarT("myAccount")}</span>
           </button>
+          <button type="button" className={`${styles.ghostBtn} ${dockStyles.headerButton}`}
+            aria-label={t.topbar.contact} title={t.topbar.contact} data-dashboard-action="contact"
+            onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); openPanel("contact"); }}>
+            <DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /><span>{i18nT("header_contact_short")}</span>
+          </button>
           <LanguageSelector
+            compact
             onOpen={() => {
               setUserMenuOpen(false);
               setNotificationMenuOpen(false);
@@ -341,7 +350,7 @@ export default function DashboardTopbar({
           <button type="button" className={`${styles.ghostBtn} ${dockStyles.headerButton}`}
             aria-label={t.userMenu.logout} title={t.userMenu.logout} data-dashboard-action="logout"
             onClick={() => { setUserMenuOpen(false); void handleLogout(); }}>
-            <DashboardNavigationIcon kind="logout" className={dockStyles.navigationIcon} /><span>{t.userMenu.logout}</span>
+            <DashboardNavigationIcon kind="logout" className={dockStyles.navigationIcon} />
           </button>
         </div>
       </div>

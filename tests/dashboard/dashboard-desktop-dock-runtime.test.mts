@@ -21,6 +21,7 @@ type Effect = () => void | (() => void);
 const NotificationMenu = () => null;
 const EstablishmentMenu = () => null;
 const LanguageSelector = () => null;
+const InrBadgeQrButton = () => null;
 
 function elements(tree: ReactNode): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
@@ -83,6 +84,7 @@ function harness(edition: editionPolicy.DashboardEdition = "premium", accounting
     if (specifier === "./DashboardAssistantProvider") return { useDashboardAssistant: () => ({ toggleAssistant: () => { calls.assistant += 1; }, assistantOpen: false, assistantLabel: "Ouvrir iNr’Assistant", assistantUnread: false }) };
     if (specifier === "./DashboardAssistantTrigger") return { DashboardAssistantBadge: () => null };
     if (specifier === "./NotificationMenu") return { __esModule: true, default: NotificationMenu };
+    if (specifier === "./InrBadgeBubbleActions") return { InrBadgeQrButton };
     if (specifier === "./DashboardNavigationIcon") return { __esModule: true, default: (props: Props) => createElement("svg", { "data-dashboard-navigation-icon": props.kind, "aria-hidden": "true" }) };
     if (specifier === "./DashboardGeneratorOrb") return { __esModule: true, default: component("DashboardGeneratorOrb") };
     if (specifier === "./EstablishmentMenu") return { __esModule: true, default: EstablishmentMenu };
@@ -138,12 +140,13 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         assert.equal(view.calls.assistant, 0, "Rendering must never send a chat request");
         click(assist);
         assert.equal(view.calls.assistant, 1, "The pink assistant icon opens the assistant panel");
-        const rightActions = elements(right).flatMap(node => node.type === NotificationMenu ? ["notifications"] : node.type !== "button" ? []
+        const rightActions = elements(right).flatMap(node => node.type === NotificationMenu ? ["notifications"]
+          : node.type === InrBadgeQrButton ? ["qr"] : node.type !== "button" ? []
           : node.props["data-dashboard-panel"] === "boutique" ? ["shop"]
           : node.props["data-testid"] === "dashboard-contacts-open" ? ["contacts"]
           : node.props["data-dashboard-action"] === "google-reviews" ? ["reviews"]
-          : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["support"]);
-        assert.deepEqual(rightActions, accountingAccess ? ["contacts", "reviews", "shop", "support", "cash"] : ["contacts", "reviews", "shop", "support"]);
+          : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["unexpected"]);
+        assert.deepEqual(rightActions, accountingAccess ? ["contacts", "reviews", "qr", "shop", "cash"] : ["contacts", "reviews", "qr", "shop"]);
         assert.equal(elements(left).filter(node => node.type === NotificationMenu).length, hosted ? 0 : 1,
           "Notifications move into their own host and keep a left-header fallback before it mounts");
         const company = find(tree, (node) => hasClass(node, "establishmentSlot"));
@@ -152,18 +155,35 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         assert.equal(elements(left).filter((node) => node.props["aria-label"] === dashboard.topbar.adminTitle).length, 0);
         if (isAdmin) { click(desktopAdmin[0]); assert.equal(view.calls.routes.at(-1), "/dashboard/admin"); }
 
-        const account = find(tree, (node) => node.props["data-dashboard-action"] === "account");
+        const header = find(tree, node => hasClass(node, "headerRightSlot"));
+        const controls = elements(header).filter(node => node.type === "button" || node.type === LanguageSelector);
+        assert.deepEqual(controls.map(node => node.type === LanguageSelector ? "language" : node.props["data-dashboard-action"]),
+          ["account", "contact", "language", "logout"]);
+        const [account, contact, , logout] = controls;
         assert.equal(account.props["aria-label"], dashboard.topbar.myAccount);
         assert.equal(account.props.title, dashboard.topbar.myAccount);
         click(account);
         assert.equal(view.calls.panels.at(-1), "compte");
-        click(find(right, (node) => node.type === "button" && node.props["aria-label"] === dashboard.topbar.contact));
+        assert.equal(contact.props["aria-label"], dashboard.topbar.contact);
+        assert.equal(contact.props.title, dashboard.topbar.contact);
+        assert.equal(content(contact), messages.shell.header_contact_short);
+        assert.equal(content(contact), "Contact");
+        assert.equal(logout.props["aria-label"], dashboard.userMenu.logout);
+        assert.equal(logout.props.title, dashboard.userMenu.logout);
+        assert.equal(content(logout), "", "Logout is an icon with an accessible label");
+        click(contact);
         assert.equal(view.calls.panels.at(-1), "contact");
         const shop = find(right, (node) => node.props["data-dashboard-panel"] === "boutique");
         assert.equal(shop.props["aria-label"], dashboard.userMenu.shop);
         assert.equal(shop.props.title, dashboard.userMenu.shop);
         click(shop);
         assert.equal(view.calls.panels.at(-1), "boutique");
+        const qr = find(right, node => node.type === InrBadgeQrButton);
+        const dock = qr.props.dock as { className: string; onOpen: (available: boolean) => void };
+        assert.ok(dock.className.split(" ").includes("iconButton"));
+        assert.equal("icon" in dock, false, "The dock must use the shared badge QR glyph");
+        dock.onOpen(false);
+        assert.equal(view.calls.panels.at(-1), "inrbadge", "Without a public URL the QR shortcut opens badge setup");
         const contacts = find(right, node => node.props["data-testid"] === "dashboard-contacts-open");
         assert.equal(contacts.props["aria-label"], dashboard.topbar.professionalContacts);
         assert.equal(contacts.props.title, dashboard.topbar.professionalContacts);
@@ -178,7 +198,7 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         assert.equal(view.calls.routes.at(-1), "/dashboard?googleReviews=1&googleReviewsFrom=dashboard");
         assert.equal(view.calls.userMenu.at(-1), false);
         assert.equal(view.calls.notificationMenu.at(-1), false);
-        assert.equal(elements(right).filter((node) => node.type === "button").length, accountingAccess ? 5 : 4);
+        assert.equal(elements(right).filter(node => node.type === "button" || node.type === InrBadgeQrButton).length, accountingAccess ? 5 : 4);
         for (const label of [dashboard.userMenu.inertia, dashboard.userMenu.referral, dashboard.topbar.menu]) {
           if (label) assert.equal(elements(tree).filter((node) => node.type === "button" && node.props["aria-label"] === label).length, 0);
         }
@@ -215,6 +235,7 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         assert.equal(noticeParents.length, 1, "The desktop notification ref moves with its menu");
         const languages = elements(tree).filter((node) => node.type === LanguageSelector);
         assert.equal(languages.length, 2);
+        assert.equal(languages[0].props.compact, true);
         invoke(languages[0], "onOpen");
         assert.equal(view.calls.userMenu.at(-1), false);
         assert.equal(view.calls.notificationMenu.at(-1), false);
@@ -230,6 +251,18 @@ for (const edition of ["basic", "standard", "premium"] as const) {
     }
   }
 }
+
+test("the desktop QR uses the current business badge and never opens settings when the badge is available", () => {
+  const view = harness();
+  const inrBadgePublicUrl = "https://app.inrcy.com/badge/fixture";
+  const tree = view.render("DashboardTopbar", { inrBadgePublicUrl, inrBadgeCompanyName: "Atelier" });
+  const qr = find(tree, node => node.type === InrBadgeQrButton);
+  assert.equal(qr.props.publicUrl, inrBadgePublicUrl);
+  assert.equal(qr.props.companyName, "Atelier");
+  (qr.props.dock as { onOpen: (available: boolean) => void }).onOpen(true);
+  assert.deepEqual(view.calls.panels, []);
+  assert.deepEqual(view.calls.routes, []);
+});
 
 for (const enabled of [false, true]) {
   test(`the optional legacy agent preserves its ${enabled ? "enabled" : "disabled"} guard`, () => {

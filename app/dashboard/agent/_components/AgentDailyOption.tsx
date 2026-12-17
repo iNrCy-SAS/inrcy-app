@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { InrAgentDailyOptionQuote, InrAgentDailyOptionState } from "@/lib/inrAgentDailyOptionContracts";
+import AgentPremiumFrequencySelect from "./AgentPremiumFrequencySelect";
 import css from "./AgentDailyOption.module.css";
 
 const endpoint = "/api/billing/inr-agent-daily-option";
@@ -36,8 +37,11 @@ function quoteValue(value: unknown, accountId: string, enabled: boolean): InrAge
   return quote as InrAgentDailyOptionQuote;
 }
 
-export default function AgentDailyOption({ accountId, actorUserId, active, onAccessChange, manageOnly = false }: {
+type DailyCount = 1 | 2 | 3;
+
+export default function AgentDailyOption({ accountId, actorUserId, active, onAccessChange, manageOnly = false, count, maximum, onChange }: {
   accountId: string; actorUserId: string; active: boolean; onAccessChange: (state: InrAgentDailyOptionState) => void; manageOnly?: boolean;
+  count: DailyCount; maximum: DailyCount; onChange: (count: DailyCount) => void;
 }) {
   const t = useTranslations("agent"), locale = useLocale();
   const [open, setOpen] = useState(false), [state, setState] = useState<InrAgentDailyOptionState | null>(null);
@@ -88,14 +92,38 @@ export default function AgentDailyOption({ accountId, actorUserId, active, onAcc
     } catch { if (!controller.signal.aborted && generation === scope.current) { setQuote(null); setError(true); } }
     finally { if (!controller.signal.aborted && generation === scope.current) { operation.current = null; setBusy(null); } }
   }
-  if (!active) return null;
   const money = (cents: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(cents / 100);
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(value));
   const waiting = state?.status === "payment_pending", unavailable = error || !!state && !state.canStop && (state.billingUnavailable || state.status === "unavailable");
   const contractNotEditable = !error && state?.unavailableReason === "contract_not_editable";
+  const canOffer = !manageOnly && maximum < 3 && !state?.hasSubscriptionItem && !waiting;
   return <>
-    <button type="button" className={css.trigger} onClick={() => { setOpen(true); void request("load"); }}>{t(manageOnly ? "daily_option_manage_existing" : "daily_option_open")}</button>
-    <dialog ref={dialog} className={css.dialog} aria-labelledby="inragent-daily-option-title"
+    <AgentPremiumFrequencySelect
+      label={t("agent_publish_per_day")}
+      preserveLockedValue
+      value={String(count)}
+      options={[1, 2, 3].map(value => {
+        const times = t("agent_publish_daily_count", { count: value });
+        const disabled = value > maximum;
+        return {
+          value: String(value), disabled,
+          label: !disabled ? times : value === 3
+            ? t(count === 3 ? "agent_publish_daily_addon_inactive" : "agent_publish_daily_addon", { count: times })
+            : t("agent_publish_premium_frequency", { frequency: times }),
+          badge: value === 3 ? "option" as const : undefined,
+        };
+      })}
+      onChange={value => {
+        const next = Number(value);
+        if ((next === 1 || next === 2 || next === 3) && next <= maximum) onChange(next);
+      }}
+      action={active ? {
+        label: t(canOffer ? "daily_option_open" : "daily_option_manage_existing"),
+        replacesLockedValue: canOffer ? "3" : undefined,
+        onOpen: () => { setOpen(true); void request("load"); },
+      } : undefined}
+    />
+    {active && <dialog ref={dialog} className={css.dialog} aria-labelledby="inragent-daily-option-title"
       onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close(); }}>
       <header className={css.header}><h2 id="inragent-daily-option-title">{t("daily_option_title")}</h2>
@@ -132,6 +160,6 @@ export default function AgentDailyOption({ accountId, actorUserId, active, onAcc
             {state.active ? <button type="button" disabled={busy !== null} onClick={() => void request("load")}>{t("daily_option_check")}</button> : null}
           </section>}
       </div>
-    </dialog>
+    </dialog>}
   </>;
 }

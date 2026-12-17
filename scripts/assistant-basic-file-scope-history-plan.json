@@ -7,18 +7,8 @@
     ],
     "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
     "exclusions": {
-      "app/dashboard/agent/AgentClient.tsx#AgentPremiumFrequencySelect:42ccc5af6852c94c:1": {
+      "app/dashboard/agent/AgentClient.tsx#AgentDailyOption:c6df1dae96ebb588:1": {
         "reason": "Nombre de publications par jour dans les réglages automatiques uniquement. Le mode manuel Basique ne peut ouvrir ces réglages, y compris depuis l’assistant. Ce choix ne souscrit aucune option payante.",
-        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
-        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
-      },
-      "app/dashboard/agent/AgentClient.tsx#select:0af850b2d2eba1b4:1": {
-        "reason": "Sélecteur du nombre journalier des réglages automatiques, rendu après contrôle de la capacité serveur. Réglages masqué et ouverture refusée dans le planning manuel Basique.",
-        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
-        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx", "lib/inrAgentPublicationOptionAccessServer.ts"]
-      },
-      "app/dashboard/agent/AgentClient.tsx#option:bc515f1538023b38:1": {
-        "reason": "Valeurs du sélecteur journalier dans les réglages automatiques inaccessibles au planning manuel Basique ; aucun contrôle de programmation manuelle n’est supprimé.",
         "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
         "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
       },

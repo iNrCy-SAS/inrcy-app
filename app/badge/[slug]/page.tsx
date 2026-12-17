@@ -9,6 +9,7 @@ import { extractInrBadgeUserIdFromSlug } from "@/lib/inrBadge";
 import { getProfileLogoVersion } from "@/lib/profileLogo";
 import { dialCtaPhone, parseCtaPhoneNumbers } from "@/lib/ctaPhoneNumbers";
 import { normalizeInrBadgeShareSettings } from "@/lib/inrBadgeSettings";
+import { inrBadgeLinkIconSrc, visibleInrBadgeLinks } from "@/lib/inrBadgeLinks";
 import { getInrBadgeThemeCssVariables, normalizeInrBadgeThemeSettings } from "@/lib/inrBadgeTheme";
 import { getInrBadgeLocale, getInrBadgeTexts, normalizeInrBadgeLanguage } from "@/lib/inrBadgeLanguage";
 import { getInrBadgePresentation } from "@/lib/inrBadgePresentation";
@@ -157,6 +158,7 @@ type ActionLinkProps = {
   tone?: ActionTone;
   compact?: boolean;
   iconOnly?: boolean;
+  userProvided?: boolean;
   trackingAction?: string;
   trackingTarget?: string;
 };
@@ -191,7 +193,7 @@ function FutureActionGlyph({ tone }: { tone: ActionTone }) {
   );
 }
 
-function ActionLink({ href, label, detail, download, icon, iconSrc, tone = "neutral", compact = false, iconOnly = false, trackingAction, trackingTarget }: ActionLinkProps) {
+function ActionLink({ href, label, detail, download, icon, iconSrc, tone = "neutral", compact = false, iconOnly = false, userProvided = false, trackingAction, trackingTarget }: ActionLinkProps) {
   const isFeaturedPrimary = compact && (tone === "phone" || tone === "mail" || tone === "contact");
   const className = [
     styles.action,
@@ -211,7 +213,7 @@ function ActionLink({ href, label, detail, download, icon, iconSrc, tone = "neut
       className={className}
       href={href}
       target={download ? undefined : href.startsWith("http") ? "_blank" : undefined}
-      rel={href.startsWith("http") ? "noreferrer" : undefined}
+      rel={userProvided ? "noopener noreferrer nofollow ugc" : href.startsWith("http") ? "noreferrer" : undefined}
       download={download}
       aria-label={iconOnly ? label : undefined}
       title={iconOnly ? label : undefined}
@@ -491,6 +493,15 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
     shareSettings.facebook && publicChannelCanShare.facebook ? { href: facebookUrl, label: i18nT("facebook_82da67b2"), iconSrc: facebookIcon.src, tone: "facebook" as ActionTone, trackingAction: "facebook" } : null,
     shareSettings.tiktok && publicChannelCanShare.tiktok ? { href: tiktokUrl, label: i18nT("tiktok_fc49f156"), iconSrc: tiktokIcon.src, tone: "tiktok" as ActionTone, trackingAction: "tiktok" } : null,
     shareSettings.youtubeShorts && publicChannelCanShare.youtubeShorts ? { href: youtubeShortsUrl, label: i18nT("youtube_558865a1"), iconSrc: youtubeShortsIcon.src, tone: "youtube" as ActionTone, trackingAction: "youtube_shorts" } : null,
+    ...visibleInrBadgeLinks(toolSettings.inrBadgeLinks, dashboardEdition).map((link) => ({
+      href: link.url,
+      label: link.label,
+      iconSrc: inrBadgeLinkIconSrc(link.icon),
+      userProvided: true,
+      // Only count the action. A WhatsApp URL can contain a phone number and a message.
+      trackingAction: "other",
+      trackingTarget: "badge_link",
+    })),
   ].filter(Boolean) as ActionLinkProps[];
 
   const inrSearchNewsAction = shareSettings.inrSearch && inrSearchNewsUrl
@@ -564,7 +575,7 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
                 {channelRows.map((row, rowIndex) => (
                   <div className={styles.channelsRow} key={`channel-row-${rowIndex}`}>
                     {row.map((action) => (
-                      <ActionLink key={`${action.label}-${action.href}`} {...action} iconOnly />
+                      <ActionLink key={`${action.trackingAction}-${action.href}`} {...action} iconOnly />
                     ))}
                   </div>
                 ))}
