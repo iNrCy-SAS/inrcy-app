@@ -102,9 +102,19 @@ function apiUrl(session: Session, style: WordPressApiStyle, path: string, params
   return url.href;
 }
 
-function connectorError(error: unknown): WordPressConnectorError {
+type TransportOperation = "discovery" | "identity" | "introspection" | "collection" | "document" | "other-read";
+function transportOperation(path: string): TransportOperation {
+  if (!path) return "discovery";
+  if (path === "wp/v2/users/me") return "identity";
+  if (path === "wp/v2/users/me/application-passwords/introspect") return "introspection";
+  if (/^wp\/v2\/(?:pages|posts|media)$/u.test(path)) return "collection";
+  if (/^wp\/v2\/(?:pages|posts|media)\/[1-9]\d*$/u.test(path)) return "document";
+  return "other-read";
+}
+function connectorError(error: unknown, operation?: TransportOperation): WordPressConnectorError {
   if (error instanceof WordPressConnectorError) return error;
   if (error instanceof SitesRemoteHttpError) {
+    const remoteCode = error.code;
     const codes: Record<SitesRemoteHttpError["code"], WordPressConnectorErrorCode> = {
       REMOTE_URL_INVALID: "WP_INVALID_SITE_URL", REMOTE_HOST_BLOCKED: "WP_UNSAFE_URL",
       REMOTE_DNS_UNAVAILABLE: "WP_DNS_UNAVAILABLE", REMOTE_TIMEOUT: "WP_TIMEOUT", REMOTE_ABORTED: "WP_ABORTED",
@@ -112,7 +122,20 @@ function connectorError(error: unknown): WordPressConnectorError {
       REMOTE_REDIRECT_REFUSED: "WP_REDIRECT_REQUIRED", REMOTE_RESPONSE_TOO_LARGE: "WP_RESPONSE_TOO_LARGE",
       REMOTE_RESPONSE_INVALID: "WP_INVALID_RESPONSE",
     };
-    return new WordPressConnectorError(codes[error.code]);
+    if (operation && typeof remoteCode === "string" && Object.hasOwn(codes, remoteCode)) {
+      try {
+        const diagnostic = error.diagnostic;
+        const observedPhase = diagnostic?.phase;
+        const phase = typeof observedPhase === "string" && ["dns", "connect", "tls", "headers", "body"].includes(observedPhase) ? observedPhase : "unknown";
+        const duration = diagnostic?.durationMs;
+        // Only closed operation/phase/code values and a bounded number. Never
+        // log the path, target, request, provider Error or credentials.
+        console.warn(JSON.stringify({ event: "wordpress_transport_failure", operation, phase,
+          duration_ms: typeof duration === "number" && Number.isFinite(duration) ? Math.min(60_000, Math.max(0, Math.round(duration))) : null,
+          code: remoteCode }));
+      } catch { /* Diagnostics cannot replace the original connector failure. */ }
+    }
+    return new WordPressConnectorError(codes[remoteCode]);
   }
   return new WordPressConnectorError("WP_NETWORK_UNAVAILABLE");
 }
@@ -122,7 +145,7 @@ async function get(session: Session, style: WordPressApiStyle, path: string, par
     return await requestPublicHttpsJson(apiUrl(session, style, path, params), {
       signal: session.signal, authorization: session.authorization, timeoutMs: 8_000,
     });
-  } catch (error) { throw connectorError(error); }
+  } catch (error) { throw connectorError(error, transportOperation(path)); }
 }
 
 function httpFailure(status: number): WordPressConnectorError {

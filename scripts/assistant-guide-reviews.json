@@ -1317,7 +1317,7 @@
         "lib/sites/adminPilotAccess.ts": "34282d4adc5a5a8932b476c537dabc1743c530b3ebaaf6c6c667b0c11f0d6663",
         "lib/sites/creationAccess.ts": "32958ab46814c30a2f60f36665f1ae9304a8d3267716b7326dcdc703a8aff3ed",
         "lib/sites/siteImprovementAi.ts": "3395b9abd7ae732f7d4da69580e67cf3de77ae85ecbfed9e248a91e62debd50a",
-        "lib/sites/wordpress.ts": "6709967e82959c1fd7c7ac885ea0be33137571fade64e24fa62861c530021cd0",
+        "lib/sites/wordpress.ts": "6e983f3b7968fd1d13ce3cefac85bd6d68ab9ebbc0b44a9f76d0638cf3de8e54",
         "lib/sites/wordpressBlockAlignment.ts": "f16b38211ee0c5f9f41ca16f50b718353b992edd6fc163fc1913407eb7a2e123",
         "lib/sites/wordpressContent.ts": "456db4d9ce4d2e0483b68a3b64dfd0376214bc3db1891808cf4aca89a2541ea7",
         "lib/sites/wordpressImprovementCapabilities.ts": "e6bbba7082c869f0367f7d68af5c7f4ab6b7613868d53ec17b323fe87913cdeb",
