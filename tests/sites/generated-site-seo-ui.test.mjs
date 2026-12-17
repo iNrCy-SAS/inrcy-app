@@ -36,16 +36,18 @@ test('post-generation SEO renders the actual page audit and manual title/descrip
  assert.ok(nodes.some(node=>node.tagName==='select'&&node.childNodes.filter(child=>child.tagName==='option').length===props().project.pages.length));
  assert.ok(!html.includes('Search Console')&&!html.includes('Analytics'));
 });
-test('quality labels expose the actual weighted category scores, coverage and unknown state independently from colour',()=>{
+test('numeric quality exposes category scores and separates Google instructions from page assessment',()=>{
  const audit=load('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(props().project).pages[0];
  let nodes=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,props())));
  const summary=nodes.find(node=>attr(node,'data-quality')&&text(node).includes('Contrôles techniques'));
- assert.equal(attr(summary,'data-quality'),audit.quality.level);assert.match(text(summary),/Insuffisant/u);
+ assert.equal(attr(summary,'data-quality'),audit.quality.level);assert.match(text(summary),/Qualité de la page/u);
+ assert.doesNotMatch(text(summary),/Bloqué|Insuffisant/u);
  assert.ok(text(summary).includes(`Contrôles techniques ${audit.quality.technicalScore}/100`));assert.ok(text(summary).includes(`Contrôles du contenu ${audit.quality.contentScore}/100`));assert.ok(text(summary).includes(`${audit.quality.known}/${audit.quality.total}`));
  const p=project();p.pages.forEach(page=>page.sections.forEach(section=>{section.body='Merci.';section.items=[];}));
  nodes=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,{...props(),project:p})));
  assert.equal(attr(nodes.find(node=>attr(node,'data-quality')&&text(node).includes('Contrôles techniques')),'data-quality'),'unknown');
- assert.ok(nodes.some(node=>node.tagName==='strong'&&text(node)==='Non évalué'));
+ assert.ok(nodes.some(node=>node.tagName==='strong'&&text(node)==='Qualité de la page'));
+ assert.ok(nodes.some(node=>node.tagName==='span'&&text(node)==='Hors indexation (noindex)'));
  assert.ok(nodes.some(node=>node.tagName==='summary'&&text(node)==='Méthode et limites'));
  assert.ok(nodes.some(node=>node.tagName==='p'&&text(node).includes('pertinence humaine, vitesse, indexation réelle')));
 });
@@ -88,7 +90,7 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   }));
   for(const item of unicode){assert.deepEqual(item.h1,[item.title]);assert.equal(item.repeated,'fail');}
   assert.equal(await seo.locator('.score').evaluate(node=>getComputedStyle(node).borderTopColor),'rgb(252, 131, 152)');
-  assert.ok((await seo.locator('.qualitySummary').textContent()).includes('Insuffisant'));
+  assert.ok((await seo.locator('.qualitySummary').textContent()).includes('Qualité de la page'));
   const check=async()=>{
    const geometry=await seo.evaluate(node=>{const panel=node.querySelector('.content'),footer=node.querySelector('footer').getBoundingClientRect();return{scroll:panel.scrollHeight>panel.clientHeight+1,horizontal:document.documentElement.scrollWidth>innerWidth+1,footerVisible:footer.bottom<=innerHeight+1};});
    assert.deepEqual(geometry,{scroll:false,horizontal:false,footerVisible:true},JSON.stringify(await seo.evaluate(node=>({width:innerWidth,height:innerHeight,tab:node.querySelector('[aria-selected=true]')?.textContent,scroll:node.querySelector('.content').scrollHeight,available:node.querySelector('.content').clientHeight}))));
@@ -108,7 +110,7 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   for(const name of['Audit','Balises Google','Titres','Images']){
    await seo.getByRole('tab',{name,exact:true}).click();await check();
    if(name==='Audit')assert.equal(await seo.locator('.qualitySummary').isVisible(),true,'the complete assessment remains available in Audit');
-   else{assert.equal(await seo.locator('.compactQuality').isVisible(),true);assert.ok((await seo.locator('.compactQuality').textContent()).includes('Insuffisant'));}
+   else{assert.equal(await seo.locator('.compactQuality').isVisible(),true);assert.match(await seo.locator('.compactQuality').textContent(),/^\d+\/100$/);}
   }
   await fontStress.evaluate(node=>node.remove());
   await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();

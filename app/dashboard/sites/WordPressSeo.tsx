@@ -8,6 +8,7 @@ import { checkedWordPressSeoQuality, wordPressSeoFindingCategory } from "./wordP
 import css from "./WordPressSeo.module.css";
 import {wordPressRankMathCopy,wordPressRankMathInstallLabel} from "./wordPressRankMathCopy";
 import { textWordSegments } from "@/lib/textSegmentation";
+import { googleIndexingBlocked } from "@/lib/sites/seoPageQuality";
 
 export type SeoDraft = { revision: string; title: string; description: string };
 export type WordPressSeoProps = {
@@ -45,7 +46,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
     try { await navigator.clipboard.writeText(snippet[field]); setCopied(field); } catch { setCopied(null); }
   };
   const findings = [...audit.findings].sort((a, b) => order[a.status] - order[b.status]);
-  const issues = findings.filter(finding => finding.status !== "pass");
+  const issues = findings.filter(finding => finding.status !== "pass" && finding.code !== "SEO_INDEXABILITY");
   const opening = useMemo(() => {
     const body = plain(document.content.rendered);
     const words = textWordSegments(body, locale);
@@ -72,15 +73,17 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
   const current = audit.contentRevision === document.revision;
   const quality = current ? checkedWordPressSeoQuality(audit.quality) : null;
   const level = quality?.level ?? "unknown";
-  const shown = filter === "all" ? findings : issues;
+  const shown = filter === "all" ? findings : [...issues, ...findings.filter(finding => finding.code === "SEO_INDEXABILITY")];
   const known = quality?.known ?? audit.coverage.known, total = quality?.total ?? audit.coverage.total;
-  const categoryOf = (finding: (typeof findings)[number]) => finding.category ?? wordPressSeoFindingCategory(finding.code);
+  const indexingLabel = metrics?.indexability.indexAllowed === true ? qc.indexingAllowed
+    : metrics?.indexability.indexAllowed === false && googleIndexingBlocked(null, metrics.indexability.robots) ? qc.noindex : qc.indexingUnknown;
+  const categoryOf = (finding: (typeof findings)[number]) => finding.code === "SEO_INDEXABILITY" ? "information" : finding.category ?? wordPressSeoFindingCategory(finding.code);
   const findingCopy = (code: string) => (qc.findings as Record<string, { title: string; advice: string }>)[code];
   return <section className={css.root} aria-label={c.overview} data-quality={level} data-wordpress-seo-quality>
     <header className={css.hero}>
-      <div className={css.score} aria-label={`${qc[level]} · ${quality?.score ?? "—"} / 100`} style={{ "--score": `${quality?.score ?? 0}%` } as CSSProperties}><strong>{quality?.score ?? "—"}</strong><span>/100</span></div>
-      <div className={css.heroText}><span className={css.eyebrow}>WORDPRESS · SEO</span><h2>{c.overview}</h2><p>{audit.publicPage?.checked ? c.public : c.fragment}</p>
-        <div className={css.coverage}><strong className={css.qualityStatus}>{qc[level]}</strong><span>{qc.coverage} · {known}/{total}</span><span>{total - known} {c.unknown}</span>{Boolean(quality?.blockers) && <strong>{quality!.blockers} {qc.blockers}</strong>}</div>
+      <div className={css.score} aria-label={`${quality?.score ?? "—"} / 100`} style={{ "--score": `${quality?.score ?? 0}%` } as CSSProperties}><strong>{quality?.score ?? "—"}</strong><span>/100</span></div>
+      <div className={css.heroText}><span className={css.eyebrow}>WORDPRESS · SEO</span><h2>{qc.pageQuality}</h2><p>{audit.publicPage?.checked && audit.publicPage.status === 200 ? c.public : c.fragment}</p>
+        <div className={css.coverage}><span>{qc.coverage} · {known}/{total}</span><span>{total - known} {c.unknown}</span></div>
       </div>
     </header>
     <div className={css.qualityBreakdown}>
@@ -104,8 +107,8 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
           </div>}
           {(["technical", "content", "information"] as const).map(category => shown.some(finding => categoryOf(finding) === category) && <section key={category} className={css.findingGroup} aria-label={qc[category]}>
             <header><h3>{qc[category]} <small>{shown.filter(finding => categoryOf(finding) === category).length}</small></h3><p>{qc[`${category}Hint`]}</p></header>
-          {shown.filter(finding => categoryOf(finding) === category).map(finding => <article key={finding.code} className={css.finding} data-status={finding.status} data-blocking={finding.blocking && finding.status === "fail" ? "true" : undefined}>
-            <div className={css.findingTop}><span className={css.dot} aria-hidden="true">{finding.status === "pass" ? "✓" : finding.status === "unknown" ? "?" : "!"}</span><h3>{findingCopy(finding.code)?.title ?? t(`auditTitle_${finding.code}`)}</h3><span className={css.status}>{finding.blocking && finding.status === "fail" ? qc.blocked : t(`auditStatus_${finding.status}`)}</span></div>
+          {shown.filter(finding => categoryOf(finding) === category).map(finding => <article key={finding.code} className={css.finding} data-status={finding.code === "SEO_INDEXABILITY" ? "information" : finding.status} data-wordpress-indexing={finding.code === "SEO_INDEXABILITY" ? "true" : undefined}>
+            <div className={css.findingTop}><span className={css.dot} aria-hidden="true">{finding.code === "SEO_INDEXABILITY" ? "i" : finding.status === "pass" ? "✓" : finding.status === "unknown" ? "?" : "!"}</span><h3>{finding.code === "SEO_INDEXABILITY" ? qc.googleInformation : findingCopy(finding.code)?.title ?? t(`auditTitle_${finding.code}`)}</h3>{finding.code !== "SEO_INDEXABILITY" && <span className={css.status}>{t(`auditStatus_${finding.status}`)}</span>}</div>
             <p>{rankMath&&["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code)?rm.active:finding.code === "SEO_INDEXABILITY" ? qc.indexingHint : findingCopy(finding.code)?.advice ?? t(`auditAdvice_${finding.code}`)}</p>
             {finding.code === "SEO_TITLE" && metrics?.title.value && <blockquote>{metrics.title.value}<small>{metrics.title.length} {c.chars}</small></blockquote>}
             {finding.code === "SEO_DESCRIPTION" && <blockquote>{metrics?.description.value || c.empty}<small>{metrics?.description.length ?? 0} {c.chars}</small></blockquote>}
@@ -114,7 +117,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
             {finding.code === "SEO_IMAGE_ALT" && metrics && <div className={css.measure}><span>{c.images} · {metrics.images.total}</span><b>{metrics.images.missingAlt} {c.missingAlt}</b></div>}
             {(finding.code === "SEO_LINK_TARGET" || finding.code === "SEO_LINK_TEXT") && metrics && <div className={css.measure}><span>{metrics.links.internal} {c.internal} · {metrics.links.external} {c.external}</span><b>{finding.code === "SEO_LINK_TARGET" ? `${metrics.links.invalid} ${c.invalid}` : `${metrics.links.emptyText} / ${metrics.links.total}`}</b></div>}
             {finding.code === "SEO_CANONICAL" && <blockquote><small>{c.canonical}</small>{metrics?.canonicalUrl || c.empty}</blockquote>}
-            {finding.code === "SEO_INDEXABILITY" && <blockquote>{metrics?.indexability.indexAllowed == null ? c.unknown : metrics.indexability.indexAllowed ? c.indexAllowed : c.indexBlocked}<small>{document.status}{audit.publicPage ? ` · HTTP ${audit.publicPage.status}` : ""}{metrics?.indexability.robots ? ` · robots: ${metrics.indexability.robots}` : ""}</small></blockquote>}
+            {finding.code === "SEO_INDEXABILITY" && <blockquote>{indexingLabel}<small>{document.status}{audit.publicPage ? ` · HTTP ${audit.publicPage.status}` : ""}{metrics?.indexability.robots ? ` · robots: ${metrics.indexability.robots}` : ""}</small><small>{qc.indexingNote}</small></blockquote>}
             {finding.code === "SEO_EDITOR_SUPPORT" && <div className={css.measure}><span>{document.editor.kind === "classic" ? "WordPress" : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind}</span><b>{document.editableFields.map(field => t(`workspaceField_${field}`)).join(" · ") || c.empty}</b></div>}
             {finding.code === "SEO_H1" && metrics?.headings.filter(heading => heading.level === 1).map((heading, index) => <blockquote key={index}>{heading.text}</blockquote>)}
             {finding.code === "SEO_HEADING_ORDER" && metrics && metrics.headings.length > 0 && <details><summary>{c.details}</summary><ol className={css.headingList}>{metrics.headings.slice(0, 20).map((heading, index) => <li key={index} style={{ paddingInlineStart: `${Math.min(heading.level - 1, 3) * 10}px` }}><b>H{heading.level}</b>{heading.text}</li>)}</ol></details>}

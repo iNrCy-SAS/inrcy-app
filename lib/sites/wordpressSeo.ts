@@ -130,13 +130,13 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
   const weights: Record<WordPressSeoFindingCode, [SeoQualityCategory, number]> = {
     SEO_TITLE: ["technical", 6], SEO_DESCRIPTION: ["technical", 4], SEO_H1: ["technical", 6], SEO_HEADING_ORDER: ["technical", 4],
     SEO_IMAGE_ALT: ["technical", 4], SEO_LINK_TARGET: ["technical", 5], SEO_LINK_TEXT: ["content", 3], SEO_WORD_COUNT: ["content", 5],
-    SEO_CANONICAL: ["technical", 5], SEO_INDEXABILITY: ["technical", 20], SEO_CONTENT_COMPLETE: ["information", 0], SEO_EDITOR_SUPPORT: ["information", 0],
+    SEO_CANONICAL: ["technical", 5], SEO_INDEXABILITY: ["information", 0], SEO_CONTENT_COMPLETE: ["information", 0], SEO_EDITOR_SUPPORT: ["information", 0],
     SEO_LANGUAGE: ["technical", 3], SEO_TOPIC_ALIGNMENT: ["content", 15], SEO_DESCRIPTION_ALIGNMENT: ["content", 6], SEO_TEXT_REPETITION: ["content", 14],
     SEO_PARAGRAPH_DUPLICATION: ["content", 10], SEO_INTERNAL_LINKS: ["content", 3], SEO_STRUCTURED_DATA: ["technical", 3], SEO_CANONICAL_TARGET: ["technical", 8],
   };
   const add = (code: WordPressSeoFindingCode, status: WordPressSeoFinding["status"], evidence: string[], recommendation: string, blocking = false) => {
     const [category, weight] = weights[code];
-    findings.push({ code, status, severity: status === "fail" ? "error" : status === "warning" ? "warning" : "info", evidence, recommendation, category, weight, blocking });
+    findings.push({ code, status, severity: category === "information" ? "info" : status === "fail" ? "error" : status === "warning" ? "warning" : "info", evidence, recommendation, category, weight, blocking });
   };
   add("SEO_TITLE", !title.confirmed ? "unknown" : !title.value?.trim() ? "fail" : title.length! < 25 || title.length! > 65 ? "warning" : "pass",
     [`Source: ${title.source}`, title.value === null ? "Title not available" : `Title (${title.length} characters): ${title.value.slice(0, 300)}`],
@@ -151,8 +151,8 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
   add("SEO_LINK_TEXT", links.emptyText ? "warning" : "pass", [`Links without text, image alt or aria-label: ${links.emptyText}`], "Give links a meaningful accessible label; avoid unexplained icon-only links.");
   add("SEO_WORD_COUNT", wordCount < 120 ? "warning" : "pass", [`Words in rendered content fragment: ${wordCount}`], "Provide enough useful information for the page purpose. There is no universal minimum word count for ranking.");
   add("SEO_CANONICAL", canonicalUrl ? "pass" : publicReadable ? "warning" : "unknown", [canonicalUrl ? `Readable canonical: ${canonicalUrl}` : "Canonical not available in readable metadata"], "Verify the canonical URL in the final HTML head. This audit does not change it.");
-  add("SEO_INDEXABILITY", document.status !== "publish" ? "pass" : indexAllowed === false ? "fail" : indexAllowed === true ? "pass" : "unknown",
-    [`WordPress status: ${document.status}`, `Robots: ${robots || "not specified"}`, `Robots source: ${publicPage ? "public-html-and-http-header" : "wordpress-readable-metadata"}`, ...headerLines.map((line, index) => `HTTP robots field ${index + 1}: ${line}`), ...(publicPage?.xRobotsTagTruncated ? ["HTTP robots headers were not completely readable within the safety limit"] : []), ...(publicPage ? [`HTTP: ${publicPage.status}`] : [])], "A non-200 public response or an observed noindex directive prevents this page from being treated as indexable. This can be intentional. Do not remove noindex automatically. Drafts should remain private. robots.txt and actual Google indexing require separate checks.", document.status === "publish" && indexAllowed === false);
+  add("SEO_INDEXABILITY", document.status !== "publish" ? "pass" : indexAllowed === false ? "warning" : indexAllowed === true ? "pass" : "unknown",
+    [`WordPress status: ${document.status}`, `Robots: ${robots || "not specified"}`, `Robots source: ${publicPage ? "public-html-and-http-header" : "wordpress-readable-metadata"}`, ...headerLines.map((line, index) => `HTTP robots field ${index + 1}: ${line}`), ...(publicPage?.xRobotsTagTruncated ? ["HTTP robots headers were not completely readable within the safety limit"] : []), ...(publicPage ? [`HTTP: ${publicPage.status}`] : [])], "Indexing is a separate observation, with no effect on page quality. A non-200 public response or an observed noindex directive can be intentional. Do not remove noindex automatically. Drafts should remain private. robots.txt and actual Google indexing require separate checks.");
   add("SEO_CONTENT_COMPLETE", document.content.renderedTruncated ? "warning" : "pass", [document.content.renderedTruncated ? "Rendered content was truncated at the safety limit" : "The returned rendered content fits within the safety limit"], "Use a smaller content section if the safety limit prevents a complete fragment audit.");
   add("SEO_EDITOR_SUPPORT", document.editor.kind === "elementor" && !elementor || document.editor.kind === "unknown" ? "warning" : "pass", [`Editor: ${document.editor.kind}; confidence: ${document.editor.confidence}`, `Editable fields: ${document.editableFields.join(", ") || "none"}`, ...(elementor ? [`Supported Elementor text leaves: ${elementor.items.length}`] : [])], "Supported Elementor text leaves may be proposed individually or as a bounded group. Elementor layout, widget settings and plugin SEO metadata stay protected. Existing block delimiters and HTML structure must be preserved.");
   const completeBody = !content.truncated && !(document.content.renderedTruncated && !(publicReadable && publicPage?.content));
@@ -201,7 +201,9 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
         : "[SEO:content] Améliore uniquement le texte du contenu de cette page pour répondre clairement à l’intention du visiteur. Utilise les services et faits présents, une introduction précise et des intitulés explicites pour les intertitres existants. Préserve la langue, les chiffres, la structure, les balises, les liens, le titre WordPress et l’extrait. N’allonge pas artificiellement et n’invente aucun fait." : null };
   }
   const quality = assessSeoPageQuality(findings);
-  if (document.status === "publish" && publicPage?.xRobotsTagTruncated && quality.blockers === 0) quality.level = "unknown";
+  // A readable draft can be assessed as a draft. A published document whose
+  // public HTML was not readable must not imply a verified public-page grade.
+  if (document.status === "publish" && !publicReadable) quality.level = "unknown";
   return {
     auditedAt: new Date().toISOString(), contentRevision: document.revision, scope: publicPage ? "public-page-and-wordpress-content" : "wordpress-rendered-content-and-readable-meta",
     publicPage: publicPage ? { url: publicPage.finalUrl, status: publicPage.status, checked: true, language: publicPage.lang } : undefined,

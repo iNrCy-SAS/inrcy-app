@@ -2,7 +2,9 @@ export type SeoQualityLevel = "good" | "warning" | "poor" | "blocked" | "unknown
 export type SeoQualityStatus = "pass" | "warning" | "fail" | "unknown";
 export type SeoQualityCategory = "technical" | "content" | "information";
 export type SeoQualitySignal = { status: SeoQualityStatus; category: SeoQualityCategory; weight: number; blocking?: boolean };
+export const SEO_PAGE_QUALITY_VERSION = 2 as const;
 export type SeoPageQuality = {
+  version: typeof SEO_PAGE_QUALITY_VERSION;
   level: SeoQualityLevel; score: number | null; technicalScore: number | null; contentScore: number | null;
   blockers: number; known: number; total: number;
 };
@@ -11,7 +13,6 @@ export type SeoPageQuality = {
 export function assessSeoPageQuality(signals: readonly SeoQualitySignal[]): SeoPageQuality {
   const measured = signals.filter(signal => signal.category !== "information" && signal.weight > 0);
   const known = measured.filter(signal => signal.status !== "unknown");
-  const blockers = known.filter(signal => signal.blocking && signal.status === "fail").length;
   const scoreOf = (items: SeoQualitySignal[]) => {
     const weight = items.reduce((sum, item) => sum + item.weight, 0);
     return weight ? Math.round(items.reduce((sum, item) => sum + item.weight * (item.status === "pass" ? 1 : item.status === "warning" ? 0.5 : 0), 0) / weight * 100) : null;
@@ -19,16 +20,17 @@ export function assessSeoPageQuality(signals: readonly SeoQualitySignal[]): SeoP
   const technicalScore = scoreOf(known.filter(signal => signal.category === "technical"));
   const contentScore = scoreOf(known.filter(signal => signal.category === "content"));
   let score = technicalScore === null ? contentScore : contentScore === null ? technicalScore : Math.round((technicalScore + contentScore) / 2);
-  if (blockers && score !== null) score = Math.round(score * 0.35);
   // Repetition or an observed topic mismatch cannot be hidden behind sound HTML.
   const contentFailures = known.filter(signal => signal.category === "content" && signal.status === "fail" && signal.weight >= 10);
   if (contentFailures.length && score !== null) score = Math.round(score * Math.pow(0.65, Math.min(2, contentFailures.length)));
-  if (known.some(signal => signal.category === "technical" && !signal.blocking && signal.status === "fail") && score !== null) score = Math.round(score * 0.8);
+  if (known.some(signal => signal.category === "technical" && signal.status === "fail") && score !== null) score = Math.round(score * 0.8);
   if (known.some(signal => signal.status === "warning" && signal.weight >= 8) && score !== null) score = Math.round(score * 0.85);
   const enough = measured.length > 0 && known.length / measured.length >= 0.75 && technicalScore !== null && contentScore !== null;
-  const level: SeoQualityLevel = blockers ? "blocked" : !enough || score === null ? "unknown"
+  const level: SeoQualityLevel = !enough || score === null ? "unknown"
     : score >= 85 && technicalScore! >= 80 && contentScore! >= 75 ? "good" : score >= 65 && !contentFailures.length ? "warning" : "poor";
-  return { level, score, technicalScore, contentScore, blockers, known: known.length, total: measured.length };
+  // Compatibility field only. Indexing and publication eligibility are separate
+  // observations and cannot veto, boost or scale the page-quality score.
+  return { version: SEO_PAGE_QUALITY_VERSION, level, score, technicalScore, contentScore, blockers: 0, known: known.length, total: measured.length };
 }
 
 const stopWords = new Set(("avec dans pour nous vous notre votre cette cet ces les des une aux sur par qui que quoi est sont avoir etre être sans comme plus tout tous accueil bienvenue contact home about services service the and for with from this that these those your our have has are was were can will more all into not und die der das ein eine von mit für fur auf les del los las una con por para como que un y il la le gli dello della per che dei uma dos das com het een van voor onze deze dit niet een ook ile bir ve için icin gibi est ce se ses son sa au du ou ici afin chez vos leurs leur about website page" ).split(/\s+/u));

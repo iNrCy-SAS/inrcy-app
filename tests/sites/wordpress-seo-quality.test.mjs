@@ -5,7 +5,7 @@ import {modules} from './page-selection.fixture.mjs';
 const load=modules();
 const {auditWordPressSeo}=load('lib/sites/wordpressSeo.ts');
 const {sanitizeWordPressPreview}=load('lib/sites/wordpressPreviewDocument.ts');
-const {assessSeoPageQuality,googleIndexingBlocked,seoTopicAlignment}=load('lib/sites/seoPageQuality.ts');
+const {assessSeoPageQuality,googleIndexingBlocked,seoTopicAlignment,SEO_PAGE_QUALITY_VERSION}=load('lib/sites/seoPageQuality.ts');
 const field=value=>({raw:value,rendered:value,rawTruncated:false,renderedTruncated:false});
 const paragraphs=[
   "Notre atelier de réparation de vélos à Arras accueille les cyclistes qui souhaitent retrouver une conduite confortable. Nous examinons les roues, les freins et la transmission avant de présenter un diagnostic. Le technicien explique les pièces concernées, les solutions possibles et les étapes de l’intervention. Chaque entretien tient compte de l’usage quotidien et des observations apportées par le propriétaire.",
@@ -28,6 +28,7 @@ const finding=(result,code)=>result.findings.find(item=>item.code===code);
 test('page quality separates observed technical and content evidence, with informational editor checks outside the score',()=>{
   const result=audit();
   assert.equal(result.quality.level,'good');
+  assert.equal(SEO_PAGE_QUALITY_VERSION,2);assert.equal(result.quality.version,SEO_PAGE_QUALITY_VERSION);
   assert.equal(result.quality.blockers,0);
   assert.equal(result.score,result.quality.score);
   assert.ok(result.quality.contentScore>=85);
@@ -42,14 +43,14 @@ test('page quality separates observed technical and content evidence, with infor
 test('different observable defects produce distinct justified scores instead of a fixed high grade',()=>{
   const healthy=audit(), badCanonical=audit({canonical:'https://atelier.example/other-page/'});
   const short=audit({main:'<h1>Réparation de vélos à Arras</h1><p>Notre atelier règle vos freins.</p>'});
-  const blocked=audit({head:'<meta name="robots" content="noindex,follow">'});
+  const outsideIndex=audit({head:'<meta name="robots" content="noindex,follow">'});
   assert.equal(finding(badCanonical,'SEO_CANONICAL_TARGET').status,'warning');
   assert.equal(badCanonical.quality.level,'warning');
   assert.ok(badCanonical.score<healthy.score);
   assert.equal(finding(short,'SEO_WORD_COUNT').status,'warning');
   assert.notEqual(short.score,healthy.score);
-  assert.equal(blocked.quality.level,'blocked');
-  assert.ok(blocked.score<badCanonical.score);
+  assert.equal(outsideIndex.metrics.indexability.indexAllowed,false);
+  assert.deepEqual(outsideIndex.quality,healthy.quality,'indexing eligibility cannot alter page quality');
   assert.notDeepEqual(healthy.metrics,short.metrics);
 });
 
@@ -62,10 +63,11 @@ test('generic and Googlebot exclusions are aggregated with restrictive precedenc
   ]){
     const result=audit({head});
     assert.equal(result.metrics.indexability.indexAllowed,false);
-    assert.equal(finding(result,'SEO_INDEXABILITY').status,'fail');
-    assert.equal(result.quality.level,'blocked');
-    assert.equal(result.quality.blockers,1);
-    assert.ok(result.score<40);
+    const indexability=finding(result,'SEO_INDEXABILITY');
+    assert.equal(indexability.status,'warning');assert.equal(indexability.category,'information');
+    assert.equal(indexability.weight,0);assert.equal(indexability.blocking,false);assert.equal(indexability.severity,'info');
+    assert.deepEqual(result.quality,audit().quality,'a readable noindex page keeps the same quality score');
+    assert.ok(indexability.evidence.some(value=>/noindex|none/u.test(value)),'the exclusion remains visible as evidence');
   }
   assert.equal(audit({head:'<meta name="googlebot-news" content="noindex">'}).metrics.indexability.indexAllowed,true,'Google News alone does not exclude regular Web Search');
   for(const header of ['index, noindex','googlebot: noindex, otherbot: index','otherbot: index, googlebot: none'])assert.equal(googleIndexingBlocked(null,header),true);
@@ -90,14 +92,14 @@ test('a successfully read public head is authoritative when REST robots metadata
   assert.ok(finding(publicAudit,'SEO_INDEXABILITY').evidence.includes('Robots source: public-html-and-http-header'));
   assert.ok(!finding(publicAudit,'SEO_INDEXABILITY').evidence.some(value=>value.includes('noindex')),'no invisible REST directive is attributed to the public HTML');
   const restOnly=auditWordPressSeo(restNoindex);
-  assert.equal(restOnly.metrics.indexability.indexAllowed,false);assert.equal(restOnly.quality.level,'blocked');
+  assert.equal(restOnly.metrics.indexability.indexAllowed,false);assert.equal(restOnly.quality.level,'unknown');
   assert.ok(finding(restOnly,'SEO_INDEXABILITY').evidence.some(value=>value.includes('noindex')),'REST remains evidence when no public response was read');
   assert.ok(finding(restOnly,'SEO_INDEXABILITY').evidence.includes('Robots source: wordpress-readable-metadata'));
   const publicNoindex=auditWordPressSeo(document,sanitizeWordPressPreview(html({head:'<meta name="robots" content="noindex">'}),document.url).metadata);
-  assert.equal(publicNoindex.metrics.indexability.indexAllowed,false);assert.equal(publicNoindex.quality.level,'blocked');
+  assert.equal(publicNoindex.metrics.indexability.indexAllowed,false);assert.deepEqual(publicNoindex.quality,publicAudit.quality);
 });
 
-test('independent HTTP robots fields retain their scopes and incomplete headers cannot create a green audit',async()=>{
+test('independent HTTP robots fields retain their scopes while incomplete indexing evidence stays separate from quality',async()=>{
  const cases=[
   {lines:['bingbot: nofollow','noindex'],blocked:true,truncated:false},
   {lines:['bingbot: noindex, nofollow','googlebot: index'],blocked:false,truncated:false},
@@ -113,10 +115,9 @@ test('independent HTTP robots fields retain their scopes and incomplete headers 
   const page=await loadWordPressPublicPage(document,{auditOnly:true}),result=auditWordPressSeo(document,page.metadata);
   assert.deepEqual(page.metadata.xRobotsTagLines,sample.lines);assert.equal(page.metadata.xRobotsTagTruncated,sample.truncated);
   assert.equal(result.metrics.indexability.indexAllowed,sample.blocked?false:sample.truncated?null:true,JSON.stringify(sample));
-  assert.equal(result.quality.blockers,sample.blocked?1:0);
-  if(sample.blocked)assert.equal(result.quality.level,'blocked');
-  else if(sample.truncated){assert.equal(result.quality.level,'unknown');assert.equal(finding(result,'SEO_INDEXABILITY').status,'unknown');assert.ok(finding(result,'SEO_INDEXABILITY').evidence.some(value=>value.includes('safety limit')));}
-  else assert.equal(result.quality.level,'good');
+  assert.equal(result.quality.blockers,0);assert.deepEqual(result.quality,audit().quality);
+  if(sample.truncated&&!sample.blocked){assert.equal(finding(result,'SEO_INDEXABILITY').status,'unknown');assert.ok(finding(result,'SEO_INDEXABILITY').evidence.some(value=>value.includes('safety limit')));}
+  if(sample.blocked)assert.equal(finding(result,'SEO_INDEXABILITY').status,'warning');
  }
 });
 
@@ -152,7 +153,7 @@ test('unknown observations stay explicit and cannot become a green grade',()=>{
   assert.equal(finding(result,'SEO_LANGUAGE').status,'unknown');
   assert.ok(result.quality.known<result.quality.total);
   const noData=assessSeoPageQuality([{status:'unknown',category:'technical',weight:20}]);
-  assert.deepEqual(noData,{level:'unknown',score:null,technicalScore:null,contentScore:null,blockers:0,known:0,total:1});
+  assert.deepEqual(noData,{version:2,level:'unknown',score:null,technicalScore:null,contentScore:null,blockers:0,known:0,total:1});
 });
 
 test('lexical consistency tolerates basic French inflections and stays advisory for ambiguous short names',()=>{
@@ -187,13 +188,12 @@ test('JSON-LD syntax, language and canonical checks report only what was actuall
   assert.equal(JSON.stringify(document),original,'an audit cannot alter a deliberate canonical or other content');
 });
 
-test('a failed public HTTP response blocks indexing rather than falling back to an apparently healthy title',()=>{
+test('a failed public HTTP response preserves the indexing observation and makes page quality explicitly partial',()=>{
   const metadata=sanitizeWordPressPreview('',document.url,{status:404,xRobotsTag:null}).metadata;
   const result=auditWordPressSeo(document,metadata);
   assert.equal(result.publicPage.status,404);
   assert.equal(result.metrics.indexability.indexAllowed,false);
-  assert.equal(result.quality.level,'blocked');
-  assert.ok(result.score<40);
+  assert.equal(result.quality.level,'unknown');assert.equal(result.quality.blockers,0);
   assert.equal(finding(result,'SEO_TITLE').status,'unknown');
   assert.equal(finding(result,'SEO_CANONICAL').status,'unknown');
 });
@@ -212,14 +212,31 @@ test('only an audit preserves failed HTTP evidence while the preview retains its
   assert.equal(observed.metadata.status,403);
   assert.equal(observed.metadata.xRobotsTag,'noindex');
   assert.ok(!observed.html.includes('Access denied'),'the error page is not substituted for the actual document');
-  assert.equal(auditWordPressSeo(document,observed.metadata).quality.level,'blocked');
+  assert.equal(auditWordPressSeo(document,observed.metadata).quality.level,'unknown');
   assert.equal(requests,2);
 });
 
-test('blocking keeps measured differences between pages instead of assigning every page the same red score',()=>{
+test('model two scores actual quality defects without an indexing veto or a constant blocked grade',()=>{
   const healthy=assessSeoPageQuality([{status:'fail',blocking:true,category:'technical',weight:20},{status:'pass',category:'technical',weight:20},{status:'pass',category:'content',weight:20}]);
   const poor=assessSeoPageQuality([{status:'fail',blocking:true,category:'technical',weight:20},{status:'warning',category:'technical',weight:20},{status:'warning',category:'content',weight:20}]);
-  assert.equal(healthy.level,'blocked');assert.equal(poor.level,'blocked');
+  assert.equal(healthy.level,'poor');assert.equal(poor.level,'poor');
+  assert.equal(healthy.blockers,0);assert.equal(poor.blockers,0);
   assert.ok(healthy.score>poor.score);
   assert.notEqual(healthy.technicalScore,poor.technicalScore);
+});
+
+test('indexation never changes quality differences or invents a pass on poorly readable pages',()=>{
+  const noindex='<meta name="robots" content="noindex,follow">',before=JSON.stringify(document);
+  const good=audit({head:noindex}),canonical=audit({head:noindex,canonical:'https://atelier.example/elsewhere/'});
+  const repeatedMain=`<h1>Réparation de vélos à Arras</h1><p>${'banane '.repeat(160)}</p>`;
+  const repetitive=audit({head:noindex,main:repeatedMain}),indexableRepetitive=audit({main:repeatedMain});
+  assert.ok(good.score>canonical.score);assert.ok(canonical.score>repetitive.score);
+  assert.deepEqual(repetitive.quality,indexableRepetitive.quality);
+  const information={status:'fail',category:'information',weight:100,blocking:true};
+  const signals=[{status:'pass',category:'technical',weight:10},{status:'pass',category:'content',weight:10}];
+  assert.deepEqual(assessSeoPageQuality([...signals,information]),assessSeoPageQuality(signals));
+  const restDocument={...document,metadata:{seo:{source:'yoast-head',title,description,canonicalUrl:document.url,robotsIndex:null}}};
+  const unavailable=auditWordPressSeo(restDocument,sanitizeWordPressPreview('',document.url,{status:403}).metadata);
+  assert.equal(unavailable.quality.level,'unknown','a rich REST response does not prove that the public HTML was inspected');
+  assert.equal(JSON.stringify(document),before,'neither robots directives nor page fields are edited by scoring');
 });

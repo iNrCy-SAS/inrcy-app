@@ -31,6 +31,8 @@
 .finding[data-blocking=true]{border-color:#ec899566;background:linear-gradient(130deg,#40213255,#121c30)}
 .finding[data-blocking=true] .status{color:#ffc0bf;font-weight:650}
 .finding[data-status=fail] .dot{background:#562d36;color:#ffc0bf}
+.finding[data-status=information]{border-color:#aeb8ce45;background:#111b2d}
+.finding[data-status=information] .dot{background:#313b52;color:#bdc8dc}
 .evidenceList{margin:6px 0 0;padding-inline-start:18px;line-height:1.7;overflow-wrap:anywhere}
 .auditLimits{border:1px solid var(--line);border-radius:12px;background:#111b2d;padding:14px 16px;min-width:0}
 .auditLimits h3{font-size:12px;font-weight:650;color:#d0d9eb}

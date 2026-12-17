@@ -12,10 +12,10 @@ import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
 import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, readWordPressTheme, requestWordPressJson } from "./wordPressReads";
-import { recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
+import { hydrateWordPressSeoScores, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
-import { wordPressSeoQualityCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
+import { wordPressSeoRequest } from "./wordPressSeoCopy";
 import { wordPressSeoQualityTone } from "./wordPressSeoQuality";
 import WordPressRankMath from "./WordPressRankMath";
 import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
@@ -39,11 +39,6 @@ type Props = {
   onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void;
 };
 const listRows = 10;
-const seoStates: Record<string,[string,string]> = {
-  fr:["À analyser","Indisponible"],en:["Not analysed","Unavailable"],de:["Nicht analysiert","Nicht verfügbar"],
-  es:["Sin analizar","No disponible"],it:["Da analizzare","Non disponibile"],nl:["Nog te analyseren","Niet beschikbaar"],
-  pt:["Por analisar","Indisponível"],tr:["Analiz edilmedi","Kullanılamıyor"],zh:["未分析","不可用"],th:["ยังไม่ได้วิเคราะห์","ไม่พร้อมใช้งาน"],
-};
 const icons = {
   add:"M12 5v14M5 12h14",
   up:"M12 20V4m-7 7 7-7 7 7",
@@ -109,7 +104,7 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
 }
 
 export default function WordPressManagement({ accountId, viewerId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
-  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale), qualityCopy = wordPressSeoQualityCopy(locale);
+  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
   wordPressReadScope(viewerId,accountId);
   const keyFor = useCallback((path:string) => viewerId ? JSON.stringify([viewerId,accountId,connection.siteUrl,path]) : null,[viewerId,accountId,connection.siteUrl]);
   const scoreScope = useMemo(()=>viewerId ? JSON.stringify([viewerId,accountId,connection.id,connection.version,connection.siteUrl]) : null,[viewerId,accountId,connection.id,connection.version,connection.siteUrl]);
@@ -229,7 +224,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   }, [keyFor, accountId, kind, searchQuery, perform, query]);
   useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    hydrateWordPressSeoScores();
     if (screen!=="list" || !list || list.kind!==kind || list.page!==page) return;
     const request=new AbortController();
     setScoresListKey(listRequestKey);
@@ -640,9 +636,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           {!pending && displayedList && !displayedList.items.length ? <p className={css.workspaceEmpty}>{t("workspaceNoContent")}</p> : null}
           {displayedList?.items.map(item => {
             const name = plainSiteText(item.title) || t("workspaceUntitled");
-            const score=(scoresListKey===expectedListKey && scoresForList===displayedList?scores:recentWordPressSeoScores(scoreScope,displayedList)).get(item.id), scoreLabels=seoStates[locale.split("-")[0]] ?? seoStates.en;
+            const score=(scoresListKey===expectedListKey && scoresForList===displayedList?scores:recentWordPressSeoScores(scoreScope,displayedList)).get(item.id);
             const quality=score?.state==="ready"?score.quality:undefined, scoreLevel=quality?.level??"unknown";
-            const scoreText=quality ? `${qualityCopy[scoreLevel]}${quality.score===null?"":` · ${quality.score}/100`}` : score?.state==="ready" ? qualityCopy.unknown : scoreLabels[score?.state==="unavailable"?1:0];
+            const scoreText=quality && quality.score!==null ? `${quality.score}/100` : "—";
             const scoreTone=wordPressSeoQualityTone(scoreLevel);
             return <article className={css.contentRow} key={item.id} aria-label={name}>
               <button type="button" className={css.rowOpen} onClick={() => openDocument(item.id)} disabled={busy}>
@@ -655,7 +651,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
                 <button type="button" disabled={busy} onClick={()=>openDocument(item.id)}><Icon name="pencil"/>{t("wpEdit")}</button>
                 <span className={css.seoAction}>
                   <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
-                  <span className={css.seoScore} data-tone={scoreTone} data-quality={scoreLevel} data-wordpress-seo-score={item.id} title={`${t("workspaceIndicativeScore")} · ${scoreText}`} aria-label={`${t("workspaceIndicativeScore")} ${scoreText}`}>{scoreText}</span>
+                  <span className={css.seoScore} data-tone={scoreTone} data-quality={scoreLevel} data-wordpress-seo-score={item.id} aria-label={scoreText}>{scoreText}</span>
                 </span>
                 <button type="button" className={css.designAction} disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
                 <button type="button" disabled={busy || Boolean(pending)} onClick={()=>void trash(item)}><Icon name="trash"/>{t("wpDelete")}</button>
