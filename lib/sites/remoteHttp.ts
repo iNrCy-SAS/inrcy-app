@@ -1,8 +1,8 @@
 import "server-only";
-import { request as requestHttps } from "node:https";
+import { Agent as HttpsAgent, request as requestHttps, type RequestOptions } from "node:https";
 import type { IncomingMessage } from "node:http";
-import { isIP } from "node:net";
-import { checkServerIdentity } from "node:tls";
+import { isIP, type Socket } from "node:net";
+import { checkServerIdentity, type TLSSocket } from "node:tls";
 import { resolveMailNetworkTarget } from "@/lib/mailNetworkTarget";
 
 export type SitesRemoteHttpErrorCode =
@@ -10,7 +10,7 @@ export type SitesRemoteHttpErrorCode =
   | "REMOTE_TIMEOUT" | "REMOTE_ABORTED" | "REMOTE_NETWORK_UNAVAILABLE"
   | "REMOTE_TLS_FAILED" | "REMOTE_REDIRECT_REFUSED" | "REMOTE_RESPONSE_TOO_LARGE"
   | "REMOTE_RESPONSE_INVALID";
-export type SitesRemoteHttpPhase = "dns" | "connect" | "tls" | "headers" | "body";
+export type SitesRemoteHttpPhase = "dns" | "queue" | "connect" | "tls" | "headers" | "body";
 export type SitesRemoteHttpDiagnostic = { phase: SitesRemoteHttpPhase; durationMs: number };
 
 /** Fixed codes only: never retain request headers, remote bodies or provider errors. */
@@ -100,7 +100,7 @@ function readRobotsHeaders(incoming: IncomingMessage): SitesRobotsHeaders {
 /** Bounded HTTPS GET/explicit JSON POST. Every A/AAAA answer is validated, then the socket is pinned
  * to one numeric address. Host, SNI and certificate validation retain the
  * original hostname. Redirects are never followed, including same-origin ones. */
-async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOptions = {}, format: "json" | "text" | "json-text" | "css" = "json"): Promise<SitesRemoteJsonResponse> {
+async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOptions = {}, format: "json" | "text" | "json-text" | "css" = "json", agent?: HttpsAgent): Promise<SitesRemoteJsonResponse> {
   const url = validatePublicHttpsUrl(input);
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
@@ -130,9 +130,10 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const target = await resolveTarget(hostname, signal);
     signal.throwIfAborted();
-    phase = "connect";
+    phase = agent ? "queue" : "connect";
+    let removeHeaderAbort = () => {};
     incoming = await new Promise<IncomingMessage>((resolve, reject) => {
-      const request = requestHttps({
+      const requestOptions: RequestOptions = {
         protocol: "https:",
         hostname: target.address,
         family: target.family,
@@ -148,20 +149,45 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
           ...(options.authorization ? { Authorization: options.authorization } : {}),
         },
         servername: isIP(target.hostname) ? "" : target.hostname,
-        checkServerIdentity: (_hostname, certificate) => checkServerIdentity(target.hostname, certificate),
+        checkServerIdentity: (agent?.options as RequestOptions | undefined)?.checkServerIdentity
+          ?? ((_hostname, certificate) => checkServerIdentity(target.hostname, certificate)),
         rejectUnauthorized: true,
         minVersion: "TLSv1.2",
         maxHeaderSize: 16 * 1024,
-        agent: false,
+        agent: agent ?? false,
         signal,
-      }, response => { phase = "headers"; resolve(response); });
+      };
+      if (agent) {
+        // A newly validated DNS address must not wait behind an idle socket
+        // belonging to a former IP/TLS pool key. Never reuse that old address.
+        const key = agent.getName({ ...requestOptions, host: target.address });
+        for (const [other, sockets] of Object.entries(agent.freeSockets)) if (other !== key) {
+          for (const socket of sockets ?? []) socket.destroy();
+        }
+      }
+      const request = requestHttps(requestOptions, response => { phase = "headers"; resolve(response); });
       request.once("socket", socket => {
-        socket.once("connect", () => { phase = "tls"; });
+        const secure = socket as TLSSocket;
+        // A direct handoff to an Agent queue may omit reusedSocket even though
+        // its TLS handshake and certificate validation have already completed.
+        if (request.reusedSocket || secure.encrypted === true && secure.authorized === true) {
+          phase = "headers"; return;
+        }
+        phase = socket.connecting === false ? "tls" : "connect";
+        if (socket.connecting !== false) socket.once("connect", () => { phase = "tls"; });
         socket.once("secureConnect", () => { phase = "headers"; });
       });
       request.once("error", reject);
+      if (agent) {
+        // Node can defer an aborted queued ClientRequest's error until a socket
+        // is assigned. Reject now; its deadline includes time in the queue.
+        const abort = () => { request.destroy(); reject(new SitesRemoteHttpError("REMOTE_ABORTED")); };
+        signal.addEventListener("abort", abort, { once: true });
+        removeHeaderAbort = () => signal.removeEventListener("abort", abort);
+        if (signal.aborted) abort();
+      }
       request.end(requestBody);
-    });
+    }).finally(() => removeHeaderAbort());
     const status = incoming.statusCode ?? 0;
     if (status >= 300 && status < 400) throw new SitesRemoteHttpError("REMOTE_REDIRECT_REFUSED");
     if (status < 200 || status > 599) throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
@@ -212,6 +238,39 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
 }
 
 export function requestPublicHttpsJson(input: string, options: SitesRemoteJsonOptions = {}): Promise<SitesRemoteJsonResponse> { return requestPublicHttpsData(input,options,"json"); }
+
+/** One explicit read operation only. No global pool, identity cache or retry. */
+export function createPublicHttpsJsonSession() {
+  const lifetime = new AbortController();
+  class ReadAgent extends HttpsAgent {
+    override keepSocketAlive(socket: Socket) {
+      // When DNS rotates while a request is active, free its old socket once
+      // another pool key is queued instead of retaining the only socket slot.
+      return !lifetime.signal.aborted && !Object.values(this.requests).some(requests => requests?.length)
+        && super.keepSocketAlive(socket);
+    }
+  }
+  let pool: { origin: string; agent: ReadAgent } | undefined;
+  return {
+    async requestJson(input: string, options: SitesRemoteJsonOptions = {}): Promise<SitesRemoteJsonResponse> {
+      if (lifetime.signal.aborted) throw new SitesRemoteHttpError("REMOTE_ABORTED");
+      if (options.method !== undefined && options.method !== "GET" || options.json !== undefined) throw new SitesRemoteHttpError("REMOTE_URL_INVALID");
+      const url = validatePublicHttpsUrl(input);
+      if (pool && pool.origin !== url.origin) throw new SitesRemoteHttpError("REMOTE_URL_INVALID");
+      if (!pool) {
+        const hostname = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/u, "");
+        // Node keys custom identity callbacks. One stable callback explicitly
+        // verifies the original hostname, never the pinned numerical address.
+        const verifyIdentity: typeof checkServerIdentity = (_hostname, certificate) => checkServerIdentity(hostname, certificate);
+        pool = { origin: url.origin, agent: new ReadAgent({ keepAlive: true, maxSockets: 1, maxTotalSockets: 1,
+          maxFreeSockets: 1, maxCachedSessions: 0, checkServerIdentity: verifyIdentity }) };
+      }
+      const signal = options.signal ? AbortSignal.any([lifetime.signal, options.signal]) : lifetime.signal;
+      return requestPublicHttpsData(input, { ...options, signal }, "json", pool.agent);
+    },
+    close() { lifetime.abort(); pool?.agent.destroy(); },
+  };
+}
 /** Public frontend audit only: GET and no Authorization, including after domain ownership is verified. */
 export async function requestPublicHttpsText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string;robotsHeaders?:SitesRobotsHeaders}> {
   const result = await requestPublicHttpsData(input,{method:"GET",signal:options.signal,timeoutMs:options.timeoutMs,maxBytes:options.maxBytes},"text");

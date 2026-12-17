@@ -1,5 +1,5 @@
 import "server-only";
-import { requestPublicHttpsJson, SitesRemoteHttpError, validatePublicHttpsUrl, type SitesRemoteJsonResponse } from "@/lib/sites/remoteHttp";
+import { createPublicHttpsJsonSession, requestPublicHttpsJson, SitesRemoteHttpError, validatePublicHttpsUrl, type SitesRemoteJsonResponse } from "@/lib/sites/remoteHttp";
 
 export type WordPressCredentials = { siteUrl: string; username: string; applicationPassword: string };
 export type WordPressApiStyle = "pretty" | "query";
@@ -48,7 +48,7 @@ export class WordPressConnectorError extends Error {
 }
 
 type Row = Record<string, unknown>;
-type Session = { base: URL; authorization: string; secrets: string[]; signal: AbortSignal };
+type Session = { base: URL; authorization: string; secrets: string[]; signal: AbortSignal; readJson: ReturnType<typeof createPublicHttpsJsonSession>["requestJson"] };
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const PAGE_SIZE = 10;
 const MAX_PAGE = 100;
@@ -126,7 +126,7 @@ function connectorError(error: unknown, operation?: TransportOperation): WordPre
       try {
         const diagnostic = error.diagnostic;
         const observedPhase = diagnostic?.phase;
-        const phase = typeof observedPhase === "string" && ["dns", "connect", "tls", "headers", "body"].includes(observedPhase) ? observedPhase : "unknown";
+        const phase = typeof observedPhase === "string" && ["dns", "queue", "connect", "tls", "headers", "body"].includes(observedPhase) ? observedPhase : "unknown";
         const duration = diagnostic?.durationMs;
         // Only closed operation/phase/code values and a bounded number. Never
         // log the path, target, request, provider Error or credentials.
@@ -142,7 +142,7 @@ function connectorError(error: unknown, operation?: TransportOperation): WordPre
 
 async function get(session: Session, style: WordPressApiStyle, path: string, params?: Record<string, string>): Promise<SitesRemoteJsonResponse> {
   try {
-    return await requestPublicHttpsJson(apiUrl(session, style, path, params), {
+    return await session.readJson(apiUrl(session, style, path, params), {
       signal: session.signal, authorization: session.authorization, timeoutMs: 8_000,
     });
   } catch (error) { throw connectorError(error, transportOperation(path)); }
@@ -261,11 +261,12 @@ export type WordPressRestSession = {
  * One total deadline includes identity, reads, write and verification. No retry. */
 export async function withWordPressRestSession<T>(credentials: WordPressCredentials, options: { signal?: AbortSignal }, operation: (session: WordPressRestSession) => Promise<T>): Promise<T> {
   const normalized = normalizedCredentials(credentials);
+  const transport = createPublicHttpsJsonSession();
   const deadline = new AbortController();
   let expired = false;
   const timer = setTimeout(() => { expired = true; deadline.abort(); }, 45_000);
   const signal = options.signal ? AbortSignal.any([deadline.signal, options.signal]) : deadline.signal;
-  const internal: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets, signal };
+  const internal: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets, signal, readJson: transport.requestJson };
   try {
     signal.throwIfAborted();
     const { style } = await discover(internal);
@@ -300,7 +301,7 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
     if (expired) throw new WordPressConnectorError("WP_TIMEOUT");
     if (signal.aborted) throw new WordPressConnectorError("WP_ABORTED");
     throw connectorError(error);
-  } finally { clearTimeout(timer); deadline.abort(); }
+  } finally { clearTimeout(timer); deadline.abort(); transport.close(); }
 }
 
 export async function inspectWordPressConnection(credentials: WordPressCredentials, options: WordPressConnectorOptions = {}): Promise<WordPressConnectionInspection> {
@@ -312,7 +313,7 @@ export async function inspectWordPressConnection(credentials: WordPressCredentia
   let expired = false;
   const timer = setTimeout(() => { expired = true; deadline.abort(); }, INSPECTION_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([deadline.signal, options.signal]) : deadline.signal;
-  const session: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets, signal };
+  const session: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets, signal, readJson: requestPublicHttpsJson };
   try {
     signal.throwIfAborted();
     const { style, index } = await discover(session);
