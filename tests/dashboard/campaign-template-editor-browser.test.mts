@@ -66,7 +66,7 @@ window.fetch=async(url, init)=>{
   if(url==='/api/templates/render') return Response.json({});
   if(url!=='/api/templates/generate-ai') throw Error('Unexpected request '+url);
   window.generation=JSON.parse(init.body);
-  return Response.json({subject:'Objet proposé par le service',body_text:'Message généré pour vous'});
+  return Response.json({subject:'Objet proposé par le service',body_text:'Bonjour,\\n\\nMessage généré pour vous'});
 };
 const h=load('react').createElement, root=load('react-dom/client').createRoot(document.querySelector('main'));
 window.mount=(tool,name,draftId='')=>{
@@ -111,6 +111,18 @@ async function checkEditing(editor: Locator, context: string, replacement: strin
   assert.equal(await editor.innerText(), replacement, context);
 }
 
+async function checkCaret(editor: Locator, context: string) {
+  const keyboard = editor.page().keyboard;
+  await editor.click();
+  await keyboard.press("ControlOrMeta+End");
+  const original = await editor.innerText();
+  // A single insertText call hides caret resets between individual input events.
+  await keyboard.type(" abc");
+  await keyboard.press("ArrowLeft");
+  await keyboard.type("xy");
+  assert.equal(await editor.innerText(), original + " abxyc", context + " caret inside a multiline message");
+}
+
 for (const engine of [chromium, webkit]) test(`campaign editors stay visible and editable in the first step (${engine.name()})`, async t => {
   const browser = await engine.launch();
   try {
@@ -147,14 +159,18 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
           const subject = dialog.locator('input:not([type]), span[contenteditable="true"]');
           assert.equal(await subject.evaluate(node => node instanceof HTMLInputElement ? node.value : node.textContent),
             "Objet proposé par le service", context);
-          await checkEditing(editor, context, "Message retravaillé");
+          await checkCaret(editor, context);
           await dialog.getByRole("button", { name: /Agrandir l.éditeur/ }).click();
           const expanded = page.getByRole("dialog", { name: "Éditeur de message en plein écran" });
           assert.equal(await expanded.getByRole("textbox", { name: "Consigne" }).inputValue(), instruction, context);
           assert.equal(await expanded.getByRole("combobox", { name: "Choisir un modèle" }).inputValue(), "free_subject", context);
           if (width === 1707) await checkInstructionLayout(expanded, context + " fullscreen");
+          const fullscreenEditor = expanded.locator('[contenteditable="true"][aria-multiline="true"]');
+          await fullscreenEditor.filter({ hasText: "abxyc" }).waitFor();
+          await checkCaret(fullscreenEditor, context + " fullscreen");
           await expanded.getByRole("button", { name: /Réduire l.éditeur/ }).click();
-          await editor.filter({ hasText: "Message retravaillé" }).waitFor();
+          await editor.filter({ hasText: "abxyc abxyc" }).waitFor();
+          await checkEditing(editor, context, "Message retravaillé");
 
           // Replacing a draft in the same action changes restore_key without remounting the editor.
           for (const id of ["A", "B"]) {

@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 
-import React, { useEffect, useRef, useState, type CSSProperties } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { highlightTemplatePlaceholdersInHtml, normalizeRichMailHtmlForSend, richMailHtmlToText, sanitizeRichMailHtml, stripTemplatePlaceholderHighlights, textToRichMailHtml } from "@/lib/mailRichText";
 import EmojiPickerButton from "./EmojiPickerButton";
@@ -44,7 +44,13 @@ export default function RichMailEditor({
   const i18nT = useTranslations("mails");
   const placeholder = suppliedPlaceholder ?? i18nT("votre_message_ffe7b099");
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const lastHtmlRef = useRef("");
+  const pendingEditRef = useRef<{
+    node: HTMLDivElement;
+    text: string;
+    html: string;
+    highlightTemplatePlaceholders: boolean;
+  } | null>(null);
+  const composingRef = useRef(false);
   const lastTouchYRef = useRef<number | null>(null);
   const savedSelectionRef = useRef<Range | null>(null);
   const skipNextToolbarClickRef = useRef(false);
@@ -76,20 +82,22 @@ export default function RichMailEditor({
     }
   };
 
-  // Expanding moves the editor into a portal and creates a new editable node.
-  // Restore its content even when the message itself did not change.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = editorRef.current;
     if (!node) return;
+    // The browser serializes e.g. <br/> as <br>. Replacing innerHTML when
+    // React echoes our own sanitized edit would reset the caret and undo stack.
+    // A portal remount or an external template/draft still needs a fresh sync.
+    const pending = pendingEditRef.current;
+    pendingEditRef.current = null;
+    if (pending?.node === node && pending.text === text && pending.html === html &&
+        pending.highlightTemplatePlaceholders === highlightTemplatePlaceholders) return;
+
+    composingRef.current = false;
+    savedSelectionRef.current = null;
     const normalizedHtml = normalizeRichMailHtmlForSend(text, html || textToRichMailHtml(text));
     const nextHtml = highlightTemplatePlaceholders ? highlightTemplatePlaceholdersInHtml(normalizedHtml) : stripTemplatePlaceholderHighlights(normalizedHtml);
-    if (node.innerHTML === nextHtml) {
-      lastHtmlRef.current = nextHtml;
-      setIsEmpty(!String(text || "").trim());
-      return;
-    }
-    node.innerHTML = nextHtml;
-    lastHtmlRef.current = nextHtml;
+    if (node.innerHTML !== nextHtml) node.innerHTML = nextHtml;
     setIsEmpty(!String(text || "").trim());
   }, [highlightTemplatePlaceholders, html, isExpanded, text]);
 
@@ -103,9 +111,10 @@ export default function RichMailEditor({
     if (syncDisplay && node.innerHTML !== displayHtml) {
       node.innerHTML = displayHtml;
     }
-    lastHtmlRef.current = displayHtml;
+    const next = { text: cleanText, html: displayHtml || textToRichMailHtml(cleanText) };
+    pendingEditRef.current = { node, ...next, highlightTemplatePlaceholders };
     setIsEmpty(!cleanText.trim());
-    onChange({ text: cleanText, html: displayHtml || textToRichMailHtml(cleanText) });
+    onChange(next);
   };
 
   const applyCommand = (command: "bold" | "italic" | "underline") => {
@@ -345,11 +354,21 @@ export default function RichMailEditor({
           role="textbox"
           aria-multiline="true"
           className={className}
-          onInput={() => {
+          onCompositionStart={() => { composingRef.current = true; }}
+          onCompositionEnd={() => {
+            composingRef.current = false;
             emitChange();
             saveSelection();
           }}
-          onBlur={() => emitChange(true)}
+          onInput={(event) => {
+            if (composingRef.current || (event.nativeEvent as InputEvent).isComposing) return;
+            emitChange();
+            saveSelection();
+          }}
+          onBlur={() => {
+            composingRef.current = false;
+            emitChange(true);
+          }}
           onKeyUp={saveSelection}
           onMouseUp={saveSelection}
           onPaste={(event) => {

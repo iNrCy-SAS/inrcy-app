@@ -937,6 +937,119 @@ export async function tiktokDirectPostVideoFileUpload(
   };
 }
 
+// Private pilot only. Never return arbitrary provider text, the signed media URL
+// or raw responses to a delivery log, including when a request fails.
+function privateTikTokCode(value: unknown) {
+  const allowed = [
+    "access_token_invalid", "scope_not_authorized", "url_ownership_unverified",
+    "invalid_params", "privacy_level_option_mismatch", "rate_limit_exceeded",
+    "video_pull_failed", "file_format_check_failed", "duration_check_failed",
+    "frame_rate_check_failed", "internal_error", "network_error",
+  ];
+  return typeof value === "string" && allowed.includes(value) ? value : null;
+}
+
+export async function tiktokDirectPostPrivateVideoLink({
+  accessToken, videoUrl, title, publicationSettings, videoDurationSeconds, expectedUsername, onAccepted,
+}: TiktokVideoPublishCommon & {
+  videoUrl: string;
+  expectedUsername: string;
+  onAccepted: (publishId: string) => Promise<void>;
+}): Promise<TiktokPublishResult> {
+  const normalizeUsername = (name: unknown) =>
+    typeof name === "string" ? name.trim().replace(/^@/, "").toLowerCase() : "";
+  const username = normalizeUsername(expectedUsername);
+  const settings = { ...publicationSettings };
+  const transfer = "PULL_FROM_URL";
+  const privacyLevel = "SELF_ONLY";
+  if (
+    !accessToken?.trim() || !/^[a-z0-9._]+$/.test(username) || typeof onAccepted !== "function" ||
+    settings.privacyLevel !== privacyLevel || settings.commercialContent !== "self" ||
+    settings.aiContent !== true || settings.musicUsageConfirmed !== true ||
+    settings.allowComments !== false || settings.allowDuo !== false || settings.allowStitch !== false
+  ) {
+    return { ok: false, error: "Les réglages du test privé TikTok ne sont pas conformes." };
+  }
+
+  let postInfo: TiktokPostInfo;
+  try {
+    const { isPrivateVideoUrl } = await import("@/lib/tiktokPrivateVideoMedia");
+    if (!isPrivateVideoUrl(videoUrl)) {
+      return { ok: false, error: "Le lien vidéo privé iNrCy est invalide ou expiré." };
+    }
+    const creatorInfo = await fetchTiktokCreatorInfo(accessToken);
+    if (
+      normalizeUsername(creatorInfo.creator_username) !== username ||
+      !normalizePrivacyOptions(creatorInfo.privacy_level_options).includes(privacyLevel)
+    ) {
+      return { ok: false, error: "Impossible de confirmer le compte TikTok attendu et sa visibilité privée." };
+    }
+    postInfo = buildPostInfo({
+      title, publicationSettings: settings, creatorInfo, isPhoto: false, videoDurationSeconds,
+    });
+  } catch {
+    return { ok: false, error: "Impossible de valider le compte ou la vidéo pour ce test privé TikTok." };
+  }
+
+  // One INIT only. In particular a redirect must not replay the POST.
+  let publishId: string;
+  try {
+    const response = await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ post_info: postInfo, source_info: { source: transfer, video_url: videoUrl } }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload = asRecord(await response.json().catch(() => null));
+    const code = asRecord(payload.error).code;
+    const id = asRecord(payload.data).publish_id;
+    if (
+      !response.ok || code !== "ok" || typeof id !== "string" ||
+      !/^[a-zA-Z0-9_.:~-]{1,256}$/.test(id) || id.includes(accessToken) ||
+      videoUrl.split("private_video=")[1].split(".").some(part => part && id.includes(part))
+    ) {
+      return {
+        ok: false, privacyLevel, error: "TikTok n’a pas confirmé le lancement du test privé.",
+        raw: { transfer, status: response.status, code: privateTikTokCode(code) ?? "init_unconfirmed" },
+      };
+    }
+    publishId = id;
+  } catch {
+    return {
+      ok: false, privacyLevel, error: "La réponse de TikTok est incertaine. Vérifiez le compte avant tout nouvel envoi.",
+      raw: { transfer, code: "init_unconfirmed" },
+    };
+  }
+  try {
+    await onAccepted(publishId);
+  } catch {
+    return {
+      ok: false, publishId, privacyLevel, error: "TikTok a accepté l’envoi mais son suivi n’a pas été enregistré.",
+      raw: { transfer, code: "tracking_failed" },
+    };
+  }
+
+  const receipt = await fetchTiktokPublishStatus(accessToken, publishId, "video");
+  const code = privateTikTokCode(receipt.providerErrorCode ?? asRecord(asRecord(receipt.raw).data).fail_reason);
+  const status: TiktokPublishStatus = {
+    ok: receipt.ok, complete: receipt.complete, failed: receipt.failed, pending: receipt.pending,
+    status: receipt.failed ? "FAILED" : receipt.complete ? "PUBLISH_COMPLETE" :
+      receipt.statusFetchFailed ? "STATUS_FETCH_ERROR" :
+      receipt.status === "PROCESSING_DOWNLOAD" ? "PROCESSING_DOWNLOAD" : "PROCESSING",
+    providerErrorCode: code,
+    failReason: receipt.failed ? "TikTok a refusé la vidéo privée." : null,
+    statusFetchFailed: receipt.statusFetchFailed, retryable: receipt.retryable,
+    uploadedBytes: receipt.uploadedBytes, downloadedBytes: receipt.downloadedBytes,
+  };
+  return {
+    ok: !status.failed, publishId, privacyLevel, status, shareUrl: null,
+    creatorInfo: { creator_username: username }, raw: { transfer, code },
+    ...(status.failed ? { error: status.failReason! } : {}),
+  };
+}
+
 export async function tiktokDirectPostPhotos({
   accessToken,
   imageUrls,
