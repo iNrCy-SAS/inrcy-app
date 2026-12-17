@@ -338,7 +338,7 @@ export default function DashboardTopbar({
           <button type="button" className={`${styles.ghostBtn} ${dockStyles.headerButton}`}
             aria-label={t.topbar.contact} title={t.topbar.contact} data-dashboard-action="contact"
             onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); openPanel("contact"); }}>
-            <DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /><span>{t.topbar.contact}</span>
+            <DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /><span>{i18nT("header_contact_short")}</span>
           </button>
           <LanguageSelector
             compact

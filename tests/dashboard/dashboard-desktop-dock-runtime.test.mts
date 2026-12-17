@@ -166,7 +166,8 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         assert.equal(view.calls.panels.at(-1), "compte");
         assert.equal(contact.props["aria-label"], dashboard.topbar.contact);
         assert.equal(contact.props.title, dashboard.topbar.contact);
-        assert.equal(content(contact), dashboard.topbar.contact);
+        assert.equal(content(contact), messages.shell.header_contact_short);
+        assert.equal(content(contact), "Contact");
         assert.equal(logout.props["aria-label"], dashboard.userMenu.logout);
         assert.equal(logout.props.title, dashboard.userMenu.logout);
         assert.equal(content(logout), "", "Logout is an icon with an accessible label");
