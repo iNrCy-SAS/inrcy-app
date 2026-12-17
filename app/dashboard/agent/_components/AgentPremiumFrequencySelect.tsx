@@ -5,7 +5,7 @@ import DashboardPremiumCrown from "../../_components/DashboardPremiumCrown";
 import AgentSettingsPopover from "./AgentSettingsPopover";
 import styles from "./AgentPremiumFrequencySelect.module.css";
 
-type Option = { value: string; label: string; disabled: boolean };
+type Option = { value: string; label: string; disabled: boolean; badge?: "option" };
 
 function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
   const { key } = event;
@@ -22,14 +22,15 @@ function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
   else options[(focused + (key === "ArrowDown" ? 1 : -1) + options.length) % options.length].focus();
 }
 
-export default function AgentPremiumFrequencySelect({ label, value, options, onChange }: {
+export default function AgentPremiumFrequencySelect({ label, value, options, onChange, preserveLockedValue = false }: {
   label: string;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
+  preserveLockedValue?: boolean;
 }) {
   const id = useId();
-  const selected = options.find(option => !option.disabled && option.value === value)
+  const selected = options.find(option => (!option.disabled || preserveLockedValue) && option.value === value)
     ?? options.find(option => !option.disabled);
 
   return (
@@ -52,7 +53,7 @@ export default function AgentPremiumFrequencySelect({ label, value, options, onC
                 aria-selected={option === selected}
                 tabIndex={-1}
                 disabled={option.disabled}
-                data-popover-initial-focus={option === selected ? "" : undefined}
+                data-popover-initial-focus={option === selected && !option.disabled ? "" : undefined}
                 className={styles.option}
                 onClick={() => {
                   if (option.value !== value) onChange(option.value);
@@ -60,7 +61,9 @@ export default function AgentPremiumFrequencySelect({ label, value, options, onC
                 }}
               >
                 <span>{option.label}</span>
-                {option.disabled ? <DashboardPremiumCrown className={styles.crown} /> : null}
+                {option.disabled ? option.badge === "option"
+                  ? <span className={styles.addon} aria-hidden="true">+</span>
+                  : <DashboardPremiumCrown className={styles.crown} /> : null}
               </button>
             ))}
           </div>

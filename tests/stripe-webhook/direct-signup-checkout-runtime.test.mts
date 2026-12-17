@@ -125,6 +125,7 @@ function fixture(options: { legacyTrial?: boolean; userMetadataOnly?: boolean } 
     "@/lib/userFacingErrors": { getSimpleFrenchErrorMessage: (_error: unknown, fallback: string) => fallback },
   }, { STRIPE_SECRET_KEY: "synthetic-stripe-key" });
   const webhook = load<{ POST(request: Request): Promise<Response> }>("app/api/stripe/webhook/route.ts", { ...common,
+    '@/lib/inrAgentDailyOptionBilling':{reconcileInrAgentDailyOptionStripeEvent:async()=>false},
     "@/lib/accountBillingSubscriptionServer": { getApprovedAccountSubscriptionByStripeId: async () => null },
     "@/lib/cyclicom/stripe": { handleCyclicomStripeEvent: async () => false },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: (_error: unknown, init: ResponseInit) => Response.json({ error: "synthetic_failure" }, init) },

@@ -200,6 +200,18 @@ export const weekDays = [
 ];
 
 export const hourOptions = [
+  "00:00",
+  "00:30",
+  "01:00",
+  "01:30",
+  "02:00",
+  "02:30",
+  "03:00",
+  "03:30",
+  "04:00",
+  "04:30",
+  "05:00",
+  "05:30",
   "06:00",
   "06:30",
   "07:00",
@@ -231,6 +243,11 @@ export const hourOptions = [
   "20:00",
   "20:30",
   "21:00",
+  "21:30",
+  "22:00",
+  "22:30",
+  "23:00",
+  "23:30",
 ];
 
 export const settingsOptions: Record<AutomationKey, AutomationSettingsOptions> = {
@@ -422,6 +439,7 @@ export const robotStepsByAutomation: Record<AutomationKey, [string, string, stri
 export const defaultConfigs: Record<AutomationKey, AutomationConfig> = {
   publish: {
     enabled: false,
+    publicationsPerDay: 1,
     frequency: "1 fois par semaine",
     day: "Lundi",
     time: "09:00",

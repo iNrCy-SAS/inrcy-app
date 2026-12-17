@@ -3,10 +3,11 @@ import type { SiteWordPressState } from "@/lib/sites/contracts";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
 import { clearWordPressSeoScores } from "./wordPressSeoScores";
 import { siteReadDeadline } from "./siteReadDeadline";
+import { clearWordPressListSummaries, rememberWordPressListSummary, retainedWordPressListSummary } from "./wordPressListSummaries";
 
-// Read-only snapshots stay in this tab's memory. Server checks still precede
-// every write. Raw snapshots never enter browser storage; only the separate,
-// versioned SEO numerical-summary cache can persist across reloads.
+// Bodies, audits, previews and connection proofs stay in this tab's memory.
+// A bounded whitelist of list metadata can survive reload; server checks still
+// precede every write and the retained list is always revalidated.
 const lifetimeMs = 45_000;
 const retentionMs = 30 * 60_000;
 const lists = new Map<string, { expires: number; freshUntil: number; list: SiteContentList }>();
@@ -21,7 +22,7 @@ export function wordPressReadsGeneration() { return generation; }
 
 export function wordPressReadScope(viewerId: string | undefined, accountId: string) {
   const key = viewerId ? JSON.stringify([viewerId, accountId]) : null;
-  if (scope !== key) { clearWordPressReads({ preserveSeoSummaries: scope === null && key !== null }); scope = key; }
+  if (scope !== key) { clearWordPressReads({ preserveSeoSummaries: scope === null && key !== null, preserveListSummaries: scope === null && key !== null }); scope = key; }
   return key;
 }
 
@@ -59,6 +60,14 @@ export function rememberWordPressList(key: string, list: SiteContentList) {
   lists.delete(key);
   if (lists.size >= 8) lists.delete(lists.keys().next().value!);
   lists.set(key, { expires: Date.now() + retentionMs, freshUntil: Date.now() + lifetimeMs, list });
+  rememberWordPressListSummary(key, list, scope);
+}
+
+/** Storage is consulted only after hydration, never from an initial render. */
+export function hydrateWordPressList(key: string) {
+  if (recentWordPressList(key)) return;
+  const retained = retainedWordPressListSummary(key, scope);
+  if (retained) lists.set(key, { ...retained, freshUntil: 0 });
 }
 
 export function freshWordPressList(key: string) {
@@ -96,7 +105,7 @@ export function recentWordPressTheme(page: SiteWordPressDocument, path: string, 
   return null;
 }
 
-export function clearWordPressReads({ preserveSeoSummaries = false } = {}) {
+export function clearWordPressReads({ preserveSeoSummaries = false, preserveListSummaries = false } = {}) {
   generation++;
   lists.clear();
   documents.clear();
@@ -104,6 +113,7 @@ export function clearWordPressReads({ preserveSeoSummaries = false } = {}) {
   audits.clear();
   themes.clear();
   clearWordPressSeoScores({ persistent: !preserveSeoSummaries });
+  if (!preserveListSummaries) clearWordPressListSummaries();
 }
 
 export async function requestWordPressJson<T>(path: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, prefetch = false) {

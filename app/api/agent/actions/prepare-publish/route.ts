@@ -39,7 +39,7 @@ import { generatedPickerItemToAgentMedia, IMAGE_BANK_DIVERSIFICATION_RATE, isRec
 import { prepareInrAgentExistingPublicationImages, prepareInrAgentSelectedMediaAnalysis } from "@/lib/inrAgentPublicationMediaAnalysis";
 import { InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia } from "@/lib/inrAgentMediaUnderstandingError";
 import { generateBoosterPosts, prepareInrAgentEditorialIdea } from "@/lib/inrAgentPublicationEditorialService";
-import { canUseInrAgentPublicationSettings, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
+import { canUseInrAgentPublicationSettings, resolveInrAgentEditorialQuotaPublicationsPerDay, type InrAgentEditorialQuotaClient, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentPublishUsesRestrictedOptions, readInrAgentAdminPublishOptIn, type InrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
 import { isInrAgentAdminAutomaticPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
 import { INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
@@ -316,6 +316,9 @@ export async function POST(request: Request) {
       ? await reserveInrAgentEditorialCredits({
           supabase, userId: quotaAccountId, credits: actionCredits,
           horizonDays: automation.planningHorizonDays, idempotencyKey: editorialTarget.id,
+          resolveAuthorizedPublicationsPerDay: () => resolveInrAgentEditorialQuotaPublicationsPerDay(
+            supabaseAdmin as unknown as InrAgentEditorialQuotaClient, { accountId: quotaAccountId, actorAuthUserId: authUserId, isCron },
+          ),
         })
       : await reserveAiCredits({ supabase, userId: quotaAccountId, action: "booster", credits: actionCredits });
     if (quota.errorResponse) {

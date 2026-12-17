@@ -28,7 +28,7 @@ for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/S
   'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',
   'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressSeoScores.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressSeoQuality.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
+  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressListSummaries.ts','app/dashboard/sites/wordPressSeoScores.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressSeoQuality.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
   'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/siteReadDeadline.ts','app/dashboard/sites/sitePreview.ts','lib/sites/seoPageQuality.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','lib/textSegmentation.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
@@ -64,7 +64,7 @@ let mountId=0;window.reopenSite=()=>{mountId++;window.setQuota(window.initialQuo
 window.setQuota=(aiEdits,viewerId=${JSON.stringify(ACCOUNT)})=>root.render(React.createElement(load('WordPressConnectionPanel').default,{key:mountId,viewerId,accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
 if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false) {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount) {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -100,7 +100,9 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
     assert.ok(payload,req.method()+' '+url.pathname);
     return route.fulfill({status:payload.ok?200:payload.code==='SITE_AI_EDITS_EXHAUSTED'?429:409,contentType:'application/json',body:JSON.stringify(payload)});
   });
-  await page.goto('https://app.example/'); await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
+  await page.goto('https://app.example/');
+  await beforeMount?.(page);
+  await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
   return {page,requests,errors};
 }
 

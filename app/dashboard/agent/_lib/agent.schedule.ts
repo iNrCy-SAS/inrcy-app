@@ -10,7 +10,7 @@ import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload"
 import { isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import {
   inrAgentMonthlyDateCount,
-  inrAgentMonthlyScheduleTimeForDate,
+  inrAgentMonthlyScheduleTimesForDate,
   normalizeInrAgentMonthDays,
   normalizeInrAgentMonthScheduleSlots,
 } from "@/lib/inrAgentMonthSchedule";
@@ -1427,6 +1427,7 @@ export function computeNextOccurrence(config: AutomationConfig, timezone = "Euro
       : monthDays,
     config.frequency,
     config.time,
+    config.publicationsPerDay,
   );
   const normalizedSlots = normalizeConfigScheduleSlots(config);
   const localNow = publicationScheduleParts(now, timezone);
@@ -1434,14 +1435,14 @@ export function computeNextOccurrence(config: AutomationConfig, timezone = "Euro
   for (let offset = 0; offset <= 120; offset += 1) {
     const date = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + offset, 12));
     const localDate = date.toISOString().slice(0, 10);
-    const monthlyTime = monthlyDateCount > 0
-      ? inrAgentMonthlyScheduleTimeForDate(
+    const monthlyTimes = monthlyDateCount > 0
+      ? inrAgentMonthlyScheduleTimesForDate(
           { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() },
           monthlyScheduleSlots,
         )
-      : null;
+      : [];
     const daySlots = monthlyDateCount > 0
-      ? monthlyTime ? [{ day: config.day, time: monthlyTime }] : []
+      ? monthlyTimes.map(time => ({ day: config.day, time }))
       : normalizedSlots;
     const candidates = daySlots
       .map((slot) => {

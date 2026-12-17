@@ -1,4 +1,5 @@
 import { canonicalSiteWebChannel, normalizeSiteWebChannelMap } from "@/lib/siteWebChannel";
+import { normalizeInrAgentPublicationsPerDay, normalizeInrAgentDailyTimes } from "@/lib/inrAgentDailySchedule";
 import { parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import { INR_AGENT_MEDIA_REFERENCES_KEY, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
 import {
@@ -302,7 +303,7 @@ export function dayOffsetLabel(day: string, offset: number) {
 
 export function normalizeConfigScheduleSlots(
   config: Pick<AutomationConfig, "day" | "time"> &
-    Partial<Pick<AutomationConfig, "frequency" | "scheduleSlots">>,
+    Partial<Pick<AutomationConfig, "frequency" | "scheduleSlots" | "publicationsPerDay">>,
 ) {
   const frequency = settingsOptions.publish.frequency.find((option) =>
     option.value === config.frequency || option.label === config.frequency)?.value ?? "weekly";
@@ -312,26 +313,28 @@ export function normalizeConfigScheduleSlots(
   };
   const defaultDays = getInrAgentDefaultScheduleDays(frequency, frequency === "daily" ? 1 : dayToApi[first.day] ?? dayToApi[config.day] ?? 1);
   const chosen = new Set<string>();
-  return defaultDays.map((dayOfWeek, index) => {
+  const configuredDays = Array.from(new Set(config.scheduleSlots?.map(slot => slot.day) ?? []));
+  return defaultDays.flatMap((dayOfWeek, index) => {
     const fallbackDay = apiToDay[dayOfWeek];
     const configured = frequency === "daily"
       ? config.scheduleSlots?.find((candidate) => candidate.day === fallbackDay)
-      : config.scheduleSlots?.[index];
+      : config.scheduleSlots?.find(candidate => candidate.day === configuredDays[index]);
     let day = configured && weekDays.includes(configured.day) && !chosen.has(configured.day)
       ? configured.day
       : fallbackDay;
     if (chosen.has(day)) day = weekDays.find((candidate) => !chosen.has(candidate)) || day;
     chosen.add(day);
     const time = configured?.time || (index === 0 ? first.time : config.time);
-    return {
-      day,
-      time: hourOptions.includes(time) ? time : config.time,
-    };
+    return normalizeInrAgentDailyTimes(
+      config.scheduleSlots?.filter(candidate => candidate.day === day).map(candidate => candidate.time),
+      hourOptions.includes(time) ? time : config.time,
+      normalizeInrAgentPublicationsPerDay(config.publicationsPerDay),
+    ).map(time => ({ day, time }));
   });
 }
 
 export function normalizeConfigMonthScheduleSlots(
-  config: Pick<AutomationConfig, "frequency" | "time" | "monthDays" | "monthlyScheduleSlots">,
+  config: Pick<AutomationConfig, "frequency" | "time" | "monthDays" | "monthlyScheduleSlots" | "publicationsPerDay">,
 ) {
   return normalizeInrAgentMonthScheduleSlots(
     config.monthlyScheduleSlots?.length
@@ -339,6 +342,7 @@ export function normalizeConfigMonthScheduleSlots(
       : config.monthDays,
     config.frequency,
     config.time,
+    config.publicationsPerDay,
   );
 }
 
@@ -347,6 +351,7 @@ export function scheduleSlotsFromMetadata(
   fallbackDay: string,
   fallbackTime: string,
   frequency: string,
+  publicationsPerDay: 1 | 2 | 3 = 1,
 ) {
   const rawSlots = Array.isArray(metadata?.scheduleSlots)
     ? metadata?.scheduleSlots
@@ -373,6 +378,7 @@ export function scheduleSlotsFromMetadata(
     day: slots[0]?.day || fallbackDay,
     time: slots[0]?.time || fallbackTime,
     frequency,
+    publicationsPerDay,
     scheduleSlots:
       slots.length > 0
         ? slots
@@ -417,6 +423,7 @@ export function settingsToConfigs(
         ...defaults,
         enabled: source.enabled,
         frequency,
+        publicationsPerDay: automation.key === "publish" ? normalizeInrAgentPublicationsPerDay(source.publicationsPerDay ?? source.metadata?.publicationsPerDay) : 1,
         day: apiToDay[source.dayOfWeek] ?? defaults.day,
         time: source.time || defaults.time,
         scheduleSlots: scheduleSlotsFromMetadata(
@@ -424,6 +431,7 @@ export function settingsToConfigs(
           apiToDay[source.dayOfWeek] ?? defaults.day,
           source.time || defaults.time,
           frequency,
+          automation.key === "publish" ? normalizeInrAgentPublicationsPerDay(source.publicationsPerDay ?? source.metadata?.publicationsPerDay) : 1,
         ),
         monthDays: normalizeInrAgentMonthDays(
           source.metadata?.monthDays,
@@ -433,6 +441,7 @@ export function settingsToConfigs(
           source.metadata?.monthlyScheduleSlots ?? source.metadata?.monthDays,
           frequency,
           source.time || defaults.time,
+          automation.key === "publish" ? normalizeInrAgentPublicationsPerDay(source.publicationsPerDay ?? source.metadata?.publicationsPerDay) : 1,
         ),
         channels: orderChannels(
           source.allowedChannels
@@ -503,6 +512,7 @@ export function configToAutomationSettings(
     preferredMediaSource: config.preferredMediaSource,
     ...(key === "publish"
       ? {
+          publicationsPerDay: normalizeInrAgentPublicationsPerDay(config.publicationsPerDay),
           publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
             config.publicationMediaTypes,
           ),
@@ -534,7 +544,7 @@ export function configToAutomationSettings(
       ? (() => {
           const monthlySlots = normalizeConfigMonthScheduleSlots(config);
           return {
-            monthDays: monthlySlots.map((slot) => slot.day),
+            monthDays: Array.from(new Set(monthlySlots.map((slot) => slot.day))),
             monthlyScheduleSlots: monthlySlots,
           };
         })()
@@ -543,6 +553,7 @@ export function configToAutomationSettings(
 
   return {
     ...existing,
+    ...(key === "publish" ? { publicationsPerDay: normalizeInrAgentPublicationsPerDay(config.publicationsPerDay) } : {}),
     ...(key === "publish" && config.publicationMediaMix ? {publicationMediaMix: config.publicationMediaMix} : {}),
     enabled: config.enabled,
     frequency,

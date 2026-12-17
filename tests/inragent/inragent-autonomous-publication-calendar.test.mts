@@ -308,14 +308,16 @@ test("les fréquences du planning partagent le même contrat entre le formulaire
   const config = read("app/dashboard/agent/_lib/agent.config.ts");
   const settingsRoute = read("app/api/agent/settings/route.ts");
   const cron = read("app/api/cron/inr-agent/route.ts");
+  const dailySchedule = read("lib/inrAgentDailySchedule.ts");
   const migration = read(
     "supabase/migrations/20261122011110_inr_agent_publication_plan_options.sql"
   );
 
   for (const route of [settingsRoute, cron]) {
     assert.match(route, /INR_AGENT_FREQUENCIES\.includes\(text\)/);
-    assert.match(route, /getInrAgentDefaultScheduleDays\(frequency, dayOfWeek\)/);
+    assert.match(route, /return normalizeInrAgentWeeklyScheduleSlots\(/);
   }
+  assert.match(dailySchedule, /getInrAgentDefaultScheduleDays\(frequency, dayOfWeek\)/);
   for (const frequency of [
     "twice_weekly",
     "three_times_weekly",

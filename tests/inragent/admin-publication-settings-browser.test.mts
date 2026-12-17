@@ -66,24 +66,29 @@ const controls = compile(`export default function Controls(){
   const [agentSettings,setAgentSettings]=React.useState(()=>structuredClone(saved));
   const [configs,setConfigs]=React.useState(()=>settingsToConfigs(saved));
   const [saveState,setSaveState]=React.useState('idle');
+  const [dailyOptionAccess,setDailyOptionAccess]=React.useState(null);
   const pendingPlanConfigsRef=React.useRef(null),settingsAutomation={key:automationKey},settingsConfig=configs[automationKey];
   const settingsSavePendingRef=React.useRef(false),settingsRevisionRef=React.useRef(0);
   const getActiveBrowserUserId=()=>"settings-fixture",hasCachedSettings=window.adminSettings.hasCachedSettings;
   const [loadState,setLoadState]=React.useState(window.adminSettings.loadState);
   const retrySettings=()=>setLoadState("loading");
   const [open,setSettingsKey]=React.useState(!window.adminSettings.workspace);
+  const settingsKey=open?automationKey:null;
   const [settingsPlanImpact,setSettingsPlanImpact]=React.useState(null);
   const i18nT=translate,runtimeT=i18nT,agentConnectedChannels=null;
   const AgentSchedulePopover=require('app/dashboard/agent/_components/AgentSchedulePopover.tsx').default;
   const AgentPremiumFrequencySelect=require('app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx').default;
+  const AgentDailyOption=require("app/dashboard/agent/_components/AgentDailyOption.tsx").default;
+  const publicationIdeasOpen=false;
   const {CalendarMetaIcon,ShieldLineIcon,SparkSettingsIcon,TextMetaIcon,ImageMetaIcon,SendPlaneIcon}=require('app/dashboard/agent/_components/AgentVisuals.tsx');
   const setNotice=noOp,setTableMissing=noOp,writeCachedAgentViewSnapshot=noOp,refreshActions=async()=>{},showNotice=noOp;
   const { useDashboardSubscriptionEdition } = require("app/dashboard/_components/DashboardEditionProvider.tsx");
   const { getInrAgentPublicationOptionAccess, isInrAgentHighPublicationFrequency } = require("lib/inrAgentAdminPublishPolicy.ts");
   const { apiToDay }=require("app/dashboard/agent/_lib/agent.config.ts");
   const { publicationScheduleParts }=require("lib/publicationScheduleTime.ts");
+  const { effectiveInrAgentMonthDays }=require("lib/inrAgentMonthSchedule.ts");
   const serverPublicationOptionAccess=window.adminSettings.serverPublicationOptionAccess;
-  ${["settingsMonthlyDateCount", "subscriptionEdition", "publicationOptionAccess", "settingsPublishDaily", "settingsPublishWithoutApproval", "settingsMonthDays"].map(declaration).join("\n")}
+  ${["settingsMonthlyDateCount", "subscriptionEdition", "publicationOptionAccess", "settingsMaxPublicationsPerDay", "settingsPublishDaily", "settingsPublishWithoutApproval", "settingsMonthDays"].map(declaration).join("\n")}
   ${functions}
   ${rescheduleFromCalendar.getText(agent)}
   React.useLayoutEffect(()=>{window.adminSettings.configs=configs;window.adminSettings.save=()=>persistSettings();window.adminSettings.saveState=saveState});
@@ -105,7 +110,7 @@ const controls = compile(`export default function Controls(){
     const publish=automations.find(item=>item.key==="publish");
     const settingsAvailableThemes=publish.availableThemes,settingsAvailableChannels=publish.availableChannels,settingsDisplayedChannels=publish.availableChannels;
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
-    const publicationIdeasOpen=false,setPublicationIdeasDraft=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
+    const setPublicationIdeasDraft=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
     const setPublicationIdeasOpen=value=>{if(value)window.adminSettings.actions.push("ideas")};
     const selectedAvailableChannels=publish.availableChannels,prepareActionState="idle",manualCredits={availability:null};
     const testAutomationNow=key=>window.adminSettings.actions.push("prepare:"+key);
@@ -146,7 +151,7 @@ function addSource(base: string): string {
   const local = relative(repo, file);
   assert.ok(!isAbsolute(local) && local !== ".." && !local.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`));
   const id = local.replaceAll("\\", "/"); if (sources[id]) return id;
-  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals|WorkspaceHeader)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
+  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(DailyOption|PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals|WorkspaceHeader)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
   sources[id] = id.endsWith(".css") ? `module.exports={__esModule:true,default:${JSON.stringify(scopedStylesheet(id))}};` : compile(readFileSync(file, "utf8")); links[id] = {};
   for (const match of sources[id].matchAll(/require\("([^"]+)"\)/g)) {
     const name = match[1]; if (mocks.has(name)) continue;
@@ -164,19 +169,19 @@ const defaultsId = addSource(resolve(repo, "lib/inrAgentSettings.ts"));
 const providerId = addSource(resolve(repo, "app/dashboard/_components/DashboardViewerAccessProvider.tsx"));
 const editionProviderId = addSource(resolve(repo, "app/dashboard/_components/DashboardEditionProvider.tsx"));
 addSource(resolve(repo, "lib/inrAgentAdminPublishPolicy.ts"));
-for (const name of ["AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentPublicationMediaMix", "AgentVisuals", "AgentWorkspaceHeader"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
+for (const name of ["AgentDailyOption", "AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentPublicationMediaMix", "AgentVisuals", "AgentWorkspaceHeader"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
 addSource(resolve(repo, "app/dashboard/agent/_lib/agent.utils.ts"));
 for (const [name, file] of [["react", "react.development.js"], ["react/jsx-runtime", "react-jsx-runtime.development.js"], ["react-dom", "react-dom.development.js"], ["react-dom/client", "react-dom-client.development.js"], ["scheduler", "scheduler.development.js"]]) {
   const pkg = name === "react/jsx-runtime" ? "react" : name === "react-dom/client" ? "react-dom" : name;
   sources[name] = readFileSync(join(dirname(require.resolve(`${pkg}/package.json`)), "cjs", file), "utf8");
 }
 sources["intl-messageformat"] = compile(readFileSync(join(dirname(require.resolve("intl-messageformat")), "intl-messageformat.iife.js"), "utf8"));
-const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"] as const;
+const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "tr-TR", "zh-CN"] as const;
 const catalog = (locale: string) => JSON.parse(read(`messages/${locale}/agent.json`)) as Record<string, string>;
 const t = (locale: string, key: string) => String(new IntlMessageFormat(catalog(locale)[key], locale).format());
-type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; publicationMediaMix?: InrAgentPublicationMediaMix; metadata: Record<string, unknown> }> };
+type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; publicationsPerDay?: 1 | 2 | 3; validationMode: string; time: string; publicationMediaMix?: InrAgentPublicationMediaMix; metadata: Record<string, unknown> }> };
 type Snapshot = { writes: Array<{ settings: SavedSettings; confirmPublicationSettings?: boolean; editorialPlanApplyMode?: "next_cycle" | "now" }>; saved: SavedSettings; saveState: string };
-async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as Omit<InrAgentPublicationMediaMix, "librarySingle" | "libraryVideo"> | null,
+async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean; maxPublicationsPerDay?: 1 | 2 | 3 } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as Omit<InrAgentPublicationMediaMix, "librarySingle" | "libraryVideo"> | null,
   workspace = false, loadState = "ready", hasCachedSettings = false, cycle = null as "active" | "first" | "cannot-defer" | null,
 } = {}) {
   const errors: string[] = [], network: string[] = [];
@@ -212,7 +217,7 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     }
     const React=load('react'),provider=load(${JSON.stringify(providerId)}),useDashboardViewerAccess=provider.useDashboardViewerAccess;
     const {settingsToConfigs,configsToSettings,normalizeConfigScheduleSlots,normalizeConfigMonthScheduleSlots,dayOffsetLabel,normalizeConfigsForConnectedChannels}=load(${JSON.stringify(settingsId)});
-    const {settingsOptions,hourOptions,weekDays}=load(${JSON.stringify(configId)}),{agentFrequencyLabel,agentValidationLabel,agentWeekdayLabel}=load(${JSON.stringify(i18nId)});
+    const {settingsOptions,hourOptions,weekDays}=load(${JSON.stringify(configId)}),{agentFrequencyLabel,agentPublicationFrequencyLabel,agentValidationLabel,agentWeekdayLabel}=load(${JSON.stringify(i18nId)});
     const {inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots}=load(${JSON.stringify(scheduleId)}),{INR_AGENT_DEFAULT_SETTINGS,sanitizeInrAgentSettings}=load(${JSON.stringify(defaultsId)});
     let saved=structuredClone(INR_AGENT_DEFAULT_SETTINGS);saved.globalEnabled=${JSON.stringify(enabled)};saved.enabled=${JSON.stringify(enabled)};saved.automations.publish.enabled=${JSON.stringify(enabled)};
     saved.automations.publish.publicationMediaTypes={...saved.automations.publish.publicationMediaTypes,video:${JSON.stringify(videoEnabled)}};
@@ -225,6 +230,17 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     const translate=(name,values={})=>{if(!Object.hasOwn(messages,name))throw Error('Missing agent translation '+name);if(!formats.has(name))formats.set(name,new(load('intl-messageformat').IntlMessageFormat)(messages[name],locale));return formats.get(name).format(values)};
     const translateMedia=(name,values={})=>{const id="media."+name;if(!formats.has(id))formats.set(id,new(load('intl-messageformat').IntlMessageFormat)(mediaMessages[name],locale));return formats.get(id).format(values)};
     const styles=${JSON.stringify(agentStyles)},fetch=async(url,options)=>{
+      if(url==="/api/billing/inr-agent-daily-option"){
+        if(options.headers["X-Inrcy-Expected-Account-Id"]!=="account-admin")throw Error("Wrong billing account");
+        const body=options.method==="POST"?JSON.parse(options.body):null;
+        window.adminSettings.billingRequests.push({method:options.method,body});
+        if(window.adminSettings.billingHold)await new Promise(resolve=>{window.adminSettings.releaseBilling=resolve});
+        if(window.adminSettings.billingNetworkFailure)throw new TypeError("PRIVATE NETWORK FAILURE");
+        if(window.adminSettings.billingFailure)return Response.json({ok:false,code:"PRIVATE_BILLING_ERROR"},{status:409});
+        if(body?.action==="quote")return Response.json({ok:true,accountId:"account-admin",quoteId:"daily_quote_"+window.adminSettings.billingRequests.length,enabled:body.enabled,amountDueCents:body.enabled?360:0,monthlyAmountExTaxCents:1000,currency:"eur",taxBehavior:"exclusive",renewalAt:"2030-02-01T10:00:00Z",paidUntil:"2030-02-01T10:00:00Z",expiresAt:new Date(Date.now()+900000).toISOString(),...window.adminSettings.billingQuoteOverrides});
+        if(body?.action==="confirm")window.adminSettings.billingState=window.adminSettings.billingConfirmState??{...window.adminSettings.billingState,status:"payment_pending",pendingQuoteId:body.quoteId,paymentUrl:"https://invoice.stripe.com/i/test_invoice"};
+        return Response.json(window.adminSettings.billingState);
+      }
       if (window.completeSettingsModal && url.startsWith("/api/media-library/items?")) return Response.json({ok:true,items:[]});
       if(url!=='/api/agent/settings'||options.method!=='POST')throw Error('No publication/provider request is allowed');
       const body=JSON.parse(options.body);writes.push(body);
@@ -240,13 +256,13 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
       }
       saved=sanitizeInrAgentSettings(structuredClone(body.settings));return Response.json({settings:structuredClone(saved)});
     };
-    window.adminSettings={...${JSON.stringify({ workspace, loadState, hasCachedSettings })},actions:[],serverPublicationOptionAccess:${JSON.stringify(serverAccess)},snapshot:()=>structuredClone({writes,saved,saveState:window.adminSettings.saveState}),switchBrowserAccount(id){browserAccount=id;window.dispatchEvent(new Event(load('lib/multicompte/constants.ts').ACTIVE_INRCY_ACCOUNT_EVENT))},remount(){key++;render()}};
-    const module={exports:{}};new Function('require','module','exports','React','useDashboardViewerAccess','settingsToConfigs','configsToSettings','normalizeConfigScheduleSlots','normalizeConfigMonthScheduleSlots','dayOffsetLabel','normalizeConfigsForConnectedChannels','settingsOptions','hourOptions','weekDays','agentFrequencyLabel','agentValidationLabel','agentWeekdayLabel','inrAgentMonthlyDateCount','normalizeInrAgentMonthDays','normalizeInrAgentMonthScheduleSlots','sanitizeInrAgentSettings','translate','styles','noOp','fetch','automationKey','getSaved',${JSON.stringify(controls.replaceAll("structuredClone(saved)", "structuredClone(getSaved())").replaceAll("settingsToConfigs(saved)", "settingsToConfigs(getSaved())"))})(load,module,module.exports,React,useDashboardViewerAccess,settingsToConfigs,configsToSettings,normalizeConfigScheduleSlots,normalizeConfigMonthScheduleSlots,dayOffsetLabel,normalizeConfigsForConnectedChannels,settingsOptions,hourOptions,weekDays,agentFrequencyLabel,agentValidationLabel,agentWeekdayLabel,inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots,sanitizeInrAgentSettings,translate,styles,noOp,fetch,automationKey,()=>saved);
+    window.adminSettings={...${JSON.stringify({ workspace, loadState, hasCachedSettings })},billingRequests:[],billingState:{ok:true,accountId:"account-admin",eligible:true,canManage:true,active:false,hasSubscriptionItem:false,willRenew:false,canStop:false,maxPublicationsPerDay:2,status:"inactive",monthlyAmountExTaxCents:1000,currency:"eur",taxBehavior:"exclusive",paidUntil:null,renewalAt:null,pendingQuoteId:null,paymentUrl:null,billingUnavailable:false},actions:[],serverPublicationOptionAccess:${JSON.stringify(serverAccess)},snapshot:()=>structuredClone({writes,saved,saveState:window.adminSettings.saveState}),switchBrowserAccount(id){browserAccount=id;window.dispatchEvent(new Event(load('lib/multicompte/constants.ts').ACTIVE_INRCY_ACCOUNT_EVENT))},remount(){key++;render()}};
+    const module={exports:{}};new Function('require','module','exports','React','useDashboardViewerAccess','settingsToConfigs','configsToSettings','normalizeConfigScheduleSlots','normalizeConfigMonthScheduleSlots','dayOffsetLabel','normalizeConfigsForConnectedChannels','settingsOptions','hourOptions','weekDays','agentFrequencyLabel','agentPublicationFrequencyLabel','agentValidationLabel','agentWeekdayLabel','inrAgentMonthlyDateCount','normalizeInrAgentMonthDays','normalizeInrAgentMonthScheduleSlots','sanitizeInrAgentSettings','translate','styles','noOp','fetch','automationKey','getSaved',${JSON.stringify(controls.replaceAll("structuredClone(saved)", "structuredClone(getSaved())").replaceAll("settingsToConfigs(saved)", "settingsToConfigs(getSaved())"))})(load,module,module.exports,React,useDashboardViewerAccess,settingsToConfigs,configsToSettings,normalizeConfigScheduleSlots,normalizeConfigMonthScheduleSlots,dayOffsetLabel,normalizeConfigsForConnectedChannels,settingsOptions,hourOptions,weekDays,agentFrequencyLabel,agentPublicationFrequencyLabel,agentValidationLabel,agentWeekdayLabel,inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots,sanitizeInrAgentSettings,translate,styles,noOp,fetch,automationKey,()=>saved);
     const root=load('react-dom/client').createRoot(document.getElementById('root'));
     function render(){root.render(React.createElement(load(${JSON.stringify(editionProviderId)}).default,{edition:'premium',subscriptionEdition:${JSON.stringify(edition)}},React.createElement(provider.default,{viewerIsAdmin:${JSON.stringify(admin)},viewerMetaPilotEnabled:true,actorUserId:'actor-admin',activeAccountId:'account-admin'},React.createElement(module.exports.default,{key}))))}render();
   ` });
   page.setDefaultTimeout(5_000);
-  const fieldName = { name: new RegExp(`^${t(locale, "frequence_bafbfba7")}`) };
+  const fieldName = { name: new RegExp(`^${t(locale, automationKey === "publish" ? "agent_publish_days" : "frequence_bafbfba7")}`) };
   const initialControl = workspace ? page.locator("[data-agent-workspace-header]") : page.getByRole("combobox", fieldName).or(page.getByRole("button", fieldName));
   await initialControl.waitFor().catch(error => { throw errors.length ? new Error(errors.join(", ")) : error; });
   assert.deepEqual(errors, []); return { errors, network };
@@ -262,6 +278,352 @@ const personReferences = (count: number, animationProviderConsent: string | null
 });
 const savedReferences = (value: Snapshot) => value.saved.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
 const submittedReferences = (value: Snapshot) => value.writes.at(-1)!.settings.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
+const dailyControl = (page: Page) => page.getByRole("combobox", { name: "Publications par jour", exact: true }).or(page.getByRole("button", { name: /^Publications par jour/ }));
+async function chooseDailyCount(page: Page, count: number) {
+  const control = dailyControl(page);
+  if (await control.evaluate(element => element.tagName === "SELECT")) await control.selectOption(String(count));
+  else { await control.click(); await page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("option", { name: String(count), exact: true }).click(); }
+}
+async function expectDailyCount(page: Page, count: number) {
+  const control = dailyControl(page);
+  if (await control.evaluate(element => element.tagName === "SELECT")) await expect(control).toHaveValue(String(count));
+  else await expect(control).toHaveAccessibleName(`Publications par jour ${count}`);
+}
+
+for (const engine of [chromium, webkit]) {
+  for (const [count, width, frequency, expectedDays, monthly, mode] of [
+    [2, 1440, "3 fois par semaine", 3, false, "next_cycle"],
+    [3, 375, "2 fois par mois", 2, true, "now"],
+  ] as const) test(`${engine.name()} saves ${count} distinct times per publishing day and keeps the cycle choice at ${width}px`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, enabled: true, cycle: "active", serverAccess: count === 3 ? { highFrequency: true, automaticPublish: true, maxPublicationsPerDay: 3 } : null });
+      const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+      const daily = dailyControl(page);
+      const days = dialog.getByRole("combobox", { name: "Jours de publication", exact: true });
+      const horizon = dialog.getByRole("combobox", { name: /Contenus préparés à l’avance/ });
+      const originalHorizon = await horizon.inputValue();
+      if (width > 760) {
+        const boxes = await Promise.all([daily, days, horizon].map(field => field.boundingBox()));
+        assert.ok(boxes.every(box => box && Math.abs(box.y - boxes[0]!.y) <= 1), "all three planning controls share one desktop row");
+      }
+      await chooseDailyCount(page, count);
+      await days.selectOption(frequency);
+      await expect(horizon).toHaveValue(originalHorizon);
+      const planning = dialog.getByRole("button", { name: "Planning", exact: true });
+      await planning.click();
+      const popover = page.getByRole("dialog", { name: "Planning", exact: true });
+      const dayLabel = monthly ? "Date" : "Jour";
+      assert.equal(await popover.getByRole("combobox", { name: new RegExp(`^${dayLabel} `) }).count(), expectedDays);
+      assert.equal(await popover.getByRole("combobox", { name: /^Horaire / }).count(), expectedDays * count);
+      const dayOne = popover.getByRole("combobox", { name: `${dayLabel} 1`, exact: true });
+      await dayOne.selectOption(monthly ? "12" : "Dimanche");
+      for (const [index, time] of (count === 2 ? ["07:00", "19:00"] : ["07:00", "12:00", "19:00"]).entries()) {
+        await popover.getByRole("combobox", { name: `Horaire ${index + 1}`, exact: true }).selectOption(time);
+      }
+      await expect(popover.getByRole("combobox", { name: "Horaire 2", exact: true }).getByRole("option", { name: "07:00", exact: true })).toHaveJSProperty("disabled", true);
+      assert.ok(await popover.evaluate(element => element.scrollWidth <= element.clientWidth + 1), "multiple times fit without horizontal scrolling");
+      await popover.getByRole("combobox", { name: "Horaire 1", exact: true }).press("Escape");
+      const save = dialog.getByRole("button", { name: "Enregistrer les réglages", exact: true });
+      await save.click();
+      const impact = page.getByRole("dialog", { name: t("fr-FR", "choisir_quand_appliquer_les_nouveaux_reglages_7448000b") });
+      await expect(impact).toBeVisible();
+      await impact.getByRole("button", { name: "Annuler", exact: true }).click();
+      await expectDailyCount(page, count);
+      await save.click();
+      await impact.getByRole("button", { name: t("fr-FR", mode === "now" ? "appliquer_maintenant_e43ceda4" : "appliquer_au_prochain_cycle_4bf28644") }).click();
+      await expect(dialog).toHaveCount(0);
+      const state = await snapshot(page), publish = state.saved.automations.publish;
+      assert.equal(publish.publicationsPerDay, count);
+      assert.equal(publish.metadata.publicationsPerDay, count);
+      assert.equal(publish.frequency, monthly ? "biweekly" : "three_times_weekly");
+      const slots = publish.metadata[monthly ? "monthlyScheduleSlots" : "scheduleSlots"] as Array<{ day?: number; dayOfWeek?: number; time: string }>;
+      assert.equal(slots.length, expectedDays * count);
+      const groups = new Map<number, string[]>();
+      for (const slot of slots) { const day = (monthly ? slot.day : slot.dayOfWeek)!; groups.set(day, [...(groups.get(day) ?? []), slot.time]); }
+      assert.equal(groups.size, expectedDays);
+      for (const times of groups.values()) assert.equal(new Set(times).size, count);
+      assert.deepEqual(groups.get(monthly ? 12 : 0), count === 2 ? ["07:00", "19:00"] : ["07:00", "12:00", "19:00"]);
+      if (!monthly) {
+        const moved = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-01-12T17:00:00Z','2030-01-13T18:00:00Z')") as { scheduleSlots: { day: string; time: string }[] };
+        assert.deepEqual(moved.scheduleSlots.filter(slot=>slot.day==="Samedi").map(slot=>slot.time),["07:00","18:00"],"calendar moves the publishing-day group and only edits the selected second time");
+        assert.equal(moved.scheduleSlots.some(slot=>slot.day==="Dimanche"),false);
+      } else {
+        const moved = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-01-13T14:00:00Z','2030-01-12T11:00:00Z')") as { monthlyScheduleSlots: { day: number; time: string }[]; monthDays: number[] };
+        assert.deepEqual(moved.monthlyScheduleSlots.filter(slot=>slot.day===13).map(slot=>slot.time),["07:00","15:00","19:00"],"calendar keeps all three monthly hours and only edits the selected second time");
+        assert.deepEqual(moved.monthDays,[13,20]);
+      }
+      assert.equal(state.writes.at(-1)!.editorialPlanApplyMode, mode);
+      assert.deepEqual(state.writes.at(-1)!.settings, state.writes.at(-2)!.settings, "cycle confirmation preserves the exact count and times");
+      await page.evaluate("window.adminSettings.remount()");
+      await expectDailyCount(page, count);
+      await expect(horizon).toHaveValue(originalHorizon);
+      await planning.click();
+      await expect(page.getByRole("dialog", { name: "Planning", exact: true }).getByRole("combobox", { name: "Horaire 1", exact: true })).toHaveValue("07:00");
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} shows Premium daily counts without allowing a Standard account to select them`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 760 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "standard", complete: true });
+      await page.getByRole("button", { name: /^Publications par jour/ }).click();
+      const options = page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("listbox");
+      await expect(options.getByRole("option", { name: "1", exact: true })).toBeEnabled();
+      for (const count of [2, 3]) {
+        const option = options.getByRole("option", { name: `${count} — ${count === 3 ? "Option" : "Premium"}`, exact: true });
+        await expect(option).toBeDisabled();
+        assert.equal(await option.locator("svg").count(), count === 3 ? 0 : 1, "the add-on is distinct from the included Premium benefit");
+      }
+      await options.press("End");
+      await expect(options.getByRole("option", { name: "1", exact: true })).toBeFocused();
+      assert.deepEqual((await snapshot(page)).writes, []);
+      assert.equal(await page.evaluate("window.adminSettings.configs.publish.publicationsPerDay"), 1);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} displays and saves three independent times on each of seven daily publishing days`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, serverAccess: { highFrequency: true, automaticPublish: true, maxPublicationsPerDay: 3 } });
+      const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+      await dialog.getByRole("combobox", { name: "Publications par jour", exact: true }).selectOption("3");
+      await dialog.getByRole("combobox", { name: "Jours de publication", exact: true }).selectOption("Publier tous les jours");
+      await dialog.getByRole("button", { name: "Planning", exact: true }).click();
+      const popover = page.getByRole("dialog", { name: "Planning", exact: true });
+      await expect(popover.getByRole("combobox", { name: /^Horaire / })).toHaveCount(21);
+      assert.equal(await popover.getByRole("combobox", { name: /^Jour / }).count(), 0, "daily weekdays remain fixed");
+      await popover.getByRole("combobox", { name: "Horaire 5", exact: true }).selectOption("14:30");
+      if (engine === chromium && process.env.INRCY_DAILY_SETTINGS_SCREENSHOT) await dialog.screenshot({ path: process.env.INRCY_DAILY_SETTINGS_SCREENSHOT });
+      await popover.getByRole("combobox", { name: "Horaire 5", exact: true }).press("Escape");
+      assert.equal(await page.evaluate("window.adminSettings.save()"), true);
+      const publish = (await snapshot(page)).saved.automations.publish;
+      const slots = publish.metadata.scheduleSlots as Array<{ dayOfWeek: number; time: string }>;
+      assert.equal(slots.length, 21);
+      for (let day = 0; day < 7; day++) assert.equal(new Set(slots.filter(slot => slot.dayOfWeek === day).map(slot => slot.time)).size, 3);
+      assert.ok(slots.some(slot => slot.dayOfWeek === 2 && slot.time === "14:30"), "editing Tuesday never changes another day's time");
+      const moved = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-01-08T14:00:00Z','2030-01-08T13:30:00Z')") as { scheduleSlots: { day: string; time: string }[] };
+      assert.deepEqual(moved.scheduleSlots.filter(slot=>slot.day==="Mardi").map(slot=>slot.time),["09:00","15:00","17:00"],"calendar identifies the exact second daily time, preserving the first and third");
+      const conflict = await page.evaluate("(()=>{try{window.adminSettings.moveCalendarSlot('2030-01-08T08:00:00Z','2030-01-08T13:30:00Z');return null;}catch(error){return error.message;}})()");
+      assert.equal(conflict,t("fr-FR","agent_publish_schedule_conflict"));
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} includes two daily posts in Premium while the third requires an explicit server add-on`, async () => {
+    const browser = await engine.launch();
+    try {
+      for (const serverAccess of [null, { highFrequency: true, automaticPublish: true }]) {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, serverAccess });
+        await dailyControl(page).click();
+        const options = page.getByRole("dialog", { name: "Publications par jour", exact: true });
+        await expect(options.getByRole("option", { name: "2", exact: true })).toBeEnabled();
+        await expect(options.getByRole("option", { name: "3 — Option", exact: true })).toBeDisabled();
+        assert.equal(await options.getByRole("option", { name: "3 — Option", exact: true }).locator("svg").count(), 0);
+        await options.getByRole("option", { name: "2", exact: true }).click();
+        await expectDailyCount(page, 2);
+        assert.deepEqual((await snapshot(page)).writes, [], "selecting the included allowance never starts a purchase or saves implicitly");
+        assert.equal(await page.evaluate("window.adminSettings.save()"), true);
+        assert.equal((await snapshot(page)).saved.automations.publish.publicationsPerDay, 2);
+        assert.deepEqual({ errors, network }, { errors: [], network: [] });
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} reviews payment separately, preserves the unsaved schedule and unlocks three only after a paid server response`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 760 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, cycle: "active" });
+      const settings = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+      await chooseDailyCount(page, 2);
+      await settings.getByRole("combobox", { name: "Jours de publication", exact: true }).selectOption("3 fois par semaine");
+      const draft = await page.evaluate("JSON.stringify(window.adminSettings.configs)");
+      await settings.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
+      await option.getByRole("button", { name: t("fr-FR", "daily_option_review"), exact: true }).click();
+      await expect(option.getByRole("heading", { name: t("fr-FR", "daily_option_review_title"), exact: true })).toBeVisible();
+      await expect(option).toContainText("HT / mois");
+      await expect(option).toContainText("3,60");
+      await expect(option).toContainText("2030");
+      if (engine === chromium && process.env.INRCY_DAILY_OPTION_SCREENSHOT) await option.screenshot({path:process.env.INRCY_DAILY_OPTION_SCREENSHOT});
+      await option.getByRole("button", { name: "Annuler", exact: true }).click();
+      assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.body?.action==='confirm').length"), 0);
+      await option.getByRole("button", { name: t("fr-FR", "daily_option_review"), exact: true }).click();
+      await page.evaluate("window.adminSettings.billingHold=true");
+      const confirm = option.getByRole("button", { name: t("fr-FR", "daily_option_confirm"), exact: true });
+      await confirm.click();
+      await expect(confirm).toBeDisabled();
+      await expect(option.getByRole("button", { name: "Fermer", exact: true })).toBeDisabled();
+      await expect.poll(()=>page.evaluate("typeof window.adminSettings.releaseBilling")).toBe("function");
+      await page.evaluate("window.adminSettings.billingHold=false;window.adminSettings.releaseBilling()");
+      await expect(option.getByRole("link", { name: t("fr-FR", "daily_option_pay"), exact: true })).toHaveAttribute("href", "https://invoice.stripe.com/i/test_invoice");
+      await page.evaluate("window.dispatchEvent(new Event('focus'))");
+      await option.getByRole("button", { name: "Fermer", exact: true }).click();
+      await expectDailyCount(page, 2);
+      assert.equal(await page.evaluate("JSON.stringify(window.adminSettings.configs)"), draft);
+      assert.deepEqual((await snapshot(page)).writes, []);
+      await settings.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await expect(option.getByRole("button", { name: t("fr-FR", "daily_option_check"), exact: true })).toBeVisible();
+      await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z',renewalAt:'2030-02-01T10:00:00Z',pendingQuoteId:null,paymentUrl:null})");
+      await option.getByRole("button", { name: t("fr-FR", "daily_option_check"), exact: true }).click();
+      await expect(option.getByText(t("fr-FR", "daily_option_active"), { exact: true })).toBeVisible();
+      await option.getByRole("button", { name: "Fermer", exact: true }).click();
+      await expectDailyCount(page, 2);
+      assert.equal(await page.evaluate("JSON.stringify(window.adminSettings.configs)"), draft, "payment never rewrites the settings draft");
+      await chooseDailyCount(page, 3);
+      assert.deepEqual((await snapshot(page)).writes, []);
+      await settings.getByRole("button", { name: "Enregistrer les réglages", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: t("fr-FR", "choisir_quand_appliquer_les_nouveaux_reglages_7448000b") })).toBeVisible();
+      assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.body?.action==='confirm').length"), 1);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} stopping the add-on preserves its paid term and does not change settings`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true });
+      await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z',renewalAt:'2030-02-01T10:00:00Z'});window.adminSettings.billingConfirmState={...window.adminSettings.billingState,status:'canceling',hasSubscriptionItem:false,willRenew:false,canStop:false,renewalAt:null}");
+      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
+      await option.getByRole("button", { name: t("fr-FR", "daily_option_stop"), exact: true }).click();
+      await expect(option.getByRole("heading", { name: t("fr-FR", "daily_option_stop_title"), exact: true })).toBeVisible();
+      await expect(option).toContainText(t("fr-FR", "daily_option_stop_consent"));
+      await expect(option).toContainText("2030");
+      await option.getByRole("button", { name: t("fr-FR", "daily_option_confirm_stop"), exact: true }).click();
+      await expect(option.getByText(t("fr-FR", "daily_option_canceling"), { exact: true })).toBeVisible();
+      await option.getByRole("button", { name: "Fermer", exact: true }).click();
+      await chooseDailyCount(page, 3);
+      assert.deepEqual((await snapshot(page)).writes, []);
+      await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'inactive',active:false,hasSubscriptionItem:false,willRenew:false,canStop:false,maxPublicationsPerDay:2,paidUntil:null,renewalAt:null})");
+      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      await expect(option.getByText(t("fr-FR", "daily_option_inactive"), { exact: true })).toBeVisible();
+      await option.getByRole("button", { name: "Fermer", exact: true }).click();
+      await expect(dailyControl(page)).toHaveAccessibleName("Publications par jour 3 — Option inactive");
+      assert.equal(await page.evaluate("window.adminSettings.configs.publish.publicationsPerDay"),3,"losing the option never replaces or saves the unsent draft");
+      await chooseDailyCount(page,2);
+      await expectDailyCount(page,2);
+      const calls = await page.evaluate("window.adminSettings.billingRequests") as Array<{ method: string; body: Record<string, unknown> | null }>;
+      assert.deepEqual(calls.map(call=>call.body?.action??"load"),["load","quote","confirm","load"]);
+      assert.equal(calls[1].body!.enabled,false);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
+  test(`${engine.name()} can remove a residual billed item without a paid right, including after a Standard downgrade`, async () => {
+    const browser = await engine.launch();
+    try {
+      for (const [edition,paidUntil] of [["premium",null],["standard","2020-01-01T10:00:00Z"]] as const) {
+        const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
+        const { errors, network } = await mount(page, { admin: false, edition, complete: true });
+        await page.evaluate(({edition,paidUntil})=>{
+          const fixture=(window as unknown as {adminSettings:{billingState:Record<string,unknown>;billingConfirmState?:Record<string,unknown>;billingQuoteOverrides?:Record<string,unknown>}}).adminSettings;
+          Object.assign(fixture.billingState,{eligible:edition==="premium",canManage:true,canStop:true,active:false,hasSubscriptionItem:true,willRenew:edition==="premium",maxPublicationsPerDay:edition==="premium"?2:1,paidUntil,status:"inactive"});
+          fixture.billingQuoteOverrides={paidUntil};
+          fixture.billingConfirmState={...fixture.billingState,hasSubscriptionItem:false,willRenew:false,canStop:false,renewalAt:null};
+        },{edition,paidUntil});
+        const draft=await page.evaluate("JSON.stringify(window.adminSettings.configs)");
+        await page.getByRole("button", { name: t("fr-FR",edition==="premium"?"daily_option_open":"daily_option_manage_existing"), exact: true }).click();
+        const option=page.getByRole("dialog", { name:t("fr-FR","daily_option_title"),exact:true });
+        await expect(option.getByText(t("fr-FR","daily_option_needs_attention"),{exact:true})).toBeVisible();
+        assert.equal(await option.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true}).count(),0,"an existing item never offers a second purchase");
+        await option.getByRole("button",{name:t("fr-FR","daily_option_stop"),exact:true}).click();
+        await expect(option.getByText(t("fr-FR","daily_option_stop_no_access"),{exact:true})).toBeVisible();
+        assert.equal(await option.getByText(t("fr-FR","daily_option_paid_until"),{exact:true}).count(),0,"stopping billing never promises an expired or revoked right");
+        await option.getByRole("button",{name:t("fr-FR","daily_option_confirm_stop"),exact:true}).click();
+        await expect(option.getByText(t("fr-FR",edition==="premium"?"daily_option_inactive":"daily_option_no_existing"),{exact:true})).toBeVisible();
+        const calls=await page.evaluate("window.adminSettings.billingRequests") as Array<{method:string;body:Record<string,unknown>|null}>;
+        assert.deepEqual(calls.map(call=>call.body?.action??"load"),["load","quote","confirm"]);
+        assert.equal(calls[1].body!.enabled,false);
+        assert.equal(await page.evaluate("JSON.stringify(window.adminSettings.configs)"),draft);
+        assert.deepEqual((await snapshot(page)).writes,[]);
+        if(edition==="standard"){
+          assert.equal(await option.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true}).count(),0);
+          await option.getByRole("button",{name:"Fermer",exact:true}).click();
+          await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'payment_pending',hasSubscriptionItem:true,canStop:false,pendingQuoteId:'pending_old',paymentUrl:'https://invoice.stripe.com/i/old'})");
+          await page.getByRole("button",{name:t("fr-FR","daily_option_manage_existing"),exact:true}).click();
+          await expect(option.getByText(t("fr-FR","daily_option_pending"),{exact:true})).toBeVisible();
+          assert.equal(await option.getByRole("link").count(),0,"Standard management never offers payment or activation for this Premium-only add-on");
+        }
+        assert.deepEqual({errors,network},{errors:[],network:[]});
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  });
+}
+
+test("the paid option translates its review in all ten languages and keeps confirmation usable on small screens", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const locale of locales) {
+      const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true, locale });
+      await page.getByRole("button", { name: t(locale, "daily_option_open"), exact: true }).click();
+      const option = page.getByRole("dialog", { name: t(locale, "daily_option_title"), exact: true });
+      await option.getByRole("button", { name: t(locale, "daily_option_review"), exact: true }).click();
+      const confirm = option.getByRole("button", { name: t(locale, "daily_option_confirm"), exact: true });
+      await expect(confirm).toBeVisible();
+      await expectHitTarget(confirm, 44);
+      assert.ok(await option.evaluate(element => element.scrollWidth <= element.clientWidth + 1), locale);
+      await expect(option.getByRole("heading", { name: t(locale, "daily_option_review_title"), exact: true })).toBeVisible();
+      assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.body?.action==='confirm').length"), 0);
+      assert.deepEqual((await snapshot(page)).writes, []);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test("billing review rejects foreign accounts, unsafe invoice links and expired quotes, and does not offer a purchase to a non-owner", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const scenario of ["foreign", "invoice", "expired", "owner", "ineligible", "closed-read", "network", "contract"] as const) {
+      const page = await browser.newPage({ viewport: { width: 375, height: 760 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "premium", complete: true });
+      await page.evaluate(value => {
+        const fixture = (window as unknown as { adminSettings: { billingState: Record<string, unknown>; billingQuoteOverrides?: Record<string, unknown>; billingHold?: boolean; billingNetworkFailure?: boolean } }).adminSettings;
+        if (value === "foreign") fixture.billingState.accountId = "another-account";
+        if (value === "invoice") Object.assign(fixture.billingState,{status:"payment_pending",paymentUrl:"https://invoice.stripe.com.evil.example/pay"});
+        if (value === "expired") fixture.billingQuoteOverrides = { expiresAt: "2020-01-01T10:00:00Z" };
+        if (value === "owner") fixture.billingState.canManage = false;
+        if (value === "ineligible") fixture.billingState.eligible = false;
+        if (value === "closed-read") fixture.billingHold = true;
+        if (value === "network") fixture.billingNetworkFailure = true;
+        if (value === "contract") Object.assign(fixture.billingState,{status:"unavailable",canManage:false,billingUnavailable:true,unavailableReason:"contract_not_editable"});
+      }, scenario);
+      await page.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).click();
+      const option = page.getByRole("dialog", { name: t("fr-FR", "daily_option_title"), exact: true });
+      if (scenario === "closed-read") {
+        await expect.poll(()=>page.evaluate("typeof window.adminSettings.releaseBilling")).toBe("function");
+        await option.getByRole("button", { name: "Fermer", exact: true }).click();
+        await page.evaluate("Object.assign(window.adminSettings.billingState,{status:'active',active:true,hasSubscriptionItem:true,willRenew:true,canStop:true,maxPublicationsPerDay:3,paidUntil:'2030-02-01T10:00:00Z'});window.adminSettings.billingHold=false;window.adminSettings.releaseBilling()");
+        await dailyControl(page).click();
+        await expect(page.getByRole("dialog", { name: "Publications par jour", exact: true }).getByRole("option", { name: "3 — Option", exact: true })).toBeDisabled();
+      } else if (scenario === "owner" || scenario === "ineligible" || scenario === "contract") {
+        await expect(option.getByText(t("fr-FR", scenario === "contract" ? "daily_option_contract_not_editable" : scenario === "owner" ? "daily_option_owner_only" : "daily_option_premium_only"), { exact: true })).toBeVisible();
+        if (scenario === "contract") assert.equal(await option.getByRole("alert").count(),0,"an unsupported contract is not presented as a temporary network failure");
+        assert.equal(await option.getByRole("button", { name: t("fr-FR", "daily_option_review"), exact: true }).count(),0);
+      } else {
+        if (scenario === "expired") await option.getByRole("button", { name: t("fr-FR", "daily_option_review"), exact: true }).click();
+        await expect(option.getByRole("alert")).toContainText(t("fr-FR", "daily_option_error"));
+        assert.equal(await option.getByRole("link").count(),0);
+        assert.equal(await option.getByRole("button", { name: t("fr-FR", "daily_option_confirm"), exact: true }).count(),0);
+      }
+      assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.body?.action==='confirm').length"),0);
+      assert.deepEqual((await snapshot(page)).writes, []);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+      await page.close();
+    }
+    const standard = await browser.newPage();
+    await mount(standard, { admin: false, edition: "standard", complete: true });
+    assert.equal(await standard.getByRole("button", { name: t("fr-FR", "daily_option_open"), exact: true }).count(),0);
+    assert.equal(await standard.evaluate("window.adminSettings.billingRequests.length"),0);
+    await standard.close();
+  } finally { await browser.close(); }
+});
 
 test("one authorized reference person can save automatic video settings without inventing group consent", async () => {
   const browser = await chromium.launch({ headless: true });
@@ -535,7 +897,7 @@ test("ideas, generation and settings take clicks during loading without allowing
     const generate = page.getByRole("button", { name: "Générer", exact: true });
     const open = page.getByRole("button", { name: "Réglages", exact: true });
     const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
-    const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+    const frequency = dialog.getByRole("combobox", { name: /^Jours de publication/ });
     const save = dialog.getByRole("button", { name: "Enregistrer les réglages" });
     await expect(page.getByRole("button", { name: "Activer l’automatisation" })).toBeDisabled();
     await expect(ideas).toBeEnabled();
@@ -571,7 +933,7 @@ test("a failed settings load without a cached copy offers a retry before editing
     await page.getByRole("button", { name: "Réglages", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
     const retry = dialog.getByRole("button", { name: t("fr-FR", "settings_retry") });
-    const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+    const frequency = dialog.getByRole("combobox", { name: /^Jours de publication/ });
     await expectHitTarget(retry);
     await expect(frequency).toHaveCount(0);
     await retry.click();
@@ -598,13 +960,13 @@ test("a settings 409 keeps the draft on cancel and resubmits exactly the selecte
           const { errors, network } = await mount(page, { complete: true, workspace: true, edition: "premium", enabled: true, cycle });
           await page.getByRole("button", { name: "Réglages", exact: true }).click();
           const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
-          const frequency = dialog.getByRole("combobox", { name: /^Fréquence/ });
+          const frequency = dialog.getByRole("combobox", { name: /^Jours de publication/ });
           const save = dialog.getByRole("button", { name: "Enregistrer les réglages" });
           const impact = page.getByRole("dialog", { name: t("fr-FR", "choisir_quand_appliquer_les_nouveaux_reglages_7448000b") });
           const next = impact.getByRole("button", { name: t("fr-FR", "appliquer_au_prochain_cycle_4bf28644") });
           const now = impact.getByRole("button", { name: t("fr-FR", "appliquer_maintenant_e43ceda4") });
           const cancel = impact.getByRole("button", { name: "Annuler" });
-          await frequency.selectOption({ label: t("fr-FR", "agent_admin_publish_daily") });
+          await frequency.selectOption({ label: t("fr-FR", "agent_publish_days_daily") });
           const edited = await frequency.inputValue();
           await save.click();
           await expect(impact).toBeVisible();
@@ -669,10 +1031,10 @@ test("complete publication settings modal keeps its cards, text, popup selection
               assert.ok(next && (rect.y + rect.height <= next.y + 1 || next.y + next.height <= rect.y + 1 || rect.x + rect.width <= next.x + 1 || next.x + next.width <= rect.x + 1), `card ${index} overlaps a sibling`);
             }
           }
-          const frequency = dialog.getByRole("combobox", { name: /^Fréquence/i });
+          const frequency = dialog.getByRole("combobox", { name: /^Jours de publication/i });
           const horizon = dialog.getByRole("combobox", { name: /Contenus préparés à l’avance/i });
           await expectHitTarget(frequency, 40);
-          await frequency.selectOption({ label: t("fr-FR", "agent_admin_publish_daily") });
+          await frequency.selectOption({ label: t("fr-FR", "agent_publish_days_daily") });
           await expectHitTarget(horizon, 40);
           await horizon.selectOption("30");
           for (const control of [frequency, horizon]) {
@@ -803,7 +1165,7 @@ test("Basic keeps manual publication, except for the existing scoped administrat
     for (const [role, admin, browserAccount] of [["admin", true, "account-admin"], ["pro", false, "account-admin"], ["staff", false, "account-admin"], ["reviewer", false, "account-admin"], ["admin on pro account", false, "account-admin"], ["scope changing to pro", true, "account-pro"]] as const) {
       const page = await browser.newPage(), h = await mount(page, { admin, browserAccount });
       const allowed = role === "admin";
-      assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_admin_publish_daily"), exact: true }).count(), Number(allowed), role);
+      assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_publish_days_daily"), exact: true }).count(), Number(allowed), role);
       assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_admin_publish_without_approval"), exact: true }).count(), Number(allowed), role);
       const state = await snapshot(page);
       assert.equal(state.saved.automations.publish.enabled, false);
@@ -820,7 +1182,7 @@ test("Basic keeps manual publication, except for the existing scoped administrat
     }
     for (const automationKey of ["grow", "loyalty", "stats"]) {
       const page = await browser.newPage(); await mount(page, { automationKey });
-      assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_admin_publish_daily"), exact: true }).count(), 0);
+      assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_publish_days_daily"), exact: true }).count(), 0);
       assert.equal(await page.getByRole("option", { name: t("fr-FR", "agent_admin_publish_without_approval"), exact: true }).count(), 0); await page.close();
     }
   } finally { await browser.close(); }
@@ -833,12 +1195,12 @@ test("Standard shows two disabled Premium frequencies and can save automatic app
       const page = await browser.newPage({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true });
       try {
         const h = await mount(page, { admin: false, edition: "standard", locale, complete: true });
-        const frequency = page.getByRole("button", { name: new RegExp(`^${t(locale, "frequence_bafbfba7")}`) });
+        const frequency = page.getByRole("button", { name: new RegExp(`^${t(locale, "agent_publish_days")}`) });
         await frequency.click();
         const list = page.getByRole("listbox");
         await expect(list).toBeVisible();
         await expect(list.getByRole("option", { disabled: true })).toHaveCount(2);
-        for (const key of ["agent_publish_five_times_weekly", "agent_admin_publish_daily"]) {
+        for (const key of ["agent_publish_days_five_weekly", "agent_publish_days_daily"]) {
           const label = new IntlMessageFormat(catalog(locale).agent_publish_premium_frequency, locale).format({ frequency: t(locale, key) });
           const locked = list.getByRole("option", { name: String(label), exact: true });
           await expect(locked).toBeDisabled();
@@ -867,13 +1229,33 @@ test("Standard shows two disabled Premium frequencies and can save automatic app
     const downgraded = await browser.newPage();
     try {
       await mount(downgraded, { admin: false, edition: "premium", serverAccess: { highFrequency: false, automaticPublish: true } });
-      const trigger = downgraded.getByRole("button", { name: /^Fréquence/ });
+      const trigger = downgraded.getByRole("button", { name: /^Jours de publication/ });
       await trigger.click();
-      await expect(downgraded.getByRole("option", { name: "5 fois par semaine — Premium", exact: true })).toBeDisabled();
+      await expect(downgraded.getByRole("option", { name: "5 jours par semaine — Premium", exact: true })).toBeDisabled();
       await downgraded.keyboard.press("Escape");
       await expect(downgraded.getByRole("option", { name: "Publier sans validation préalable", exact: true })).toHaveJSProperty("disabled", false);
     } finally { await downgraded.close(); }
   } finally { await browser.close(); }
+});
+
+for (const engine of [chromium,webkit]) test(`${engine.name()} server-limited Premium planning keeps locked frequencies and billing review usable in its compact view`,async()=>{
+  const browser=await engine.launch();
+  try{
+    const page=await browser.newPage();
+    const {errors,network}=await mount(page,{admin:false,edition:"premium",serverAccess:{highFrequency:false,automaticPublish:true}});
+    const frequency=page.getByRole("button",{name:/^Jours de publication/});
+    await frequency.click();
+    await expect(page.getByRole("option",{name:"5 jours par semaine — Premium",exact:true})).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option",{name:"Publier sans validation préalable",exact:true})).toHaveJSProperty("disabled",false);
+    await page.getByRole("button",{name:t("fr-FR","daily_option_open"),exact:true}).click();
+    const billing=page.getByRole("dialog",{name:t("fr-FR","daily_option_title"),exact:true});
+    await expect(billing.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true})).toBeVisible();
+    await billing.getByRole("button",{name:"Fermer",exact:true}).click();
+    assert.deepEqual((await snapshot(page)).writes,[]);
+    assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.method!=='GET').length"),0);
+    assert.deepEqual({errors,network},{errors:[],network:[]});
+  }finally{await browser.close();}
 });
 
 test("Standard desktop frequency choices expose Premium crowns and skip locked choices with the keyboard", async () => {
@@ -881,14 +1263,14 @@ test("Standard desktop frequency choices expose Premium crowns and skip locked c
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const h = await mount(page, { admin: false, edition: "standard", complete: true });
-    const trigger = page.getByRole("button", { name: /^Fréquence/ });
-    const list = page.getByRole("dialog", { name: "Fréquence", exact: true }).getByRole("listbox");
-    const weekly = list.getByRole("option", { name: "1 fois par semaine", exact: true });
+    const trigger = page.getByRole("button", { name: /^Jours de publication/ });
+    const list = page.getByRole("dialog", { name: "Jours de publication", exact: true }).getByRole("listbox");
+    const weekly = list.getByRole("option", { name: "1 jour par semaine", exact: true });
     await trigger.focus();
     await trigger.press("Enter");
     await expect(weekly).toBeFocused();
     await expect(weekly).toHaveAttribute("aria-selected", "true");
-    for (const name of ["5 fois par semaine — Premium", "Publier tous les jours — Premium"]) {
+    for (const name of ["5 jours par semaine — Premium", "Tous les jours — Premium"]) {
       const locked = list.getByRole("option", { name, exact: true });
       await locked.hover();
       await expect(locked).toBeDisabled();
@@ -901,16 +1283,16 @@ test("Standard desktop frequency choices expose Premium crowns and skip locked c
     }
     await weekly.focus();
     await page.keyboard.press("ArrowDown");
-    const twice = list.getByRole("option", { name: "2 fois par semaine", exact: true });
+    const twice = list.getByRole("option", { name: "2 jours par semaine", exact: true });
     await expect(twice).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(list.getByRole("option", { name: "3 fois par semaine", exact: true })).toBeFocused();
+    await expect(list.getByRole("option", { name: "3 jours par semaine", exact: true })).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(list.getByRole("option", { name: "1 fois par mois", exact: true })).toBeFocused();
+    await expect(list.getByRole("option", { name: "1 date par mois", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
     await expect(trigger).toBeFocused();
-    await expect(trigger).toHaveAccessibleName("Fréquence 1 fois par semaine");
+    await expect(trigger).toHaveAccessibleName("Jours de publication 1 jour par semaine");
     await trigger.press("Space");
     await expect(weekly).toBeFocused();
     await page.keyboard.press("ArrowDown");
@@ -918,7 +1300,7 @@ test("Standard desktop frequency choices expose Premium crowns and skip locked c
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
     await expect(trigger).toBeFocused();
-    await expect(trigger).toHaveAccessibleName("Fréquence 2 fois par semaine");
+    await expect(trigger).toHaveAccessibleName("Jours de publication 2 jours par semaine");
     assert.deepEqual((await snapshot(page)).writes, []);
     assert.equal(await page.evaluate("window.adminSettings.save()"), true);
     assert.equal((await snapshot(page)).saved.automations.publish.frequency, "twice_weekly");
@@ -933,9 +1315,9 @@ test("Premium accounts can edit five distinct weekly days, save their times and 
       const page = await browser.newPage({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, timezoneId });
       try {
         const h = await mount(page, { admin: false, edition, complete: true });
-        const frequency = page.getByRole("combobox", { name: /^Fréquence/ });
-        await expect(frequency.getByRole("option", { name: "Publier tous les jours", exact: true })).toHaveJSProperty("disabled", false);
-        await frequency.selectOption({ label: "5 fois par semaine" });
+        const frequency = page.getByRole("combobox", { name: /^Jours de publication/ });
+        await expect(frequency.getByRole("option", { name: "Tous les jours", exact: true })).toHaveJSProperty("disabled", false);
+        await frequency.selectOption({ label: "5 jours par semaine" });
         const planning = page.getByRole("button", { name: "Planning", exact: true });
         await planning.click();
         const weekdays = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"];
@@ -975,9 +1357,9 @@ test("actual admin controls translate all nine languages and save/reload both op
   try {
     for (const locale of locales) {
       const page = await browser.newPage(), h = await mount(page, { locale, enabled: true });
-      const frequency = page.getByRole("combobox", { name: new RegExp(`^${t(locale, "frequence_bafbfba7")}`) });
+      const frequency = page.getByRole("combobox", { name: new RegExp(`^${t(locale, "agent_publish_days")}`) });
       const validation = page.getByRole("combobox", { name: new RegExp(`^${t(locale, "validation_dd74d182")}`) });
-      await frequency.selectOption({ label: t(locale, "agent_admin_publish_daily") });
+      await frequency.selectOption({ label: t(locale, "agent_publish_days_daily") });
       await validation.selectOption({ label: t(locale, "agent_admin_publish_without_approval") });
       assert.equal(await page.getByRole("combobox", { name: t(locale, "jour_240ce85d"), exact: true }).count(), 0, locale);
       await page.getByRole("button", { name: t(locale, "settings_section_planning"), exact: true }).click();
@@ -993,7 +1375,7 @@ test("actual admin controls translate all nine languages and save/reload both op
       assert.equal(publish.frequency, "daily", locale); assert.equal(publish.validationMode, "admin_automatic_publish", locale); assert.equal(publish.time, "14:00", locale);
       assert.equal(publish.enabled, true, "saving scheduling preferences preserves the previously enabled automation");
       await page.evaluate("window.adminSettings.remount()");
-      await page.waitForFunction(label => document.querySelector<HTMLSelectElement>('select')?.value === label, "Publier tous les jours");
+      await page.waitForFunction(label => document.querySelector<HTMLSelectElement>('select[aria-describedby="agent-publish-daily-hint"]')?.value === label, "Publier tous les jours");
       assert.equal(await validation.inputValue(), "Publier sans validation préalable", locale);
       await page.getByRole("button", { name: t(locale, "settings_section_planning"), exact: true }).click();
       assert.equal(await time.inputValue(), "14:00", locale);
@@ -1013,14 +1395,14 @@ test("inactive admin publication automation saves both preferences before activa
       assert.equal(await automatic.evaluate(option => option instanceof HTMLOptionElement && option.disabled), false, locale);
       await validation.selectOption({ label: t(locale, "agent_admin_publish_without_approval") });
       assert.equal(await validation.getAttribute("aria-describedby"), "agent-publish-without-approval-hint");
-      await page.getByRole("combobox", { name: new RegExp(`^${t(locale, "frequence_bafbfba7")}`) }).selectOption({ label: t(locale, "agent_admin_publish_daily") });
+      await page.getByRole("combobox", { name: new RegExp(`^${t(locale, "agent_publish_days")}`) }).selectOption({ label: t(locale, "agent_publish_days_daily") });
       assert.deepEqual((await snapshot(page)).writes, [], "choosing the daily rhythm does not autosave");
       assert.equal(await page.evaluate("window.adminSettings.save()"), true);
       const state = await snapshot(page), publish = state.saved.automations.publish;
       assert.equal(state.saved.globalEnabled, false); assert.equal(publish.enabled, false); assert.equal(publish.frequency, "daily"); assert.equal(publish.validationMode, "admin_automatic_publish");
       assert.equal(publish.metadata.adminPublishOptIn, undefined, "saving preferences cannot authorize automatic publication");
       await page.evaluate("window.adminSettings.remount()");
-      await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select')?.value === "Publier tous les jours");
+      await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[aria-describedby="agent-publish-daily-hint"]')?.value === "Publier tous les jours");
       assert.equal(await validation.inputValue(), "Publier sans validation préalable", locale);
       assert.equal(await automatic.evaluate(option => option instanceof HTMLOptionElement && option.disabled), false, locale);
       assert.equal((await snapshot(page)).writes.length, 1);

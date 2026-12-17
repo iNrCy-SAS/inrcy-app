@@ -8,6 +8,7 @@ import { requireEnv } from "@/lib/env";
 import { shouldBypassUpstashInCurrentEnv } from "@/lib/upstashMode";
 import { ADMIN_USER_IDS } from "@/lib/roles";
 import type { MailAttachmentRef } from "@/lib/mailAttachmentRefs";
+import { normalizeInrAgentPublicationsPerDay } from "@/lib/inrAgentSettings";
 
 type AiQuotaAction = "booster" | "template" | "mail" | "ads" | "review_reply" | "agent_stats" | "agent_publish" | "transcription" | "site";
 
@@ -26,6 +27,8 @@ type ReserveInrAgentEditorialCreditsArgs = {
   credits: number;
   horizonDays: InrAgentQuotaHorizonDays | number;
   idempotencyKey: string;
+  /** Server closure bound to the active account, never a count from an API body. */
+  resolveAuthorizedPublicationsPerDay?: () => Promise<1 | 2 | 3>;
 };
 
 export type AiCreditReservation = {
@@ -65,9 +68,9 @@ export const AI_QUOTA_PERIODS = {
 } as const;
 
 // L'enveloppe iNr'Agent est volontairement indépendante du quota
-// hebdomadaire général. Elle couvre largement le maximum de trois créneaux
-// par semaine, même si chacun coûte trois unités vidéo, tout en arrêtant une
-// éventuelle boucle bien avant qu'elle puisse vider le quota mensuel.
+// hebdomadaire général. Son plafond technique suit le nombre quotidien
+// autorisé côté serveur ; le débit par action et le plafond mensuel partagé
+// restent identiques, et une boucle ne reçoit aucun crédit supplémentaire.
 const DEFAULT_INR_AGENT_QUOTA_LIMITS: Record<InrAgentQuotaHorizonDays, number> = {
   7: 18,
   15: 36,
@@ -99,7 +102,7 @@ export function normalizeInrAgentQuotaHorizonDays(
   return parsed === 7 || parsed === 30 ? parsed : 15;
 }
 
-export function getInrAgentQuotaPolicy(horizonValue: unknown) {
+export function getInrAgentQuotaPolicy(horizonValue: unknown, authorizedPublicationsPerDay: unknown = 1) {
   const horizonDays = normalizeInrAgentQuotaHorizonDays(horizonValue);
   const monthlyLimit = getAiQuotaLimits().month;
   const configuredLimit = positiveInt(
@@ -110,7 +113,7 @@ export function getInrAgentQuotaPolicy(horizonValue: unknown) {
     horizonDays,
     cycleSeconds: horizonDays * 24 * 60 * 60,
     // Le plafond mensuel partagé reste toujours l'autorité supérieure.
-    limit: Math.min(monthlyLimit, configuredLimit),
+    limit: Math.min(monthlyLimit, configuredLimit * normalizeInrAgentPublicationsPerDay(authorizedPublicationsPerDay)),
     monthlyLimit,
   } as const;
 }
@@ -445,7 +448,8 @@ export async function reserveInrAgentEditorialCredits(
   }
 
   const credits = Math.max(1, Math.floor(args.credits || 1));
-  const policy = getInrAgentQuotaPolicy(args.horizonDays);
+  const authorizedCount = await args.resolveAuthorizedPublicationsPerDay?.().catch(() => 1 as const) ?? 1;
+  const policy = getInrAgentQuotaPolicy(args.horizonDays, authorizedCount);
   const id = newReservationId();
   const idempotencyDigest = inrAgentIdempotencyDigest(args.idempotencyKey);
   const reservation: AiCreditReservation = {

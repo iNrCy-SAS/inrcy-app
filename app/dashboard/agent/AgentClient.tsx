@@ -23,6 +23,7 @@ import { loadMediaPublicationWorkspace } from "@/lib/mediaWorkspaceClient";
 import { scheduledPublicationPreviewWorkspaceId, withScheduledPublicationWorkspacePreview } from "@/lib/scheduledPublicationWorkspacePreview";
 import AgentSettingsMultiSelect from "./_components/AgentSettingsMultiSelect";
 import AgentPremiumFrequencySelect from "./_components/AgentPremiumFrequencySelect";
+import AgentDailyOption from "./_components/AgentDailyOption";
 import AgentSchedulePopover from "./_components/AgentSchedulePopover";
 import { isInrAgentAnimationProviderConsent } from "@/lib/inrAgentMediaReferences";
 import { apiChannelToUi } from "./_lib/agent.config";
@@ -168,6 +169,7 @@ import {
   type InrAgentTiktokValidationSession,
 } from "@/lib/inrAgentTiktokValidationSession";
 import {
+  effectiveInrAgentMonthDays,
   inrAgentMonthlyDateCount,
   normalizeInrAgentMonthDays,
 } from "@/lib/inrAgentMonthSchedule";
@@ -393,6 +395,7 @@ import {
   agentConnectedChannelMessage,
   agentContentKindLabel,
   agentFrequencyLabel,
+  agentPublicationFrequencyLabel,
   agentMediaStatusLabel,
   agentSourceLabel,
   agentThemeLabel,
@@ -1353,7 +1356,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     ? inrAgentMonthlyDateCount(settingsConfig.frequency)
     : 0;
   const subscriptionEdition = useDashboardSubscriptionEdition();
+  const [dailyOptionAccess, setDailyOptionAccess] = useState<{ accountId: string; actorUserId: string; max: 1 | 2 | 3; paidUntil: string | null } | null>(null);
   const publicationOptionAccess = serverPublicationOptionAccess ?? getInrAgentPublicationOptionAccess(subscriptionEdition, viewerIsAdmin);
+  const settingsMaxPublicationsPerDay = subscriptionEdition === "premium" && dailyOptionAccess?.accountId === activeAccountId && dailyOptionAccess.actorUserId === actorUserId
+    ? dailyOptionAccess.max === 3 && (!dailyOptionAccess.paidUntil || Date.parse(dailyOptionAccess.paidUntil) <= Date.now()) ? 2 : dailyOptionAccess.max
+    : publicationOptionAccess.maxPublicationsPerDay ?? (publicationOptionAccess.highFrequency ? 2 : 1);
   const settingsPublishDaily = settingsAutomation?.key === "publish" && publicationOptionAccess.highFrequency && settingsConfig?.frequency ===
     settingsOptions.publish.frequency.find((option) => option.value === "daily")?.label;
   const settingsPublishWithoutApproval = settingsAutomation?.key === "publish" && publicationOptionAccess.automaticPublish && settingsConfig?.validation ===
@@ -4602,7 +4609,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     config: AutomationConfig,
     scheduledAt: string,
     previousScheduledAt: string | null
-  ): Pick<AutomationConfig, "day" | "time" | "scheduleSlots"> {
+  ): Pick<AutomationConfig, "day" | "time" | "scheduleSlots"> & Partial<Pick<AutomationConfig, "monthDays" | "monthlyScheduleSlots">> {
     const date = new Date(scheduledAt);
     if (Number.isNaN(date.getTime())) {
       throw new Error(i18nT("future_date_required"));
@@ -4611,11 +4618,34 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     const local = publicationScheduleParts(date, agentSettings.timezone);
     const day = apiToDay[local.weekday] || config.day || "Lundi";
     const time = local.time;
+    const previous = previousScheduledAt ? publicationScheduleParts(previousScheduledAt, agentSettings.timezone) : null;
+    if (inrAgentMonthlyDateCount(config.frequency) > 0) {
+      const slots = normalizeConfigMonthScheduleSlots(config);
+      const days = Array.from(new Set(slots.map(slot => slot.day)));
+      const sourceDate = previous ?? local;
+      const effectiveDays = effectiveInrAgentMonthDays(sourceDate.year, sourceDate.month, days);
+      const sourceDay = days[effectiveDays.indexOf(sourceDate.day)];
+      const sourceSlot = slots.findIndex(slot => slot.day === sourceDay && (!previous || slot.time === previous.time));
+      const targetDay = previous && previous.date === local.date ? sourceDay : local.day;
+      if (sourceSlot < 0 || (targetDay !== sourceDay && days.includes(targetDay))
+        || slots.some((slot, index) => index !== sourceSlot && slot.day === sourceDay && slot.time === time)) {
+        throw new Error(i18nT("agent_publish_schedule_conflict"));
+      }
+      const monthlyScheduleSlots = slots.map((slot, index) => slot.day === sourceDay
+        ? { day: targetDay, time: index === sourceSlot ? time : slot.time } : slot)
+        .sort((left, right) => left.day - right.day || left.time.localeCompare(right.time));
+      return { day: config.day, time: monthlyScheduleSlots[0].time, scheduleSlots: config.scheduleSlots,
+        monthDays: Array.from(new Set(monthlyScheduleSlots.map(slot => slot.day))), monthlyScheduleSlots };
+    }
     const normalizedSlots = normalizeConfigScheduleSlots(config);
-    const previousDay = previousScheduledAt ? apiToDay[publicationScheduleParts(previousScheduledAt, agentSettings.timezone).weekday] : config.day;
-    const targetSlot = normalizedSlots.findIndex((slot) => slot.day === day);
-    const sourceSlot = targetSlot >= 0 ? targetSlot : Math.max(0, normalizedSlots.findIndex((slot) => slot.day === previousDay));
-    const scheduleSlots = normalizedSlots.map((slot, index) => index === sourceSlot ? { day, time } : slot);
+    const previousDay = previous ? apiToDay[previous.weekday] : config.day;
+    const sourceSlot = normalizedSlots.findIndex(slot => slot.day === previousDay && (!previous || slot.time === previous.time));
+    if (sourceSlot < 0 || (day !== previousDay && normalizedSlots.some(slot => slot.day === day))
+      || normalizedSlots.some((slot, index) => index !== sourceSlot && slot.day === previousDay && slot.time === time)) {
+      throw new Error(i18nT("agent_publish_schedule_conflict"));
+    }
+    const scheduleSlots = normalizedSlots.map((slot, index) => slot.day === previousDay
+      ? { day, time: index === sourceSlot ? time : slot.time } : slot);
     return { day: scheduleSlots[0].day, time: scheduleSlots[0].time, scheduleSlots };
   }
 
@@ -8610,12 +8640,35 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   <h3 className={styles.settingsSectionHeading}>{i18nT("settings_section_planning")}</h3>
                 </div>
                 <div className={styles.settingsPlanningControls}>
+                  {settingsMaxPublicationsPerDay < 3 ? (
+                    <AgentPremiumFrequencySelect
+                      label={i18nT("agent_publish_per_day")}
+                      preserveLockedValue
+                      value={String(settingsConfig.publicationsPerDay ?? 1)}
+                      options={[1, 2, 3].map(count => ({
+                        value: String(count),
+                        label: count === 3 ? i18nT(settingsConfig.publicationsPerDay === 3 ? "agent_publish_daily_addon_inactive" : "agent_publish_daily_addon", { count: "3" })
+                          : count <= settingsMaxPublicationsPerDay ? String(count) : i18nT("agent_publish_premium_frequency", { frequency: String(count) }),
+                        disabled: count > settingsMaxPublicationsPerDay,
+                        badge: count === 3 ? "option" as const : undefined,
+                      }))}
+                      onChange={value => updateConfig("publish", { publicationsPerDay: value === "2" && settingsMaxPublicationsPerDay >= 2 ? 2 : 1 })}
+                    />
+                  ) : (
+                    <label>
+                      <span>{i18nT("agent_publish_per_day")}</span>
+                      <select value={settingsConfig.publicationsPerDay ?? 1}
+                        onChange={event => updateConfig("publish", { publicationsPerDay: Number(event.target.value) === 3 ? 3 : Number(event.target.value) === 2 ? 2 : 1 })}>
+                        {[1, 2, 3].map(count => <option key={count} value={count}>{count}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {!publicationOptionAccess.highFrequency && publicationOptionAccess.automaticPublish ? (
                     <AgentPremiumFrequencySelect
-                      label={i18nT("frequence_bafbfba7")}
+                      label={i18nT("agent_publish_days")}
                       value={settingsConfig.frequency}
                       options={settingsOptions.publish.frequency.map(frequency => {
-                        const label = agentFrequencyLabel(frequency.label, runtimeT);
+                        const label = agentPublicationFrequencyLabel(frequency.label, runtimeT);
                         const disabled = isInrAgentHighPublicationFrequency(frequency.value);
                         return {
                           value: frequency.label,
@@ -8627,7 +8680,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     />
                   ) : (
                     <label>
-                      <span>{i18nT("frequence_bafbfba7")}</span>
+                      <span>{i18nT("agent_publish_days")}</span>
                       <select
                         value={settingsConfig.frequency}
                         aria-describedby={settingsPublishDaily ? "agent-publish-daily-hint" : undefined}
@@ -8636,7 +8689,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         {settingsOptions.publish.frequency
                           .filter((frequency) => publicationOptionAccess.highFrequency || !isInrAgentHighPublicationFrequency(frequency.value))
                           .map((frequency) => (
-                            <option key={frequency.value} value={frequency.label}>{agentFrequencyLabel(frequency.label, runtimeT)}</option>
+                            <option key={frequency.value} value={frequency.label}>{agentPublicationFrequencyLabel(frequency.label, runtimeT)}</option>
                           ))}
                       </select>
                     </label>
@@ -8655,7 +8708,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     </select>
                   </label>
                 </div>
+                {(settingsConfig.publicationsPerDay ?? 1) > 1 ? <p className={styles.settingsPlanningHint}>{i18nT("agent_publish_per_day_hint")}</p> : null}
                 {settingsPublishDaily ? <p id="agent-publish-daily-hint" className={styles.settingsPlanningHint}>{i18nT("agent_admin_publish_daily_hint")}</p> : null}
+                <div className={styles.settingsPlanningFooter}>
                 <AgentSchedulePopover
                   label={i18nT("settings_section_planning")}
                   dayLabel={i18nT(settingsMonthlyDateCount > 0 ? "date_eb9a4bc1" : "jour_240ce85d")}
@@ -8680,6 +8735,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     }
                   }}
                 />
+                {subscriptionEdition === "premium" || subscriptionEdition === "standard" ? <AgentDailyOption key={`${activeAccountId}:${actorUserId}`} accountId={activeAccountId} actorUserId={actorUserId}
+                  manageOnly={subscriptionEdition !== "premium"}
+                  active={!publicationIdeasOpen && settingsKey === "publish"}
+                  onAccessChange={access => setDailyOptionAccess({ accountId: access.accountId, actorUserId, max: access.maxPublicationsPerDay, paidUntil: access.paidUntil })} /> : null}
+                </div>
               </section>
               <section className={`${styles.modalSection} ${styles.settingsPreferredMediaFullWidth}`}>
                 <div className={styles.settingsCardHeading}>

@@ -9,13 +9,14 @@ import { currentSubscriptionOffer } from "./subscriptionOffers.ts";
 import {
   INR_AGENT_AUTOMATION_KEYS, INR_AGENT_CHANNELS, INR_AGENT_FREQUENCIES, INR_AGENT_THEMES, INR_AGENT_DEFAULT_SETTINGS,
   INR_AGENT_RECIPIENT_SCOPES, INR_AGENT_PREFERRED_MEDIA_SOURCES, INR_AGENT_VALIDATION_MODES,
-  getInrAgentDefaultScheduleDays, sanitizeInrAgentSettings, type InrAgentAutomationKey, type InrAgentSettings,
+  getInrAgentDefaultScheduleDays, normalizeInrAgentPublicationsPerDay, sanitizeInrAgentSettings, type InrAgentAutomationKey, type InrAgentSettings,
 } from "./inrAgentSettings.ts";
 import { inrAgentMonthlyDateCount } from "./inrAgentMonthSchedule.ts";
 
 type Row = Record<string, unknown>;
 type Slot = { dayOfWeek: number; time: string };
-type Schedule = { frequency: typeof INR_AGENT_FREQUENCIES[number]; timezone: string; slots?: Slot[] | null; monthDays?: number[] | null; time?: string | null };
+type MonthSlot = { day: number; time: string };
+type Schedule = { frequency: typeof INR_AGENT_FREQUENCIES[number]; timezone: string; slots?: Slot[] | null; monthDays?: number[] | null; monthlyScheduleSlots?: MonthSlot[] | null; time?: string | null };
 type AgentInput = {
   agent: InrAgentAutomationKey; enabled?: boolean | null; schedule?: Schedule | null;
   channels?: typeof INR_AGENT_CHANNELS[number][] | null; themes?: typeof INR_AGENT_THEMES[number][] | null;
@@ -23,6 +24,7 @@ type AgentInput = {
   validationMode?: typeof INR_AGENT_VALIDATION_MODES[number] | null;
   preferredMediaSource?: typeof INR_AGENT_PREFERRED_MEDIA_SOURCES[number] | null;
   planningHorizonDays?: 7 | 15 | 30 | null;
+  publicationsPerDay?: 1 | 2 | 3 | null;
 };
 const BILLING_ACTIONS = ["compare", "subscribe", "change_plan", "manage", "cancel", "invoices"] as const;
 type BillingInput = { action: typeof BILLING_ACTIONS[number]; plan?: "Basic" | "Standard" | "Premium" | null; billingCycle?: "monthly" | "yearly" | null };
@@ -51,12 +53,13 @@ function parseBilling(value: unknown): BillingInput {
 }
 function parseAgent(value: unknown): AgentInput {
   const input = record(value);
-  if (!keys(input, ["agent", "enabled", "schedule", "channels", "themes", "recipientScope", "validationMode", "preferredMediaSource", "planningHorizonDays"]) ||
+  if (!keys(input, ["agent", "enabled", "schedule", "channels", "themes", "recipientScope", "validationMode", "preferredMediaSource", "planningHorizonDays", "publicationsPerDay"]) ||
     !member(input.agent, INR_AGENT_AUTOMATION_KEYS) || (input.enabled != null && typeof input.enabled !== "boolean") ||
     (input.recipientScope != null && !member(input.recipientScope, INR_AGENT_RECIPIENT_SCOPES)) ||
     (input.validationMode != null && !member(input.validationMode, INR_AGENT_VALIDATION_MODES)) ||
     (input.preferredMediaSource != null && !member(input.preferredMediaSource, INR_AGENT_PREFERRED_MEDIA_SOURCES)) ||
-    (input.planningHorizonDays != null && (!Number.isInteger(input.planningHorizonDays) || ![7, 15, 30].includes(Number(input.planningHorizonDays))))) throw invalid();
+    (input.planningHorizonDays != null && (!Number.isInteger(input.planningHorizonDays) || ![7, 15, 30].includes(Number(input.planningHorizonDays)))) ||
+    (input.publicationsPerDay != null && (input.agent !== "publish" || ![1, 2, 3].includes(input.publicationsPerDay as number)))) throw invalid();
   for (const [field, choices] of [["channels", INR_AGENT_CHANNELS], ["themes", INR_AGENT_THEMES]] as const) {
     const list = input[field];
     if (list != null && (!Array.isArray(list) || list.length > choices.length || list.some(item => !member(item, choices)) || new Set(list).size !== list.length)) throw invalid();
@@ -69,22 +72,41 @@ function parseAgent(value: unknown): AgentInput {
     (["grow", "loyalty"].includes(input.agent) && input.validationMode === "automatic_report")) throw invalid();
   if (input.schedule != null) {
     const schedule = record(input.schedule);
-    if (!keys(schedule, ["frequency", "timezone", "slots", "monthDays", "time"]) || !member(schedule.frequency, INR_AGENT_FREQUENCIES) ||
+    if (!keys(schedule, ["frequency", "timezone", "slots", "monthDays", "monthlyScheduleSlots", "time"]) || !member(schedule.frequency, INR_AGENT_FREQUENCIES) ||
       typeof schedule.timezone !== "string" || schedule.timezone.length > 80) throw invalid();
     try { new Intl.DateTimeFormat("fr", { timeZone: schedule.timezone }).format(); } catch { throw invalid(); }
+    if (schedule.time != null && (typeof schedule.time !== "string" || !TIME.test(schedule.time))) throw invalid();
     const monthly = inrAgentMonthlyDateCount(schedule.frequency);
     if (monthly) {
-      if (!Array.isArray(schedule.monthDays) || schedule.monthDays.length !== monthly || new Set(schedule.monthDays).size !== monthly ||
-        schedule.monthDays.some(day => !Number.isInteger(day) || day < 1 || day > 31) || typeof schedule.time !== "string" || !TIME.test(schedule.time) ||
-        (schedule.slots != null && (!Array.isArray(schedule.slots) || schedule.slots.length))) throw invalid();
+      if (schedule.slots != null && (!Array.isArray(schedule.slots) || schedule.slots.length)) throw invalid();
+      if (schedule.monthlyScheduleSlots != null) {
+        const slots = schedule.monthlyScheduleSlots;
+        if (!Array.isArray(slots) || !slots.length || slots.length > 9 || slots.some(value => {
+          const slot = record(value); return !keys(slot, ["day", "time"]) || !Number.isInteger(slot.day) || Number(slot.day) < 1 || Number(slot.day) > 31 || typeof slot.time !== "string" || !TIME.test(slot.time);
+        }) || schedule.time != null) throw invalid();
+        const days = new Set(slots.map(value => record(value).day));
+        const count = slots.length / monthly;
+        if (days.size !== monthly || ![1, 2, 3].includes(count) || (input.agent !== "publish" && count !== 1)
+          || (input.publicationsPerDay != null && input.publicationsPerDay !== count)
+          || [...days].some(day => slots.filter(value => record(value).day === day).length !== count)
+          || new Set(slots.map(value => `${record(value).day}:${record(value).time}`)).size !== slots.length
+          || (schedule.monthDays != null && (!Array.isArray(schedule.monthDays) || schedule.monthDays.length !== monthly || new Set(schedule.monthDays).size !== monthly || schedule.monthDays.some(day => !days.has(day))))) throw invalid();
+      } else if (!Array.isArray(schedule.monthDays) || schedule.monthDays.length !== monthly || new Set(schedule.monthDays).size !== monthly ||
+        schedule.monthDays.some(day => !Number.isInteger(day) || day < 1 || day > 31) || typeof schedule.time !== "string" || !TIME.test(schedule.time)
+        || (input.publicationsPerDay != null && input.publicationsPerDay !== 1)) throw invalid();
     } else {
       if (input.agent !== "publish" && (schedule.frequency === "daily" || schedule.frequency === "five_times_weekly")) throw invalid();
       const count = getInrAgentDefaultScheduleDays(schedule.frequency, 1).length;
-      if (!Array.isArray(schedule.slots) || schedule.slots.length !== count || schedule.slots.some(value => {
+      if (!Array.isArray(schedule.slots) || !schedule.slots.length || schedule.slots.length > 21 || schedule.slots.some(value => {
         const slot = record(value);
         return !keys(slot, ["dayOfWeek", "time"]) || !Number.isInteger(slot.dayOfWeek) || Number(slot.dayOfWeek) < 0 || Number(slot.dayOfWeek) > 6 || typeof slot.time !== "string" || !TIME.test(slot.time);
-      }) || new Set(schedule.slots.map(value => record(value).dayOfWeek)).size !== count ||
-        (schedule.monthDays != null && (!Array.isArray(schedule.monthDays) || schedule.monthDays.length))) throw invalid();
+      })) throw invalid();
+      const daily = schedule.slots.length / count, days = new Set(schedule.slots.map(value => record(value).dayOfWeek));
+      if (![1, 2, 3].includes(daily) || (input.agent !== "publish" && daily !== 1) || (input.publicationsPerDay != null && input.publicationsPerDay !== daily)
+        || days.size !== count || [...days].some(day => (schedule.slots as unknown[]).filter(value => record(value).dayOfWeek === day).length !== daily)
+        || new Set(schedule.slots.map(value => `${record(value).dayOfWeek}:${record(value).time}`)).size !== schedule.slots.length
+        || (schedule.monthDays != null && (!Array.isArray(schedule.monthDays) || schedule.monthDays.length))
+        || (schedule.monthlyScheduleSlots != null && (!Array.isArray(schedule.monthlyScheduleSlots) || schedule.monthlyScheduleSlots.length))) throw invalid();
     }
     if (schedule.frequency === "one_off" || (schedule.frequency === "quarterly" && ["publish", "grow"].includes(input.agent))) throw invalid();
   }
@@ -101,6 +123,13 @@ function hasAgentInstruction(message: string, input: AgentInput) {
     if (input.enabled === false) return /\b(?:desactive|desactiver|desactivez|arrete|suspend|pause|stop|disable)\b/.test(clause);
     return /\b(?:configure|configurer|regle|regler|modifie|modifier|change|changer|mets|programme|programmer|set|update)\b/.test(clause);
   });
+}
+
+function hasDailyCountInstruction(message: string, count: number) {
+  const number = count === 3 ? "(?:3|trois|three)" : count === 2 ? "(?:2|deux|two)" : "(?:1|une?|one)";
+  const daily = new RegExp(`\\b${number}\\b.{0,45}\\b(?:par jour|per day|a day|daily)\\b`);
+  return normalized(message).split(/[.!?;\n]|\bmais\b|\bet\b|\band\b/).some(clause =>
+    daily.test(clause) && (hasAgentInstruction(clause, { agent: "publish" }) || hasAgentInstruction(clause, { agent: "publish", enabled: true })));
 }
 
 function trustedRequest(source: Request, body?: unknown) {
@@ -120,11 +149,14 @@ function summary(settings: InrAgentSettings, agent: InrAgentAutomationKey) {
   return { enabled: item.enabled, globalEnabled: settings.globalEnabled, frequency: item.frequency, timezone,
     dayOfWeek: item.dayOfWeek, time: item.time, channels: item.allowedChannels, themes: item.allowedThemes,
     validationMode: item.validationMode, recipientScope: item.recipientScope, preferredMediaSource: item.preferredMediaSource,
-    planningHorizonDays: item.planningHorizonDays,
-    slots: Array.isArray(item.metadata.scheduleSlots) ? item.metadata.scheduleSlots.slice(0, 3).map(value => { const slot = record(value); return {
+    planningHorizonDays: item.planningHorizonDays, publicationsPerDay: agent === "publish" ? normalizeInrAgentPublicationsPerDay(item.publicationsPerDay ?? item.metadata.publicationsPerDay) : 1,
+    slots: Array.isArray(item.metadata.scheduleSlots) ? item.metadata.scheduleSlots.slice(0, 21).map(value => { const slot = record(value); return {
       dayOfWeek: Number.isInteger(slot.dayOfWeek) && Number(slot.dayOfWeek) >= 0 && Number(slot.dayOfWeek) <= 6 ? slot.dayOfWeek : null,
       time: typeof slot.time === "string" && TIME.test(slot.time) ? slot.time : null }; }) : [],
     monthDays: Array.isArray(item.metadata.monthDays) ? item.metadata.monthDays.slice(0, 3).filter(day => Number.isInteger(day) && Number(day) >= 1 && Number(day) <= 31) : [],
+    monthlyScheduleSlots: Array.isArray(item.metadata.monthlyScheduleSlots) ? item.metadata.monthlyScheduleSlots.slice(0, 9).map(value => { const slot = record(value); return {
+      day: Number.isInteger(slot.day) && Number(slot.day) >= 1 && Number(slot.day) <= 31 ? slot.day : null,
+      time: typeof slot.time === "string" && TIME.test(slot.time) ? slot.time : null }; }) : [],
     nextRunAt: typeof item.nextRunAt === "string" && Number.isFinite(Date.parse(item.nextRunAt)) ? item.nextRunAt : null };
 }
 function sameSettings(left: InrAgentSettings, right: InrAgentSettings, agent: InrAgentAutomationKey) {
@@ -180,18 +212,20 @@ export function createInrAssistantManagementTools(options: {
     }),
     configureAgentAutomation: tool({
       strict: true,
-      description: "Modifier uniquement les réglages de l’agent explicitement demandé DANS LE DERNIER MESSAGE DU PRO : activation/pause, fréquence, horaires complets, canaux, thèmes, destinataires par catégorie ou préférence médias. Standard : publish/stats ; Premium ajoute grow/loyalty. Une nouvelle activation exige un planning complet et son fuseau actuel, sans inventer d’heure. biweekly signifie DEUX DATES PAR MOIS, pas une semaine sur deux. slots: jour0dimanche→6samedi, un créneau par jour choisi (1, 2, 3, 5 ou 7 selon la fréquence) ; mensualités : monthDays exacts et time. Conserve les autres agents, destinataires précis, références et métadonnées. Ne publie/envoie aucune campagne directement ; Stats activé en automatic_report peut envoyer ses bilans selon le planning. L’API garde les contrôles de crédit et de modification du planning ; une confirmation exigée reste à finaliser dans le module.",
+      description: "Configure seulement l’agent nommé dans le dernier ordre explicite. publicationsPerDay:null conserve, 1 inclus, 2 Premium, 3 option serveur active ; aucun achat. Nouveau N/activation : planning complet, fuseau actuel, heures fournies. Fréquence=jours ; slots:0dimanche→6samedi,N heures distinctes/jour. biweekly=2dates/mois ; monthlyScheduleSlots=date+N heures ; monthDays/time si N=1. API : droits, crédits, confirmation Maintenant/Prochain cycle. Ni publication ni envoi direct ; Stats automatic_report suit le planning.",
       inputSchema: jsonSchema<AgentInput>({ type: "object", properties: {
         agent: { type: "string", enum: [...INR_AGENT_AUTOMATION_KEYS] }, enabled: { type: ["boolean", "null"] },
         schedule: { type: ["object", "null"], properties: {
           frequency: { type: "string", enum: INR_AGENT_FREQUENCIES.filter(value => value !== "one_off") }, timezone: { type: "string", maxLength: 80 },
-          slots: { type: ["array", "null"], maxItems: 7, items: { type: "object", properties: { dayOfWeek: { type: "integer", minimum: 0, maximum: 6 }, time: { type: "string", pattern: TIME.source } }, required: ["dayOfWeek", "time"], additionalProperties: false } },
+          slots: { type: ["array", "null"], maxItems: 21, items: { type: "object", properties: { dayOfWeek: { type: "integer", minimum: 0, maximum: 6 }, time: { type: "string", pattern: TIME.source } }, required: ["dayOfWeek", "time"], additionalProperties: false } },
+          monthlyScheduleSlots: { type: ["array", "null"], maxItems: 9, items: { type: "object", properties: { day: { type: "integer", minimum: 1, maximum: 31 }, time: { type: "string", pattern: TIME.source } }, required: ["day", "time"], additionalProperties: false } },
           monthDays: { type: ["array", "null"], maxItems: 3, items: { type: "integer", minimum: 1, maximum: 31 } }, time: { type: ["string", "null"] },
-        }, required: ["frequency", "timezone", "slots", "monthDays", "time"], additionalProperties: false },
+        }, required: ["frequency", "timezone", "slots", "monthDays", "monthlyScheduleSlots", "time"], additionalProperties: false },
         channels: nullableList(INR_AGENT_CHANNELS), themes: nullableList(INR_AGENT_THEMES), recipientScope: nullableEnum(INR_AGENT_RECIPIENT_SCOPES),
         validationMode: nullableEnum(INR_AGENT_VALIDATION_MODES), preferredMediaSource: nullableEnum(INR_AGENT_PREFERRED_MEDIA_SOURCES),
         planningHorizonDays: { type: ["integer", "null"], enum: [7, 15, 30, null] },
-      }, required: ["agent", "enabled", "schedule", "channels", "themes", "recipientScope", "validationMode", "preferredMediaSource", "planningHorizonDays"], additionalProperties: false }, {
+        publicationsPerDay: { type: ["integer", "null"], enum: [1, 2, 3, null] },
+      }, required: ["agent", "enabled", "schedule", "channels", "themes", "recipientScope", "validationMode", "preferredMediaSource", "planningHorizonDays", "publicationsPerDay"], additionalProperties: false }, {
         validate: input => { try { return { success: true, value: parseAgent(input) }; } catch (error) { return { success: false, error: error as Error }; } },
       }),
       execute: async value => {
@@ -208,15 +242,31 @@ export function createInrAssistantManagementTools(options: {
           if (record(current.metadata[MARKER]).id === options.actionRequestId) return { ok: true, status: "previous_attempt_recorded", link, settings: summary(before, input.agent), message: "Cette demande a déjà été enregistrée. Vérifiez son état dans l’agent ; sa préparation n’est pas relancée." };
           if (input.enabled === true && !current.enabled && !input.schedule) return { ok: false, status: "schedule_required", link, settings: summary(before, input.agent), message: "Précisez la fréquence, les jours/dates et l’heure dans le fuseau affiché avant l’activation." };
           if (input.schedule && input.schedule.timezone !== before.timezone) return { ok: false, status: "timezone_confirmation_required", link, message: "Le fuseau est partagé par les agents. Ajustez-le dans les réglages de l’agent avant cette modification ciblée.", currentTimezone: summary(before, input.agent).timezone };
+          const currentCount = input.agent === "publish" ? normalizeInrAgentPublicationsPerDay(current.publicationsPerDay ?? current.metadata.publicationsPerDay) : 1;
+          const count = input.publicationsPerDay ?? currentCount;
+          if (input.publicationsPerDay != null && count !== currentCount && !hasDailyCountInstruction(options.currentUserMessage, count)) return { ok: false, status: "instruction_required", link, message: "Précisez explicitement le nombre de publications par jour dans votre demande actuelle ; les horaires enregistrés restent conservés." };
+          const access = record(data.publicationOptionAccess), maxCount = access.maxPublicationsPerDay === 3 ? 3 : access.maxPublicationsPerDay === 2 ? 2 : access.maxPublicationsPerDay === 1 ? 1 : (typeof access.highFrequency === "boolean" ? access.highFrequency : options.edition === "premium") ? 2 : 1;
+          if (input.agent === "publish" && count > maxCount) return { ok: false, status: "not_included", link, message: count === 3 ? "La troisième publication quotidienne nécessite une option déjà active et confirmée par le serveur. Aucun achat n’a été lancé et les réglages sont conservés." : "Deux publications quotidiennes nécessitent Premium. Les réglages sont conservés." };
+          if (input.publicationsPerDay != null && count !== currentCount && !input.schedule) return { ok: false, status: "schedule_required", link, settings: summary(before, input.agent), message: "Précisez tous les horaires de chaque jour/date avant de changer le nombre de publications. Aucun horaire n’a été inventé ni retiré." };
+          if (input.schedule) {
+            const monthly = inrAgentMonthlyDateCount(input.schedule.frequency);
+            const supplied = monthly ? input.schedule.monthlyScheduleSlots?.length ? input.schedule.monthlyScheduleSlots.length / monthly : 1
+              : input.schedule.slots!.length / getInrAgentDefaultScheduleDays(input.schedule.frequency, 1).length;
+            if (supplied !== count) return { ok: false, status: "schedule_required", link, settings: summary(before, input.agent), message: "Le planning doit fournir tous les horaires distincts pour chaque journée de publication. Les autres créneaux enregistrés restent conservés." };
+          }
           const next = { ...current, metadata: { ...current.metadata }, ...(input.enabled == null ? {} : { enabled: input.enabled }),
             ...(input.channels == null ? {} : { allowedChannels: [...input.channels] }), ...(input.themes == null ? {} : { allowedThemes: [...input.themes] }),
             ...(input.recipientScope == null ? {} : { recipientScope: input.recipientScope }), ...(input.validationMode == null ? {} : { validationMode: input.validationMode }),
             ...(input.preferredMediaSource == null ? {} : { preferredMediaSource: input.preferredMediaSource }), ...(input.planningHorizonDays == null ? {} : { planningHorizonDays: input.planningHorizonDays }) };
+          if (input.publicationsPerDay != null) { next.publicationsPerDay = count; next.metadata.publicationsPerDay = count; }
           if (input.schedule) {
             next.frequency = input.schedule.frequency;
-            delete next.metadata.scheduleSlots; delete next.metadata.monthDays;
-            if (inrAgentMonthlyDateCount(input.schedule.frequency)) { next.time = input.schedule.time!; next.metadata.monthDays = [...input.schedule.monthDays!].sort((a, b) => a - b); }
-            else { const slots = input.schedule.slots!; next.dayOfWeek = slots[0].dayOfWeek; next.time = slots[0].time; if (slots.length > 1) next.metadata.scheduleSlots = slots.map(slot => ({ ...slot })); }
+            delete next.metadata.scheduleSlots; delete next.metadata.monthDays; delete next.metadata.monthlyScheduleSlots;
+            if (inrAgentMonthlyDateCount(input.schedule.frequency)) {
+              const slots = input.schedule.monthlyScheduleSlots?.length ? input.schedule.monthlyScheduleSlots.map(slot => ({ ...slot })) : input.schedule.monthDays!.map(day => ({ day, time: input.schedule!.time! }));
+              slots.sort((left, right) => left.day - right.day || left.time.localeCompare(right.time));
+              next.time = slots[0].time; next.metadata.monthDays = Array.from(new Set(slots.map(slot => slot.day))); next.metadata.monthlyScheduleSlots = slots;
+            } else { const slots = input.schedule.slots!; next.dayOfWeek = slots[0].dayOfWeek; next.time = slots[0].time; if (slots.length > 1) next.metadata.scheduleSlots = slots.map(slot => ({ ...slot })); }
           }
           const automations = { ...before.automations, [input.agent]: next };
           const activeKeys = options.edition === "standard" ? ["publish", "stats"] as const : INR_AGENT_AUTOMATION_KEYS;
@@ -225,7 +275,7 @@ export function createInrAssistantManagementTools(options: {
           if (sameSettings(before, desired, input.agent)) return { ok: true, status: "already_configured", link, settings: summary(before, input.agent), message: "Ces réglages sont déjà en place ; aucune nouvelle préparation n’a été déclenchée." };
           desired.automations[input.agent].metadata = { ...desired.automations[input.agent].metadata, [MARKER]: { id: options.actionRequestId, fingerprint } };
           await assertScope();
-          const savedResponse = await POST(trustedRequest(options.request, { settings: desired })), saved = await payload(savedResponse);
+          const savedResponse = await POST(trustedRequest(options.request, { settings: desired, ...(input.agent === "publish" ? { confirmPublicationSettings: true } : {}) })), saved = await payload(savedResponse);
           if (!savedResponse.ok) {
             const confirmation = saved.code === "EDITORIAL_PLAN_CHANGE_CONFIRMATION_REQUIRED", insufficient = saved.code === "EDITORIAL_PLAN_QUOTA_INSUFFICIENT";
             return { ok: false, status: confirmation ? "confirmation_required" : insufficient ? "quota_insufficient" : "save_unconfirmed", link,

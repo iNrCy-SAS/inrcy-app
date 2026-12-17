@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { resolveInrAgentPublicationOptionAccess, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
-import { INR_AGENT_ADMIN_PUBLISH_MODE, isInrAgentHighPublicationFrequency, isInrAgentPublicationSettingAllowed, readInrAgentAdminPublishOptIn, requestedInrAgentAdminOptions, type InrAgentPublicationOptionAccess } from "@/lib/inrAgentAdminPublishPolicy";
+import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentMaximumPublicationsPerDay, isInrAgentHighPublicationFrequency, isInrAgentPublicationSettingAllowed, readInrAgentAdminPublishOptIn, requestedInrAgentAdminOptions, type InrAgentPublicationOptionAccess } from "@/lib/inrAgentAdminPublishPolicy";
 import { parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -10,7 +10,6 @@ import {
   INR_AGENT_X_PUBLISH_MIGRATION_FLAG,
   INR_AGENT_AUTOMATION_KEYS,
   INR_AGENT_FREQUENCIES,
-  getInrAgentDefaultScheduleDays,
   automationSettingsToDbRow,
   sanitizeInrAgentAutomationSettings,
   sanitizeInrAgentSettings,
@@ -30,11 +29,12 @@ import { getInrAgentManualPublishCreditAvailability } from "@/lib/inrAgentManual
 import { isAdminUserForAi } from "@/lib/aiUsageQuota";
 import {
   inrAgentMonthlyDateCount,
-  inrAgentMonthlyScheduleTimeForDate,
+  inrAgentMonthlyScheduleTimesForDate,
   isInrAgentScheduledMonthDay,
   normalizeInrAgentMonthDays,
   normalizeInrAgentMonthScheduleSlots,
 } from "@/lib/inrAgentMonthSchedule";
+import { normalizeInrAgentWeeklyScheduleSlots } from "@/lib/inrAgentDailySchedule";
 import {
   restrictInrAgentSettingsForStandard,
   standardAgentAutomationKeysForPersistence,
@@ -96,7 +96,8 @@ function settingsForOptionAccess(settings: InrAgentSettings, access: InrAgentPub
   const metadata = { ...publish.metadata };
   if (!access.automaticPublish) delete metadata.adminPublishOptIn;
   return sanitizeInrAgentSettings({ ...settings, automations: { ...settings.automations,
-    publish: { ...publish, frequency: !access.highFrequency && isInrAgentHighPublicationFrequency(publish.frequency) ? "weekly" : publish.frequency,
+    publish: { ...publish, publicationsPerDay: Math.min(publish.publicationsPerDay ?? 1, inrAgentMaximumPublicationsPerDay(access)) as 1 | 2 | 3,
+      frequency: !access.highFrequency && isInrAgentHighPublicationFrequency(publish.frequency) ? "weekly" : publish.frequency,
       validationMode: !access.automaticPublish && publish.validationMode === INR_AGENT_ADMIN_PUBLISH_MODE ? "notify_before_validation" : publish.validationMode, metadata },
   } });
 }
@@ -202,20 +203,7 @@ function normalizeScheduleSlots(
   dayOfWeek: number,
   time: string,
 ): AutomationScheduleSlot[] {
-  const fallback = getInrAgentDefaultScheduleDays(frequency, dayOfWeek).map(day => ({ dayOfWeek: day, time }));
-  const slotCount = fallback.length;
-  const rawSlots = Array.isArray(metadata?.scheduleSlots) ? metadata?.scheduleSlots : [];
-  const slots = rawSlots
-    .map((item) => {
-      const source = item && typeof item === "object" && !Array.isArray(item) ? item as Record<string, unknown> : {};
-      return {
-        dayOfWeek: normalizeDay(source.dayOfWeek),
-        time: normalizeTime(source.time),
-      };
-    })
-    .filter((slot, index, list) => list.findIndex((candidate) => candidate.dayOfWeek === slot.dayOfWeek) === index)
-    .slice(0, slotCount);
-  return slots.length >= slotCount ? slots : fallback;
+  return normalizeInrAgentWeeklyScheduleSlots(metadata?.scheduleSlots, frequency, dayOfWeek, time, metadata?.publicationsPerDay);
 }
 
 function normalizeMonthlyScheduleSlots(
@@ -228,6 +216,7 @@ function normalizeMonthlyScheduleSlots(
     metadata?.monthlyScheduleSlots ?? monthDays,
     frequency,
     fallbackTime,
+    metadata?.publicationsPerDay,
   );
 }
 
@@ -275,11 +264,11 @@ function computeNextRunAt(automation: InrAgentAutomationSettings, after: Date, t
 
   for (let offset = 0; offset <= 110; offset += 1) {
     const localDate = addLocalDays(start, offset);
-    const monthlyTime = inrAgentMonthlyDateCount(frequency)
-      ? inrAgentMonthlyScheduleTimeForDate(localDate, monthlySlots)
-      : null;
+    const monthlyTimes = inrAgentMonthlyDateCount(frequency)
+      ? inrAgentMonthlyScheduleTimesForDate(localDate, monthlySlots)
+      : [];
     const daySlots = inrAgentMonthlyDateCount(frequency)
-      ? monthlyTime ? [{ dayOfWeek: 0, time: monthlyTime }] : []
+      ? monthlyTimes.map(time => ({ dayOfWeek: 0, time }))
       : slots;
     const candidates = daySlots
       .map((slot) => {
@@ -614,7 +603,7 @@ async function getAgentSettingsHandler() {
       : connectedSettings,
     tableMissing: false,
     adminOptionsAllowed: access.adminOverride,
-    publicationOptionAccess: { highFrequency: access.highFrequency, automaticPublish: access.automaticPublish },
+    publicationOptionAccess: { highFrequency: access.highFrequency, automaticPublish: access.automaticPublish, maxPublicationsPerDay: inrAgentMaximumPublicationsPerDay(access) },
     manualPublishCredits,
   });
 }
@@ -639,6 +628,11 @@ async function saveAgentSettingsHandler(request: Request) {
   } | null;
   const confirmPublicationSettings = requestBody?.confirmPublicationSettings === true;
   const publishInput = requestBody?.settings?.automations?.publish;
+  const dailyCounts = [publishInput?.publicationsPerDay, publishInput?.metadata?.publicationsPerDay].filter(value => value !== undefined);
+  if (dailyCounts.some(value => value !== 1 && value !== 2 && value !== 3)
+    || dailyCounts.some(value => value !== dailyCounts[0])) {
+    return NextResponse.json({ code: "inr_agent_publications_per_day_invalid", error: "Choisissez une, deux ou trois publications par jour." }, { status: 400 });
+  }
   const mixValues = [publishInput?.publicationMediaMix, publishInput?.metadata?.publicationMediaMix].filter(value => value !== undefined);
   const submittedMix = parseInrAgentPublicationMediaMix(mixValues[0]);
   if (mixValues.length && (!submittedMix || mixValues.some(value => JSON.stringify(parseInrAgentPublicationMediaMix(value)) !== JSON.stringify(submittedMix)))) {
@@ -646,6 +640,9 @@ async function saveAgentSettingsHandler(request: Request) {
   }
   const requestedAdminOptions = requestedInrAgentAdminOptions(requestBody?.settings);
   const access = await resolveInrAgentPublicationOptionAccess(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: activeUserId, actorAuthUserId: authUserId });
+  if ((dailyCounts[0] ?? 1) as number > inrAgentMaximumPublicationsPerDay(access)) {
+    return NextResponse.json({ error: "Ce nombre de publications par jour nécessite une option active sur ce compte.", code: "INR_AGENT_ADMIN_OPTIONS_FORBIDDEN" }, { status: 403 });
+  }
   if (requestedAdminOptions.highFrequency && !access.highFrequency) {
     return NextResponse.json({ error: "Cette fréquence de publication est disponible avec l’offre Premium.", code: "INR_AGENT_ADMIN_OPTIONS_FORBIDDEN" }, { status: 403 });
   }

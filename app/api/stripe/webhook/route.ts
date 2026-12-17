@@ -1,4 +1,5 @@
 import { isSitePageItem } from "@/lib/sitePagePrices";
+import { reconcileInrAgentDailyOptionStripeEvent } from "@/lib/inrAgentDailyOptionBilling";
 import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -559,6 +560,9 @@ export async function POST(req: Request) {
       await completeStripeWebhookEvent(evt);
       return NextResponse.json({ received: true, cyclicom: true });
     }
+
+    // Signed option events must also cover approved establishments before their early return.
+    await reconcileInrAgentDailyOptionStripeEvent(evt);
 
     // Explicit business contracts take precedence over payer/email heuristics.
     // Read current Stripe state so delayed events cannot restore an obsolete status.
