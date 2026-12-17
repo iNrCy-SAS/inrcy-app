@@ -246,9 +246,7 @@ async function loadExactAsyncEventRows(params: {
 
 function readDispatchJob(row: AsyncEventRow): AsyncDispatchJob {
   const payload = asRecord(row.payload);
-  const persistedTiktokCheckpoint = asRecord(
-    payload.tiktokUploadCheckpoint,
-  );
+  const persistedTiktokCheckpoint = payload.tiktokUploadCheckpoint;
   const persistedInstagramVideoCheckpoint = asRecord(
     payload.instagramVideoCheckpoint,
   );
@@ -292,7 +290,7 @@ function readDispatchJob(row: AsyncEventRow): AsyncDispatchJob {
     dispatchRequest: {
       ...asRecord(payload.dispatchRequest),
       ...(threadsContinuation ? { _threadsCheckpoint: persistedThreadsCheckpoint } : {}),
-      ...(Object.keys(persistedTiktokCheckpoint).length
+      ...(persistedTiktokCheckpoint != null
         ? { _tiktokUploadCheckpoint: persistedTiktokCheckpoint }
         : {}),
       ...(Object.keys(persistedInstagramVideoCheckpoint).length

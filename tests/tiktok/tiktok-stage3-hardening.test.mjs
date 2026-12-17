@@ -10,13 +10,18 @@ const detailsModal = readFileSync(new URL("../../app/dashboard/mails/_components
 const channelActions = readFileSync(new URL("../../lib/inrsend/publicationChannelActions.ts", import.meta.url), "utf8");
 const mailboxPhase1 = readFileSync(new URL("../../app/dashboard/mails/_lib/mailboxPhase1.tsx", import.meta.url), "utf8");
 
-test("TikTok video publication is FILE_UPLOAD only", () => {
-  assert.match(publishNow, /tiktokDirectPostVideoFileUpload/);
-  assert.doesNotMatch(publishNow, /\btiktokDirectPostVideo\s*\(/);
-  assert.match(publishNow, /tiktok_video_file_upload_required/);
-  assert.match(retryRoute, /tiktokDirectPostVideoFileUpload/);
-  assert.doesNotMatch(retryRoute, /\btiktokDirectPostVideo\s*\(/);
+test("TikTok video transfers share the owned-source resolver and the guarded file fallback", () => {
+  const delivery = readFileSync(new URL("../../lib/tiktokVideoDelivery.ts", import.meta.url), "utf8");
+  for (const route of [publishNow, retryRoute]) {
+    assert.match(route, /await publishStoredTiktokVideo\(\{/);
+    assert.doesNotMatch(route, /\btiktokDirectPost(?:HostedVideo|VideoFileUpload|Video)\s*\(/);
+  }
+  assert.match(publishNow, /tiktok_video_source_required/);
   assert.match(retryRoute, /tiktok_video_file_upload_required/);
+  assert.match(delivery, /isTiktokVideoStoragePath\(userId, bucket, storagePath\)/);
+  assert.match(delivery, /tiktokDirectPostHostedVideo\(\{/);
+  assert.match(delivery, /tiktokDirectPostVideoFileUpload\(\{/);
+  assert.match(delivery, /!result\.linkRejected \|\| result\.publishId/);
 });
 
 test("legacy URL video entry point is a defensive refusal", () => {

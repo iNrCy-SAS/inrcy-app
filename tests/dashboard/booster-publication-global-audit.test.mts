@@ -36,8 +36,10 @@ test("stage 2 validates videos with channel-specific policies", () => {
   assert.doesNotMatch(videoPolicy, /40 \* 1024 \* 1024/);
 });
 
-test("stage 3 keeps TikTok video transfer on file upload and exposes real status", () => {
+test("stage 3 keeps the file fallback, signed URL transfer and real TikTok status", () => {
   assert.match(tiktokPublish, /FILE_UPLOAD_ONLY/);
+  assert.match(tiktokPublish, /tiktokDirectPostHostedVideo/);
+  assert.match(publishRoute, /publishStoredTiktokVideo/);
   assert.match(tiktokPublish, /source: "FILE_UPLOAD"/);
   assert.match(tiktokPublish, /fail_reason|failReason/);
 });

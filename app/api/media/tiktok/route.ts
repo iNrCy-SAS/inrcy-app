@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { verifyTiktokMediaSignature } from "@/lib/tiktokMediaUrl";
 import { servePrivateVideo } from "@/lib/tiktokPrivateVideoMedia";
+import { serveTiktokHostedVideo } from "@/lib/tiktokHostedVideo";
 
 export const runtime = "nodejs";
 
@@ -197,6 +198,7 @@ async function toTikTokPhotoBuffer(blob: Blob, geometryLocked = false) {
 async function loadMedia(request: Request, includeBody: boolean) {
   const url = new URL(request.url);
   if (url.searchParams.has("private_video")) return servePrivateVideo(request, includeBody);
+  if (url.searchParams.has("video")) return serveTiktokHostedVideo(request, includeBody);
   const path = safeStoragePath(url.searchParams.get("path") || "");
   const exp = Number(url.searchParams.get("exp") || "0");
   const sig = url.searchParams.get("sig") || "";

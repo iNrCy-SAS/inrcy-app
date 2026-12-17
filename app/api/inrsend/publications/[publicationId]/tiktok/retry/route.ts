@@ -1,14 +1,19 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { buildTiktokMediaProxyUrl } from "@/lib/tiktokMediaUrl";
+import { buildAsyncPublicationAggregate } from "@/lib/boosterAsyncPublication";
+import { normalizeBoosterPublicationChannels } from "@/lib/boosterPublicationPolicy";
+import { canRetryTiktokPublication } from "@/lib/inrsend/tiktokRetry";
+import { publishStoredTiktokVideo } from "@/lib/tiktokVideoDelivery";
 import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import {
+  fetchTiktokPublishStatus,
   getTiktokUserFacingError,
   tiktokDirectPostPhotos,
-  tiktokDirectPostVideoFileUpload,
+  type TiktokPublishResult,
   type TiktokPublicationSettings,
 } from "@/lib/tiktokPublish";
 import { asNumber, asRecord, asString } from "@/lib/tsSafe";
@@ -19,10 +24,8 @@ type JsonRecord = Record<string, unknown>;
 
 type AppEventRow = {
   id: string | number;
-  payload?: unknown;
+  payload: JsonRecord;
 };
-
-
 
 function firstString(...values: unknown[]) {
   for (const value of values) {
@@ -83,25 +86,13 @@ async function loadAppEvent(userId: string, publicationId: string) {
     .eq("user_id", userId)
     .eq("module", "booster")
     .eq("type", "publish")
+    .eq("payload->>publication_id", publicationId)
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(1)
+    .maybeSingle();
 
   if (error) throw error;
-  return ((data || []) as AppEventRow[]).find((row) => String(asRecord(row.payload).publication_id || "") === publicationId) || null;
-}
-
-async function loadBoosterVideo(storagePath: string) {
-  const cleanPath = storagePath.trim();
-  if (!cleanPath) return null;
-  const { data, error } = await supabaseAdmin.storage.from("booster").download(cleanPath);
-  if (error || !data) return null;
-  const buffer = Buffer.from(await data.arrayBuffer());
-  if (!buffer.length) return null;
-  return {
-    buffer,
-    contentType: data.type || "application/octet-stream",
-    size: buffer.length,
-  };
+  return data as AppEventRow | null;
 }
 
 function pickTiktokVideo(payload: JsonRecord) {
@@ -128,105 +119,125 @@ function pickTiktokTitle(payload: JsonRecord) {
   );
 }
 
-function buildRetryResult({
-  previous,
-  result,
-  mediaType,
-  mediaUrls,
-  settings,
-}: {
-  previous: JsonRecord;
-  result: any;
-  mediaType: "video" | "photos";
-  mediaUrls: string[];
-  settings: TiktokPublicationSettings;
-}) {
-  const pendingMessage = result.status?.statusFetchFailed
-    ? `TikTok a accepté le nouvel envoi, mais le statut n'est pas lisible pour le moment : ${result.status.failReason || "vérification temporairement indisponible"}.`
-    : result.status?.pending
-      ? "TikTok a accepté le nouvel envoi. iNrSend vérifie automatiquement sa finalisation."
-      : null;
-  const profileUrl = firstString(previous.profile_url, previous.external_url, previous.externalUrl);
-  const shareUrl = firstString(result.shareUrl);
-  const openUrl = shareUrl || profileUrl || null;
+type Attempt = TiktokPublishResult & {
+  transfer?: "PULL_FROM_URL" | "FILE_UPLOAD";
+  uncertain?: boolean;
+  fallbackReason?: string | null;
+};
 
+function withResult(payload: JsonRecord, result: JsonRecord) {
+  const results: JsonRecord = { ...asRecord(payload.results), tiktok: result };
+  const { channels } = normalizeBoosterPublicationChannels([
+    ...(Array.isArray(payload.attemptedChannels) ? payload.attemptedChannels : []),
+    ...Object.keys(results),
+  ]);
+  const aggregate = buildAsyncPublicationAggregate(results, channels);
+  const now = new Date().toISOString();
   return {
-    ...previous,
-    ok: true,
-    error: null,
-    warning: Boolean(pendingMessage),
-    warning_message: pendingMessage,
-    external_id: result.publishId || null,
-    external_url: openUrl,
-    share_url: shareUrl || null,
-    tiktok_status: result.status?.status || "PUBLISH_COMPLETE",
-    tiktok_status_label: result.status?.statusFetchFailed
-      ? "Vérification impossible"
-      : result.status?.pending
-        ? "En traitement"
-        : "Publié",
-    tiktok_status_message: pendingMessage,
-    tiktok_status_checked_at: new Date().toISOString(),
-    tiktok_submitted_at: new Date().toISOString(),
-    tiktok_status_fetch_failed: Boolean(result.status?.statusFetchFailed),
-    tiktok_uploaded_bytes: result.status?.uploadedBytes ?? null,
-    tiktok_downloaded_bytes: result.status?.downloadedBytes ?? null,
-    tiktok_public_post_ids: result.status?.publiclyAvailablePostIds || [],
-    tiktok_media_type: mediaType,
-    media_type: mediaType,
-    media_count: mediaType === "video" ? 1 : mediaUrls.length,
-    diagnostics: {
-      ...asRecord(previous.diagnostics),
-      provider: "tiktok",
-      mode: "direct_post",
-      transfer: mediaType === "video" ? "FILE_UPLOAD" : "PULL_FROM_URL",
-      retry_at: new Date().toISOString(),
-      publish_id: result.publishId || null,
-      mediaType,
-      mediaUrls,
-      publicationSettings: settings,
-      status: result.status || null,
-      share_url: shareUrl || null,
-      raw: result.raw,
-    },
-  } satisfies JsonRecord;
+    ...payload,
+    ...aggregate,
+    attemptedChannels: channels,
+    channels: aggregate.summary.successChannels,
+    results,
+    updatedAt: now,
+    externalCompletedAt: aggregate.summary.pendingCount > 0 ? null : now,
+  };
 }
 
-async function persistRetryResult({
-  userId,
-  publicationId,
-  eventId,
-  payload,
-  nextResult,
-  status,
-  error,
-}: {
-  userId: string;
-  publicationId: string;
-  eventId: string | number;
-  payload: JsonRecord;
-  nextResult: JsonRecord;
-  status: "delivered" | "processing" | "failed";
-  error?: string | null;
-}) {
-  const results = asRecord(payload.results);
-  const nextPayload = {
-    ...payload,
-    results: {
-      ...results,
-      tiktok: nextResult,
+async function replacePayload(userId: string, event: AppEventRow, nextPayload: JsonRecord) {
+  const { data: saved, error } = await supabaseAdmin.rpc("inrsend_compare_and_swap_event_payload", {
+    p_user_id: userId,
+    p_event_id: event.id,
+    p_publication_id: event.payload.publication_id,
+    p_expected_payload: event.payload,
+    p_next_payload: nextPayload,
+  });
+  if (error) throw error;
+  return saved === true;
+}
+
+// Another channel may change while TikTok processes the request. Merge only
+// into our reservation. Never issue another network submission on a conflict.
+async function saveReceipt(userId: string, publicationId: string, reserved: AppEventRow, retryId: string, result: JsonRecord) {
+  let event: AppEventRow | null = reserved;
+  for (let attempt = 0; attempt < 3 && event; attempt++) {
+    const current = asRecord(asRecord(event.payload.results).tiktok);
+    if (event.id !== reserved.id || current.tiktok_retry_id !== retryId || isTiktokCancelledResult(current)) return null;
+    const next = withResult(event.payload, result);
+    if (await replacePayload(userId, event, next)) {
+      const { error } = await supabaseAdmin.from("publication_deliveries")
+        .update({ status: result.status, error: result.error })
+        .eq("user_id", userId)
+        .eq("publication_id", publicationId)
+        .eq("channel", "tiktok")
+        .eq("status", "processing");
+      if (error) throw error;
+      return next;
+    }
+    event = await loadAppEvent(userId, publicationId);
+  }
+  return null;
+}
+
+function conflict() {
+  return jsonUserFacingError(
+    "Un échec TikTok confirmé est nécessaire pour retenter l’envoi. Actualisez le statut avant de continuer.",
+    { status: 409, code: "tiktok_retry_conflict" },
+  );
+}
+
+function retryResult(attempt: Attempt, reservation: JsonRecord, isVideo: boolean) {
+  const receipt = attempt.status;
+  const publishId = firstString(attempt.publishId);
+  const complete = Boolean(publishId && receipt?.complete && !receipt.statusFetchFailed && !receipt.failed);
+  const failed = Boolean(receipt?.failed && !receipt.statusFetchFailed && !receipt.complete && receipt.status !== "MISSING_PUBLISH_ID")
+    || (!publishId && !attempt.ok && !attempt.uncertain && !receipt);
+  const uncertain = !complete && !failed && (attempt.uncertain === true || !publishId);
+  const pending = !complete && !failed && !!publishId;
+  const status = complete ? "delivered" : pending ? "processing" : "failed";
+  const message = uncertain
+    ? "TikTok n’a pas confirmé le résultat de l’envoi. Vérifiez le compte avant toute autre publication."
+    : failed ? attempt.error || getTiktokUserFacingError("tiktok_publish_failed")
+    : pending ? "TikTok traite encore la publication. iNrSend poursuit le suivi." : null;
+  const shareUrl = attempt.shareUrl && /^https:\/\/(?:[a-z0-9-]+\.)*tiktok\.com\//i.test(attempt.shareUrl)
+    ? attempt.shareUrl : null;
+
+  // Persist the provider receipt, never the temporary video URL or upload URL.
+  const safeReceipt = receipt ? { ...receipt, raw: undefined, shareUrl } : null;
+  return {
+    ...reservation,
+    tiktok_retry_id: undefined,
+    ok: complete || pending,
+    status,
+    pending,
+    processing: pending,
+    uncertain,
+    ...(uncertain ? { code: "tiktok_submission_unknown", requestMayHaveSucceeded: true, retryable: false } : {}),
+    error: complete || pending ? null : message,
+    warning: pending,
+    warning_message: pending ? message : null,
+    external_id: publishId || null,
+    external_url: shareUrl || reservation.profile_url || null,
+    share_url: shareUrl,
+    tiktok_status: pending ? receipt?.status || "PROCESSING" : complete ? "PUBLISH_COMPLETE" : failed ? "FAILED" : "SUBMISSION_UNKNOWN",
+    tiktok_status_label: complete ? "Publié" : uncertain || receipt?.statusFetchFailed ? "Vérification impossible" : pending ? "En traitement" : "Échec",
+    tiktok_status_message: message,
+    tiktok_status_checked_at: new Date().toISOString(),
+    tiktok_status_fetch_failed: Boolean(receipt?.statusFetchFailed),
+    tiktok_fail_reason: failed ? receipt?.failReason || null : null,
+    tiktok_uploaded_bytes: receipt?.uploadedBytes ?? null,
+    tiktok_downloaded_bytes: receipt?.downloadedBytes ?? null,
+    tiktok_public_post_ids: receipt?.publiclyAvailablePostIds || [],
+    diagnostics: {
+      ...asRecord(reservation.diagnostics),
+      transfer: isVideo ? attempt.transfer : "PULL_FROM_URL",
+      fallbackReason: attempt.fallbackReason,
+      publish_id: publishId || null,
+      status: safeReceipt,
+      share_url: shareUrl,
+      ...(!isVideo ? { raw: attempt.raw } : {}),
     },
-  } satisfies JsonRecord;
-
-  await supabaseAdmin.from("app_events").update({ payload: nextPayload }).eq("id", eventId).eq("user_id", userId);
-  await supabaseAdmin
-    .from("publication_deliveries")
-    .update({ status, error: error || null })
-    .eq("user_id", userId)
-    .eq("publication_id", publicationId)
-    .eq("channel", "tiktok");
-
-  return nextPayload;
+  };
 }
 
 async function handler(request: Request, context: { params: Promise<{ publicationId: string }> }) {
@@ -250,7 +261,13 @@ async function handler(request: Request, context: { params: Promise<{ publicatio
         { status: 409, code: "tiktok_publication_cancelled" },
       );
     }
+    if (!canRetryTiktokPublication(previous)) return conflict();
     const diagnostics = asRecord(previous.diagnostics);
+    const priorId = firstString(previous.external_id, previous.publish_id, diagnostics.publish_id, diagnostics.publishId);
+    const priorDate = firstString(previous.tiktok_submitted_at, diagnostics.submitted_at);
+    const body = asRecord(await request.json().catch(() => null));
+    if ((body.expectedPublishId !== undefined && body.expectedPublishId !== priorId) ||
+        (body.expectedSubmittedAt !== undefined && body.expectedSubmittedAt !== priorDate)) return conflict();
     const settingsCandidate = diagnostics.publicationSettings || previous.publicationSettings;
     if (!isUsableTiktokSettings(settingsCandidate)) {
       return jsonUserFacingError("Paramètres TikTok introuvables. Relance la publication depuis Booster pour revalider l'écran TikTok.", { status: 400, code: "missing_tiktok_settings" });
@@ -263,107 +280,97 @@ async function handler(request: Request, context: { params: Promise<{ publicatio
       return jsonUserFacingError("Connexion TikTok expirée. Reconnecte TikTok dans Canaux.", { status: 401, code: "tiktok_reconnect_required" });
     }
 
-    const rawMediaType = firstString(previous.tiktok_media_type, previous.media_type, diagnostics.mediaType, asRecord(payload.mediaModeByChannel).tiktok).toLowerCase();
-    const isVideo = rawMediaType === "video";
-    const title = pickTiktokTitle(payload);
+    const mediaType = firstString(previous.tiktok_media_type, previous.media_type, diagnostics.mediaType, asRecord(payload.mediaModeByChannel).tiktok).toLowerCase();
+    const isVideo = mediaType === "video";
+    const title = firstString(diagnostics.caption, pickTiktokTitle(payload));
+    const video = diagnostics.videoSource ? asRecord(diagnostics.videoSource) : pickTiktokVideo(payload);
+    const storagePath = firstString(video.storagePath, video.storage_path, video.path, payload.video_path);
+    const videoSource = {
+      storagePath,
+      bucket: firstString(video.bucket, "booster"),
+      type: firstString(video.type, video.contentType, video.mime_type),
+      duration: asNumber(video.duration) ?? asNumber(video.durationSeconds) ?? asNumber(video.video_duration_seconds),
+    };
+    const mediaUrls = isVideo ? [] : firstArrayOfStrings(
+      diagnostics.mediaUrls, previous.mediaUrls, payload.publishableUrls, payload.socialFeedPublishableUrls,
+    ).slice(0, 35);
+    if (isVideo && !storagePath) {
+      return jsonUserFacingError("Vidéo TikTok introuvable. Réimportez-la depuis Booster.", { status: 404, code: "tiktok_video_file_upload_required" });
+    }
+    if (!isVideo && !mediaUrls.length) {
+      return jsonUserFacingError("Photos TikTok introuvables pour retenter l'envoi.", { status: 404, code: "missing_tiktok_photos" });
+    }
 
-    const mediaUrls = firstArrayOfStrings(diagnostics.mediaUrls, previous.mediaUrls, payload.publishableUrls, payload.socialFeedPublishableUrls);
-    let publishResult: any;
-    let nextMediaUrls = mediaUrls;
+    if (priorId) {
+      // Re-read the exact receipt before the claim. A transport timeout can
+      // otherwise look like a locally failed transfer that TikTok accepted.
+      const current = await fetchTiktokPublishStatus(accessToken, priorId, isVideo ? "video" : "photo");
+      if (!current.failed || current.complete || current.pending || current.statusFetchFailed ||
+          !["FAILED", "PUBLISH_FAILED", "ERROR"].includes(String(current.status))) return conflict();
+    }
+    const retryOf = priorId || firstString(diagnostics.retry_at, priorDate, event.id);
+    const retryId = randomUUID();
+    const now = new Date().toISOString();
+    const reservation = {
+      ok: true, status: "processing", pending: true, processing: true,
+      tiktok_status: "RETRY_IN_PROGRESS", tiktok_retry_id: retryId,
+      tiktok_submitted_at: now, tiktok_status_checked_at: now,
+      tiktok_media_type: isVideo ? "video" : "photos",
+      media_type: isVideo ? "video" : "photos",
+      media_count: isVideo ? 1 : mediaUrls.length,
+      profile_url: previous.profile_url || null,
+      username: previous.username,
+      diagnostics: {
+        provider: "tiktok", mode: "direct_post", retry_at: now, retry_of: retryOf,
+        publicationSettings, privacyLevel: publicationSettings.privacyLevel, mediaType: isVideo ? "video" : "photos", mediaUrls,
+        ...(isVideo ? { videoSource, caption: title } : {}),
+      },
+    };
+    // Competing requests cannot both replace this exact failed attempt.
+    const reserved = { id: event.id, payload: withResult(payload, reservation) };
+    if (request.signal.aborted || !await replacePayload(activeUserId, event, reserved.payload)) return conflict();
+    const { data: claimed, error: claimError } = await supabaseAdmin.from("publication_deliveries")
+      .update({ status: "processing", error: null })
+      .eq("user_id", activeUserId)
+      .eq("publication_id", publicationId)
+      .eq("channel", "tiktok")
+      .eq("status", "failed")
+      .select("status")
+      .maybeSingle();
+    if (claimError || !claimed) {
+      await replacePayload(activeUserId, reserved, payload);
+      if (claimError) throw claimError;
+      return conflict();
+    }
 
-    if (isVideo) {
-      const video = pickTiktokVideo(payload);
-      const storagePath = firstString(video.storagePath, video.storage_path, video.path, payload.video_path);
-      const videoDurationSeconds = asNumber(video.duration) ?? asNumber(video.durationSeconds) ?? asNumber(video.video_duration_seconds);
-      const file = storagePath ? await loadBoosterVideo(storagePath) : null;
-      if (!storagePath || !file) {
-        return jsonUserFacingError(
-          "La vidéo TikTok n'est plus disponible dans le stockage iNrCy. Réimporte-la depuis Booster avant de retenter.",
-          { status: 404, code: "tiktok_video_file_upload_required" },
-        );
+    let attempt: Attempt;
+    try {
+      if (isVideo) {
+        attempt = await publishStoredTiktokVideo({
+          accessToken, userId: activeUserId, publicationId, retryOf, title, publicationSettings,
+          storagePath, bucket: videoSource.bucket, contentType: videoSource.type, videoDurationSeconds: videoSource.duration,
+        });
+      } else {
+        attempt = await tiktokDirectPostPhotos({
+          accessToken, imageUrls: mediaUrls,
+          title: firstString(asRecord(asRecord(payload.postByChannel).tiktok).title, asRecord(payload.post).title, "Publication iNrCy"),
+          description: title, publicationSettings,
+        });
+        if (!attempt.ok && !attempt.publishId && !asRecord(asRecord(attempt.raw).error).code) attempt.uncertain = true;
       }
-      publishResult = await tiktokDirectPostVideoFileUpload({
-        accessToken,
-        videoBuffer: file.buffer,
-        contentType: file.contentType,
-        title,
-        publicationSettings,
-        videoDurationSeconds,
-      });
-      const proxyUrl = buildTiktokMediaProxyUrl(request.url, storagePath);
-      nextMediaUrls = proxyUrl ? [proxyUrl] : mediaUrls;
-    } else {
-      nextMediaUrls = mediaUrls.filter(Boolean).slice(0, 35);
-      if (!nextMediaUrls.length) return jsonUserFacingError("Photos TikTok introuvables pour retenter l'envoi.", { status: 404, code: "missing_tiktok_photos" });
-      publishResult = await tiktokDirectPostPhotos({
-        accessToken,
-        imageUrls: nextMediaUrls,
-        title: firstString(asRecord(asRecord(payload.postByChannel).tiktok).title, asRecord(payload.post).title, "Publication iNrCy"),
-        description: title,
-        publicationSettings,
-      });
+    } catch {
+      // The response can be lost after acceptance. Don't restore a retryable failure.
+      attempt = { ok: false, uncertain: true };
     }
-
-    if (!publishResult.ok) {
-      const message = publishResult.error || getTiktokUserFacingError("tiktok_publish_failed");
-      const failedResult = {
-        ...previous,
-        ok: false,
-        error: message,
-        warning: false,
-        warning_message: null,
-        external_id: publishResult.publishId || previous.external_id || null,
-        tiktok_status: publishResult.status?.status || "FAILED",
-        tiktok_status_label: "Échec",
-        tiktok_status_message: message,
-        tiktok_fail_reason: publishResult.status?.failReason || null,
-        tiktok_status_checked_at: new Date().toISOString(),
-        diagnostics: {
-          ...diagnostics,
-          retry_at: new Date().toISOString(),
-          publish_id: publishResult.publishId || diagnostics.publish_id || null,
-          status: publishResult.status || null,
-          raw: publishResult.raw,
-        },
-      } satisfies JsonRecord;
-      const nextPayload = await persistRetryResult({
-        userId: activeUserId,
-        publicationId,
-        eventId: event.id,
-        payload,
-        nextResult: failedResult,
-        status: "failed",
-        error: message,
-      });
-      return NextResponse.json({ ok: false, publication_id: publicationId, message, result: failedResult, payload: nextPayload });
-    }
-
-    const nextResult = buildRetryResult({
-      previous,
-      result: publishResult,
-      mediaType: isVideo ? "video" : "photos",
-      mediaUrls: nextMediaUrls,
-      settings: publicationSettings,
-    });
-    const nextStatus = publishResult.status?.pending ? "processing" : "delivered";
-    const nextPayload = await persistRetryResult({
-      userId: activeUserId,
-      publicationId,
-      eventId: event.id,
-      payload,
-      nextResult,
-      status: nextStatus,
-      error: null,
-    });
-
+    const result = retryResult(attempt, reservation, isVideo);
+    const next = await saveReceipt(activeUserId, publicationId, reserved, retryId, result);
+    if (!next) return conflict();
     return NextResponse.json({
-      ok: true,
+      ok: result.ok,
       publication_id: publicationId,
-      message: publishResult.status?.pending
-        ? "Nouvel envoi TikTok accepté. Vérifie le statut dans quelques instants."
-        : "Nouvel envoi TikTok publié.",
-      result: nextResult,
-      payload: nextPayload,
+      message: result.tiktok_status_message || "Nouvel envoi TikTok publié.",
+      result,
+      payload: next,
     });
   } catch (e: unknown) {
     return jsonUserFacingError(e, {

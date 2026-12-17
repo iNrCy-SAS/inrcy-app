@@ -17,6 +17,7 @@ export type TikTokRangeSource = {
 export type TikTokRangeSourceProbe = {
   totalBytes: number;
   contentType: string;
+  etag?: string;
 };
 
 export type TikTokVideoUploadCheckpoint = {
@@ -351,9 +352,11 @@ export async function probeTikTokRangeSource(params: {
         fetchImpl: params.fetchImpl || fetch,
       });
       await readExactBodyLength(fetched.body, 1);
+      const etag = fetched.response.headers.get("etag");
       return {
         totalBytes: assertTikTokRangeVideoSize(fetched.totalBytes),
         contentType: fetched.contentType,
+        ...(etag ? { etag } : {}),
       };
     } catch (error) {
       lastError = error;

@@ -117,21 +117,22 @@ test("le workspace suit generate, publishing, published et failed", () => {
   assert.match(publish, /syncMediaWorkspaceLifecycle\("failed"/);
 });
 
-test("TikTok relit les vidéos dans leur bucket réel et garde le proxy booster", () => {
+test("TikTok conserve le bucket et le fichier choisis pour le lien et le secours", () => {
   const publish = read("app/api/booster/publish-now/route.ts");
-  assert.match(publish, /function createTikTokStorageRangeSource\(/);
-  assert.match(publish, /const bucket = String\(video\.bucket \|\| "booster"\)/);
-  assert.match(publish, /\.from\(bucket\)\.getPublicUrl\(storagePath\)/);
-  assert.match(
-    publish,
-    /createSafeStorageSignedUrl\(\s*bucket,\s*storagePath,\s*15 \* 60/,
-  );
-  assert.match(publish, /channelVideo\.bucket === "booster"/);
+  const delivery = read("lib/tiktokVideoDelivery.ts");
+  assert.match(delivery, /function createTikTokStorageRangeSource\(/);
+  assert.match(delivery, /bucket === "booster"/);
+  assert.match(delivery, /\.from\(bucket\)\.getPublicUrl\(storagePath\)/);
+  assert.match(delivery, /createSafeStorageSignedUrl\(\s*bucket,\s*storagePath,\s*15 \* 60/);
   assert.match(publish, /String\(candidate\.video\?\.bucket \|\| "booster"\)/);
   assert.match(publish, /loadFirstAvailableTikTokVideo\(\[/);
   assert.match(publish, /probeTikTokRangeSource\(\{ source \}\)/);
-  assert.match(publish, /tiktokDirectPostVideoFileUpload\(\{/);
-  assert.match(publish, /rangeSource:\s*tiktokVideoSource!/);
+  assert.match(publish, /publishStoredTiktokVideo\(\{/);
+  assert.match(publish, /bucket: tiktokVideoSource\?\.bucket/);
+  assert.match(publish, /storagePath: tiktokVideoSource\?\.storagePath/);
+  assert.match(delivery, /buildTiktokHostedVideoUrl\(\{/);
+  assert.match(delivery, /tiktokDirectPostVideoFileUpload\(\{/);
+  assert.match(delivery, /rangeSource:\s*source/);
   assert.match(publish, /onCheckpoint:\s*persistTikTokUploadCheckpoint/);
   assert.match(publish, /buildTiktokMediaProxyUrl\(/);
 });
