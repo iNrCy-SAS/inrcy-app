@@ -211,7 +211,8 @@ test("all ten supported channels keep an explicit server branch", () => {
   assert.match(route, /facebookPublishVideoToPage|facebookPublishToPage/);
   assert.match(route, /instagramPublishVideoCheckpointWithTokenFallback|instagramPublishImagesBestEffortWithTokenFallback/);
   assert.match(route, /linkedinPublishVideo|linkedinPublishMultiImage|linkedinPublishText/);
-  assert.match(route, /tiktokDirectPostVideoFileUpload|tiktokDirectPostPhotos/);
+  assert.match(route, /publishStoredTiktokVideo/);
+  assert.match(route, /tiktokDirectPostPhotos/);
   assert.match(route, /uploadYoutubeShort/);
   assert.match(route, /createPinterestVideoPin|createPinterestImagePin/);
   assert.match(route, /gmbCreateLocalPost/);

@@ -109,7 +109,7 @@ const branchDefinitions = [
     required: [
       "isTiktokIntegrationActive",
       "getTiktokAccessToken",
-      "tiktokDirectPostVideoFileUpload",
+      "publishStoredTiktokVideo",
       "tiktokDirectPostPhotos",
       "loadFirstAvailableTikTokVideo",
       "setDelivery",
@@ -154,7 +154,9 @@ const networkPublisherMarkers = [
   "linkedinPublishText",
   "linkedinResharePost",
   "uploadYoutubeShort",
+  "publishStoredTiktokVideo",
   "tiktokDirectPostVideoFileUpload",
+  "tiktokDirectPostHostedVideo",
   "tiktokDirectPostPhotos",
   "createPinterestVideoPin",
   "createPinterestImagePin",
@@ -234,7 +236,7 @@ test("network publishers remain isolated inside their own channel branches", () 
       "linkedinResharePost",
     ],
     youtube_shorts: ["uploadYoutubeShort"],
-    tiktok: ["tiktokDirectPostVideoFileUpload", "tiktokDirectPostPhotos"],
+    tiktok: ["publishStoredTiktokVideo", "tiktokDirectPostPhotos"],
     pinterest: ["createPinterestVideoPin", "createPinterestImagePin"],
     gmb: ["gmbCreateLocalPost"],
   };

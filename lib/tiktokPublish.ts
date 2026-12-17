@@ -70,7 +70,7 @@ type TiktokVideoPublishCommon = {
 };
 
 type TiktokBufferedVideoPublish = TiktokVideoPublishCommon & {
-  /** Legacy iNr'Send retry path. Booster publish-now uses rangeSource only. */
+  /** Compatibility only. Stored videos use signed links or the range upload fallback. */
   videoBuffer: Buffer;
   contentType?: string | null;
   rangeSource?: never;
@@ -212,7 +212,12 @@ function buildPostInfo({
   return postInfo;
 }
 
-async function postTikTokJson(accessToken: string, url: string, body: unknown) {
+async function postTikTokJson(
+  accessToken: string,
+  url: string,
+  body: unknown,
+  options?: Pick<RequestInit, "signal" | "redirect">,
+) {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -222,6 +227,7 @@ async function postTikTokJson(accessToken: string, url: string, body: unknown) {
       },
       body: JSON.stringify(body),
       cache: "no-store",
+      ...options,
     });
     // TikTok may send 64-bit post IDs as bare JSON numbers. Recover their
     // original digits before JS rounds them in both the receipt and diagnostics.
@@ -407,6 +413,21 @@ export function getTiktokUserFacingError(
   error: unknown,
   mediaKind: "photo" | "video" | "media" = "media",
 ) {
+  if (mediaKind === "video" && error === "url_ownership_unverified") {
+    return "TikTok refuse le domaine utilisé pour le lien vidéo iNrCy.";
+  }
+  if (mediaKind === "video" && (error === "invalid_param" || error === "invalid_params")) {
+    return "TikTok a refusé les paramètres de la vidéo. Vérifiez vos choix de publication.";
+  }
+  if (mediaKind === "video" && error === "reached_active_user_cap") {
+    return "La limite quotidienne de comptes pouvant publier via iNrCy sur TikTok est atteinte.";
+  }
+  if (mediaKind === "video" && error === "spam_risk_user_banned_from_posting") {
+    return "TikTok a suspendu les publications sur ce compte. Consultez les notifications TikTok.";
+  }
+  if (mediaKind === "video" && error === "spam_risk_text") {
+    return "TikTok a refusé la légende de la vidéo. Vérifiez son contenu avant de publier.";
+  }
   const providerMessage = getProviderPublicationErrorMessage("tiktok", error, {
     mediaKind,
   });
@@ -424,8 +445,8 @@ export function getTiktokUserFacingError(
     message.includes("too many requests") ||
     message.includes("quota")
   ) return "TikTok limite temporairement la publication. Réessaie plus tard.";
-  if (message.includes("video_pull_failed")) return "TikTok n'arrive pas à récupérer la vidéo depuis une URL. Les vidéos iNrCy utilisent désormais uniquement l'upload direct fichier.";
-  if (message.includes("tiktok_video_file_upload_required")) return "La vidéo TikTok doit être disponible dans le stockage iNrCy pour être envoyée directement. Réimporte la vidéo puis relance la publication.";
+  if (message.includes("video_pull_failed")) return "TikTok n’a pas pu télécharger la vidéo depuis iNrCy. Vérifiez que la vidéo est toujours disponible avant de réessayer.";
+  if (message.includes("tiktok_video_file_upload_required")) return "La vidéo TikTok doit être disponible dans le stockage iNrCy. Réimporte la vidéo puis relance la publication.";
   if (message.includes("invalid_publish_id")) return "TikTok ne reconnaît plus l'identifiant de suivi de cette publication.";
   if (message.includes("token_not_authorized_for_specified_publish_id")) return "TikTok refuse le suivi de cette publication avec le compte actuellement connecté.";
   if (message.includes("internal_error") || message.includes("network_error")) return "TikTok ne permet pas de vérifier le statut pour le moment. iNrCy réessaiera automatiquement.";
@@ -450,10 +471,61 @@ export function getTiktokUserFacingError(
   );
 }
 
+// Never persist provider messages or reflected media links from URL transfers.
+// The watcher also reads this receipt long after the original request ended.
+const videoInitRefusals = new Set([
+  "invalid_param", "invalid_params", "access_token_invalid", "scope_not_authorized",
+  "spam_risk_too_many_posts", "spam_risk_user_banned_from_posting", "reached_active_user_cap",
+  "unaudited_client_can_only_post_to_private_accounts", "url_ownership_unverified",
+  "privacy_level_option_mismatch", "rate_limit_exceeded",
+]);
+
+function hostedVideoCode(code: unknown) {
+  if (typeof code !== "string") return null;
+  return videoInitRefusals.has(code) || [
+    "video_pull_failed", "file_format_check_failed", "duration_check_failed",
+    "frame_rate_check_failed", "internal_error", "network_error", "spam_risk_text",
+    "user_cancelled", "publish_cancelled", "invalid_publish_id",
+    "token_not_authorized_for_specified_publish_id",
+  ].includes(code) ? code : null;
+}
+
+function hostedVideoStatus(
+  response: Awaited<ReturnType<typeof postTikTokJson>>,
+  accessToken: string,
+): TiktokPublishStatus {
+  const data = asRecord(response.data);
+  const state = normalizeStatus(data.status);
+  const statusFetchFailed = !response.ok || !state;
+  const failed = !statusFetchFailed && ["FAILED", "PUBLISH_FAILED", "ERROR"].includes(state);
+  const complete = !statusFetchFailed && state === "PUBLISH_COMPLETE";
+  const code = hostedVideoCode(response.errorCode ?? data.fail_reason);
+  const shareUrl = asString(data.share_url) || asString(data.post_url) || "";
+  const ids = stringArray(data.publicaly_available_post_id || data.publicly_available_post_id || data.post_ids);
+  const logId = asString(asRecord(asRecord(response.raw).error).log_id) || "";
+  return {
+    ok: !statusFetchFailed && !failed,
+    complete, failed, pending: !complete && !failed,
+    status: statusFetchFailed ? "STATUS_FETCH_ERROR" : failed ? "FAILED" :
+      complete || state === "PROCESSING_DOWNLOAD" ? state : "PROCESSING",
+    statusFetchFailed, retryable: response.retryable,
+    providerErrorCode: code,
+    failReason: failed || statusFetchFailed
+      ? getTiktokUserFacingError(code || (failed ? "TikTok a refusé la vidéo." : "network_error"), "video")
+      : null,
+    publiclyAvailablePostIds: ids.filter(id => /^\d{1,20}$/.test(id) && !id.includes(accessToken)),
+    shareUrl: complete && /^https:\/\/(?:www\.)?tiktok\.com\/@[\w.]{1,24}\/video\/\d{1,20}\/?$/.test(shareUrl) &&
+      !shareUrl.includes(accessToken) ? shareUrl : null,
+    downloadedBytes: data.downloaded_bytes == null ? null : numberOrNull(data.downloaded_bytes),
+    raw: { code, log_id: /^[A-Z0-9]{12,64}$/.test(logId) && !logId.includes(accessToken) ? logId : null },
+  };
+}
+
 export async function fetchTiktokPublishStatus(
   accessToken: string,
   publishId: string,
   mediaKind: "photo" | "video" | "media" = "media",
+  hostedVideo = false,
 ): Promise<TiktokPublishStatus> {
   const cleanPublishId = String(publishId || "").trim();
   if (!cleanPublishId) {
@@ -470,9 +542,11 @@ export async function fetchTiktokPublishStatus(
     };
   }
 
+  const byLink = hostedVideo || (mediaKind !== "photo" && cleanPublishId.startsWith("v_pub_url"));
   const response = await postTikTokJson(accessToken, "https://open.tiktokapis.com/v2/post/publish/status/fetch/", {
     publish_id: cleanPublishId,
-  });
+  }, byLink ? { signal: AbortSignal.timeout(10_000), redirect: "error" } : undefined);
+  if (byLink) return hostedVideoStatus(response, accessToken);
 
   if (!response.ok) {
     return {
@@ -576,9 +650,8 @@ function statusToError(
 }
 
 /**
- * Garde-fou de compatibilité : les vidéos TikTok ne doivent plus repasser par
- * PULL_FROM_URL. Cette fonction reste exportée pour éviter une rupture d'import,
- * mais refuse volontairement tout envoi vidéo par URL.
+ * Cette ancienne entrée accepte une URL arbitraire et reste désactivée.
+ * Seul le parcours sécurisé peut transmettre un lien vidéo signé par iNrCy.
  */
 export async function tiktokDirectPostVideo({
   accessToken: _accessToken,
@@ -934,6 +1007,76 @@ export async function tiktokDirectPostVideoFileUpload(
     privacyLevel: postInfo.privacy_level,
     status,
     shareUrl: status.shareUrl || null,
+  };
+}
+
+export async function tiktokDirectPostHostedVideo({
+  accessToken, videoUrl, title, publicationSettings, videoDurationSeconds, onBeforeInit, onPublishId,
+}: TiktokVideoPublishCommon & {
+  videoUrl: string;
+  onBeforeInit: () => Promise<void>;
+  onPublishId: (publishId: string) => Promise<void>;
+}): Promise<TiktokPublishResult & { uncertain?: boolean; linkRejected?: boolean }> {
+  const { isTiktokHostedVideoUrl } = await import("@/lib/tiktokHostedVideo");
+  if (!accessToken?.trim() || !isTiktokHostedVideoUrl(videoUrl)) {
+    return { ok: false, error: "Le lien vidéo TikTok est invalide ou expiré." };
+  }
+  let creatorInfo: Record<string, unknown>;
+  try {
+    creatorInfo = await fetchTiktokCreatorInfo(accessToken);
+  } catch (error) {
+    const code = hostedVideoCode(asRecord(error).code);
+    if (code === "access_token_invalid" || code === "scope_not_authorized" || code === "rate_limit_exceeded") {
+      return { ok: false, error: getTiktokUserFacingError(code, "video") };
+    }
+    return { ok: false, error: "Impossible de vérifier les autorisations du compte TikTok pour le moment." };
+  }
+  const postInfo = buildPostInfo({
+    title, publicationSettings, creatorInfo, isPhoto: false, videoDurationSeconds,
+  });
+  const transfer = "PULL_FROM_URL";
+  const privacyLevel = postInfo.privacy_level;
+
+  // Only the owner of the reservation may issue INIT. Never replay it on a
+  // redirect, timeout, malformed response or upstream error.
+  await onBeforeInit();
+  const response = await postTikTokJson(accessToken, "https://open.tiktokapis.com/v2/post/publish/video/init/", {
+    post_info: postInfo,
+    source_info: { source: transfer, video_url: videoUrl },
+  }, { signal: AbortSignal.timeout(20_000), redirect: "error" });
+  const payload = asRecord(response.raw);
+  const id = asRecord(payload.data).publish_id;
+  const secretParts = new URL(videoUrl).searchParams.get("video")?.split(".") ?? [];
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_.:~-]{1,256}$/.test(id) ||
+      id.includes(accessToken) || secretParts.some(part => part && id.includes(part))) {
+    // A provider error may still carry an ID. Only a clear rejection with
+    // no ID and no conflicting signals can permit the caller to use a file.
+    const code = hostedVideoCode(response.errorCode);
+    const rejected = id == null && code && videoInitRefusals.has(code) &&
+      [400, 401, 403, 429].includes(response.statusCode);
+    return {
+      ok: false, privacyLevel, uncertain: !rejected,
+      linkRejected: code === "url_ownership_unverified" && id == null && [400, 403].includes(response.statusCode),
+      error: rejected
+        ? getTiktokUserFacingError(code, "video")
+        : "TikTok n’a pas confirmé le lancement. Vérifiez le compte avant tout nouvel envoi.",
+      raw: { transfer, status: response.statusCode, code: code ?? "init_unconfirmed" },
+    };
+  }
+
+  // A usable publish ID always takes precedence over an inconsistent HTTP
+  // status. Preserve it in the delivery even if saving the checkpoint failed.
+  let trackingFailed = false;
+  try {
+    await onPublishId(id);
+  } catch {
+    trackingFailed = true;
+  }
+  const status = await fetchTiktokPublishStatus(accessToken, id, "video", true);
+  return {
+    ok: !status.failed, publishId: id, privacyLevel, status, shareUrl: status.shareUrl,
+    raw: { transfer, trackingFailed, code: status.providerErrorCode },
+    ...(status.failed ? { error: status.failReason || "TikTok a refusé la vidéo." } : {}),
   };
 }
 

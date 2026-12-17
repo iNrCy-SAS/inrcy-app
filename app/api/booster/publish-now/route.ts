@@ -20,7 +20,6 @@ import {
   isAuthorizedCronRequest,
 } from "@/lib/cronAuth";
 import { enforceRateLimit } from "@/lib/rateLimit";
-import { createSafeStorageSignedUrl } from "@/lib/safeStorageSignedUrl";
 import { shouldUseRangeGetForStorageDeliveryUrl } from "@/lib/storageUrlSanitization";
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { randomUUID } from "crypto";
@@ -130,13 +129,10 @@ import { prewarmTiktokPhoto } from "@/lib/tiktokPhotoPrewarm";
 import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import {
   tiktokDirectPostPhotos,
-  tiktokDirectPostVideoFileUpload,
   type TiktokPublicationSettings,
 } from "@/lib/tiktokPublish";
-import {
-  probeTikTokRangeSource,
-  type TikTokRangeSource,
-} from "@/lib/tiktokRangeUpload";
+import { probeTikTokRangeSource } from "@/lib/tiktokRangeUpload";
+import { createTikTokStorageRangeSource, publishStoredTiktokVideo } from "@/lib/tiktokVideoDelivery";
 import {
   fetchYoutubeMineChannel,
   isYoutubeShortsIntegrationActive,
@@ -3670,36 +3666,6 @@ async function publishNowHandler(req: Request) {
       return "video/mp4";
     }
 
-    function createTikTokStorageRangeSource(
-      video: PersistedVideoAttachment,
-    ): TikTokRangeSource | null {
-      const storagePath = String(video.storagePath || "").trim();
-      const bucket = String(video.bucket || "booster").trim() || "booster";
-      if (!storagePath) return null;
-      return {
-        sourceKey: `supabase:${bucket}:${storagePath}`,
-        declaredContentType: getTikTokStorageContentType(video),
-        getUrl: async () => {
-          if (bucket === "booster") {
-            const publicUrl =
-              supabaseAdmin.storage.from(bucket).getPublicUrl(storagePath).data
-                .publicUrl || "";
-            if (!publicUrl) {
-              throw new Error("tiktok_storage_public_url_missing");
-            }
-            return publicUrl;
-          }
-          const signedUrl = await createSafeStorageSignedUrl(
-            bucket,
-            storagePath,
-            15 * 60,
-          );
-          if (!signedUrl) throw new Error("tiktok_storage_signed_url_failed");
-          return signedUrl;
-        },
-      };
-    }
-
     async function loadFirstAvailableTikTokVideo(
       candidates: Array<{
         video: PersistedVideoAttachment | null | undefined;
@@ -3719,25 +3685,22 @@ async function publishNowHandler(req: Request) {
         seen.add(key);
         attempted.push({ path: storagePath, bucket, kind: candidate.kind });
 
-        const source = createTikTokStorageRangeSource(candidate.video!);
+        const source = createTikTokStorageRangeSource({
+          userId, bucket, storagePath, contentType: getTikTokStorageContentType(candidate.video!),
+        });
         if (!source) continue;
         try {
           // Un seul octet suffit pour vérifier côté serveur la présence, la
           // longueur totale et le support strict de Range avant l'init TikTok.
           const probe = await probeTikTokRangeSource({ source });
-          return { source, probe, kind: candidate.kind, attempted };
-        } catch (error) {
-          console.warn("[Booster] TikTok range source candidate rejected", {
-            bucket,
-            storagePath,
-            kind: candidate.kind,
-            message:
-              error instanceof Error ? error.message : String(error || ""),
-          });
+          const video = { storagePath, bucket, type: probe.contentType, duration: candidate.video?.duration || null };
+          return { video, probe, attempted };
+        } catch {
+          console.warn("[Booster] TikTok source unavailable", { bucket, kind: candidate.kind });
         }
       }
 
-      return { source: null, probe: null, kind: null, attempted };
+      return { video: null, probe: null, attempted };
     }
 
 
@@ -6148,16 +6111,6 @@ async function publishNowHandler(req: Request) {
           }
 
           const isVideo = tiktokMode === "video";
-          const videoUrl =
-            isVideo &&
-            channelVideo?.storagePath &&
-            channelVideo.bucket === "booster"
-              ? buildTiktokMediaProxyUrl(req.url, channelVideo.storagePath)
-              : isVideo
-                ? String(
-                    channelVideo?.publicUrl || channelVideo?.url || "",
-                  ).trim()
-                : "";
 
           if (
             !tiktokPublicationSettings?.privacyLevel ||
@@ -6201,27 +6154,11 @@ async function publishNowHandler(req: Request) {
                 { video: channelVideo?.sourceVideo, kind: "source_video" },
                 { video: publicationVideo, kind: "publication_source" },
               ])
-            : { source: null, probe: null, kind: null, attempted: [] };
-          const tiktokVideoSource = tiktokVideoLoad.source;
-
-          if (isVideo && !tiktokVideoSource) {
-            const tiktokUserError =
-              "La vidéo TikTok n'est pas disponible dans le stockage iNrCy. Réimportez-la puis relancez la publication.";
-            await setDelivery(ch, { status: "failed", error: tiktokUserError });
-            results[ch] = {
-              ok: false,
-              error: tiktokUserError,
-              diagnostics: {
-                provider: "tiktok",
-                mode: "direct_post",
-                transfer: "FILE_UPLOAD_ONLY",
-                storage_path: channelVideo?.storagePath || null,
-                attempted_storage_paths: tiktokVideoLoad.attempted,
-                code: "tiktok_video_file_upload_required",
-              },
-            };
-            continue;
-          }
+            : { video: null, probe: null, attempted: [] };
+          const tiktokVideoSource = tiktokVideoLoad.video && {
+            ...tiktokVideoLoad.video,
+            duration: tiktokVideoLoad.video.duration || channelVideo?.duration || null,
+          };
 
           if (!isVideo) {
             const prewarmResults = await Promise.all(
@@ -6260,9 +6197,12 @@ async function publishNowHandler(req: Request) {
           }
 
           const tiktokResult = isVideo
-            ? await tiktokDirectPostVideoFileUpload({
+            ? await publishStoredTiktokVideo({
+                userId, publicationId,
                 accessToken: tiktokAccessToken,
-                rangeSource: tiktokVideoSource!,
+                bucket: tiktokVideoSource?.bucket ?? "",
+                storagePath: tiktokVideoSource?.storagePath ?? "",
+                contentType: tiktokVideoSource?.type ?? "",
                 verifiedSourceProbe: tiktokVideoLoad.probe,
                 checkpoint: internalAsyncDispatch
                   ? body._tiktokUploadCheckpoint
@@ -6271,7 +6211,7 @@ async function publishNowHandler(req: Request) {
                 title: tiktokTitle,
                 publicationSettings:
                   tiktokPublicationSettings as TiktokPublicationSettings,
-                videoDurationSeconds: channelVideo?.duration || null,
+                videoDurationSeconds: tiktokVideoSource?.duration ?? null,
               })
             : await tiktokDirectPostPhotos({
                 accessToken: tiktokAccessToken,
@@ -6281,6 +6221,25 @@ async function publishNowHandler(req: Request) {
                 publicationSettings:
                   tiktokPublicationSettings as TiktokPublicationSettings,
               });
+
+          const uncertain = "uncertain" in tiktokResult && tiktokResult.uncertain === true;
+          const tiktokDiagnostics = {
+            provider: "tiktok", mode: "direct_post",
+            transfer: "transfer" in tiktokResult ? tiktokResult.transfer : "PULL_FROM_URL",
+            ...("fallbackReason" in tiktokResult && tiktokResult.fallbackReason
+              ? { fallbackReason: tiktokResult.fallbackReason } : {}),
+            publish_id: tiktokResult.publishId || null,
+            mediaType: isVideo ? "video" : "photos",
+            privacyLevel: tiktokResult.privacyLevel || null,
+            mediaUrls: isVideo ? [] : tiktokImageUrls,
+            ...(isVideo ? { videoSource: tiktokVideoSource, caption: tiktokTitle, uncertain } : {}),
+            ...(isVideo && !tiktokVideoSource && !tiktokResult.publishId && !uncertain
+              ? { code: "tiktok_video_source_required", attempted_storage_paths: tiktokVideoLoad.attempted } : {}),
+            publicationSettings: tiktokPublicationSettings,
+            status: tiktokResult.status || null,
+            share_url: tiktokResult.shareUrl || null,
+            raw: tiktokResult.raw,
+          };
 
           if (!tiktokResult.ok) {
             const tiktokUserError =
@@ -6307,7 +6266,15 @@ async function publishNowHandler(req: Request) {
             results[ch] = {
               ok: false,
               error: tiktokUserError,
-              diagnostics: tiktokResult,
+              ...(isVideo ? {
+                external_id: tiktokResult.publishId || null,
+                tiktok_media_type: "video",
+                tiktok_status: uncertain ? "SUBMISSION_UNKNOWN" : tiktokResult.status?.status || "FAILED",
+                ...(uncertain ? {
+                  code: "tiktok_submission_unknown", uncertain: true, retryable: false, requestMayHaveSucceeded: true,
+                } : {}),
+              } : {}),
+              diagnostics: isVideo ? tiktokDiagnostics : tiktokResult,
             };
             continue;
           }
@@ -6366,19 +6333,7 @@ async function publishNowHandler(req: Request) {
                 ),
             username: tiktokSettings.username,
             profile_url: tiktokSettings.profileUrl || null,
-            diagnostics: {
-              provider: "tiktok",
-              mode: "direct_post",
-              transfer: isVideo ? "FILE_UPLOAD" : "PULL_FROM_URL",
-              publish_id: tiktokResult.publishId || null,
-              mediaType: isVideo ? "video" : "photos",
-              privacyLevel: tiktokResult.privacyLevel || null,
-              mediaUrls: isVideo ? (videoUrl ? [videoUrl] : []) : tiktokImageUrls,
-              publicationSettings: tiktokPublicationSettings,
-              status: tiktokResult.status || null,
-              share_url: tiktokResult.shareUrl || null,
-              raw: tiktokResult.raw,
-            },
+            diagnostics: tiktokDiagnostics,
           };
           continue;
         }

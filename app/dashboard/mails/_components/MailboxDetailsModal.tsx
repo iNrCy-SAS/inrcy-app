@@ -3,6 +3,7 @@ import { formatMailCampaignReason, formatMailCampaignResumeTime } from "@/lib/ma
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { filterMetaPilotPayload, isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { THREADS_PUBLICATION_CAPABILITIES } from "@/lib/inrsend/threadsCapabilities";
+import { canRetryTiktokPublication } from "@/lib/inrsend/tiktokRetry";
 import { INSTAGRAM_PUBLICATION_CAPABILITIES, canRemoveInstagramDraftLocally } from "@/lib/inrsend/instagramCapabilities";
 import { isInstagramDeletionUnconfirmed, normalizeInstagramDeletionResult, projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
 import { normalizeSiteWebPublicationPayload } from "@/lib/siteWebChannel";
@@ -270,6 +271,7 @@ function localizedIndicatorTitle(kind: "failed" | "deleted" | "cancelled" | "war
 
 function localizedTiktokStatusLabel(meta: ReturnType<typeof getTiktokStatusMeta> | null, t: MailsTranslator) {
   if (meta?.cancelled) return t("annulee_2776573b");
+  if (meta?.status === "SUBMISSION_UNKNOWN") return t("a_verifier_8f5f7255");
   if (meta?.failed) return t("en_echec_363c6c87");
   if (meta?.complete) return t("publiee_ebef6edc");
   if (meta?.pending) return t("en_traitement_016e2d20");
@@ -278,6 +280,7 @@ function localizedTiktokStatusLabel(meta: ReturnType<typeof getTiktokStatusMeta>
 
 function localizedTiktokStatusMessage(meta: ReturnType<typeof getTiktokStatusMeta> | null, t: MailsTranslator) {
   if (meta?.cancelled) return t("publication_annulee_dans_inrsend_le_suivi_f4a9fbdb");
+  if (meta?.status === "SUBMISSION_UNKNOWN") return t("tiktok_status_check_failed");
   if (meta?.failed) return t("publication_tiktok_en_echec_d5b61de2");
   if (meta?.complete) return t("publication_finalisee_sur_tiktok_033cc7f2");
   if (meta?.pending) return t("tiktok_traite_encore_la_publication_inrsend_b812613c");
@@ -427,6 +430,7 @@ function getPublicationStatusMeta(
   if (channel === "tiktok") {
     const tiktok = getTiktokStatusMeta(result);
     if (tiktok.cancelled) return { label: t("annulee_2776573b"), tone: "muted", title: t("publication_tiktok_annulee_7f35b8c0") };
+    if (tiktok.status === "SUBMISSION_UNKNOWN") return { label: t("a_verifier_8f5f7255"), tone: "warning", title: t("tiktok_status_check_failed") };
     if (tiktok.failed) return { label: t("en_echec_363c6c87"), tone: "danger", title: t("publication_tiktok_en_echec_d5b61de2") };
     if (tiktok.complete) return { label: t("publiee_ebef6edc"), tone: "success", title: t("publication_finalisee_sur_tiktok_033cc7f2") };
     if (tiktok.pending) return { label: t("en_traitement_016e2d20"), tone: "pending", title: t("tiktok_finalise_encore_la_publication_9191f914") };
@@ -988,21 +992,18 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     }
   }
 
-  async function retryTiktokPublication(publicationId: string, statusMeta?: ReturnType<typeof getTiktokStatusMeta> | null) {
+  async function retryTiktokPublication(publicationId: string, previous: Record<string, unknown>) {
     if (paidActionsLocked) { openSubscription(); return; }
-    if (!publicationId || tiktokRetrying) return;
-    const isPending = Boolean(statusMeta?.pending);
+    if (!publicationId || tiktokRetrying || !canRetryTiktokPublication(previous)) return;
     const ok = await confirmInrcy({
-      eyebrow: isPending ? i18nT("tiktok_retry_pending_eyebrow") : i18nT("tiktok_retry_eyebrow"),
-      title: isPending ? i18nT("tiktok_retry_pending_title") : i18nT("tiktok_retry_title"),
-      message: isPending
-        ? i18nT("tiktok_retry_pending_message")
-        : i18nT("tiktok_retry_message"),
+      eyebrow: i18nT("tiktok_retry_eyebrow"),
+      title: i18nT("tiktok_retry_title"),
+      message: i18nT("tiktok_retry_message"),
       cancelLabel: i18nT("annuler_49ba3292"),
       confirmLabel: i18nT("retenter_e2034526"),
-      variant: isPending ? "danger" : "default",
+      variant: "default",
     });
-    if (!ok) return;
+    if (!ok || activePublicationIdRef.current !== publicationId) return;
 
     setTiktokRetrying(true);
     setDetailsActionError(null);
@@ -1011,15 +1012,23 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
       const res = await fetch(`/api/inrsend/publications/${encodeURIComponent(publicationId)}/tiktok/retry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedPublishId: getTiktokPublishId(previous), expectedSubmittedAt: getTiktokStatusMeta(previous).submittedAt }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || json?.ok === false) throw new Error(getSafeClientErrorMessage(json, "tiktok_retry_failed"));
+      if (activePublicationIdRef.current !== publicationId) return;
+      if (!res.ok || !json?.result || json.publication_id !== publicationId) throw new Error("tiktok_retry_failed");
+      setTiktokCheck({ publicationId, result: json.result });
+      if (json.result.tiktok_status === "SUBMISSION_UNKNOWN") {
+        setDetailsActionError(i18nT("tiktok_status_check_failed"));
+        return;
+      }
+      if (!json.ok) throw new Error("tiktok_retry_failed");
       setDetailsActionSuccess(i18nT("tiktok_retry_started"));
-      await refreshHistory?.();
     } catch {
-      setDetailsActionError(i18nT("tiktok_retry_failed"));
+      if (activePublicationIdRef.current === publicationId) setDetailsActionError(i18nT("tiktok_retry_failed"));
     } finally {
       setTiktokRetrying(false);
+      if (activePublicationIdRef.current === publicationId) await refreshPublicationStatus(true);
     }
   }
 
@@ -2299,13 +2308,13 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                           {tiktokStatusChecking ? i18nT("verification_30a67937") : i18nT("verifier_le_statut_06793362")}
                                         </button>
                                       ) : null}
-                                      {tiktokStatusMeta?.failed || tiktokStatusMeta?.pending ? (
+                                      {activePublicationResult && canRetryTiktokPublication(activePublicationResult) && !activePublicationDeleted ? (
                                         <button
                                           type="button"
-                                          className={tiktokStatusMeta?.failed ? styles.btnPrimary : styles.btnGhost}
-                                          onClick={() => void retryTiktokPublication(publicationId, tiktokStatusMeta)}
+                                          className={styles.btnPrimary}
+                                          onClick={() => void retryTiktokPublication(publicationId, activePublicationResult)}
                                           disabled={!paidActionsLocked && (detailsActionBusy || tiktokStatusChecking || tiktokRetrying || tiktokCancelling)}
-                                          title={paidActionsLocked ? subscriptionLabel : tiktokStatusMeta?.pending ? i18nT("retenter_avec_confirmation_pour_eviter_les_da7baec2") : i18nT("retenter_l_envoi_tiktok_a2580c30")}
+                                          title={paidActionsLocked ? subscriptionLabel : i18nT("retenter_l_envoi_tiktok_a2580c30")}
                                           style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}
                                         >
                                           {tiktokRetrying ? i18nT("relance_428b7ac0") : i18nT("retenter_l_envoi_d90d38d2")}

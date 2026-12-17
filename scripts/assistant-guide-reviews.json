@@ -463,7 +463,7 @@
       }
     },
     "booster": {
-      "guideDigest": "00f79b815614cf54d3763731ca335e6a8a9d9987ff65bc80307ea481454763bb",
+      "guideDigest": "1192afad2a85470bce7f35691eb72084b558184e92622d1fb444f7e3e556fb17",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -772,7 +772,7 @@
         "app/dashboard/fideliser/page.tsx": "64d166b1ee4219949dc217d7dd253e45a13e84d920ec4f93604ce64548943b5f",
         "app/dashboard/mails/MailboxClient.tsx": "b99af3c84cdc075eb463e37171a054218044b41fd7b52efbbe6bafd790870031",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx": "4e9a42f468956478d1201dbbf61627bc55569f2cfd987986f682fb9c701fa5b8",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "bdfbf8b4b77bb739c557a7afd3f5cbdfd415b7e11a7ad506a944f64508da92bc",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "af59a11f1667a6c2d22ddf0b7ea5fc3951f3bab0c7210194d23272900a09efbc",
         "app/dashboard/propulser/components/offrir/OffrirModal.tsx": "9a12d00970f756e2412af2479269cc58a02ff89368e08638d69c16e505bfbd9c",
         "app/dashboard/propulser/components/recolter/RecolterModal.tsx": "1719244748120f5b0d3bc3d76fd27146aad4e346899f96c2dd7b95bb654256c9",
         "app/dashboard/propulser/components/valoriser/ValoriserModal.tsx": "42172e47096998c43c6e3c204b138a53ddfb317eb6c6fed1a8ba7ac0c883b8ce",
@@ -923,11 +923,11 @@
       }
     },
     "send": {
-      "guideDigest": "a1b584e47436c7e3832691a111a6cce4dfe2793681d4e852e4bd1b3b114b0f28",
+      "guideDigest": "8251c2acf9f144dbf5ba80e3b2fe341cabb76b9dac74341399ad8121c524e2b3",
       "sources": {
         "app/dashboard/mails/MailboxClient.tsx": "b99af3c84cdc075eb463e37171a054218044b41fd7b52efbbe6bafd790870031",
         "app/dashboard/mails/_components/FolderTabs.tsx": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "bdfbf8b4b77bb739c557a7afd3f5cbdfd415b7e11a7ad506a944f64508da92bc",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "af59a11f1667a6c2d22ddf0b7ea5fc3951f3bab0c7210194d23272900a09efbc",
         "app/dashboard/mails/_components/MailboxToolbar.tsx": "79398ed35be4f76caf208a750056b75070e53fffb571f9d9534cd7196e8ba949",
         "lib/dashboardEdition.ts": "2207b11256e5bc5af086b7d16496f515aa270776992c90fb2da7c3cebbd737f5",
         "lib/facebookPostActions.ts": "49b67246698a1aa9d30302e3ad8176e488c8c143c147332a1e68161d0ff71e42",
@@ -1337,7 +1337,7 @@
     "channel-bluesky": {
       "guideDigest": "b4df5238705efbf33b6dbd4eb3d7df4e620d0030c6f929e0abdda14f7fea9927",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
+        "app/api/booster/publish-now/route.ts": "7a5b0c89d498cdd5cf00caa514c3abe97e2fe4c504ad585331aa7f4e55fa1eac",
         "lib/bluesky/http.ts": "94bfbc87daf79475b3b3817b3fc8b5ac20968b26888d98257763ce5189b45938",
         "lib/bluesky/protocol.ts": "8512cec395887726bbdb5834bfae0d148cd675f6b5a8e7c2c3babf81658ea4f6",
         "lib/bluesky/publisher.ts": "f2bd8d74d44c78c566a4b61ac5ce9d1bb7c02668e5788aff6ed0f1be6d7916f3",
@@ -1348,7 +1348,7 @@
     "channel-snapchat": {
       "guideDigest": "9f19c7ade6410c0f731c16acc65616702aac9920655c4feb525665e200ecea25",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
+        "app/api/booster/publish-now/route.ts": "7a5b0c89d498cdd5cf00caa514c3abe97e2fe4c504ad585331aa7f4e55fa1eac",
         "app/api/integrations/snapchat/disconnect/route.ts": "062b911f05742a7c0c5616eb944101a73c37b35f1ccc9407b8f9c90b638af3d7",
         "lib/inrsend/premiumSocialStatus.ts": "3ca4758b3efb93eedcde083c7dee011bc4948fd0a2e87a25051c27dca7839cbd",
         "lib/premiumSocialAccess.ts": "558a471c0350c1c31d68942853e2a060de84776c5b5fc9bd6b4e113c4ce4ae39",
@@ -1361,7 +1361,7 @@
     "channel-dailymotion": {
       "guideDigest": "6e2670583876aa71a90281a3bfaee0b9744f64662d141a106339c529e733e190",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
+        "app/api/booster/publish-now/route.ts": "7a5b0c89d498cdd5cf00caa514c3abe97e2fe4c504ad585331aa7f4e55fa1eac",
         "lib/dailymotion/index.ts": "7fbb2f3193b29b84af2e90acff13cbe5489a9d8601b63b6de997eb819c09a4c7",
         "lib/dailymotion/routes.ts": "65fbf44953da4bb06fd9022ef5188f7413cc8543eeeb49ca0761061a67a571e1",
         "lib/premiumSocialAccess.ts": "558a471c0350c1c31d68942853e2a060de84776c5b5fc9bd6b4e113c4ce4ae39",

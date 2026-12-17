@@ -2412,7 +2412,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<button\n                                          type=\"button\"\n                                          className={tiktokStatusMeta?.failed ? styles.btnPrimary : styles.btnGhost}\n                                          onClick={() => vo",
+    "sourceAnchor": "onClick={() => void retryTiktokPublication(publicationId, activePublicationResult)}",
     "capabilityId": "publication.lifecycle",
     "toolNames": [
       "previewPublicationLifecycleAction",
@@ -2425,7 +2425,7 @@
     ],
     "testAnchor": "TikTok retry in Basic requires signed approval and reuses only a confirmed failed native publication",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:ef20bb726cdf76e5:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:4f8d6c672347c21d:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Retry TikTok seulement sur échec confirmé, consentements natifs inchangés, aperçu signé ; état pending/unknown/incertain interdit. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur."
   },
