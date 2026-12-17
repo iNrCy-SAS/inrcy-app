@@ -141,8 +141,10 @@ test("the desktop header keeps support next to the account and opens the tracked
     const url = "https://app.inrcy.com/badge/fixture";
     await page.evaluate((url) => (window as unknown as { fixture: { setBadge: (value: string) => void } }).fixture.setBadge(url), url);
     await page.evaluate(`(() => {
-      const fixture = document.createElement('div');
+      const fixture = document.createElement('article');
       fixture.id = 'channel-badge';
+      fixture.setAttribute('data-channel-bubble', '');
+      fixture.style.cssText = 'position:fixed;left:40px;top:110px;width:520px;height:560px';
       document.body.appendChild(fixture);
       require('react-dom/client').createRoot(fixture).render(require('react').createElement(
         require('./InrBadgeBubbleActions').InrBadgeQrButton, {compact:true, publicUrl:'https://app.inrcy.com/badge/fixture'}
@@ -161,8 +163,33 @@ test("the desktop header keeps support next to the account and opens the tracked
     assert.equal(await code.locator("path").getAttribute("d"), path, "The QR represents this badge's tracked link");
     assert.equal(await panel.getByRole("link").getAttribute("href"), url);
     assert.deepEqual(await page.evaluate("window.calls.panels"), ["contact", "inrbadge"]);
+    for (const viewport of [{ width: 1366, height: 842 }, { width: 1707, height: 897 }, { width: 1280, height: 440 }]) {
+      await page.setViewportSize(viewport);
+      const bounds = await panel.boundingBox();
+      assert.ok(bounds);
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) <= 1, "The dashboard QR is horizontally centered");
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2) <= 1, "The dashboard QR is vertically centered");
+      assert.ok(bounds.x >= 11 && bounds.y >= 11, "The complete panel fits in the viewport");
+      const qr = await code.boundingBox();
+      assert.ok(qr && qr.width >= 180 && Math.abs(qr.width - qr.height) <= 1 && qr.y + qr.height <= viewport.height);
+    }
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1366, height: 842 });
+    const bubble = page.locator("#channel-badge");
+    await bubble.getByRole("button").click();
+    const channelPanel = bubble.locator("dialog");
+    await channelPanel.waitFor();
+    // Canaux measures the open dialog on toggle, after the initial placement.
+    await page.waitForFunction(() => {
+      const article = document.getElementById("channel-badge")!;
+      const bounds = article.getBoundingClientRect();
+      const qr = article.querySelector("dialog")!.getBoundingClientRect();
+      return Math.abs(qr.x + qr.width / 2 - bounds.x - bounds.width / 2) <= 1
+        && Math.abs(qr.y + qr.height / 2 - bounds.y - bounds.height / 2) <= 1;
+    });
+    await page.keyboard.press("Escape");
+    await channelPanel.waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
