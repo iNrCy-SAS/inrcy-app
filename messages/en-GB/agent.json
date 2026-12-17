@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "for a video.",
   "preferred_media_ai": "AI generation",
   "preferred_media_bank": "iNrCy image bank",
-  "preferred_media_hint": "The library uses your uploads for AI analysis and excludes iNrCy AI creations. If no upload works, AI creates media using your usual credits.",
+  "preferred_media_hint": "AI analyses your library uploads, excluding iNrCy AI creations. If the selected sources have no compatible media, it generates fallback media using your credits, even if AI formats are unchecked. Text-only mode stays without media.",
   "preferred_media_library": "Media library",
   "preferred_media_title": "Preferred content",
   "studio_media_preference_title": "Use iNrStudio settings for generated media",

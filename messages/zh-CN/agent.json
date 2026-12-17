@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "观看视频。",
   "preferred_media_ai": "AI 生成",
   "preferred_media_bank": "iNrCy 图片库",
-  "preferred_media_hint": "媒体库中的 AI 只分析您上传的文件，不使用 iNrCy AI 生成的作品。如果没有兼容的上传文件，AI 将使用您的常规点数生成媒体。",
+  "preferred_media_hint": "AI 分析媒体库中您上传的文件，不包含 iNrCy AI 作品。若勾选的来源没有兼容媒体，即使未勾选 AI 格式，AI 也会使用您的点数生成备用媒体。纯文本模式仍不添加媒体。",
   "preferred_media_library": "媒体库",
   "preferred_media_title": "优先内容",
   "studio_media_preference_title": "使用 iNrStudio 设置生成媒体",

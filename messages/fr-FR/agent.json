@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "pour une vidéo.",
   "preferred_media_ai": "Génération IA",
   "preferred_media_bank": "Banque iNrCy",
-  "preferred_media_hint": "L’IA analyse vos imports en médiathèque, hors créations IA iNrCy. Sans import compatible, l’IA crée un média avec vos crédits habituels.",
+  "preferred_media_hint": "L’IA analyse vos imports en médiathèque, hors créations IA iNrCy. Sans média compatible dans les sources cochées, elle génère un média de secours sur vos crédits, même si les formats IA sont décochés. Le mode texte seul reste sans média.",
   "preferred_media_library": "Médiathèque",
   "preferred_media_title": "Contenu privilégié",
   "studio_media_preference_title": "Utiliser les paramètres iNrStudio pour les médias générés",
