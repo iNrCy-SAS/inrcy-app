@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {expect} from '@playwright/test';
 import path from 'node:path';
 import { ACCOUNT, chromium, webkit, words, site, openFixture } from './wordpress-connection.fixture.mjs';
 
@@ -160,4 +161,52 @@ test('a malformed or unavailable connection state can only be refreshed before t
     assert.deepEqual(requests.map(req=>req.method),['GET','GET','GET','GET']);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
+});
+
+for(const engine of [chromium,webkit])test(engine.name()+' retains six known rows through a same-scope refresh timeout but clears them on a confirmed refusal',async()=>{
+  const browser=await engine.launch();
+  try{
+    let failure=null,hold=false,release;
+    const {page,requests,errors}=await openFixture(browser,site,async(request,route)=>{
+      if(request.path==='/api/sites/wordpress'){
+        if(hold)await new Promise(resolve=>{release=resolve;});
+        if(failure==='malformed')return {ok:true,accountId:ACCOUNT,connection:site};
+        if(failure==='html-refusal'){await route.fulfill({status:403,contentType:'text/html',body:'Forbidden'});return false;}
+        if(failure)return {ok:false,code:failure};
+      }
+      if(request.path.endsWith('/content'))return {ok:true,accountId:ACCOUNT,kind:request.query.get('kind'),page:1,perPage:10,totalPages:1,
+        items:request.query.get('kind')==='posts'?[]:Array.from({length:6},(_,index)=>({id:12+index,title:`Page ${index+1}`,slug:`page-${index+1}`,status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}))};
+    });
+    const rows=page.locator('[data-wordpress-list] article');
+    await expect(rows).toHaveCount(6);
+    failure='SITE_TIMEOUT';hold=true;
+    await page.evaluate(()=>window.reopenSite());
+    await expect.poll(()=>Boolean(release)).toBe(true);
+    assert.equal(await rows.count(),6,'known rows remain visible while their connection refresh is pending');
+    hold=false;release();
+    await page.getByText(words.connectionErrorTimeout,{exact:true}).waitFor();
+    assert.equal(await rows.count(),6,'a transient refresh failure must not unmount the known list');
+    failure=null;await button(page,words.connectionRetry).click();
+    await page.getByText(words.connectionErrorTimeout,{exact:true}).waitFor({state:'detached'});
+    await expect(rows).toHaveCount(6);
+    failure='SITE_PERMISSION_DENIED';await page.evaluate(()=>window.reopenSite());
+    await page.getByText(words.connectionLoadError,{exact:true}).waitFor();
+    assert.equal(await rows.count(),0,'a confirmed permission refusal still removes private rows');
+    failure='SITE_TIMEOUT';hold=true;release=null;
+    await button(page,words.connectionRetry).click();
+    await expect.poll(()=>Boolean(release)).toBe(true);
+    assert.equal(await rows.count(),0,'retrying after a refusal cannot temporarily resurrect private rows');
+    hold=false;release();
+    await page.getByText(words.connectionLoadError,{exact:true}).waitFor();
+    assert.equal(await rows.count(),0,'a later timeout cannot resurrect a snapshot cleared by a refusal');
+    for(const refusal of ['malformed','SITE_REQUEST_FAILED','html-refusal']){
+      failure=null;await button(page,words.connectionRetry).click();
+      await expect(rows).toHaveCount(6);
+      failure=refusal;await page.evaluate(()=>window.reopenSite());
+      await page.getByText(words.connectionLoadError,{exact:true}).waitFor();
+      assert.equal(await rows.count(),0,`${refusal} never receives transient-error retention`);
+    }
+    assert.equal(requests.filter(request=>request.method!=='GET').length,0);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
 });

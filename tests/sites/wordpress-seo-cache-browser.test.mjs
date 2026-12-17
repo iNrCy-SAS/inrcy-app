@@ -12,7 +12,7 @@ for(const engine of [chromium,webkit])test(engine.name()+' keeps numeric scores 
     let score=94,hold=false,release;
     const warmups=[];
     const {page,requests,errors}=await openFixture(browser,site,async(request,route)=>{
-      if(request.prefetch&&(request.path.endsWith('/content')||request.path.endsWith('/pages/12'))){
+      if(request.prefetch){
         warmups.push(route.request());
         // Keep real fixture reads pending long enough to exercise reload ordering.
         await new Promise(resolve=>setTimeout(resolve,300));
@@ -31,12 +31,12 @@ for(const engine of [chromium,webkit])test(engine.name()+' keeps numeric scores 
     const quota=await page.evaluate(()=>window.initialQuota);
     const initialCalls=requests.filter(request=>request.path.endsWith('/seo-scores')).length;
     const finishWarmups=async()=>{
-      await expect.poll(()=>warmups.length).toBe(2);
+      await expect.poll(()=>warmups.length).toBe(1);
       const current=warmups.splice(0);
       assert.deepEqual(current.map(request=>{
         const url=new URL(request.url());
         return url.pathname.endsWith('/content')?`list:${url.searchParams.get('kind')}`:'page:12';
-      }).sort(),['list:posts','page:12']);
+      }).sort(),['page:12']);
       await Promise.all(current.map(async request=>{
         const response=await request.response();
         assert.ok(response,'the fixture warmup must respond before navigation');

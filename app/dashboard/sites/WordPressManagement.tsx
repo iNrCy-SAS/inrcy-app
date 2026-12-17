@@ -11,7 +11,7 @@ import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
-import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, readWordPressTheme, requestWordPressJson } from "./wordPressReads";
+import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, requestWordPressJson } from "./wordPressReads";
 import { hydrateWordPressSeoScores, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
@@ -126,6 +126,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const [scores,setScores] = useState<Map<number,WordPressSeoScore>>(()=>new Map());
   const [scoresListKey,setScoresListKey] = useState<string|null>(null);
   const [scoresForList,setScoresForList] = useState<SiteContentList|null>(null);
+  const scoreRead = useRef<Promise<void>|null>(null);
   const listKeyRef=useRef(listRequestKey);listKeyRef.current=listRequestKey;
   const [document, setDocument] = useState<SiteWordPressDocument | null>(null);
   const [audit, setAudit] = useState<SiteWordPressSeoAudit | null>(null);
@@ -226,69 +227,48 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
 
   useLayoutEffect(()=>{
     hydrateWordPressSeoScores();
+    scoreRead.current=null;
     if (screen!=="list" || !list || list.kind!==kind || list.page!==page) return;
-    const request=new AbortController();
     setScoresListKey(listRequestKey);
     setScoresForList(list);
     setScores(recentWordPressSeoScores(scoreScope,list));
-    void readWordPressSeoScores(scoreScope,context,list,request.signal).then(result=>{
+    if (pending || !listRequestKey || !freshWordPressList(listRequestKey)) return;
+    const request=new AbortController();
+    const reading=readWordPressSeoScores(scoreScope,context,list,request.signal).then(result=>{
       if (!request.signal.aborted) setScores(result);
-    });
-    return ()=>request.abort();
-  },[scoreScope,context,screen,list,listRequestKey,kind,page]);
+    },()=>{});
+    scoreRead.current=reading;
+    return ()=>{request.abort();if(scoreRead.current===reading)scoreRead.current=null;};
+  },[scoreScope,context,screen,list,listRequestKey,kind,page,pending]);
 
   useEffect(()=>{
-    if (screen!=="list" || !list || list.kind!==kind || list.page!==page || busy || !viewerId) return;
+    if (screen!=="list" || !list || list.kind!==kind || list.page!==page || busy || pending || !viewerId
+      || !listRequestKey || !freshWordPressList(listRequestKey)) return;
     const request=new AbortController();
     const generation=wordPressReadsGeneration();
     const current=()=>!request.signal.aborted && generation===wordPressReadsGeneration();
-    const otherKind=kind==="pages"?"posts":"pages";
-    const otherPath=`/api/sites/wordpress/content?${query({kind:otherKind,page:1,perPage:listRows})}`,otherKey=keyFor(otherPath);
-    const otherList=async()=>{
-      if (!otherKey) return null;
-      const cached=recentWordPressList(otherKey);
-      if (cached && freshWordPressList(otherKey)) return cached;
-      try{
-        const result=await requestWordPressJson<SiteContentList>(otherPath,accountId,request.signal,"GET",undefined,true);
-        if (!current()) return null;
-        if(result.accountId!==accountId){clearWordPressReads();return null;}
-        if(result.kind!==otherKind || result.page!==1 || result.perPage!==listRows || !Array.isArray(result.items))return null;
-        rememberWordPressList(otherKey,result);return result;
-      }catch{return null;}
-    };
-    const warmItem=async(item:SiteContentList["items"][number],readKind:SiteContentKind)=>{
-      if(!current())return;
-      const path=`/api/sites/wordpress/content/${readKind}/${item.id}?${query({})}`,key=keyFor(path);
-      try{
-        let document=recentWordPressDocument(key);
-        if(!document){
-          const result=await requestWordPressJson<SiteContentDetail>(path,accountId,request.signal,"GET",undefined,true);
-          if(!current())return;
-          if(result.accountId!==accountId){clearWordPressReads();return;}
-          if(result.document?.id!==item.id || result.document.kind!==readKind || !result.document.revision)return;
-          document=result.document;rememberWordPressDocument(key,document);
-        }
-        if(document.url && document.status==="publish" && current())await readWordPressTheme(document,`/api/sites/wordpress/content/${readKind}/${item.id}/preview?${query({})}`,accountId,request.signal,true);
-      }catch{ /* Optional read-only warmup never hides a foreground error. */ }
-    };
+    const scoring=scoreRead.current;
     const warm=async()=>{
-      // One other-type list can load alongside one document. Keep the visible
-      // rows first, then at most two other documents; never crawl later pages.
-      const other=otherList();
-      for(const item of list.items.slice(0,listRows)){
-        if(!current())return;
-        await warmItem(item,kind);
-      }
-      const next=await other;
+      // One visible document after the score read, never a crawl of documents,
+      // previews or the other content type. Navigation owns those reads.
+      await scoring;
       if(!current())return;
-      for(const item of next?.items.slice(0,2)??[]){
+      const item=list.items[0];
+      if(!item)return;
+      const path=`/api/sites/wordpress/content/${kind}/${item.id}?${query({})}`,key=keyFor(path);
+      const cached=recentWordPressDocument(key);
+      if(cached && cached.modifiedAt===item.modifiedAt && cached.status===item.status)return;
+      try{
+        const result=await requestWordPressJson<SiteContentDetail>(path,accountId,request.signal,"GET",undefined,true);
         if(!current())return;
-        await warmItem(item,otherKind);
-      }
+        if(result.accountId!==accountId){clearWordPressReads();return;}
+        if(result.document?.id!==item.id || result.document.kind!==kind || !result.document.revision)return;
+        rememberWordPressDocument(key,result.document);
+      }catch{ /* Optional read-only warmup never hides a foreground error. */ }
     };
     const timer=window.setTimeout(()=>{void warm();},50);
     return ()=>{window.clearTimeout(timer);request.abort();};
-  },[viewerId,accountId,keyFor,query,list,kind,page,screen,busy]);
+  },[viewerId,accountId,keyFor,query,list,listRequestKey,kind,page,screen,busy,pending]);
 
   const guard = async (action: () => void, refreshingCompanion = false) => {
     if (speaking || mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;

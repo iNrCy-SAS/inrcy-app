@@ -20,12 +20,11 @@ for (const engine of [chromium, webkit]) {
       const listReads = () => requests.filter(entry => entry.path.endsWith('/content')).map(entry => ({
         kind: entry.query.get('kind'), page: entry.query.get('page'), prefetch: entry.prefetch,
       }));
-      // Loading Pages also warms Articles once. Recharge must not repeat either read.
-      await expect.poll(() => listReads().filter(entry => entry.kind === 'posts').length).toBe(1);
+      // Only one document warms after SEO. Recharge must not read another list.
+      await expect.poll(() => requests.filter(entry => entry.prefetch && /\/content\/pages\/\d+$/.test(entry.path)).length).toBe(1);
       const initialListReads = listReads();
       assert.deepEqual(initialListReads, [
         {kind:'pages',page:'1',prefetch:false},
-        {kind:'posts',page:'1',prefetch:true},
       ]);
       const captures = process.env.INRCY_SITE_RESULT_SCREENSHOTS;
       const shot = async name => {

@@ -2,30 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ACCOUNT, chromium, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
+import { ACCOUNT, chromium, webkit, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
 import { modules, choose } from './page-selection.fixture.mjs';
 
-test('opening WordPress warms visible pages and SEO scores, then returns immediately while refreshing old rows',async()=>{
-  const browser=await chromium.launch();
+const waitForDocument=(page,kind,id)=>page.waitForFunction(([account,url,path])=>Boolean(load('wordPressReads').recentWordPressDocument(JSON.stringify([account,account,url,path]))),
+  [ACCOUNT,site.siteUrl,`/api/sites/wordpress/content/${kind}/${id}?connectionId=${site.id}&connectionVersion=${site.version}`]);
+
+for(const engine of [chromium,webkit])test(engine.name()+' warms one current document after SEO and preserves editing and the retained list during refresh',async()=>{
+  const browser=await engine.launch();
   try{
     const render=modules()('lib/sites/wordpressPreviewDocument.ts').sanitizeWordPressPreview;
-    const items=[12,13,14].map((id,i)=>({id,title:['Accueil','Services','Contact'][i],slug:'page-'+id,status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}));
-    let detailRelease,listRelease,holdDetail=false,holdList=false,warmed=0;
-    const previews=new Promise(resolve=>{warmed=resolve;});
-    let warmCount=0;
+    const items=Array.from({length:10},(_,i)=>({id:12+i,title:['Accueil','Services','Contact'][i]??`Page ${12+i}`,slug:'page-'+(12+i),status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}));
+    let detailRelease,listRelease,holdDetail=false,holdList=false;
     const {page,requests,errors}=await openFixture(browser,site,async req=>{
       const base={ok:true,accountId:ACCOUNT};
       if(req.path.endsWith('/content')){
         if(req.query.get('kind')==='posts')return {...base,kind:'posts',page:1,perPage:10,total:0,totalPages:1,nextPage:null,items:[]};
         if(holdList&&!req.prefetch)await new Promise(resolve=>{listRelease=resolve;});
-        return {...base,kind:'pages',page:1,perPage:10,total:3,totalPages:1,nextPage:null,items};
+        return {...base,kind:'pages',page:1,perPage:10,total:items.length,totalPages:1,nextPage:null,items};
       }
-      if(req.path.endsWith('/seo-scores'))return {...base,kind:'pages',connectionId:site.id,connectionVersion:site.version,scores:items.map((item,i)=>({...item,revision:doc.revision,score:[25,63,92][i],quality:{version:2,level:['poor','poor','good'][i],score:[25,63,92][i],technicalScore:[30,65,94][i],contentScore:[20,61,90][i],blockers:0,known:18,total:18}}))};
+      if(req.path.endsWith('/seo-scores'))return {...base,kind:'pages',connectionId:site.id,connectionVersion:site.version,scores:items.map((item,i)=>({...item,revision:doc.revision,score:[25,63,92][i]??85,quality:{version:2,level:['poor','poor','good'][i]??'good',score:[25,63,92][i]??85,technicalScore:[30,65,94][i]??90,contentScore:[20,61,90][i]??80,blockers:0,known:18,total:18}}))};
       const id=Number(req.path.match(/\/pages\/(\d+)/)?.[1]);
       if(id){
         const current={...doc,id,title:field(items.find(item=>item.id===id).title),modifiedAt:items[0].modifiedAt,url:site.siteUrl+'/page-'+id};
         if(req.path.endsWith('/preview')){
-          if(req.prefetch&&++warmCount===3)warmed();
           return {...base,preview:{...render('<html><head><style>body{font:20px Arial;padding:30px;color:#213043;background:#f8f6f1}h1{font-size:42px}</style></head><body><h1>'+current.title.raw+'</h1><p>Nos prestations</p></body></html>',current.url,{title:current.title.raw,editableHtml:current.content.raw}),revision:doc.revision,scriptsDisabled:true}};
         }
         if(holdDetail&&!req.prefetch)await new Promise(resolve=>{detailRelease=resolve;});
@@ -35,8 +35,11 @@ test('opening WordPress warms visible pages and SEO scores, then returns immedia
     await page.addStyleTag({content:'body{margin:0;background:#0b142c;color:#f1f5ff;font:14px/1.45 Arial,sans-serif}main{padding:16px;height:calc(100dvh - 10px)}'});
     await page.setViewportSize({width:1440,height:940});
     await page.locator('[data-wordpress-seo-score="14"]').filter({hasText:'92/100'}).waitFor();
-    await previews;
-    assert.equal(requests.filter(req=>req.prefetch&&/\/content\/pages\/\d+$/.test(req.path)).length,3);
+    await waitForDocument(page,'pages',12);
+    await page.waitForLoadState('networkidle');
+    assert.equal(requests.filter(req=>req.prefetch&&/\/content\/pages\/\d+$/.test(req.path)).length,1);
+    assert.equal(requests.filter(req=>req.prefetch&&req.path.endsWith('/preview')).length,0,'opening a list never warms rendered previews');
+    assert.equal(requests.filter(req=>req.prefetch&&req.path.endsWith('/content')).length,0,'opening Pages never reads the Articles list');
     await page.getByText(words.studioBalance.replace('{remaining}','1390'),{exact:true}).waitFor();
     assert.equal(await page.getByText(words.siteEditsRemaining.replace('{remaining}','50').replace('{total}','50'),{exact:true}).count(),0);
     assert.equal(requests.filter(req=>req.method!=='GET').length,0);
@@ -76,18 +79,18 @@ test('opening WordPress warms visible pages and SEO scores, then returns immedia
   }finally{await browser.close();}
 });
 
-test('opening warms the other content list and at most two articles without delaying visible page previews',async()=>{
-  const browser=await chromium.launch();
+for(const engine of [chromium,webkit])test(engine.name()+' reads Articles only on an explicit visit and keeps overlapping page and article IDs separate',async()=>{
+  const browser=await engine.launch();
   try{
     const render=modules()('lib/sites/wordpressPreviewDocument.ts').sanitizeWordPressPreview;
     const pageItem={id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:'2026-12-01T10:00:00Z'};
     const posts=Array.from({length:6},(_,i)=>({...pageItem,id:12+i,title:'Actualité '+(i+1),slug:'actualite-'+(i+1)}));
-    let releaseArticles,releaseDocument;
+    let releaseArticles,releaseDocument,holdArticles=true;
     const {page,requests,errors}=await openFixture(browser,site,async req=>{
       const base={ok:true,accountId:ACCOUNT};
       if(req.path.endsWith('/content')){
         const kind=req.query.get('kind');
-        if(kind==='posts'&&req.prefetch)await new Promise(resolve=>{releaseArticles=resolve;});
+        if(kind==='posts'&&holdArticles)await new Promise(resolve=>{releaseArticles=resolve;});
         return {...base,kind,page:1,perPage:10,totalPages:100,nextPage:2,items:kind==='posts'?posts:[pageItem]};
       }
       const found=/\/content\/(pages|posts)\/(\d+)/.exec(req.path);
@@ -99,17 +102,20 @@ test('opening warms the other content list and at most two articles without dela
         return {...base,document:current};
       }
     },{wallet:'studio',limit:2530,remaining:1225,nextEligibleAt:null});
-    await page.waitForRequest(req=>req.headers().purpose==='prefetch'&&req.url().includes('/pages/12/preview?'));
-    assert.ok(releaseArticles,'the alternate list started while the page preview was warming');
+    await waitForDocument(page,'pages',12);
     await page.getByRole('article',{name:'Accueil',exact:true}).waitFor();
     assert.equal(await page.getByText(words.workspaceLoading,{exact:true}).count(),0);
-    releaseArticles();
-    await page.waitForRequest(req=>req.headers().purpose==='prefetch'&&req.url().includes('/posts/13/preview?'));
-    assert.equal(requests.filter(req=>req.prefetch&&/\/content\/posts\/\d+$/.test(req.path)).length,2,'only the first two articles warm before navigation');
-    assert.equal(requests.filter(req=>req.path.endsWith('/content')&&req.query.get('kind')==='posts').length,1);
+    assert.equal(requests.filter(req=>req.path.endsWith('/content')&&req.query.get('kind')==='posts').length,0);
+    assert.equal(requests.filter(req=>req.path.endsWith('/preview')).length,0);
+    const articlesRequested=page.waitForRequest(req=>req.url().includes('/content?')&&new URL(req.url()).searchParams.get('kind')==='posts');
     await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
+    assert.notEqual((await articlesRequested).headers().purpose,'prefetch','the first Articles read follows the explicit foreground request');
+    while(!releaseArticles)await new Promise(resolve=>setTimeout(resolve,10));
+    holdArticles=false;releaseArticles();
     await page.getByRole('article',{name:'Actualité 1',exact:true}).waitFor();
-    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/content')&&req.query.get('kind')==='posts').length,0,'the first Articles visit uses the validated list');
+    await waitForDocument(page,'posts',12);
+    assert.equal(requests.filter(req=>req.prefetch&&/\/content\/posts\/\d+$/.test(req.path)).length,1);
+    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/content')&&req.query.get('kind')==='posts').length,1);
     assert.equal(await page.getByText(words.workspaceLoading,{exact:true}).count(),0);
     await page.getByRole('article',{name:'Actualité 1',exact:true}).getByRole('button',{name:words.wpEdit,exact:true}).click();
     await page.locator('iframe').contentFrame().getByText('Nos actualités',{exact:true}).waitFor();
@@ -118,6 +124,13 @@ test('opening warms the other content list and at most two articles without dela
     assert.equal(requests.filter(req=>req.path.endsWith('/content')&&Number(req.query.get('page'))>1).length,0,'warmup never crawls later pages');
     while(!releaseDocument)await new Promise(resolve=>setTimeout(resolve,10));
     releaseDocument();
+    const articleLists=requests.filter(req=>req.path.endsWith('/content')&&req.query.get('kind')==='posts').length;
+    await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
+    await page.getByRole('button',{name:words.workspace_pages,exact:true}).click();
+    await page.getByRole('article',{name:'Accueil',exact:true}).waitFor();
+    await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
+    await page.getByRole('article',{name:'Actualité 1',exact:true}).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/content')&&req.query.get('kind')==='posts').length,articleLists,'a genuinely visited article list still reopens from its own cache');
     assert.equal(requests.filter(req=>req.method!=='GET').length,0);
     await page.getByText(words.studioBalance.replace('{remaining}','1225'),{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
@@ -231,7 +244,10 @@ test('expired theme snapshots stay visible during revalidation, preserve typing 
         return {ok:true,accountId:ACCOUNT,preview:{...render('<html><body><h1>'+heading+'</h1><p>Nos prestations</p></body></html>',current.url,{title:current.title.raw,editableHtml:current.content.raw}),revision:doc.revision,scriptsDisabled:true}};
       }
     });
-    await page.waitForResponse(response=>response.url().includes('/pages/12/preview?'));
+    await page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:words.wpEdit,exact:true}).click();
+    await page.locator('iframe').contentFrame().getByText('Thème complet',{exact:true}).waitFor();
+    await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
+    await page.getByRole('article',{name:'Accueil',exact:true}).waitFor();
     await page.clock.setFixedTime(new Date(Date.now()+60_000));
     hold=true;
     await page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:words.wpEdit,exact:true}).click();
