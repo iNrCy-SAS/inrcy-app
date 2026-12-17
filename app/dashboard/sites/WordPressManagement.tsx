@@ -11,7 +11,7 @@ import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
-import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, requestWordPressJson } from "./wordPressReads";
+import { clearWordPressReads, hydrateWordPressList, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, requestWordPressJson } from "./wordPressReads";
 import { hydrateWordPressSeoScores, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
@@ -190,6 +190,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     } catch (error) {
       if (alive.current && !request.signal.aborted && revision === sequence.current) {
         const code = siteRequestErrorCode(error);
+        if (operation === "list" && ["SITE_AUTH_REQUIRED","SITE_AUTH_FAILED","SITE_INVALID_CREDENTIALS","SITE_PERMISSION_DENIED","SITE_ACCESS_DENIED","SITE_ACCOUNT_CHANGED","SITE_CONNECTION_CHANGED","SITE_NOT_CONNECTED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(code)) {
+          setList(null); setScores(new Map());
+        }
         setErrorCode(code);
         if (code === "SITE_AI_EDITS_EXHAUSTED" && quota && quota.wallet !== "studio") setQuotaUpdate({ snapshot: quota, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
@@ -206,14 +209,18 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const loadList = useCallback((requestedPage: number, force = false) => {
     const path = `/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows, ...(searchQuery ? { search: searchQuery } : {}) })}`;
     // The path includes the connection ID and version, content type, page and search.
-    const key = keyFor(path), cached = key && recentWordPressList(key);
+    const key = keyFor(path);
+    if (key) hydrateWordPressList(key);
+    const cached = key && recentWordPressList(key);
     const previousKey=listKeyRef.current;
     setListRequestKey(key);
     setList(current=>cached || (previousKey===key?current:null));
     if (!force && cached && key && freshWordPressList(key)) {
       controller.current?.abort(); sequence.current++; setPending(null); setErrorCode(null); setRecovery(null); return;
     }
+    const generation = wordPressReadsGeneration();
     void perform<SiteContentList>(path, "list", result => {
+      if (generation !== wordPressReadsGeneration()) return;
       if (result.accountId !== accountId || result.kind !== kind || result.page !== requestedPage
         || result.perPage !== listRows || !Array.isArray(result.items)) {
         clearWordPressReads();
@@ -223,7 +230,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       setList(result);
     });
   }, [keyFor, accountId, kind, searchQuery, perform, query]);
-  useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
+  useLayoutEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
 
   useLayoutEffect(()=>{
     hydrateWordPressSeoScores();
@@ -234,12 +241,16 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     setScores(recentWordPressSeoScores(scoreScope,list));
     if (pending || !listRequestKey || !freshWordPressList(listRequestKey)) return;
     const request=new AbortController();
-    const reading=readWordPressSeoScores(scoreScope,context,list,request.signal).then(result=>{
+    const reading=readWordPressSeoScores(scoreScope,context,list,request.signal,code=>{
+      if (request.signal.aborted) return;
+      clearWordPressReads(); setList(null); setScores(new Map()); setErrorCode(code);
+      setRecovery({ run:()=>loadList(page,true), history:false });
+    }).then(result=>{
       if (!request.signal.aborted) setScores(result);
     },()=>{});
     scoreRead.current=reading;
     return ()=>{request.abort();if(scoreRead.current===reading)scoreRead.current=null;};
-  },[scoreScope,context,screen,list,listRequestKey,kind,page,pending]);
+  },[scoreScope,context,screen,list,listRequestKey,kind,page,pending,loadList]);
 
   useEffect(()=>{
     if (screen!=="list" || !list || list.kind!==kind || list.page!==page || busy || pending || !viewerId
