@@ -151,7 +151,9 @@ test('CI replaces only Ubuntu URIs and retains suites, components and the signin
 });
 
 test('APT preparation executes no filesystem, network or system command outside GitHub Linux', async () => {
-  for (const [platform, githubActions] of [['win32', 'true'], ['darwin', 'true'], ['linux', undefined], ['linux', 'false']]) {
+  // Undefined intentionally inherits the process environment. Use explicit
+  // missing/false values so this negative fixture also holds inside CI itself.
+  for (const [platform, githubActions] of [['win32', 'true'], ['darwin', 'true'], ['linux', null], ['linux', ''], ['linux', 'false']]) {
     let operations = 0;
     const forbidden = () => { operations++; throw new Error('must never be called'); };
     await assert.rejects(configureCiApt({ platform, githubActions, readSource: forbidden, chooseMirror: forbidden, runCommand: forbidden, log: forbidden }), /GitHub Actions Linux/);
