@@ -130,6 +130,7 @@ test("the desktop header keeps support next to the account and opens the tracked
     await controls.nth(1).click();
 
     const shortcut = page.getByTestId("dashboard-badge-qr-open");
+    assert.equal(await shortcut.locator("svg[data-badge-qr-icon]").count(), 1);
     const right = page.locator('[data-dashboard-desktop-dock="right"]');
     assert.equal(await right.getByTestId("dashboard-badge-qr-open").count(), 1);
     const positions = await Promise.all([right.getByTestId("dashboard-contacts-open"), right.getByTestId("dashboard-google-reviews-open"),
@@ -139,6 +140,16 @@ test("the desktop header keeps support next to the account and opens the tracked
     assert.deepEqual(await page.evaluate("window.calls.panels"), ["contact", "inrbadge"]);
     const url = "https://app.inrcy.com/badge/fixture";
     await page.evaluate((url) => (window as unknown as { fixture: { setBadge: (value: string) => void } }).fixture.setBadge(url), url);
+    await page.evaluate(`(() => {
+      const fixture = document.createElement('div');
+      fixture.id = 'channel-badge';
+      document.body.appendChild(fixture);
+      require('react-dom/client').createRoot(fixture).render(require('react').createElement(
+        require('./InrBadgeBubbleActions').InrBadgeQrButton, {compact:true, publicUrl:'https://app.inrcy.com/badge/fixture'}
+      ));
+    })()`);
+    const bubbleIcon = page.locator("#channel-badge button svg[data-badge-qr-icon]");
+    assert.equal(await shortcut.locator("svg").evaluate(node => node.outerHTML), await bubbleIcon.evaluate(node => node.outerHTML));
     const panel = right.locator("dialog").filter({ has: page.locator(`a[href="${url}"]`) });
     await panel.waitFor({ state: "attached" });
     assert.equal(await panel.isVisible(), false);

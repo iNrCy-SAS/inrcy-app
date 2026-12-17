@@ -1287,7 +1287,7 @@
     ],
     "testAnchor": "navigation validates current instruction and active account before emitting a UI command",
     "controlIds": [
-      "app/dashboard/_components/DashboardTopbar.tsx#InrBadgeQrButton:0e0fa541fc57a60c:1"
+      "app/dashboard/_components/DashboardTopbar.tsx#InrBadgeQrButton:88e3d33af894e0a2:1"
     ],
     "status": "implemented",
     "notes": "Le raccourci affiche le QR code de la fiche active ou ouvre ses réglages si le code est indisponible. L’assistant ouvre le canal iNr’Badge avec navigateApplication. Dans le canal chargé, controlLocalInterface ouvre le même QR code via badge_qr_options. La navigation seule ne confirme ni l’affichage du code ni un téléchargement.",
@@ -1315,7 +1315,7 @@
   },
   {
     "id": "shell-51705ce5a6d7c27c",
-    "label": "Ouvrir Nous contacter à côté de Mon compte",
+    "label": "Ouvrir Contact à côté de Mon compte",
     "domain": "navigation",
     "sourceFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx",

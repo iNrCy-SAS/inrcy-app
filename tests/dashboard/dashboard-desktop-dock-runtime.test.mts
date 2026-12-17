@@ -178,8 +178,9 @@ for (const edition of ["basic", "standard", "premium"] as const) {
         click(shop);
         assert.equal(view.calls.panels.at(-1), "boutique");
         const qr = find(right, node => node.type === InrBadgeQrButton);
-        const dock = qr.props.dock as { icon: Element; onOpen: (available: boolean) => void };
-        assert.equal(dock.icon.props.kind, "qr");
+        const dock = qr.props.dock as { className: string; onOpen: (available: boolean) => void };
+        assert.ok(dock.className.split(" ").includes("iconButton"));
+        assert.equal("icon" in dock, false, "The dock must use the shared badge QR glyph");
         dock.onOpen(false);
         assert.equal(view.calls.panels.at(-1), "inrbadge", "Without a public URL the QR shortcut opens badge setup");
         const contacts = find(right, node => node.props["data-testid"] === "dashboard-contacts-open");

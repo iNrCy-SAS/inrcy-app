@@ -263,8 +263,7 @@ export default function DashboardTopbar({
       <InrBadgeQrButton key={inrBadgePublicUrl} publicUrl={inrBadgePublicUrl} companyName={inrBadgeCompanyName}
         dock={{
           className: `${styles.ghostBtn} ${dockStyles.iconButton}`,
-          icon: <DashboardNavigationIcon kind="qr" className={dockStyles.navigationIcon} />,
-          onOpen: (available = Boolean(inrBadgePublicUrl)) => {
+          onOpen: (available) => {
             setUserMenuOpen(false);
             setNotificationMenuOpen(false);
             if (!available) openPanel("inrbadge");
