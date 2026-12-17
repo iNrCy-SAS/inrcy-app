@@ -425,7 +425,7 @@ test("Standard Send opens publication history only without any settings control 
   }
 });
 
-test("Basic and Standard keep Premium tools locked and open the offer from Sites or the section lock", () => {
+test("Basic and Standard keep Premium tools locked and open the offer from the section lock", () => {
   for (const variant of [...basicVariants, variants[0], { edition: "standard" as const }]) {
     const view = harness({ ...variant, query: "action=campaigns", props: { adsPilotEnabled: true } });
     view.render();
@@ -450,16 +450,42 @@ test("Basic and Standard keep Premium tools locked and open the offer from Sites
     const unlock = find(tree, node => node.props["data-testid"] === "dashboard-premium-unlock");
     assert.equal(unlock.props["aria-label"], dashboardMessages.helpCenter.viewOffers);
     const sites = action(premium, "siteCard");
-    assert.equal(sites.props.disabled, false);
-    assert.match(content(sites), /Premium/);
+    assert.equal(sites.props.disabled, true);
+    assert.equal(sites.props.onClick, undefined);
+    assert.equal(content(sites), dashboardMessages.signatureTools.comingSoon);
     assert.equal(elements(premium).includes(unlock), false, "the section lock stays outside the cards");
-    click(sites);
     click(unlock);
     assert.deepEqual(view.calls.panels, ["abonnement"]);
     assert.deepEqual(view.calls.begun, ["panel:abonnement"]);
     assert.deepEqual(view.calls.routes, []);
     assert.deepEqual(view.calls.warmups, []);
     assert.equal(elements(view.render().tree).some(node => node.props.role === "dialog"), false);
+  }
+});
+
+test("Sites stays coming soon for every edition until an authorized workspace callback is supplied", () => {
+  for (const variant of [...basicVariants, ...variants]) {
+    const unavailable = harness(variant);
+    const button = action(unavailable.render().tree, "siteCard");
+    assert.equal(button.props.disabled, true);
+    assert.equal(button.props.onClick, undefined);
+    assert.equal(button.props["data-dashboard-prefetch"], undefined);
+    assert.equal(content(button), dashboardMessages.signatureTools.comingSoon);
+    assert.deepEqual(unavailable.calls.routes, []);
+    assert.deepEqual(unavailable.calls.panels, []);
+    assert.deepEqual(unavailable.calls.warmups, []);
+
+    let opened = 0;
+    const available = harness({ ...variant, props: { onOpenSites: () => { opened++; } } });
+    const open = action(available.render().tree, "siteCard");
+    assert.equal(open.props.disabled, false);
+    assert.equal(open.props["data-dashboard-prefetch"], undefined);
+    assert.equal(content(open), dashboardMessages.siteWorkspace.cardAction + "→");
+    click(open);
+    assert.equal(opened, 1);
+    assert.deepEqual(available.calls.routes, []);
+    assert.deepEqual(available.calls.panels, []);
+    assert.deepEqual(available.calls.warmups, []);
   }
 });
 
@@ -642,10 +668,10 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
     const view = harness(options);
     const tree = view.render().tree;
     const sites = action(tree, "siteCard");
-    assert.equal(sites.props.disabled, false);
-    assert.match(content(sites), /Premium/);
-    click(sites);
-    assert.deepEqual(view.calls.panels, ["abonnement"]);
+    assert.equal(sites.props.disabled, true);
+    assert.equal(sites.props.onClick, undefined);
+    assert.equal(content(sites), dashboardMessages.signatureTools.comingSoon);
+    assert.deepEqual(view.calls.panels, []);
     assert.deepEqual(view.calls.routes, []);
   }
   for (const variant of [...variants, { edition: "premium" as const, adapter: true }]) {

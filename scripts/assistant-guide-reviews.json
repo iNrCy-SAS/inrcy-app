@@ -744,7 +744,7 @@
         "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
         "app/api/crm/campaigns/[id]/retry/route.ts": "85ff0a1bdf3eb79061a7dd2ed56ff1e8bbc7d2fe37a7f4303cc30174f1da4d08",
         "app/dashboard/_components/CampaignScheduleModal.tsx": "db6ac2242dde35f94c27d4edf5599b3725a63cef904f505d0c24234a2ffdb70d",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
         "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx": "3c41c5b2e70d523c3311fde3e3f53c0d63d47ac1182670bd8d624cd256fee18d",
         "app/dashboard/fideliser/components/informer/InformerModal.tsx": "4d7de30b13457e35da353ded8ea5fe92e40f7cfee5e7dbd049e389c43551c166",
         "app/dashboard/fideliser/components/suivre/SuivreModal.tsx": "017e61707265a8e31daa6d37ff781b3745857cbccc1766d79fff9ed939ae5c75",
@@ -795,7 +795,7 @@
       "guideDigest": "f7331c6ebf115236d1a28c5d902d5cb23b08da8e12c90bcec8496e210dc57af9",
       "sources": {
         "app/api/factures/finalize/route.ts": "c7821dcf6e8b98a426273f3b26157fbe51e6bcd70d8f0a7b73e00aac11ab3a99",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/factures/ListPage.tsx": "da47cf7fbbf17da3808e3656f16eef6600d745e3f699c68ca074730b9078dca0",
         "app/dashboard/factures/new/page.tsx": "aff59565a969784273060fb7f493387b3d6bfccca0baf0af199ff7d1115d01b1",
@@ -860,7 +860,7 @@
     "quotes": {
       "guideDigest": "682b36390857e8491f4846cdf3d0bb7b3b287483fac91a8e4a0e70eddaceb74f",
       "sources": {
-        "app/dashboard/_components/DashboardModulesCard.tsx": "7fc6686d6b1454547ccf527d587cce7529bdf12d31feb7941593c01135066b99",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/crm/crm.client-actions.ts": "9ffd97ee33810d9c3026824a9e45bd2668482381025544f512494fe0fde3527c",
         "app/dashboard/devis/ListPage.tsx": "2270c6609a05b5da709fe04a9a6cb33e53ef43033ca892a3b03a3b3c5fc00384",
@@ -1190,7 +1190,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "8c07b7a1e030a641e0f94467069ecc5273b81c2d776b7f02974d2fecd5a0f47c",
+      "guideDigest": "5533c6a5a9806b8f4e4f8bb5febba54ea2eb9c27db758e63b6e4fe58fdebff2c",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/direct/domains/route.ts": "d50ed0f7abea1884ea9dc83320b5d77a134af94184fb336e6d7f3a831e07fed7",
@@ -1271,7 +1271,7 @@
       }
     },
     "site-domain-included": {
-      "guideDigest": "6adf4a6c387e355d290276ae70e7f1e0f7f1b0bed873c3130ea8edbaecf34aad",
+      "guideDigest": "5138ec9663508b80996ba582b3cc47b99453dd38bec38767b85d1d510c6facdc",
       "sources": {
         "app/api/sites/direct/domains/registration/route.ts": "a691d47d1f5d634c3afb0a5213abbec5e8bf9781210828baba389b02a354d1e5",
         "app/dashboard/sites/DomainRegistrationPanel.tsx": "e8000d38272f05e5b3242a0b58c2a7bb1ed686c9838a226a463366b7a9e50822",
@@ -1289,7 +1289,7 @@
       }
     },
     "site-wordpress-connection": {
-      "guideDigest": "fe2ff86c94cb9292d3f4e324b4f0886f77f27f8d5bc2645773f421dd43c60fa9",
+      "guideDigest": "e14edd2a6c995afac7f517ab687f59192b22d9a1013678b34e0353e7f185558f",
       "sources": {
         "app/api/sites/wordpress/proposals/route.ts": "b65fa2fd300ec15649ebf473aabad2acc6eb14974550199daa198d564808d815",
         "app/api/sites/wordpress/route.ts": "b9584c0fdefb3929ca4ecf5edce246e95082c6de1f7f46de98a5b312c8a60f08",
@@ -1344,7 +1344,7 @@
       }
     },
     "site-wordpress-edit": {
-      "guideDigest": "27b6fbd203e6c0589d8e5a7bb53971e76208526dbe3a4d3a6a579267e3d3661e",
+      "guideDigest": "2a7d5cccac4741c1c4374936c8107297153a39f16d60a5d9ee7f76cd4103e8ba",
       "sources": {
         "app/api/sites/wordpress/design/route.ts": "253cee0eabf88b337be87449bc55911afc3b5f3af56afcc001e668f1b928301d",
         "app/api/sites/wordpress/proposals/route.ts": "b65fa2fd300ec15649ebf473aabad2acc6eb14974550199daa198d564808d815",
@@ -1371,7 +1371,7 @@
       }
     },
     "site-wordpress-seo": {
-      "guideDigest": "cbd2221732a6a2979b96681e09453fec30ea84a9a4d019aadbff17d1fd9b95c7",
+      "guideDigest": "6acc2fe6d2af4deac59ee28dc5bf1f1e992484055bd022970c1d614596b52f1c",
       "sources": {
         "app/api/sites/wordpress/content/[kind]/[id]/audit/route.ts": "47faca29156a31f96f6299c678e6846a8c095c70cdcc12b1aaa18e35f56913c6",
         "app/api/sites/wordpress/content/[kind]/seo-scores/route.ts": "6a8273206781b6dcd2eb9cfd8a801b09942e823e499e6f9afdff34dd2e183c3f",
@@ -1390,7 +1390,7 @@
       }
     },
     "site-generated-seo": {
-      "guideDigest": "95d99a2f6ad964f67263f9366ed59498c2be0af7fbfd3ecba55b76303d924d90",
+      "guideDigest": "7b0d0d526b77bd87603cb3d00af821c68345f9aedf074559cf7647739fb51a58",
       "sources": {
         "app/dashboard/sites/GeneratedSiteSeo.tsx": "80592b03598c724c1a3a847063a6cce6ec505402e01f008aba13523701d7be6b",
         "app/dashboard/sites/SiteFullPreview.tsx": "91ca5979cdc39d24ae14f4c5c454ee794c02ae3f00d89a2dacf5b8962b2a62f6",
@@ -1404,7 +1404,7 @@
       }
     },
     "site-domain-existing": {
-      "guideDigest": "6bd4b1ba097d1cb9dc0b4d4def853201cf04f9510d6fba2fd0e9c4e8f45e55e6",
+      "guideDigest": "ed8443c3a330bf6f7e3439c0dcf81b36e0bef650e7b9065fa6f363859c6049e5",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "e97a804994f6445de2c41f2b11206b38fd320744e97905f73f01a380cbeb036f",
         "app/dashboard/sites/SiteDomainLaunchStatus.tsx": "2bfc75b14378bb77f398337c890b376949564eeb2d1b9488a9cbaa66d302e0d9",
@@ -1414,7 +1414,7 @@
       }
     },
     "site-domain-transfer": {
-      "guideDigest": "cf0895216eea6bf39bfa0ec8dcc4715adf1e5044cc03f86651171eb9f7743b08",
+      "guideDigest": "c8a2bf665f8183a12e209b3cdb95c305c19174e2fc73aa88b32d2f9a9577c2df",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "e97a804994f6445de2c41f2b11206b38fd320744e97905f73f01a380cbeb036f",
         "app/dashboard/sites/domainTransferGuide.ts": "a946d78b550952bfcf12315ef628cf544802ec39728fa615bf0f48a9669f81a5",
