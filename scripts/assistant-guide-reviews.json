@@ -1448,7 +1448,7 @@
       }
     },
     "agent-daily-planning-option": {
-      "guideDigest": "3dcb028d0dd1c133e150820bd8c939f1f694a133ad1fbe02d650fc9b9f9e9a0c",
+      "guideDigest": "ff7bffba2a3f9749a6d54501ad47b18c463268797dcc26ac83f93d0669651416",
       "sources": {
         "app/api/agent/settings/route.ts": "e49bb5c703e2a93892f8c8566d0d2e813a8533e3941f377a1809dff80126693b",
         "app/api/billing/inr-agent-daily-option/route.ts": "796c6e69686d5e1fce9e4d1dcadaab2912c8018ae2360f44f3e38b04694315a4",
@@ -1468,6 +1468,7 @@
         "lib/inrAgentEditorialPlanning.ts": "5b09838403e04a58df2a9a387022e38fdc0e1d10fad72888ef8f917c3fe36169",
         "lib/inrAgentMonthSchedule.ts": "a53e1447da91bd09de128edf47220bb06e7233e311f40eee030873b0a681d34e",
         "lib/inrAgentPublicationOptionAccessServer.ts": "bc7010a146196aefcb9163a175c9436973e57563b86491bbcca40d64d8d6be21",
+        "lib/inrAssistantManagementTools.ts": "6fcaec07d003f4cae5fd332b7acd2d78fd4875ca1c46d9061645af785bbd8026",
         "messages/fr-FR/agent.json": "0359c61fb48876d952179d539512517c13e16eee5dda29b47de85a7829972bcc"
       }
     }
