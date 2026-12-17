@@ -89,14 +89,24 @@ async function checkInstructionLayout(dialog: Locator, context: string) {
 }
 
 async function checkEditing(editor: Locator, context: string, replacement: string) {
-  const bounds = await editor.evaluate(node => {
+  // Measure the exact point the user clicks. A locator.press() would refocus
+  // the field itself and could mask an editor that never received the click.
+  const bounds = await editor.evaluate(async node => {
+    const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await frame();
+    const first = node.getBoundingClientRect();
+    await frame();
     const { x, y, width, height } = node.getBoundingClientRect();
-    return { width, height, hit: node.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+    const cx = x + width / 2, cy = y + height / 2;
+    return { width, height, cx, cy, hit: node.contains(document.elementFromPoint(cx, cy)),
+      stable: first.x === x && first.y === y && first.width === width && first.height === height };
   });
-  assert.ok(bounds.height >= 120 && bounds.width >= 240 && bounds.hit,
+  assert.ok(bounds.height >= 120 && bounds.width >= 240 && bounds.hit && bounds.stable,
     `${context}: the message area must fit multiple lines and accept clicks, got ${JSON.stringify(bounds)}`);
-  await editor.click();
-  await editor.press("ControlOrMeta+a");
+  assert.ok(await editor.isVisible() && await editor.isEnabled() && await editor.isEditable(), context);
+  await editor.page().mouse.click(bounds.cx, bounds.cy);
+  assert.ok(await editor.evaluate(node => document.activeElement === node), `${context}: click did not focus the editor`);
+  await editor.page().keyboard.press("ControlOrMeta+a");
   await editor.page().keyboard.insertText(replacement);
   assert.equal(await editor.innerText(), replacement, context);
 }
@@ -114,8 +124,6 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
     await page.addScriptTag({ content: fixture });
     for (const width of [1707, 390]) {
       await page.setViewportSize({ width, height: 842 });
-      // Let WebKit paint the new viewport before timing user interactions.
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       for (const [tool, names] of Object.entries(campaigns)) for (const name of names) {
         const context = `${tool} / ${name}, ${width}px`;
         await page.evaluate(([tool, name]) => (window as Fixture).mount(tool, name), [tool, name]);
