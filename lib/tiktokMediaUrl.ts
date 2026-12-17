@@ -16,6 +16,13 @@ function getSigningSecret() {
   );
 }
 
+// Private videos and public photo links must never accept each other's tokens.
+export function privateVideoKey(purpose: "seal" | "sign") {
+  const secret = getSigningSecret();
+  if (!secret) throw new Error("tiktok_media_not_configured");
+  return createHmac("sha256", secret).update("inrcy/tiktok/private-video/v1/" + purpose).digest();
+}
+
 function base64url(value: Buffer | string) {
   return Buffer.from(value)
     .toString("base64")
