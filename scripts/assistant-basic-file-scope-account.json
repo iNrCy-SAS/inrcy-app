@@ -460,6 +460,16 @@
     ],
     "gateAnchor": "{panel === \"preferences\" && <GeneralPreferencesContent mode=\"drawer\" onUnsavedChange={onUnsavedChange} />}"
   },
+  "app/dashboard/settings/_components/InrBadgeLinksEditor.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La gestion des liens supplémentaires est réservée à Premium. En Basique et Standard, le bloc est informatif. L’API vérifie les droits de l’acteur et du compte, et la fiche publique filtre les liens par édition.",
+    "gateFiles": [
+      "app/dashboard/settings/_components/InrBadgeSettingsContent.tsx",
+      "app/api/inrbadge/settings/route.ts",
+      "lib/inrBadgeLinks.ts"
+    ],
+    "gateAnchor": "{!standardMode && ("
+  },
   "app/dashboard/settings/_components/InrBadgeSettingsContent.tsx": {
     "disposition": "basic",
     "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId.",

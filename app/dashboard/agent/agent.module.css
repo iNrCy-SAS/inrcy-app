@@ -22162,9 +22162,6 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsOptionCard > div > button > span:last-of-type { border-color: rgba(var(--card-accent), .25); background: rgba(var(--card-accent), .09); color: #cceaff; }
 
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPlanningControls { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 10px; }
-.settingsPlanningFooter { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.settingsPlanningFooter > button:first-child { flex: 1 1 0; min-width: 0; }
-.settingsPlanningFooter > button:not(:first-child) { flex: 0 1 auto; }
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPlanningControls > label,
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsScheduleSlotRow > label,
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsValidationCard > label { display: grid; align-content: start; min-width: 0; gap: 6px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
@@ -22280,8 +22277,6 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsOptionCard { margin: 0; }
   .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPlanningControls > label > span { min-height: 0; }
   .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPlanningControls { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .settingsPlanningFooter { flex-direction: column; align-items: stretch; }
-  .settingsPlanningFooter > button { width: 100%; }
   .publishSettingsCanvas .settingsCardHeading,
   .publishSettingsCanvas .settingsOptionCard > div > span { grid-column: 1 / -1; }
   .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPlanningControls select,

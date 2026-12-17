@@ -4,7 +4,7 @@ import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { createTranslator, useTranslations } from "next-intl";
 import { normalizeAppLocale } from "@/i18n/config";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { useInrAssistantRefresh } from "../../_hooks/useInrAssistantRefresh";
 import { useInrAssistantBadgeCommands } from "../../_hooks/useInrAssistantBadgeCommands";
@@ -34,6 +34,8 @@ import {
   type InrBadgeThemeSettings,
 } from "@/lib/inrBadgeTheme";
 import styles from "../../dashboard.module.css";
+import tabs from "./InrBadgeTabs.module.css";
+import InrBadgeLinksEditor, { type BadgeLinksResponse } from "./InrBadgeLinksEditor";
 
 type InrBadgeChannelStatus = {
   connected: boolean;
@@ -102,17 +104,24 @@ type InrBadgeStepHeaderProps = {
   description?: ReactNode;
   accent: string;
   trailing?: ReactNode;
+  expanded?: boolean;
+  expand?: () => void;
 };
 
-function InrBadgeStepHeader({ title, description, trailing }: InrBadgeStepHeaderProps) {
+function InrBadgeStepHeader({ title, description, trailing, expanded, expand }: InrBadgeStepHeaderProps) {
   return (
-    <div style={stepHeaderStyle}>
+    <div className={tabs.heading} style={stepHeaderStyle}>
       <div style={stepHeaderCopyStyle}>
         <div style={stepTitleRowStyle}>
-          <h3 style={{ ...sectionTitleStyle, margin: 0 }}>{title}</h3>
+          <h3 style={{ ...sectionTitleStyle, margin: 0, flex: 1 }}>
+            <span className={expand ? tabs.wide : undefined}>{title}</span>
+            {expand && <button type="button" className={tabs.expand} aria-expanded={expanded} onClick={expand}>
+              {title}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
+            </button>}
+          </h3>
           {trailing}
         </div>
-        {description ? <p style={stepDescriptionStyle}>{description}</p> : null}
+        {description ? <p className={tabs.description} style={stepDescriptionStyle}>{description}</p> : null}
       </div>
     </div>
   );
@@ -472,6 +481,20 @@ export default function InrBadgeSettingsContent({
   const [notice, setNotice] = useState<string | null>(null);
   const [extractingLogoTheme, setExtractingLogoTheme] = useState(false);
   const [loadingSettings, setLoadingSettings] = useState(true);
+  const [linksResponse, setLinksResponse] = useState<BadgeLinksResponse | null>(null);
+  const badgeId = useId();
+  const [tab, setTab] = useState(0);
+  const [appearanceStep, setAppearanceStep] = useState<number | null>(2);
+  const [channelStep, setChannelStep] = useState<number | null>(5);
+  const tabNames = [i18nT("badge_tab_identity"), i18nT("badge_tab_channels"), i18nT("badge_tab_options")];
+  const tabPanel = (index: number) => ({
+    role: "tabpanel", id: badgeId + "-panel-" + index, "aria-labelledby": badgeId + "-tab-" + index, hidden: tab !== index,
+  });
+  const section = (step: number) => {
+    const expanded = (step < 5 ? appearanceStep : channelStep) === step;
+    const select = step < 5 ? setAppearanceStep : setChannelStep;
+    return { step, expanded, expand: () => select(expanded ? null : step) };
+  };
   const [pendingSaves, setPendingSaves] = useState(0);
   const pendingSavesRef = useRef(0);
   const saveRevision = useRef(0);
@@ -511,6 +534,7 @@ export default function InrBadgeSettingsContent({
     const accountId = getActiveBrowserUserId();
     const revision = saveRevision.current;
     setLoadingSettings(true);
+    setLinksResponse(null);
     const localSettings = effectiveInrBadgeShareSettings(loadShareSettings(storageKey), dashboardEdition);
     const localAppointmentSettings = loadAppointmentSettings(storageKey);
     const localTheme = loadThemeSettings(storageKey);
@@ -526,7 +550,7 @@ export default function InrBadgeSettingsContent({
           fetch("/api/inrbadge/settings", { cache: "no-store" }),
           standardMode ? Promise.resolve(null) : fetch("/api/integrations/status", { cache: "no-store" }),
         ]);
-        const json = await settingsRes.json().catch(() => null) as { settings?: unknown; theme?: unknown; appointmentSettings?: unknown; selectedMailAccountId?: unknown } | null;
+        const json = await settingsRes.json().catch(() => null) as (BadgeLinksResponse & { settings?: unknown; theme?: unknown; appointmentSettings?: unknown; selectedMailAccountId?: unknown }) | null;
         const accountsJson = accountsRes
           ? await accountsRes.json().catch(() => null) as { mailAccounts?: unknown } | null
           : null;
@@ -540,6 +564,7 @@ export default function InrBadgeSettingsContent({
         }
 
         if (!settingsRes.ok) return;
+        setLinksResponse(json);
         const serverSettings = effectiveInrBadgeShareSettings(
           normalizeInrBadgeShareSettings(json?.settings),
           dashboardEdition,
@@ -564,7 +589,7 @@ export default function InrBadgeSettingsContent({
     return () => {
       cancelled = true;
     };
-  }, [dashboardEdition, standardMode, storageKey]);
+  }, [dashboardEdition, standardMode, storageKey, activeAccountId, actorUserId]);
 
   const updateSetting = (key: ShareKey, value: boolean) => {
     const next = normalizeInrBadgeShareSettings({ ...settings, [key]: value });
@@ -730,8 +755,35 @@ export default function InrBadgeSettingsContent({
   }, [appointmentSettings, email, fallbackMailAccountId, selectedMailAccountExists, settings, standardMode, storageKey, trackSave]);
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <InrBadgeAutoSaveStatus />
+    <div className={tabs.root}>
+      <div className={tabs.toolbar}>
+        <div role="tablist" aria-label="iNr’Badge" className={tabs.tabs}>
+          {tabNames.map((name, index) => (
+            <button type="button" key={index} role="tab" id={badgeId + "-tab-" + index}
+              aria-controls={badgeId + "-panel-" + index} aria-selected={tab === index} tabIndex={tab === index ? 0 : -1}
+              onClick={() => setTab(index)}
+              onKeyDown={event => {
+                const count = tabNames.length;
+                const target = event.key === "Home" ? 0 : event.key === "End" ? count - 1
+                  : event.key === "ArrowRight" ? (index + 1) % count : event.key === "ArrowLeft" ? (index + count - 1) % count : null;
+                if (target === null || event.altKey || event.ctrlKey || event.metaKey) return;
+                event.preventDefault();
+                setTab(target);
+                document.getElementById(badgeId + "-tab-" + target)?.focus({ preventScroll: true });
+              }}>
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={[
+                  "M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM5 16c0-4 7-4 7 0M10.5 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM15 10h4m-4 4h3",
+                  "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5m2 6a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19",
+                  "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm6 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+                ][index]} />
+              </svg>
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className={tabs.save} role="status">{notice ? <span>{notice}</span> : <InrBadgeAutoSaveStatus />}</div>
+      </div>
       {!profileReady ? (
         <div style={warningCardStyle}>
           <strong>{i18nT("profil_incomplet_8a8f765c")}</strong>
@@ -740,14 +792,15 @@ export default function InrBadgeSettingsContent({
         </div>
       ) : null}
 
-      <div style={stepCardStyle("#8b5cf6")}>
+      <div {...tabPanel(0)} className={tabs.appearance}>
+      <div className={tabs.themes} data-expanded={appearanceStep === 2} style={stepCardStyle("#8b5cf6")}>
         <InrBadgeStepHeader
-          step={2}
+          {...section(2)}
           title={i18nT("badge_appearance")}
           description={i18nT("badge_appearance_help")}
           accent="#8b5cf6"
         />
-        <div style={themeGridStyle}>
+        <div className={tabs.themeGrid}>
           {INRBADGE_THEME_PRESETS.map((preset) => (
             <ThemeChoice
               key={preset.id}
@@ -802,9 +855,9 @@ export default function InrBadgeSettingsContent({
         </div>
       </div>
 
-      <div style={stepCardStyle("#a78bfa")}>
+      <div className={tabs.identity} data-expanded={appearanceStep === 3} style={stepCardStyle("#a78bfa")}>
         <InrBadgeStepHeader
-          step={3}
+          {...section(3)}
           title={i18nT("informations_partagees_cbea91ba")}
           description={i18nT("badge_identity_help")}
           accent="#a78bfa"
@@ -816,9 +869,9 @@ export default function InrBadgeSettingsContent({
         </div>
       </div>
 
-      <div style={stepCardStyle("#ec4899")}>
+      <div className={tabs.quick} data-expanded={appearanceStep === 4} style={stepCardStyle("#ec4899")}>
         <InrBadgeStepHeader
-          step={4}
+          {...section(4)}
           title={i18nT("actions_rapides_abe69a9c")}
           description={i18nT("badge_shortcuts_help")}
           accent="#ec4899"
@@ -859,14 +912,16 @@ export default function InrBadgeSettingsContent({
         </div>
       </div>
 
-      <div style={stepCardStyle("#f97316")}>
+      </div>
+      <div {...tabPanel(1)} className={tabs.channels}>
+      <div className={tabs.networks} data-expanded={channelStep === 5} style={stepCardStyle("#f97316")}>
         <InrBadgeStepHeader
-          step={5}
+          {...section(5)}
           title={i18nT("canaux_disponibles_au_partage_ef3028d3")}
           description={i18nT("badge_channels_help")}
           accent="#f97316"
         />
-        <div style={twoColumnsGridStyle}>
+        <div className={tabs.channelGrid}>
           {channelItems.map((item) => (
             <FieldToggle
               key={item.key}
@@ -880,10 +935,34 @@ export default function InrBadgeSettingsContent({
         </div>
       </div>
 
+      <div className={tabs.links} data-expanded={channelStep === 6} style={standardMode ? { ...stepCardStyle("#64748b"), ...lockedAppointmentCardStyle } : stepCardStyle("#14b8a6")}>
+        <InrBadgeStepHeader
+          {...section(6)}
+          title={i18nT("badge_links_title")}
+          description={i18nT("badge_links_help")}
+          accent="#14b8a6"
+          trailing={<span style={premiumPillStyle}>{i18nT("premium_6c2f2888")}</span>}
+        />
+        {!standardMode && (
+          <InrBadgeLinksEditor
+            key={JSON.stringify([activeAccountId, actorUserId, storageKey])}
+            accountId={activeAccountId}
+            actorId={actorUserId}
+            response={linksResponse}
+            loading={loadingSettings}
+            busy={pendingSaves > 0 || extractingLogoTheme}
+            trackSave={trackSave}
+            onResult={setLinksResponse}
+          />
+        )}
+      </div>
+
+      </div>
+      <div {...tabPanel(2)} className={tabs.options}>
       {!standardMode ? (
         <div style={stepCardStyle("#22c55e")}>
           <InrBadgeStepHeader
-            step={6}
+            step={7}
             title={i18nT("prise_de_rdv_d4e3d750")}
             description={i18nT("badge_appointments_help")}
             accent="#22c55e"
@@ -907,7 +986,7 @@ export default function InrBadgeSettingsContent({
       ) : (
         <div style={{ ...stepCardStyle("#64748b"), ...lockedAppointmentCardStyle }} aria-label={i18nT("prise_de_rdv_reservee_au_forfait_c652d03f")}>
           <InrBadgeStepHeader
-            step={6}
+            step={7}
             title={i18nT("prise_de_rdv_d4e3d750")}
             description={i18nT("disponible_avec_inr_calendar_dans_le_a627ba6d")}
             accent="#94a3b8"
@@ -923,8 +1002,7 @@ export default function InrBadgeSettingsContent({
         </div>
       )}
 
-      {notice ? <div style={noticeStyle}>{notice}</div> : null}
-
+      </div>
    </div>
   );
 }
@@ -966,11 +1044,6 @@ const stepDescriptionStyle: CSSProperties = {
   lineHeight: 1.45,
 };
 
-const themeGridStyle: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-  gap: 9,
-};
 
 const themeChoiceStyle: CSSProperties = {
   width: "100%",
@@ -1247,5 +1320,3 @@ const selectStyle: CSSProperties = {
 
 const toggleTitleStyle: CSSProperties = { display: "block", fontSize: 13, color: "rgba(255,255,255,0.94)" };
 const toggleHelperStyle: CSSProperties = { display: "block", marginTop: 3, fontSize: 11, color: "rgba(226,232,240,0.62)", lineHeight: 1.35 };
-
-const noticeStyle: CSSProperties = { position: "sticky", bottom: 10, justifySelf: "center", padding: "9px 12px", borderRadius: 999, background: "rgba(16,185,129,0.18)", border: "1px solid rgba(16,185,129,0.32)", color: "#d1fae5", fontSize: 12, fontWeight: 800 };
