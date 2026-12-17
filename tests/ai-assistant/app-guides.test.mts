@@ -88,6 +88,9 @@ test("Agent recovery guidance preserves paid media and limits the one-time histo
   assert.match(agents.content, /reprise réellement prévue/);
   assert.match(agents.content, /Idées, Générer, Réglages et activation Agent sont exclus/);
   assert.match(agents.content, /Validation manuelle par défaut/);
+  assert.match(agents.content, /secours IA utilise vos crédits même si les formats IA sont décochés/);
+  assert.match(agents.content, /jamais en texte seul explicite/);
+  assert.match(agents.content, /Références obligatoires et autorisations conservées/);
   assert.ok(media.sourceFiles.includes("lib/inrAgentMediaLegacyFingerprint.ts"));
   assert.ok(media.sourceFiles.includes("lib/inrAgentEditorialRetryPolicy.ts"));
 });

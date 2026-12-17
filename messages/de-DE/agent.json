@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "für ein Video.",
   "preferred_media_ai": "KI-Generierung",
   "preferred_media_bank": "iNrCy-Bildbank",
-  "preferred_media_hint": "Die KI analysiert Ihre Uploads in der Mediathek und schließt KI-Inhalte von iNrCy aus. Passt kein Upload, erstellt die KI ein Medium mit Ihrem üblichen Guthaben.",
+  "preferred_media_hint": "Die KI analysiert Ihre Mediathek-Uploads, ohne KI-Inhalte von iNrCy. Gibt es in den ausgewählten Quellen kein geeignetes Medium, erzeugt sie Ersatz mit Ihrem Guthaben, auch bei abgewählten KI-Formaten. Der reine Textmodus bleibt ohne Medien.",
   "preferred_media_library": "Mediathek",
   "preferred_media_title": "Bevorzugter Inhalt",
   "studio_media_preference_title": "iNrStudio-Einstellungen für generierte Medien verwenden",

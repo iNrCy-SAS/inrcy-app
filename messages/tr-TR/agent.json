@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "bir video için.",
   "preferred_media_ai": "Yapay zekâ ile oluşturma",
   "preferred_media_bank": "iNrCy arşivi",
-  "preferred_media_hint": "Yapay zekâ kitaplığa yüklediklerinizi inceler ve iNrCy’nin yapay zekâ içeriklerini hariç tutar. Uyumlu dosya yoksa yapay zekâ mevcut kredilerinizi kullanarak medya oluşturur.",
+  "preferred_media_hint": "Yapay zekâ kitaplık yüklemelerinizi inceler; iNrCy yapay zekâ üretimlerini hariç tutar. Seçili kaynaklarda uyumlu medya yoksa yapay zekâ biçimleri işaretli olmasa da kredilerinizle yedek medya üretir. Yalnızca metin modu medyasız kalır.",
   "preferred_media_library": "Medya kitaplığı",
   "preferred_media_title": "Tercih edilen içerik",
   "studio_media_preference_title": "Oluşturulan medya için iNrStudio ayarlarını kullanın",

@@ -383,7 +383,7 @@ Idées et Réglages s’ouvrent en lecture seule pendant la synchronisation. L�
 Modifier contenu recharge textes et médias. Vérifiez-les en cas d’erreur ; quitter sans enregistrer les conserve. Texte, médiathèque et retouche manuelle sans crédits IA ; Studio affiche le devis.
 « Ajouter » conserve l’existant. « Remplacer » cible une position ou change une vidéo en photo. « Supprimer de ce canal » ou « Supprimer partout » retire ce média de la publication uniquement. La médiathèque reste intacte. Vérifiez les canaux ignorés puis enregistrez.
 Modifier un contenu validé retire les envois prévus et impose une revalidation, dates par canal conservées. « À reprogrammer » exige de nouvelles dates. Diffusion commencée protégée ; conflit : actualisez. Reprenez seulement les groupes restants à choix identiques. Après réabonnement, reprogrammez.
-Contenu privilégié répartit les formats IA, Banque iNrCy et Médiathèque. « Médiathèque 1 image » reprend un import. Pour montrer une personne avec un produit, choisissez « 1 image IA » et deux références obligatoires avec autorisation. Vérifiez le rendu. Canaux incompatibles exclus, dont Google Business au-delà de 30 s. Secours possibles avec une autre vidéo, une photo puis une génération sur crédits.
+Contenu privilégié répartit IA, Banque iNrCy et Médiathèque (imports seuls). Sans média compatible des sources cochées, un secours IA utilise vos crédits même si les formats IA sont décochés ; jamais en texte seul explicite. Références obligatoires et autorisations conservées. Pour une personne avec produit, « 1 image IA » et deux références obligatoires autorisées. Vérifiez rendu et canaux ; Google Business : 30 s max.
 Tout réglage modifié, même un créneau ou délai (7, 15 jours ou 1 mois), propose maintenant ou au prochain cycle pour conserver les contenus. Sans cycle, le report attend le lancement automatique. La carte indique attente, reprise réellement prévue ou « Bloquée » avec motif.
 Validation manuelle par défaut. Dès Standard, confirmez « Publier sans validation préalable » selon quotas et crédits. TikTok peut exiger une validation. Premium : 5 fois/semaine ou quotidien.
 Emailings exige boîte et destinataires. Stats → Envoyer un bilan peut envoyer un PDF.`,
@@ -417,7 +417,7 @@ Emailings exige boîte et destinataires. Stats → Envoyer un bilan peut envoyer
       "app/dashboard/agent/_hooks/useAgentManualCredits.ts",
       "app/dashboard/agent/_components/AgentCampaignAccess.tsx",
       "lib/inrAgentPublicationMediaMix.ts", "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx",
-      "lib/inrAgentLibraryImages.ts", "lib/inrAgentLibraryResolution.ts", "lib/inrAgentLibraryVideo.ts", "lib/inrAgentLibraryVideoCapabilities.ts",
+      "lib/inrAgentLibraryImages.ts", "lib/inrAgentLibraryResolution.ts", "lib/inrAgentExistingMediaResolution.ts", "lib/inrAgentLibraryVideo.ts", "lib/inrAgentLibraryVideoCapabilities.ts",
       "lib/inrAgentPublicationMediaSelection.ts", "lib/inrAgentPublicationMediaAnalysis.ts",
       "app/api/agent/actions/prepare-publish/route.ts",
       "messages/fr-FR/agent.json",
