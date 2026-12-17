@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
 import styles from "./MediaSoundtrackSelector.module.css";
 
@@ -84,7 +84,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   }, [showUnavailableHint]);
 
   useEffect(() => {
-    if ((!inline && unavailableHint) || (!inline && !open && !soundtrackId) || loadedScopeRef.current === scopeKey) {
+    if ((!inline && unavailableHint) || (!inline && !open && (!soundtrackId || soundtrackId === MEDIA_SOUNDTRACK_NONE)) || loadedScopeRef.current === scopeKey) {
       setLoading(false);
       return;
     }
@@ -138,18 +138,20 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     catch { if (playingRef.current === track.id) { stopPreview(); setPreviewError(true); } }
   };
   const selected = tracks.find(track => track.id === soundtrackId);
-  const previousSelection = soundtrackId && !selected && tracks.length > 0 && !loading && !loadError;
-  const savedSelectionLabel = t(previousSelection ? "publication_music_previous" : "publication_music_selected");
-  const selectedLabel = soundtrackId ? selected?.label || savedSelectionLabel : t("publication_music_auto");
+  const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE;
+  const savedSelectionLabel = t(tracks.length > 0 && !loading && !loadError ? "publication_music_previous" : "publication_music_selected");
   const choices = [
     { id: null, label: t("publication_music_auto"), disabled: false },
-    ...(soundtrackId && !selected ? [{ id: soundtrackId, label: savedSelectionLabel, disabled: true }] : []),
+    { id: MEDIA_SOUNDTRACK_NONE, label: t("publication_music_none"), disabled: false },
+    ...(soundtrackId && !noMusic && !selected ? [{ id: soundtrackId, label: savedSelectionLabel, disabled: true }] : []),
     ...tracks.map(track => ({ id: track.id, label: track.label, disabled: false })),
   ];
+  const selectedIndex = Math.max(0, choices.findIndex(choice => choice.id === soundtrackId));
+  const selectedLabel = choices[selectedIndex].label;
   const listId = `${selectionId}-list`;
   const openInlineList = () => {
     searchRef.current = { text: "", at: 0 };
-    setActiveChoice(Math.max(0, choices.findIndex(choice => choice.id === soundtrackId)));
+    setActiveChoice(selectedIndex);
     activate(); setOpen(true);
   };
   const pickChoice = (index: number) => {
@@ -187,9 +189,8 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   useEffect(() => {
     if (!open || inline) return;
     searchRef.current = { text: "", at: 0 };
-    const selectedIndex = tracks.findIndex(track => track.id === soundtrackId);
-    setActiveChoice(soundtrackId ? selectedIndex >= 0 ? selectedIndex + 1 : 1 : 0);
-  }, [open, soundtrackId, tracks, inline]);
+    setActiveChoice(selectedIndex);
+  }, [open, selectedIndex, inline]);
   useEffect(() => {
     if (!open) return;
     const list = listRef.current, option = list?.children[activeChoice] as HTMLElement | undefined;
@@ -232,7 +233,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       onClick={() => pickChoice(index)}>{choice.label}<span aria-hidden="true">{soundtrackId === choice.id ? "✓" : ""}</span></li>)}
   </ul>;
   const previewButton = <button type="button" className={styles.preview} disabled={disabled || selectionLocked || Boolean(unavailableHint) || loading || !selected}
-    aria-label={selected ? t(playingId === selected.id ? "publication_music_stop_track" : "publication_music_preview_track", { name: selected.label }) : t("publication_music_preview_choose")}
+    aria-label={selected ? t(playingId === selected.id ? "publication_music_stop_track" : "publication_music_preview_track", { name: selected.label }) : t(noMusic ? "publication_music_none_description" : "publication_music_preview_choose")}
     aria-pressed={Boolean(selected && playingId === selected.id)} onClick={() => { if (selected) void preview(selected); }}>{selected && playingId === selected.id ? "■" : "▶"}</button>;
   return <span ref={rootRef} className={`${styles.root}${inline ? ` ${styles.inlineRoot}` : ""}`} style={inline ? channelStyle : undefined} data-soundtrack-inline={inline || undefined}
     onKeyDownCapture={event => { if (inline && open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); triggerRef.current?.focus({ preventScroll: true }); } }}
@@ -284,7 +285,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
           </div>
           {previewButton}
         </div>
-        <p className={styles.trackDescription}>{selected?.description || t("publication_music_auto_description")}</p>
+        <p className={styles.trackDescription}>{selected?.description || t(noMusic ? "publication_music_none_description" : "publication_music_auto_description")}</p>
         {loading ? <p role="status">{t("publication_music_loading")}</p> : null}
         {loadFailure}
       </fieldset>

@@ -274,6 +274,10 @@ test("visible options stay controlled across formats, boards, Threads, music and
   await expect(picker).toHaveAttribute('aria-disabled', 'true');
   await reel.check(); await expect(picker).toHaveAttribute('aria-busy', 'false'); await picker.click();
   const choices = facebook.getByRole('listbox'); await expect(choices).toBeVisible();
+  const noMusic = choices.getByRole('option', {name: 'Aucune', exact: true});
+  await noMusic.click(); await expect(noMusic).toHaveAttribute('aria-selected', 'true');
+  await expect(music.locator('.music-preview')).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => (window as unknown as FixtureWindow).contentsValues.soundtrackByChannel.facebook)).toBe('none');
   const choice = choices.getByRole('option', {name: catalogue[2].label, exact: true});
   await choice.hover(); await expect(choice).toHaveAttribute('data-active', 'true'); await choice.click(); await expect(choice).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => page.evaluate(() => (window as unknown as FixtureWindow).contentsValues.soundtrackByChannel.facebook)).toBe(catalogue[2].id);

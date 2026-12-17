@@ -148,12 +148,13 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
 }
 
 test("the production PATCH validates catalogue/account/channel, writes both boundaries and preserves every media cache", async () => {
-  for (const id of ["jazz-velours", "horizon-clair", null]) {
+  for (const id of ["jazz-velours", "horizon-clair", "none", null]) {
     const h = patchHarness();
     const response = await h.run({ channel: "facebook", soundtrackId: id });
     assert.equal(response.status, 200);
     assert.equal(h.writes.length, 1);
     assert.deepEqual(record(h.row.payload).soundtrackByChannel, { facebook: id });
+    assert.deepEqual(record(record(h.row.payload).publishPayload).soundtrackByChannel, { facebook: id });
     assert.equal(record(record(h.row.payload).publishPayload).unrelated, "retained");
     assert.deepEqual(record(h.row.payload).imagesByPlacement, publicationPayload().imagesByPlacement);
     assert.deepEqual(record(h.row.payload).mediaFormatVariants, publicationPayload().mediaFormatVariants);
@@ -250,6 +251,21 @@ function scheduledHarness({ attemptCount = 0, status = "scheduled", sourceLinked
   return { run, writes, reads, row };
 }
 
+test("an explicit no-music choice survives a scheduled edit, storage and worker dispatch", async () => {
+  const { scheduledEditUpdateFromAction } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
+  const payload = applyInrAgentPublicationSoundtrack({ ...publicationPayload(), soundtrackId: "horizon-clair",
+    soundtrackByChannel: { instagram: null } }, "facebook", "none");
+  const saved = scheduledEditUpdateFromAction({ id: actionId, automationKey: "publish", targetTool: "booster",
+    actionType: "publication", payload, targetChannels: ["facebook", "instagram"], title: "Photos", summary: "Présentation" } as never,
+    { scheduledAt: "2100-01-01T12:00:00.000Z", channels: ["facebook", "instagram"] });
+  const h = scheduledHarness();
+  assert.equal((await h.run(record(saved.payload))).status, 200);
+  assert.equal(readInrAgentPublicationSoundtrack(h.row.payload, "facebook"), "none");
+  const dispatch = buildScheduledPublicationRequest({ id: "schedule", channels: ["facebook", "instagram"], payload: record(h.row.payload) });
+  assert.ok(dispatch);
+  assert.deepEqual(dispatch.body.soundtrackByChannel, { facebook: "none", instagram: null });
+});
+
 test("a manual scheduled snapshot keeps valid music until dispatch and cannot overwrite a worker claim", async () => {
   const selected = applyInrAgentPublicationSoundtrack(publicationPayload(), "facebook", "jazz-velours");
   const h = scheduledHarness();
@@ -300,4 +316,9 @@ test("the actual immediate-dispatch literal forwards the validated channel map w
   const run = new Function(...Object.keys(bindings), javascript)(...Object.values(bindings));
   assert.deepEqual(run().soundtrackByChannel, { facebook: null, instagram: "jazz-velours" });
   assert.equal(run().soundtrackId, "horizon-clair");
+  const silent = applyInrAgentPublicationSoundtrack(requested, "instagram", "none");
+  const silentRun = new Function(...Object.keys(bindings), javascript)(...Object.values({
+    ...bindings, payload: silent, nestedPublishPayload: record(silent.publishPayload),
+  }));
+  assert.deepEqual(silentRun().soundtrackByChannel, { facebook: null, instagram: "none" });
 });

@@ -213,7 +213,7 @@
         "lib/boosterScheduleClient.ts": "d59d19c418e44e75c31faa02a517ed857625e032b8d3c9770518dc2537db2b69",
         "lib/dashboardEdition.ts": "2207b11256e5bc5af086b7d16496f515aa270776992c90fb2da7c3cebbd737f5",
         "lib/inrAssistantPublicationCtaPatch.ts": "0d80b728c0a9ee85567cbb5bdb8b75e7bcd1f6cb8b1deddde9744e82e2d5da1a",
-        "lib/inrAssistantPublicationTools.ts": "7c23a7cb5021cc4fed1e86c18936db8166520c4731c3c415109c7c65df62f824",
+        "lib/inrAssistantPublicationTools.ts": "2bb06ece3ab69fafb274c43f4c2f99b453ee0e0722b98959958aaceb331211f9",
         "lib/inrAssistantPublishedPublicationTools.ts": "eca6b7d2be5c0da12e3654c77e3459e6c1f4bb6ea9fc5f6bac9bd12b08489ad7",
         "lib/inrAssistantScheduledEditorSelection.ts": "dec815d104da1d51b21a49f2693536e59e7f463a5779be1454161bb47b9adcdc",
         "lib/inrAssistantScheduledPublicationEdit.ts": "2271abc778f051b3d6d54957ccbe9c293b5a14ffabfaff27d9bef336f5691fd2",
@@ -228,7 +228,7 @@
         "lib/publicationScheduleBatchProof.ts": "9d0dc3e0463ef7754bd79fb529aaebff46e02617a27bc217ed582e4ef878845a",
         "lib/publicationScheduleBatchServer.ts": "66b7ce78ed82262b4722efabee5964d7ed31ec1adb4cc7ec1c7e62ae8a486576",
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
-        "messages/fr-FR/booster.json": "0ebce05d30d59d10711094146352343e4fcf185f8d7ca966f8bcaa34508f3ce2"
+        "messages/fr-FR/booster.json": "bab5473187c7e7ed05130d27545ba6216a2f6fd0374179c4fb4136715b6d9928"
       }
     },
     "basic-business-dna": {
@@ -463,7 +463,7 @@
       }
     },
     "booster": {
-      "guideDigest": "3347b7e99d108ff82698d851ec74f52337df11a0ce244c8c1fd011a1b883e20f",
+      "guideDigest": "b2dcf873fe25d1a2f5d8f34c902e2e99ba20630748fed5073b0ce7837c2b74af",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "58f62ab692794f3c6b37ff4770d2e3147763d719dad6a3a7d7b0ea49aec0ffc8",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -491,7 +491,7 @@
         "lib/boosterScheduleClient.ts": "d59d19c418e44e75c31faa02a517ed857625e032b8d3c9770518dc2537db2b69",
         "lib/dashboardEdition.ts": "2207b11256e5bc5af086b7d16496f515aa270776992c90fb2da7c3cebbd737f5",
         "lib/googleBusinessPublicationGate.ts": "93119673171bfb4127d77962855e26b2c7279cba844518edd6d99eeb5de0bb00",
-        "lib/inrAssistantPublicationTools.ts": "7c23a7cb5021cc4fed1e86c18936db8166520c4731c3c415109c7c65df62f824",
+        "lib/inrAssistantPublicationTools.ts": "2bb06ece3ab69fafb274c43f4c2f99b453ee0e0722b98959958aaceb331211f9",
         "lib/inrAssistantScheduledPublicationEdit.ts": "2271abc778f051b3d6d54957ccbe9c293b5a14ffabfaff27d9bef336f5691fd2",
         "lib/inrAssistantScheduledPublicationTools.ts": "74c4dac156482d64789d5db8475a0ecfa365a9e888d9669eb12c726d9474ee9c",
         "lib/metaGraphErrorClassification.ts": "6e1068bc52cf70dafc9c12af9b38cd9cc0ec0bee11d2a5b606b4ada0ef52ab3c",
@@ -502,7 +502,7 @@
         "lib/publicationScheduleBatchServer.ts": "66b7ce78ed82262b4722efabee5964d7ed31ec1adb4cc7ec1c7e62ae8a486576",
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
         "lib/scheduledPublicationMediaRevision.ts": "d3ef9eae417d48fe850f0c37b7512a9ea75bde574481385df3cd79e57109d5f5",
-        "messages/fr-FR/booster.json": "0ebce05d30d59d10711094146352343e4fcf185f8d7ca966f8bcaa34508f3ce2"
+        "messages/fr-FR/booster.json": "bab5473187c7e7ed05130d27545ba6216a2f6fd0374179c4fb4136715b6d9928"
       }
     },
     "business-dna": {
@@ -800,7 +800,7 @@
         "app/dashboard/DashboardClient.tsx": "aecba64cf00071969f6f084380e5a7953a245c691db0fca4dda6f9ca03f5a759",
         "lib/inrAssistantChannelTools.ts": "4e363d58055b2fba012ad9beca027f484e766cbea97d33c3446e3601190e5e45",
         "lib/inrAssistantContext.ts": "95943456dc85bd7f90849fb3acf4a24e52139892bda0e577c6fc776497aa756e",
-        "lib/inrAssistantPublicationTools.ts": "7c23a7cb5021cc4fed1e86c18936db8166520c4731c3c415109c7c65df62f824"
+        "lib/inrAssistantPublicationTools.ts": "2bb06ece3ab69fafb274c43f4c2f99b453ee0e0722b98959958aaceb331211f9"
       }
     },
     "help": {
@@ -1070,7 +1070,7 @@
         "app/dashboard/_hooks/useInrStudioSession.tsx": "d6aeb230b1a82b4878df64b390dbde07bc25058bb228c2c655cc5653545d640a",
         "app/dashboard/booster/publier/PublishModal.tsx": "d9a7727aa01bd854877f63b93ef73a8e32c1ca5e151ef1793b66263c85c236fb",
         "lib/inrStudioNavigation.ts": "4586467a30adf62611b9e1c0a7aff2b60da0d2cd724f5fb34321a06152b082bb",
-        "messages/fr-FR/booster.json": "0ebce05d30d59d10711094146352343e4fcf185f8d7ca966f8bcaa34508f3ce2"
+        "messages/fr-FR/booster.json": "bab5473187c7e7ed05130d27545ba6216a2f6fd0374179c4fb4136715b6d9928"
       }
     },
     "subscription": {
@@ -1337,7 +1337,7 @@
     "channel-bluesky": {
       "guideDigest": "b4df5238705efbf33b6dbd4eb3d7df4e620d0030c6f929e0abdda14f7fea9927",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "e655e66138b0748f62f3ab77d45bff4465d83493c4f21884195e45fb52e8d88d",
+        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
         "lib/bluesky/http.ts": "94bfbc87daf79475b3b3817b3fc8b5ac20968b26888d98257763ce5189b45938",
         "lib/bluesky/protocol.ts": "8512cec395887726bbdb5834bfae0d148cd675f6b5a8e7c2c3babf81658ea4f6",
         "lib/bluesky/publisher.ts": "f2bd8d74d44c78c566a4b61ac5ce9d1bb7c02668e5788aff6ed0f1be6d7916f3",
@@ -1348,7 +1348,7 @@
     "channel-snapchat": {
       "guideDigest": "9f19c7ade6410c0f731c16acc65616702aac9920655c4feb525665e200ecea25",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "e655e66138b0748f62f3ab77d45bff4465d83493c4f21884195e45fb52e8d88d",
+        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
         "app/api/integrations/snapchat/disconnect/route.ts": "062b911f05742a7c0c5616eb944101a73c37b35f1ccc9407b8f9c90b638af3d7",
         "lib/inrsend/premiumSocialStatus.ts": "3ca4758b3efb93eedcde083c7dee011bc4948fd0a2e87a25051c27dca7839cbd",
         "lib/premiumSocialAccess.ts": "558a471c0350c1c31d68942853e2a060de84776c5b5fc9bd6b4e113c4ce4ae39",
@@ -1361,7 +1361,7 @@
     "channel-dailymotion": {
       "guideDigest": "6e2670583876aa71a90281a3bfaee0b9744f64662d141a106339c529e733e190",
       "sources": {
-        "app/api/booster/publish-now/route.ts": "e655e66138b0748f62f3ab77d45bff4465d83493c4f21884195e45fb52e8d88d",
+        "app/api/booster/publish-now/route.ts": "74232244226cf253fd14d09f295350e36cb738fa1500df0fc96615a39b8674b8",
         "lib/dailymotion/index.ts": "7fbb2f3193b29b84af2e90acff13cbe5489a9d8601b63b6de997eb819c09a4c7",
         "lib/dailymotion/routes.ts": "65fbf44953da4bb06fd9022ef5188f7413cc8543eeeb49ca0761061a67a571e1",
         "lib/premiumSocialAccess.ts": "558a471c0350c1c31d68942853e2a060de84776c5b5fc9bd6b4e113c4ce4ae39",

@@ -381,9 +381,11 @@ test("native Booster options survive draft and actual dispatch, with owned chann
   const h = harness({ message: "Prépare une publication et publie-la sur tous mes canaux maintenant" });
   const posts = ["facebook", "instagram", "threads", "pinterest"].map(channel => ({ ...post, channel }));
   const channelChanges = [{ channel: "facebook", field: "placement", valueJson: '"reel"' }, { channel: "facebook", field: "includeStory", valueJson: "true" }, { channel: "facebook", field: "soundtrackId", valueJson: '"atelier-calm"' }, { channel: "instagram", field: "mediaIds", valueJson: JSON.stringify([IMAGE]) }, { channel: "threads", field: "threadsMode", valueJson: '"ghost"' }, { channel: "threads", field: "mediaIds", valueJson: "[]" }, { channel: "pinterest", field: "mediaIds", valueJson: JSON.stringify([IMAGE]) }, { channel: "pinterest", field: "pinterestBoardId", valueJson: '"123456789"' }];
+  channelChanges.push({ channel: "instagram", field: "placement", valueJson: '"story"' }, { channel: "instagram", field: "soundtrackId", valueJson: '"none"' });
   const drafted = await h.tools.preparePublication.execute({ ...prepare, posts, channelChanges, draftId: DRAFT }); assert.equal(drafted.status, "draft");
   assert.equal((await h.tools.executePublication.execute(publish)).status, "queued"); const body = h.calls.find(call => call.action === "publish")!.body!;
   assert.deepEqual(record(body.facebookPublicationSettings).placements, ["reel", "story"]); assert.equal(record(body.soundtrackByChannel).facebook, "atelier-calm");
+  assert.equal(record(body.soundtrackByChannel).instagram, "none");
   assert.equal(record(body.threadsPublicationSettings).mode, "ghost"); assert.equal(record(body.mediaModeByChannel).threads, "none");
   assert.equal(record(body.pinterestPublicationSettings).boardName, "Réalisations"); assert.equal(record((record(body.imagesByChannel).instagram as Row[])[0]).mediaId, IMAGE); assert.equal(h.minted.includes(FOREIGN_MEDIA), false);
 });

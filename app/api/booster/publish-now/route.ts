@@ -700,7 +700,7 @@ async function publishNowHandler(req: Request) {
       requestedSoundtrackByChannel = normalizeBoosterSoundtrackByChannel(body.soundtrackByChannel);
     }
     catch {
-      return NextResponse.json({ ok: false, code: "booster_soundtrack_invalid", retryable: false, error: "Choisissez une musique iNrCy disponible ou le mode Auto." }, { status: 400 });
+      return NextResponse.json({ ok: false, code: "booster_soundtrack_invalid", retryable: false, error: "Choisissez une musique iNrCy disponible, « Auto » ou « Aucune »." }, { status: 400 });
     }
     body = normalizeSiteWebPublicationPayload(body);
     const normalizedChannels = normalizeBoosterPublicationChannels(

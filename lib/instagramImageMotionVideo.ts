@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 
 import sharp from "sharp";
 
+import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import { loadAiMediaSoundtrack, type LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
 import {
   probeVideoSource,
@@ -271,7 +272,7 @@ export async function createInstagramImageMotionVideo(args: {
   const durationSeconds = args.durationSeconds ?? defaultDurationSeconds;
   if (durationSeconds !== defaultDurationSeconds && !(args.placement === "story" && durationSeconds === 8)) throw new Error("meta_image_motion_timing_invalid");
 
-  const soundtrack = args.loadedSoundtrack || await loadAiMediaSoundtrack(args.soundtrackPrompt, {
+  const soundtrack = args.soundtrackId === MEDIA_SOUNDTRACK_NONE ? null : args.loadedSoundtrack || await loadAiMediaSoundtrack(args.soundtrackPrompt, {
     // Une publication garde la même piste lors d'une reprise idempotente,
     // tandis que deux Reels/Stories au brief identique varient réellement.
     selectionKey: `${args.accountId}:${args.publicationId}:${args.placement}`,
@@ -286,7 +287,7 @@ export async function createInstagramImageMotionVideo(args: {
         publicationId: args.publicationId,
         placement: args.placement,
         imageStoragePaths,
-        soundtrackSha256: soundtrack.sha256,
+        soundtrackSha256: soundtrack?.sha256 ?? null,
         durationSeconds,
       }),
     )
@@ -296,10 +297,10 @@ export async function createInstagramImageMotionVideo(args: {
   const attachmentArgs = {
     storagePath,
     placement: args.placement,
-    soundtrackId: soundtrack.id,
+    soundtrackId: soundtrack?.id ?? MEDIA_SOUNDTRACK_NONE,
     sourceCount: imageStoragePaths.length,
     durationSeconds,
-    soundtrackAssetDurationSeconds: soundtrack.durationSeconds || META_IMAGE_SOUNDTRACK_ASSET_SECONDS,
+    soundtrackAssetDurationSeconds: soundtrack ? soundtrack.durationSeconds || META_IMAGE_SOUNDTRACK_ASSET_SECONDS : 0,
   } as const;
 
   const cached = await readCachedAttachment(attachmentArgs);
@@ -335,7 +336,10 @@ export async function createInstagramImageMotionVideo(args: {
         framePath,
       );
     }
-    command.push("-stream_loop", "-1", "-i", soundtrack.absolutePath);
+    // Keep the existing Meta H.264/AAC contract, including on silent clips.
+    // The audio filter trims this synthetic stereo source to the video length.
+    if (soundtrack) command.push("-stream_loop", "-1", "-i", soundtrack.absolutePath);
+    else command.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
     command.push(
       "-filter_complex",
       filter,

@@ -107,7 +107,7 @@ test("Agent Options keeps both menus on one row inside the original equal deskto
     assert.ok(buttonBounds.x >= selectBounds.x + selectBounds.width - 1, 'The music menu follows the format menu horizontally');
     assert.ok(Math.abs(bounds.height - 76) <= 1, 'Options retains the original 76px card height');
     if (viewport.width > 1250) { const widths = await page.locator('.publishInfoGrid > article').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().width)); assert.ok(widths.every(width => Math.abs(width - bounds.width) <= 1), 'Options never widens at the expense of neighboring cards'); }
-    await trigger.click(); const list = field.getByRole('listbox'); await list.waitFor(); assert.equal(await list.getByRole('option').count(), catalogue.length + 1);
+    await trigger.click(); const list = field.getByRole('listbox'); await list.waitFor(); assert.equal(await list.getByRole('option').count(), catalogue.length + 2);
     const listBounds = await list.boundingBox(); assert.ok(listBounds && listBounds.height <= 176 && listBounds.x >= 0 && listBounds.x + listBounds.width <= viewport.width + 1);
     const clipping = await list.evaluate(element => { const rect = element.getBoundingClientRect(), clipped: string[] = []; for (let parent = element.parentElement; parent; parent = parent.parentElement) { const style = getComputedStyle(parent), box = parent.getBoundingClientRect(); if (style.overflowX !== 'visible' && (rect.left < box.left - 1 || rect.right > box.right + 1) || style.overflowY !== 'visible' && (rect.top < box.top - 1 || rect.bottom > box.bottom + 1)) clipped.push(parent.className); } return clipped; }); assert.deepEqual(clipping, [], 'The dropdown is not clipped by Options or its grid');
     assert.equal(await list.evaluate(element => { const bounds = element.getBoundingClientRect(); return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + Math.min(bounds.height / 2, 50))?.closest('[role="listbox"]') === element; }), true, 'Music choices stay above the neighboring publication preview');
@@ -126,7 +126,7 @@ test("Agent's inline music list remains visible during selection and listening a
     const page = await browser.newPage({ viewport }), errors: string[] = []; page.on('pageerror', error => errors.push(error.message)); await setup(page);
     await page.evaluate(() => (window as unknown as State).setPlacement('reel'));
     const field = page.locator('.publicationFormatCard [data-soundtrack-inline]'), trigger = field.getByRole('combobox'); await page.waitForFunction(() => (document.querySelector('.publicationFormatCard select') as HTMLSelectElement)?.value === 'reel'); await trigger.click();
-    const list = field.getByRole('listbox'), preview = field.locator('.music-preview'); await list.waitFor(); assert.equal(await list.getByRole('option').count(), catalogue.length + 1); assert.equal(await page.getByRole('dialog').count(), 0);
+    const list = field.getByRole('listbox'), preview = field.locator('.music-preview'); await list.waitFor(); assert.equal(await list.getByRole('option').count(), catalogue.length + 2); assert.equal(await page.getByRole('dialog').count(), 0);
     const listBounds = await list.boundingBox(); assert.ok(listBounds && listBounds.height <= 176);
     await field.getByRole('option', { name: catalogue[0].label, exact: true }).click(); await preview.click(); assert.equal(await list.isVisible(), true); assert.equal(await page.evaluate(() => (window as unknown as State).activeAudio.size), 1);
     await list.focus(); await list.press('End'); await list.press('Enter'); assert.equal(await list.isVisible(), true); assert.equal(await page.evaluate(() => (window as unknown as State).activeAudio.size), 0);
@@ -134,6 +134,11 @@ test("Agent's inline music list remains visible during selection and listening a
     assert.equal(await page.evaluate(() => (window as unknown as State).currentMusic.facebook), catalogue.at(-1)!.id);
     await page.evaluate(() => (window as unknown as State).changeChannel('instagram')); await page.locator('[data-agent-publication-music="instagram"]').waitFor(); await trigger.click(); await list.waitFor(); assert.equal((await trigger.textContent())?.trim(), 'Auto'); await field.getByRole('option', { name: catalogue[1].label, exact: true }).click(); await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: catalogue.at(-1)!.id, instagram: catalogue[1].id });
+    await page.evaluate(() => (window as unknown as State).setPlacement('story'));
+    await trigger.click(); await field.getByRole('option', { name: 'Aucune', exact: true }).click();
+    assert.equal(await preview.isDisabled(), true); assert.equal((await trigger.textContent())?.trim(), 'Aucune');
+    assert.deepEqual(await page.evaluate(() => (window as unknown as State).currentMusic), { facebook: catalogue.at(-1)!.id, instagram: 'none' });
+    await page.keyboard.press('Escape');
     await page.evaluate(() => (window as unknown as State).restoreMusic('instagram', 'legacy-saved-track')); await trigger.click(); await list.waitFor();
     const previousLabel = JSON.parse(read('messages/fr-FR/booster.json')).publication_music_previous; await field.getByRole('option', { name: previousLabel, exact: true }).waitFor(); assert.equal(await field.getByRole('option', { name: previousLabel, exact: true }).getAttribute('aria-disabled'), 'true');
     await page.evaluate(() => (window as unknown as State).configure({ resumeLocked: true })); await page.waitForFunction(() => document.querySelector('[data-soundtrack-inline] [role="listbox"]')?.getAttribute('aria-disabled') === 'true');
@@ -184,6 +189,12 @@ test("the actual Agent callback selects optimistically, coalesces rapid choices,
     assert.equal((await trigger.textContent())?.trim(), 'Auto', 'An unsuccessful newest choice rolls back to the confirmed Auto value');
     assert.equal(await page.evaluate(() => (window as unknown as State).serverMusic.facebook), null); assert.equal(await list.isVisible(), true); assert.equal(await format.isEnabled(), true); assert.equal(await trigger.isEnabled(), true);
     assert.equal(await page.evaluate(() => (window as unknown as State).activeAudio.size), 0, 'Rollback stops the discarded track preview');
+    await field.getByRole('option', { name: 'Aucune', exact: true }).click();
+    await page.waitForFunction(() => (window as unknown as State).patchCalls.length === 5);
+    assert.deepEqual(await page.evaluate(() => (window as unknown as State).patchCalls.at(-1)), { actionId: 'action-one', editType: 'publish_channel_soundtrack', channel: 'facebook', soundtrackId: 'none' });
+    await page.evaluate(() => (window as unknown as State).completeSave(true)); await page.evaluate(() => (window as unknown as State).flushMusic());
+    await page.waitForFunction(() => (window as unknown as State).confirmedMusic.facebook === 'none');
+    assert.equal((await trigger.textContent())?.trim(), 'Aucune'); assert.equal(await preview.isDisabled(), true);
     assert.deepEqual(await page.evaluate(() => (window as unknown as State).otherCalls), []); assert.deepEqual(errors, []); await page.close();
   } finally { await browser.close(); }
 });

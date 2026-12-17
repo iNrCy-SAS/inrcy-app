@@ -12,7 +12,7 @@ const assets=actual<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>(
 type Row={id:string;user_id:string;type:string;payload:Record<string,unknown>};
 
 function series(){
- const rows=new Map<string,Row>(),renders:Array<{publicationId:string;loadedSoundtrack:LoadedAiMediaSoundtrack}>=[],native:number[]=[],loads:Array<{soundtrackId?:string;selectionKey?:string}>=[];
+ const rows=new Map<string,Row>(),renders:Array<{publicationId:string;soundtrackId?:string;loadedSoundtrack?:LoadedAiMediaSoundtrack}>=[],native:number[]=[],loads:Array<{soundtrackId?:string;selectionKey?:string}>=[];
  let databaseCalls=0,leaseCalls=0,failAt=-1;
  const database={from(table:string){
   databaseCalls++;assert.equal(table,"app_events");let action="read",value:Record<string,unknown>={};const filters=new Map<string,unknown>();
@@ -39,8 +39,9 @@ function series(){
  return {rows,renders,native,loads,args,fail(index:number){failAt=index},run(overrides:Partial<Omit<typeof args,"channel">>&{channel?:"facebook"|"instagram";soundtrackId?:string|null;resumeRef?:unknown}={}){return api.publishPersistedMetaStorySequence({...args,...overrides})},get databaseCalls(){return databaseCalls},get leaseCalls(){return leaseCalls}};
 }
 
-test("the public catalogue contains 30 current bundled tracks and only registered current or saved legacy IDs or Auto are accepted",()=>{
+test("the public catalogue contains 30 current bundled tracks and accepts current or saved legacy IDs, Auto and explicit silence",()=>{
  const catalogue=soundtracks.getBoosterSoundtrackCatalog();assert.equal(catalogue.length,30);assert.equal(new Set(catalogue.map(track=>track.id)).size,30);
+ assert.ok(catalogue.every(track=>track.id!=="none"));assert.equal(soundtracks.normalizeBoosterSoundtrackId("none"),"none");
  assert.equal(soundtracks.normalizeBoosterSoundtrackId(undefined),null);assert.equal(soundtracks.normalizeBoosterSoundtrackId(null),null);
  for(const track of catalogue){assert.equal(soundtracks.normalizeBoosterSoundtrackId(track.id),track.id);assert.equal(track.durationSeconds,24);assert.equal(track.audioPreview,`/api/booster/soundtracks/${track.id}/preview?v=24`);assert.ok(track.label&&track.description);assert.deepEqual(Object.keys(track).sort(),["audioPreview","description","durationSeconds","id","label"])}
  for(const invalid of ["",`${manualId} `,manualId.toUpperCase(),"../secret","https://attacker.invalid/audio.wav",{},[],12])assert.throws(()=>soundtracks.normalizeBoosterSoundtrackId(invalid),/booster_soundtrack_invalid/);
@@ -70,7 +71,7 @@ test("catalogue and preview routes return actual original WAV assets and reject 
  assert.deepEqual(bytes,readFileSync(new URL(`../../assets/media-generation/soundtracks/${manualId}-24s.wav`,import.meta.url)));
  let reads=0;const isolated=runtimeModules({"node:fs/promises":{async readFile(){reads++;assert.fail("Invalid IDs must never reach file IO")}}});
  const badPreview=isolated<typeof preview>("app/api/booster/soundtracks/[id]/preview/route.ts");
- for(const id of ["../secret",`${manualId} `,"unregistered-track"]){assert.equal((await badPreview.GET(new Request("https://fixture.invalid"),{params:Promise.resolve({id})})).status,404)}
+ for(const id of ["none","../secret",`${manualId} `,"unregistered-track"]){assert.equal((await badPreview.GET(new Request("https://fixture.invalid"),{params:Promise.resolve({id})})).status,404)}
  assert.equal(reads,0);
 });
 
@@ -84,7 +85,7 @@ test("an invalid soundtrack stops before DB, lease, rendering or native publicat
 test("one manual choice loads one actual track and injects the identical asset into all five Story clips",async()=>{
  const h=series();const result=await h.run({soundtrackId:manualId});assert.equal(result.ok,true);assert.deepEqual(h.native,[0,1,2,3,4]);assert.equal(h.loads.length,1);assert.equal(h.loads[0].soundtrackId,manualId);
  assert.equal(h.renders.length,5);assert.ok(h.renders.every(render=>render.loadedSoundtrack===h.renders[0].loadedSoundtrack));
- const loaded=h.renders[0].loadedSoundtrack;assert.equal(loaded.id,manualId);assert.equal(loaded.durationSeconds,24);assert.ok(loaded.sizeBytes>44);
+ const loaded=h.renders[0].loadedSoundtrack;assert.ok(loaded);assert.equal(loaded.id,manualId);assert.equal(loaded.durationSeconds,24);assert.ok(loaded.sizeBytes>44);
  const row=h.rows.get(String(result.story_sequence_resume_ref))!;assert.equal(row.payload.soundtrackId,manualId);assert.equal(row.payload.soundtrackSha256,loaded.sha256);
 });
 
@@ -94,7 +95,7 @@ test("Facebook and Instagram keep distinct real soundtracks across five Stories 
  for(const channel of ["facebook","instagram"] as const){
   const before=h.renders.length,result=await h.run({channel,soundtrackId:resolved[channel]});assert.equal(result.ok,true);
   const clips=h.renders.slice(before);assert.equal(clips.length,5);assert.ok(clips.every(clip=>clip.loadedSoundtrack===clips[0].loadedSoundtrack));
-  const track=clips[0].loadedSoundtrack;assert.equal(track.id,resolved[channel]);shaByChannel.set(channel,track.sha256);
+  const track=clips[0].loadedSoundtrack;assert.ok(track);assert.equal(track.id,resolved[channel]);shaByChannel.set(channel,track.sha256);
   const saved=h.rows.get(String(result.story_sequence_resume_ref))!;assert.equal(saved.payload.channel,channel);assert.equal(saved.payload.soundtrackSha256,track.sha256);
   const downloads:string[]=[],reelTracks:LoadedAiMediaSoundtrack[]=[];const load=runtimeModules({"@/lib/supabaseAdmin":{supabaseAdmin:{storage:{from:()=>({async download(key:string){downloads.push(key);return {data:new Blob([new Uint8Array(2048)],{type:"video/mp4"}),error:null}},getPublicUrl:(key:string)=>({data:{publicUrl:`https://storage.fixture.invalid/${key}`}})})}}},"@/lib/aiMediaGenerationSoundtracks":{async loadAiMediaSoundtrack(prompt:string,options:Parameters<typeof assets.loadAiMediaSoundtrack>[1]){const loaded=await assets.loadAiMediaSoundtrack(prompt,options);reelTracks.push(loaded);return loaded}}});
   const factory=channel==="facebook"?load<typeof import("../../lib/facebookImageMotionVideo.ts")>("lib/facebookImageMotionVideo.ts").createFacebookImageMotionVideo:load<typeof import("../../lib/instagramImageMotionVideo.ts")>("lib/instagramImageMotionVideo.ts").createInstagramImageMotionVideo;
@@ -105,14 +106,46 @@ test("Facebook and Instagram keep distinct real soundtracks across five Stories 
 });
 
 test("Auto remains deterministic within a saved sequence and a retry cannot replace its manual music",async()=>{
- const auto=series();const automatic=await auto.run({soundtrackId:null});assert.equal(automatic.ok,true);assert.ok(soundtracks.getBoosterSoundtrackCatalog().some(track=>track.id===auto.renders[0].loadedSoundtrack.id));
+ const auto=series();const automatic=await auto.run({soundtrackId:null});assert.equal(automatic.ok,true);assert.ok(soundtracks.getBoosterSoundtrackCatalog().some(track=>track.id===auto.renders[0].loadedSoundtrack?.id));
  assert.equal(auto.loads[0].soundtrackId,undefined);
  const h=series();h.fail(3);const first=await h.run({soundtrackId:manualId});assert.equal(first.ok,false);assert.equal(first.published_image_count,3);
- const ref=String(first.story_sequence_resume_ref),sha=h.renders[0].loadedSoundtrack.sha256;h.fail(-1);
+ const ref=String(first.story_sequence_resume_ref),sha=h.renders[0].loadedSoundtrack?.sha256;assert.ok(sha);h.fail(-1);
  const completed=await h.run({publicationId:nextPublication,resumeRef:ref,soundtrackId:"horizon-clair",soundtrackPrompt:"A changed brief must not change saved music"});assert.equal(completed.ok,true);
  assert.deepEqual(h.native,[0,1,2,3,3,4]);assert.equal(completed.soundtrack_id,manualId);assert.equal(completed.soundtrack_selection_preserved,true);
- assert.ok(h.renders.every(render=>render.loadedSoundtrack.id===manualId&&render.loadedSoundtrack.sha256===sha));assert.equal(h.loads[1].soundtrackId,manualId);
+ assert.ok(h.renders.every(render=>render.loadedSoundtrack?.id===manualId&&render.loadedSoundtrack.sha256===sha));assert.equal(h.loads[1].soundtrackId,manualId);
  assert.equal(h.rows.get(ref)!.payload.soundtrackId,manualId);assert.equal(h.rows.get(ref)!.payload.soundtrackSha256,sha);
+});
+
+test("silent Stories resume without a catalogue lookup, even if a retry requests Auto or a track", async () => {
+  for (const channel of ["facebook", "instagram"] as const) {
+    const h = series();
+    h.fail(2);
+    const first = await h.run({ channel, soundtrackId: "none" });
+    assert.equal(first.published_image_count, 2);
+    const ref = String(first.story_sequence_resume_ref);
+    const checkpoint = h.rows.get(ref)!.payload;
+    assert.equal(checkpoint.soundtrackId, "none");
+    assert.equal(checkpoint.soundtrackSha256, null);
+    h.fail(-1);
+    const resumed = await h.run({ channel, resumeRef: ref, publicationId: nextPublication, soundtrackId: channel === "facebook" ? null : manualId });
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.soundtrack_id, "none");
+    assert.deepEqual(h.native, [0, 1, 2, 2, 3, 4]);
+    assert.equal(h.loads.length, 0);
+    assert.ok(h.renders.every(render => render.soundtrackId === "none" && !render.loadedSoundtrack));
+  }
+});
+
+test("a silent checkpoint cannot be substituted for an existing track by changing the ID alone", async () => {
+  const h = series();
+  h.fail(1);
+  const first = await h.run({ soundtrackId: manualId });
+  const ref = String(first.story_sequence_resume_ref);
+  h.rows.get(ref)!.payload.soundtrackId = "none";
+  h.fail(-1);
+  const resumed = await h.run({ resumeRef: ref, soundtrackId: "none" });
+  assert.equal(resumed.ok, false);
+  assert.deepEqual(h.native, [0, 1]);
 });
 
 test("both real Meta motion factories honor manual music for Stories and Reels and separate their cached selection",async()=>{
