@@ -223,7 +223,14 @@ async function postTikTokJson(accessToken: string, url: string, body: unknown) {
       body: JSON.stringify(body),
       cache: "no-store",
     });
-    const data: unknown = await res.json().catch(() => ({}));
+    // TikTok may send 64-bit post IDs as bare JSON numbers. Recover their
+    // original digits before JS rounds them in both the receipt and diagnostics.
+    const data: unknown = url.endsWith("/status/fetch/")
+      ? await res.text().then(text => JSON.parse(text, (_key, value: unknown, context?: { source?: string }) => {
+          if (typeof value === "number" && !Number.isSafeInteger(value) && context?.source && /^\d+$/.test(context.source)) return context.source;
+          return value;
+        })).catch(() => ({}))
+      : await res.json().catch(() => ({}));
     const rec = asRecord(data);
     const error = asRecord(rec.error);
     const code = (asString(error.code) || "").trim();

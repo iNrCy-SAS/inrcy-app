@@ -1,12 +1,14 @@
+import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import { AI_MEDIA_SOUNDTRACKS, findAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import { META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming";
 
 export type BoosterSoundtrackChannel = "facebook" | "instagram";
 export type BoosterSoundtrackByChannel = Partial<Record<BoosterSoundtrackChannel, string | null>>;
 
-/** Only bundled original tracks may be selected; null/omission keeps Auto. */
+/** null means Auto. A deliberate opt-out survives defaults and serialized retries. */
 export function normalizeBoosterSoundtrackId(value: unknown): string | null {
   if (value === undefined || value === null) return null;
+  if (value === MEDIA_SOUNDTRACK_NONE) return MEDIA_SOUNDTRACK_NONE;
   if (typeof value !== "string" || !findAiMediaSoundtrack(value)) {
     throw new Error("booster_soundtrack_invalid");
   }

@@ -19,6 +19,18 @@ test("TikTok captions retain CR-only and CRLF paragraphs when structured contact
   }
 });
 
+test("TikTok Direct Post preserves distinct 64-bit numeric IDs as well as string IDs in status responses", async t => {
+  const previous = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previous; });
+  const ids = ["7700000000000000001", "7700000000000000002", "7700000000000000003"];
+  globalThis.fetch = async () => new Response(`{"data":{"status":"PUBLISH_COMPLETE","uploaded_bytes":12345,"publicaly_available_post_id":[${ids[0]},${ids[1]},"${ids[2]}"]},"error":{"code":"ok"}}`);
+  const result = await publisher.fetchTiktokPublishStatus("fixture-token", "fixture-publish", "video");
+  assert.equal(result.complete, true);
+  assert.equal(result.uploadedBytes, 12345);
+  assert.deepEqual(Array.from(result.publiclyAvailablePostIds ?? []), ids);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.raw)).data.publicaly_available_post_id, ids);
+});
+
 test("TikTok photo Direct Post sends paragraph breaks verbatim in post_info.description", async t => {
   const previous = globalThis.fetch;
   const bodies: Record<string, unknown>[] = [];

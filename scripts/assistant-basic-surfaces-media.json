@@ -5529,7 +5529,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : loadError.",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : loadError.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5552,7 +5552,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : contrôle présent dans ce composant manuel.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5569,20 +5569,20 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaSoundtrackSelector.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={styles.preview} disabled={disabled || selectionLocked || Boolean(unavailableHint) || loading || !selected}\n    aria-label={selected ? t(playingId === selected.id ? \"publication_music_stop_track\" : \"publication_music_preview_track\", { name: selected.label }) : t(\"publication_music_preview_choose\")}\n    aria-pressed={Boolean(selected && playingId === selected.id)} onClick={() => { if (selected) void preview(selected); }}>{selected && playingId === selected.id ? \"■\" : \"▶\"}</button>",
+    "sourceAnchor": "<button type=\"button\" className={styles.preview} disabled={disabled || selectionLocked || Boolean(unavailableHint) || loading || !selected}\n    aria-label={selected ? t(playingId === selected.id ? \"publication_music_stop_track\" : \"publication_music_preview_track\", { name: selected.label }) : t(noMusic ? \"publication_music_none_description\" : \"publication_music_preview_choose\")}\n    aria-pressed={Boolean(selected && playingId === selected.id)} onClick={() => { if (selected) void preview(selected); }}>{selected && playingId === selected.id ? \"■\" : \"▶\"}</button>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : contrôle présent dans ce composant manuel.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
     "testAnchor": "the actual soundtrack playback handler requires real audio playback and a committed play event, never a fabricated URL",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaSoundtrackSelector.tsx#button:a504493b6c2efe5b:1"
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx#button:8558cfb7108c074f:1"
     ]
   },
   {
@@ -5598,7 +5598,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : inline.",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : inline.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5621,7 +5621,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : inline.",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : inline.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5644,7 +5644,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5667,7 +5667,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
@@ -5690,7 +5690,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
+    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],

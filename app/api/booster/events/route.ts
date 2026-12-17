@@ -135,7 +135,7 @@ export async function POST(req: Request) {
 
     if (type === "publish_draft") {
       try { normalizeBoosterSoundtrackId(payload.soundtrackId); normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel); }
-      catch { return NextResponse.json({ error: "Choisissez une musique iNrCy disponible ou le mode Auto.", code: "booster_soundtrack_invalid" }, { status: 400 }); }
+      catch { return NextResponse.json({ error: "Choisissez une musique iNrCy disponible, « Auto » ou « Aucune ».", code: "booster_soundtrack_invalid" }, { status: 400 }); }
     }
 
     if (type === "publish_draft" && draftId) {

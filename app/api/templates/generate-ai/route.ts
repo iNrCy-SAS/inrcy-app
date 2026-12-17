@@ -7,9 +7,11 @@ import {
 } from "@/lib/templateAiGeneration";
 import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 
-export const maxDuration = 60;
+// The shared generation budget lasts up to 90 s, including the recovery pass.
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
+  const deadlineAt = Date.now() + (maxDuration - 10) * 1000;
   try {
     const { supabase, authUserId, errorResponse, activeUserId } = await requireUser();
     if (errorResponse) return errorResponse;
@@ -20,6 +22,8 @@ export async function POST(req: Request) {
       userId: activeUserId,
       quotaUserId: activeUserId,
       actorUserId: authUserId,
+      aiFeature: "templates.generate",
+      deadlineAt,
       input: body,
     });
 
@@ -35,7 +39,7 @@ export async function POST(req: Request) {
       );
     }
 
-    console.error("templates/generate-ai", e);
+    console.error("templates/generate-ai", { status: 500 });
     return NextResponse.json({ error: "La génération IA n’a pas pu aboutir." }, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import { META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming";
 import { getAiMediaSoundtrackAssetRelativePath } from "@/lib/aiMediaSoundtrackCatalog";
@@ -11,7 +12,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   let soundtrackId: string | null;
   try { soundtrackId = normalizeBoosterSoundtrackId(id); }
   catch { return new Response(null, { status: 404 }); }
-  if (!soundtrackId) return new Response(null, { status: 404 });
+  if (!soundtrackId || soundtrackId === MEDIA_SOUNDTRACK_NONE) return new Response(null, { status: 404 });
   try {
     // The exact catalogue lookup above prevents filesystem input/path traversal.
     const bytes = await readFile(path.join(process.cwd(), "assets", "media-generation", "soundtracks", getAiMediaSoundtrackAssetRelativePath(soundtrackId, META_IMAGE_SOUNDTRACK_ASSET_SECONDS)));

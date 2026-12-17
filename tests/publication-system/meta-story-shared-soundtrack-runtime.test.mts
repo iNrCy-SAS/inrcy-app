@@ -11,7 +11,7 @@ import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 const execute = promisify(execFile);
 
-test("five four-second Stories and one fifteen-second Reel preserve the same original music asset and cached retries", { timeout: 240_000 }, async () => {
+test("five Stories and a Reel preserve shared music, explicit silence and distinct cached retries", { timeout: 240_000 }, async () => {
   const actual = runtimeModules();
   const { loadAiMediaSoundtrack } = actual<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
   const desiredSoundtrackId = "jazz-velours";
@@ -99,6 +99,30 @@ test("five four-second Stories and one fifteen-second Reel preserve the same ori
     // End fades follow each clip's duration; the shared musical beginning is
     // identical before the four-second Story starts fading out at 3.2 seconds.
     assert.deepEqual(reelAudio.subarray(0, 48_000 * 4 * 3), firstStoryPcm.subarray(0, 48_000 * 4 * 3), "Stories and Reel must start with the same source music, despite their different total durations");
+
+    // Reuse the exact same publication/photo as the first musical Story. An
+    // explicit opt-out must win over the cached video and a preloaded track.
+    for (const placement of ["story", "reel"] as const) {
+      const create = placement === "story" ? createInstagramImageMotionVideo : createFacebookImageMotionVideo;
+      const args = { accountId: "account", publicationId: "stable-sequence-0", imageStoragePaths: ["account/story-source-0.jpg"],
+        placement, soundtrackPrompt: "Piano", soundtrackId: "none", ...(placement === "story" ? { loadedSoundtrack: soundtrack } : {}) };
+      const clip = await create(args);
+      assert.ok(clip.storagePath);
+      assert.notEqual(clip.storagePath, storagePaths[0]);
+      assert.equal(clip.sourceMetadata?.soundtrackId, "none");
+      assert.equal(clip.sourceMetadata?.soundtrackAssetDurationSeconds, 0);
+      assert.equal(clip.duration, placement === "story" ? 4 : 3);
+      const stored = media.get(clip.storagePath);
+      assert.ok(stored);
+      const file = path.join(directory, `silent-${placement}.mp4`);
+      await writeFile(file, stored.bytes);
+      const { stdout } = await execute(ffmpeg, ["-v", "error", "-i", file, "-map", "0:a:0", "-ac", "2", "-ar", "48000", "-f", "s16le", "pipe:1"],
+        { encoding: "buffer", windowsHide: true, timeout: 30_000 });
+      assert.ok(stdout.length >= 48_000 * 4 * (Number(clip.duration) - 0.1));
+      assert.ok(stdout.every(byte => byte === 0), "All decoded samples must be silent");
+      assert.equal((await create(args)).storagePath, clip.storagePath);
+    }
+    assert.equal(uploads, 9, "Two silent variants are created once each");
   } finally {
     const resolved = path.resolve(directory);
     assert.ok(resolved.startsWith(path.resolve(tmpdir()) + path.sep) && path.basename(resolved).startsWith("inrcy-story-music-proof-"));

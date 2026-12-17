@@ -190,6 +190,8 @@ async function persistStatus(
     ...current,
     ok: status.failed ? false : true,
     status: status.failed ? "failed" : status.complete ? "delivered" : "processing",
+    pending: !status.complete && !status.failed,
+    processing: !status.complete && !status.failed,
     external_id: publishId,
     share_url: status.shareUrl || current.share_url || null,
     external_url: status.shareUrl || current.external_url || current.profile_url || null,
@@ -254,12 +256,17 @@ async function persistStatus(
         : {}),
     };
 
-    const { error: eventError } = await supabaseAdmin
-      .from("app_events")
-      .update({ payload: nextPayload })
-      .eq("id", row.id)
-      .eq("user_id", row.user_id);
+    // A user may have refreshed, cancelled or retried while TikTok responded.
+    // Never replace a newer receipt or another channel's completed balance.
+    const { data: saved, error: eventError } = await supabaseAdmin.rpc("inrsend_compare_and_swap_event_payload", {
+      p_user_id: row.user_id,
+      p_event_id: row.id,
+      p_publication_id: publicationId,
+      p_expected_payload: payload,
+      p_next_payload: nextPayload,
+    });
     if (eventError) throw eventError;
+    if (saved !== true) return { shouldPersistEvent: false, shouldPersistDelivery: false };
   }
 
   const nextDeliveryStatus = status.failed
@@ -283,7 +290,7 @@ async function persistStatus(
       .eq("user_id", row.user_id)
       .eq("publication_id", publicationId)
       .eq("channel", "tiktok")
-      .neq("status", "deleted");
+      .eq("status", "processing");
     if (deliveryError) throw deliveryError;
   }
 

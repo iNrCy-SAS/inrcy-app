@@ -7,12 +7,21 @@ import { publishMetaVideoStory } from "@/lib/metaPhotoStoryPublisher";
 import { createInstagramImageMotionVideo } from "@/lib/instagramImageMotionVideo";
 import { loadAiMediaSoundtrack, type LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
 import type { InstagramAuthMode } from "@/lib/instagramAuthMode";
+import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import { META_IMAGE_DURATION_SECONDS, META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming";
 
 export const META_STORY_SEQUENCE_EVENT_TYPE = "publish_meta_story_sequence";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+function validStoredSoundtrack(payload: Record<string, unknown>) {
+  // Silence has no backing WAV. An explicit null distinguishes it from a
+  // missing checksum on an incomplete or corrupted musical checkpoint.
+  if (payload.soundtrackId === MEDIA_SOUNDTRACK_NONE) return payload.soundtrackSha256 === null;
+  return typeof payload.soundtrackId === "string" && typeof payload.soundtrackSha256 === "string"
+    && /^[a-f0-9]{64}$/.test(payload.soundtrackSha256);
+}
 
 function storedTiming(payload: Record<string, unknown>) {
   if (!Object.hasOwn(payload, "clipDurationSeconds") && !Object.hasOwn(payload, "soundtrackAssetDurationSeconds")) return { clipDurationSeconds: 8, soundtrackAssetDurationSeconds: 8 };
@@ -40,7 +49,7 @@ export async function publishPersistedMetaStorySequence(args: {
   const blocked = (code: string, message: string, retryable = false) => ({ ok: false, code, error: message, retryable, ...((exists || hasResume) && UUID.test(ref) ? { story_sequence_resume_ref: ref } : {}) });
   let requestedSoundtrackId: string | null;
   try { requestedSoundtrackId = normalizeBoosterSoundtrackId(args.soundtrackId); }
-  catch { return blocked("booster_soundtrack_invalid", "Choisissez une musique iNrCy disponible ou le mode Auto."); }
+  catch { return blocked("booster_soundtrack_invalid", "Choisissez une musique iNrCy disponible, « Auto » ou « Aucune »."); }
   if (!UUID.test(args.accountId) || !UUID.test(args.publicationId) || !UUID.test(ref) || !args.photos.length || args.photos.length > 5 || args.photos.some(photo => !/^jpeg-sha256:[a-f0-9]{64}$/.test(photo.sourceIdentity))) return blocked("meta_story_resume_invalid", "La référence de reprise ou les photos de cette séquence sont invalides.");
   const identities = args.photos.map(photo => photo.sourceIdentity);
   const authMode = args.channel === "instagram" ? args.authMode || "facebook_login" : "facebook_login";
@@ -83,12 +92,16 @@ export async function publishPersistedMetaStorySequence(args: {
         if (fresh.error) throw fresh.error;
         if (!fresh.data) {
           if (hasResume || exists) throw new Error("meta_story_checkpoint_missing");
+          if (requestedSoundtrackId === MEDIA_SOUNDTRACK_NONE) {
+            storedMetadata = { ...metadata, soundtrackId: MEDIA_SOUNDTRACK_NONE, soundtrackSha256: null };
+            return null;
+          }
           soundtrack = await loadAiMediaSoundtrack(args.soundtrackPrompt, { selectionKey: `${args.accountId}:${args.publicationId}:story-series`, durationSeconds: soundtrackAssetDurationSeconds, soundtrackId: requestedSoundtrackId || undefined });
           storedMetadata = { ...metadata, soundtrackId: soundtrack.id, soundtrackSha256: soundtrack.sha256 };
           return null;
         }
         const payload = object(fresh.data.payload);
-        if (fresh.data.id !== ref || payload.version !== 1 || payload.nativeStageVersion !== 1 || payload.mediaKind !== "video" || payload.audioMode !== "shared" || !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 1 || payload.channel !== args.channel || payload.remoteAccountId !== args.remoteAccountId || payload.authMode !== authMode || JSON.stringify(payload.sources) !== JSON.stringify(identities) || !UUID.test(String(payload.publicationId || "")) || !payload.state || typeof payload.soundtrackId !== "string" || !/^[a-f0-9]{64}$/.test(String(payload.soundtrackSha256 || "")) || !Array.isArray(payload.nativePreparations) || payload.nativePreparations.length !== identities.length || payload.nativePreparations.some(raw => { const item = object(raw); return typeof item.publishStarted !== "boolean" || item.preparedId !== null && (typeof item.preparedId !== "string" || !/^[a-zA-Z0-9_-]{1,180}$/.test(item.preparedId)); })) throw new Error("meta_story_checkpoint_changed");
+        if (fresh.data.id !== ref || payload.version !== 1 || payload.nativeStageVersion !== 1 || payload.mediaKind !== "video" || payload.audioMode !== "shared" || !Number.isSafeInteger(payload.revision) || Number(payload.revision) < 1 || payload.channel !== args.channel || payload.remoteAccountId !== args.remoteAccountId || payload.authMode !== authMode || JSON.stringify(payload.sources) !== JSON.stringify(identities) || !UUID.test(String(payload.publicationId || "")) || !payload.state || !validStoredSoundtrack(payload) || !Array.isArray(payload.nativePreparations) || payload.nativePreparations.length !== identities.length || payload.nativePreparations.some(raw => { const item = object(raw); return typeof item.publishStarted !== "boolean" || item.preparedId !== null && (typeof item.preparedId !== "string" || !/^[a-zA-Z0-9_-]{1,180}$/.test(item.preparedId)); })) throw new Error("meta_story_checkpoint_changed");
         normalizeBoosterSoundtrackId(payload.soundtrackId);
         const timing = storedTiming(payload);
         if (!timing) throw new Error("meta_story_checkpoint_timing_invalid");
@@ -114,9 +127,12 @@ export async function publishPersistedMetaStorySequence(args: {
         if (lease.state !== "acquired" || Date.now() >= deadlineAt - 5_000) return { ok: false, certainty: "not_published", retryable: lease.state === "acquired", error: "Le délai de cette tentative est atteint. Reprenez la même séquence pour terminer les Stories restantes." };
         let video: Awaited<ReturnType<typeof createInstagramImageMotionVideo>>;
         try {
-          if (!soundtrack) soundtrack = await loadAiMediaSoundtrack("", { soundtrackId: String(storedMetadata.soundtrackId), durationSeconds: soundtrackAssetDurationSeconds });
-          if (soundtrack.sha256 !== storedMetadata.soundtrackSha256) return { ok: false, certainty: "not_published", retryable: false, error: "La piste de cette séquence ne peut plus être vérifiée. Les Stories restantes n’ont pas été publiées." };
-          video = await createInstagramImageMotionVideo({ accountId: args.accountId, publicationId: `${ref}-${index}`, imageStoragePaths: [args.photos[index].storagePath], placement: "story", durationSeconds: clipDurationSeconds, preserveComposition: true, soundtrackPrompt: "", loadedSoundtrack: soundtrack, signal: args.signal });
+          const soundtrackId = String(storedMetadata.soundtrackId);
+          if (soundtrackId !== MEDIA_SOUNDTRACK_NONE && !soundtrack) {
+            soundtrack = await loadAiMediaSoundtrack("", { soundtrackId, durationSeconds: soundtrackAssetDurationSeconds });
+          }
+          if ((soundtrack?.sha256 ?? null) !== storedMetadata.soundtrackSha256) return { ok: false, certainty: "not_published", retryable: false, error: "La piste de cette séquence ne peut plus être vérifiée. Les Stories restantes n’ont pas été publiées." };
+          video = await createInstagramImageMotionVideo({ accountId: args.accountId, publicationId: `${ref}-${index}`, imageStoragePaths: [args.photos[index].storagePath], placement: "story", durationSeconds: clipDurationSeconds, preserveComposition: true, soundtrackPrompt: "", soundtrackId, loadedSoundtrack: soundtrack ?? undefined, signal: args.signal });
         } catch { return { ok: false, certainty: "not_published", retryable: true, error: "La courte vidéo de cette Story n’a pas pu être préparée. La séquence peut être reprise." }; }
         return publishMetaVideoStory({ channel: args.channel, remoteAccountId: args.remoteAccountId, accessToken: args.accessToken, authMode: args.authMode, tokenCandidates: args.tokenCandidates, videoUrl: video.publicUrl, preparedId: nativePreparations[index].preparedId || undefined, deadlineAt, signal: args.signal,
           onPrepared: async id => { nativePreparations[index] = { preparedId: id, publishStarted: false }; await persistState(currentState as MetaStorySequenceState); },

@@ -184,6 +184,10 @@ test("Auto resolves once and each Meta channel keeps its own music for Stories a
   const selected = choose("cinema-inspirant", { facebook: "horizon-clair", instagram: "atelier-vivant" });
   assert.deepEqual(selected.publicationSoundtrackByChannel, { facebook: "horizon-clair", instagram: "atelier-vivant" });
   assert.equal(choose("cinema-inspirant", { facebook: null }).publicationSoundtrackByChannel.facebook, automatic.publicationSoundtrackByChannel.facebook, "An explicit channel Auto overrides legacy manual music");
+  assert.deepEqual(choose("horizon-clair", { facebook: "none", instagram: null }).publicationSoundtrackByChannel,
+    { facebook: "none", instagram: automatic.publicationSoundtrackByChannel.instagram });
+  assert.deepEqual(choose("none", { instagram: "atelier-vivant" }).publicationSoundtrackByChannel,
+    { facebook: "none", instagram: "atelier-vivant" });
   assert.equal(payloadSelections.length, 6, "Fanout, both motion factories, Stories and executable snapshots must carry resolved music");
   assert.deepEqual(payloadSelections.map(value => value.getText(source)), ["publicationSoundtrackId", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel.facebook", "publicationSoundtrackByChannel.instagram", "publicationSoundtrackId"]);
   const resolvedByChannel: Record<string, string> = selected.publicationSoundtrackByChannel;

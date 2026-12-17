@@ -428,6 +428,23 @@ function hasTimeForFallback(deadlineAt: number, minimumMs = 5_750) {
   return deadlineAt - Date.now() > minimumMs;
 }
 
+function classifyRejectedTemplateOption(error: unknown, opts: AiGenerateJsonOptions, model: string) {
+  // Only these server-selected options can warrant a transport change here.
+  // An ordinary invalid prompt or field must still fail on the first attempt.
+  if (opts.feature === "templates.generate" && model === "mistral/mistral-large-4" && opts.responseSchema &&
+      error instanceof AiGatewayHttpError && [400, 422].includes(error.status)) {
+    const detail = error.message.replace(/[\\"'`]/g, "").replace(/\s+/g, " ");
+    if (
+      /\breasoning[._]effort (?:is )?(?:not supported|unsupported)\b/i.test(detail) ||
+      /\binvalid value for reasoning[._]effort[.:, ]+expected one of\b/i.test(detail) ||
+      /\bunsupported value\s*:\s*text\.format\b/i.test(detail)
+    ) {
+      return { eligible: true, skipGatewayModelFallback: false, reason: "provider_incompatible" as const };
+    }
+  }
+  return null;
+}
+
 function classifyAiAttemptFallback(error: unknown, hasImages: boolean) {
   const classification = getFallbackReason(error);
   if (classification.eligible) return classification;
@@ -676,7 +693,10 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   const usageForGuard = usage.totalTokens > 0
     ? usage
     : estimatedUsage;
-  const contentText = extractAiGatewayResponseText(json);
+  const manualTemplate = opts.feature === "templates.generate";
+  const contentText = extractAiGatewayResponseText(manualTemplate && Array.isArray(json?.output)
+    ? { ...json, output: json.output.filter((item: { type?: string } | null) => item?.type === "message") }
+    : json);
 
   await commitAiGatewayAccountAttempt({
     reservation: successfulReservation,
@@ -747,7 +767,13 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   }
 
   try {
-    const parsed = parseAiGatewayJsonObject<T>(contentText);
+    // A partial response can contain a valid-looking JSON object (for example
+    // in a reasoning block). Never salvage a fragment as an editable email.
+    if (manualTemplate && (json?.status === "incomplete" || json?.incomplete_details?.reason ||
+      (usage.outputTokens >= args.policyMaxOutputTokens && json?.status !== "completed"))) {
+      throw new Error("Sortie JSON incomplète.");
+    }
+    const parsed = manualTemplate ? JSON.parse(contentText) as T : parseAiGatewayJsonObject<T>(contentText);
     const normalized = normalizeAiJsonResponseBeforeValidation(
       parsed,
       opts.normalizeResponseBeforeValidation,
@@ -757,6 +783,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
     }
     return normalized as T;
   } catch (error) {
+    // JSON.parse and schema errors may include fragments of the professional's content.
+    const safeError = manualTemplate ? new Error("Sortie JSON incomplète ou invalide.") : error;
     console.error("[ai-generation] invalid structured output", {
       feature: opts.feature,
       model: target.accountingModel,
@@ -767,9 +795,9 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       structuredOutput: Boolean(structuredFormat),
       contentChars: contentText.length,
       ...getOutputDiagnostics(json),
-      message: error instanceof Error ? error.message : String(error),
+      message: safeError instanceof Error ? safeError.message : String(safeError),
     });
-    throw error;
+    throw safeError;
   }
 }
 
@@ -932,7 +960,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     } catch (error) {
       lastError = error;
       if (opts.allowProviderFallback === false) throw error;
-      const classification = classifyAiAttemptFallback(error, hasImages);
+      const classification = classifyRejectedTemplateOption(error, opts, primaryModel)
+        ?? classifyAiAttemptFallback(error, hasImages);
       if(opts.feature==="sites.generate"&&opts.returnInvalidOutputToCaller&&classification.reason==="invalid_output")throw error;
       if (!classification.eligible) throw error;
       fallbackReason = classification.reason;

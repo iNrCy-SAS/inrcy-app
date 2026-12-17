@@ -2,6 +2,9 @@ export type MediaSoundtrackOption = { id: string; label: string; description: st
 export type MediaSoundtrackChannel = "facebook" | "instagram";
 export type MediaSoundtrackByChannel = Partial<Record<MediaSoundtrackChannel, string | null>>;
 
+/** Explicitly skip added music. A null selection still means Auto. */
+export const MEDIA_SOUNDTRACK_NONE = "none";
+
 /** The server still validates catalogue membership before creating a video. */
 export function normalizeMediaSoundtrackId(value: unknown): string | null {
   return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80 ? value : null;
@@ -24,7 +27,7 @@ export function parseMediaSoundtrackOptions(value: unknown): MediaSoundtrackOpti
   for (const candidate of value.soundtracks) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
     const item = candidate as Record<string, unknown>, id = normalizeMediaSoundtrackId(item.id);
-    if (!id || seen.has(id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 120 || typeof item.description !== "string" || item.description.length > 300 ||
+    if (!id || id === MEDIA_SOUNDTRACK_NONE || seen.has(id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 120 || typeof item.description !== "string" || item.description.length > 300 ||
       item.durationSeconds !== 24 || item.audioPreview !== `/api/booster/soundtracks/${id}/preview?v=24`) continue;
     seen.add(id);
     tracks.push({ id, label: item.label.trim(), description: item.description.trim(), durationSeconds: 24, audioPreview: item.audioPreview });

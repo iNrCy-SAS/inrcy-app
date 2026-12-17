@@ -40,14 +40,14 @@ const css=read("app/dashboard/_components/MediaSoundtrackSelector.module.css");
 const html=`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,::before,::after{box-sizing:border-box;margin:0;padding:0}dialog{margin:0}${css}body{margin:0;padding:24px;background:#080c22;color:white;font:14px Arial}button,select{font-family:inherit}</style></head><body><div id="root"></div></body></html>`;
 type FixtureState={activeAudio:Set<HTMLAudioElement>;audioEvents:Array<{kind:string;src:string|null}>;selectionEvents:Array<string|null>;channelSelectionEvents:Array<{channel:string;id:string|null}>;catalogueCalls:number;otherCalls:string[];failPreview:boolean;catalogueFailure:boolean;maxPlaying:number;configure:(patch:Record<string,unknown>)=>void;restoreSoundtrack:(id:string)=>void;unmountFixture:()=>void};
 
-async function waitForCatalogue(page: Page) { await page.waitForFunction(expected => document.querySelector('dialog [role="listbox"]')?.querySelectorAll('[role="option"]').length === expected, catalogue.length + 1); }
+async function waitForCatalogue(page: Page) { await page.waitForFunction(expected => document.querySelector('dialog [role="listbox"]')?.querySelectorAll('[role="option"]').length === expected, catalogue.length + 2); }
 async function chooseTrack(dialog: Locator, id: string | null) {
  await dialog.getByRole("option",{name:id?catalogue.find(track=>track.id===id)!.label:"Auto",exact:true}).click();
  assert.equal(await dialog.getByRole("listbox").isVisible(),true,"Selecting a track never collapses the permanent list");
 }
 async function selectedText(dialog: Locator) { return (await dialog.locator("[data-selected-soundtrack]").textContent())?.trim(); }
 
-test("the real compact selector stays centered under the app reset, offers Auto plus the full catalogue and stops previews on every lifecycle boundary",async()=>{
+test("the real compact selector stays centered under the app reset, offers Auto, Aucune and the full catalogue and stops previews on every lifecycle boundary",async()=>{
  const browser=await chromium.launch({headless:true});
  try{for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport}),errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));await page.route("**/*",route=>route.abort());await page.setContent(html);await page.addScriptTag({content:fixture});
@@ -104,7 +104,11 @@ test("the music list is visible immediately, keeps four rows inside the modal an
   await list.focus();await list.press("End");assert.ok(await list.evaluate(element=>element.scrollTop>0));await list.press("Enter");assert.equal(await list.isVisible(),true);assert.equal(await selectedText(dialog),catalogue.at(-1)!.label);
   assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents),[catalogue.at(-1)!.id]);
   await preview.click();assert.equal(await list.isVisible(),true,"Previewing does not hide the list");assert.equal(await preview.getAttribute("aria-pressed"),"true");
-  await list.focus();await list.press("Home");await list.press("ArrowDown");await list.press("Enter");assert.equal(await selectedText(dialog),catalogue[0].label);assert.equal(await list.isVisible(),true);
+  await list.focus();await list.press("Home");await list.press("ArrowDown");await list.press("Enter");
+  assert.equal(await selectedText(dialog),"Aucune");assert.equal(await preview.isDisabled(),true);
+  assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).activeAudio.size),0);
+  assert.equal(await dialog.locator(".trackDescription").textContent(),JSON.parse(read("messages/fr-FR/booster.json")).publication_music_none_description);
+  await list.press("ArrowDown");await list.press("Enter");assert.equal(await selectedText(dialog),catalogue[0].label);assert.equal(await list.isVisible(),true);
   await page.keyboard.type(catalogue[2].label.slice(0,3));await list.press("Enter");assert.equal(await selectedText(dialog),catalogue[2].label,"Typing moves to a matching track before Enter selects it");
   const target=dialog.getByRole("option",{name:catalogue[1].label,exact:true});await target.scrollIntoViewIfNeeded();const targetBounds=await target.boundingBox();assert.ok(targetBounds);await page.touchscreen.tap(targetBounds.x+targetBounds.width/2,targetBounds.y+targetBounds.height/2);assert.equal(await selectedText(dialog),catalogue[1].label);assert.equal(await list.isVisible(),true);
   await preview.focus();assert.equal(await list.isVisible(),true,"Moving focus away from the list never collapses it");
@@ -118,11 +122,11 @@ test("a saved track outside the current catalogue remains explicit and unchanged
  try{
   const page=await browser.newPage();await page.route("**/*",route=>route.abort());await page.setContent(html);await page.addScriptTag({content:fixture});
   await page.evaluate(()=>(window as unknown as FixtureState).restoreSoundtrack("legacy-saved-track"));await page.locator('button[aria-haspopup="dialog"]').click();const dialog=page.getByRole("dialog");await dialog.waitFor();
-  await page.waitForFunction(expected=>document.querySelector('dialog [role="listbox"]')?.querySelectorAll('[role="option"]').length===expected,catalogue.length+2);
+  await page.waitForFunction(expected=>document.querySelector('dialog [role="listbox"]')?.querySelectorAll('[role="option"]').length===expected,catalogue.length+3);
   const marker=JSON.parse(read("messages/fr-FR/booster.json")).publication_music_previous;assert.equal(await selectedText(dialog),marker);
   assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents),[],"A catalogue update cannot silently replace a saved soundtrack");
   const control=dialog.getByRole("listbox");await control.focus();assert.equal(await dialog.getByRole("option",{name:marker,exact:true}).getAttribute("aria-disabled"),"true");
-  await control.press("Home");await control.press("ArrowDown");await control.press("Enter");assert.equal(await selectedText(dialog),catalogue[0].label,"Keyboard navigation skips the unavailable marker");
+  await control.press("Home");await control.press("ArrowDown");await control.press("ArrowDown");await control.press("Enter");assert.equal(await selectedText(dialog),catalogue[0].label,"Keyboard navigation skips the unavailable marker");
   assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents),[catalogue[0].id]);
   await page.evaluate(()=>(window as unknown as FixtureState).restoreSoundtrack("legacy-saved-track"));await page.evaluate(()=>(window as unknown as FixtureState).configure({selectionLocked:true}));await page.waitForFunction(()=>document.querySelector('dialog [role="listbox"]')?.getAttribute('aria-disabled')==='true');
   assert.equal(await control.getAttribute("aria-disabled"),"true");assert.equal(await selectedText(dialog),marker);assert.equal(await dialog.locator(".preview").isDisabled(),true);assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents),[catalogue[0].id]);
@@ -138,7 +142,7 @@ test("preview or catalogue failures remain local and cannot trigger generation o
   await chooseTrack(dialog,catalogue[0].id);await page.evaluate(()=>(window as unknown as FixtureState).failPreview=true);await dialog.locator(".preview").click();await dialog.getByRole("alert").waitFor();
   assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).activeAudio.size),0);assert.equal(await dialog.locator('.preview[aria-pressed="true"]').count(),0);
   await dialog.locator("header button").click();await page.evaluate(()=>{const fixture=window as unknown as FixtureState;fixture.catalogueFailure=true;fixture.configure({scopeKey:"failed-catalogue"})});
-  await page.locator('button[aria-haspopup="dialog"]').click();await dialog.waitFor();await dialog.getByRole("alert").waitFor();assert.equal(await dialog.getByRole("listbox").isVisible(),true);assert.equal(await dialog.getByRole("option").count(),2);assert.equal(await dialog.getByRole("option",{name:JSON.parse(read("messages/fr-FR/booster.json")).publication_music_selected,exact:true}).getAttribute("aria-disabled"),"true","A failed reload retains the saved selection marker without offering an unverified track");assert.equal(await dialog.locator(".preview").isDisabled(),true);
+  await page.locator('button[aria-haspopup="dialog"]').click();await dialog.waitFor();await dialog.getByRole("alert").waitFor();assert.equal(await dialog.getByRole("listbox").isVisible(),true);assert.equal(await dialog.getByRole("option").count(),3);assert.equal(await dialog.getByRole("option",{name:JSON.parse(read("messages/fr-FR/booster.json")).publication_music_selected,exact:true}).getAttribute("aria-disabled"),"true","A failed reload retains the saved selection marker without offering an unverified track");assert.equal(await dialog.locator(".preview").isDisabled(),true);
   assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents),[catalogue[0].id]);assert.deepEqual(await page.evaluate(()=>(window as unknown as FixtureState).otherCalls),[]);
   await page.close();
  }finally{await browser.close()}
@@ -187,15 +191,18 @@ test("inline music offers a bounded downward dropdown and preview beside it with
   const field=page.locator('[data-soundtrack-inline]'),combo=field.getByRole('combobox'),preview=field.locator('.preview');await combo.waitFor();
   await page.waitForFunction(()=>(window as unknown as FixtureState).catalogueCalls===1);
   assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await preview.isDisabled(),true);
-  await combo.click();const list=field.getByRole('listbox');await list.waitFor();assert.equal(await list.getByRole('option').count(),catalogue.length+1);
+  await combo.click();const list=field.getByRole('listbox');await list.waitFor();assert.equal(await list.getByRole('option').count(),catalogue.length+2);
   const buttonBounds=await combo.boundingBox(),listBounds=await list.boundingBox(),previewBounds=await preview.boundingBox();assert.ok(buttonBounds&&listBounds&&previewBounds);
   assert.ok(listBounds.y>=buttonBounds.y+buttonBounds.height-1,'The dropdown opens below its field');assert.ok(listBounds.height<=176);assert.ok(listBounds.x>=0&&listBounds.x+listBounds.width<=viewport.width+1);
   assert.ok(previewBounds.x>=buttonBounds.x+buttonBounds.width-1,'Playback stays next to the choice');
   await list.focus();await list.press('End');await list.press('Enter');assert.equal(await combo.textContent(),catalogue.at(-1)!.label);assert.equal(await combo.getAttribute('aria-expanded'),'true','Selecting a track keeps the list available');
   await preview.click();assert.equal(await preview.getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).activeAudio.size),1);assert.equal(await list.isVisible(),true,'Listening leaves the choice list open');
-  await list.focus();await list.press('Home');await list.press('ArrowDown');await list.press('Enter');assert.equal(await combo.textContent(),catalogue[0].label);assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).activeAudio.size),0);
+  await list.focus();await list.press('Home');await list.press('ArrowDown');await list.press('Enter');assert.equal(await combo.textContent(),'Aucune');assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).activeAudio.size),0);
+  assert.equal(await preview.isDisabled(),true);assert.equal(await list.getByRole('option',{name:'Aucune',exact:true}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.evaluate(()=>(window as unknown as FixtureState).selectionEvents.at(-1)),'none');
+  await combo.press('ArrowDown');await combo.press('Enter');assert.equal(await combo.textContent(),catalogue[0].label);
   await page.evaluate(()=>(window as unknown as FixtureState).restoreSoundtrack('legacy-saved-track'));const marker=JSON.parse(read('messages/fr-FR/booster.json')).publication_music_previous;
-  assert.equal(await list.getByRole('option',{name:marker,exact:true}).getAttribute('aria-disabled'),'true');await list.press('Home');await list.press('ArrowDown');await list.press('Enter');assert.equal(await combo.textContent(),catalogue[0].label);
+  assert.equal(await list.getByRole('option',{name:marker,exact:true}).getAttribute('aria-disabled'),'true');await list.press('Home');await list.press('ArrowDown');await list.press('ArrowDown');await list.press('Enter');assert.equal(await combo.textContent(),catalogue[0].label);
   await list.focus();await page.keyboard.press('Escape');assert.equal(await combo.getAttribute('aria-expanded'),'false');assert.equal(await combo.evaluate(element=>element===document.activeElement),true);
   await page.evaluate(()=>(window as unknown as FixtureState).configure({unavailableHint:'Réservé aux Stories et Reels'}));await page.waitForFunction(()=>document.querySelector('[data-soundtrack-inline] [role="combobox"]')?.getAttribute('aria-disabled')==='true');assert.equal(await preview.isDisabled(),true);assert.equal(await combo.textContent(),catalogue[0].label,'Classic preserves the configured soundtrack');
   await combo.evaluate(element=>(element as HTMLButtonElement).click());assert.equal(await combo.getAttribute('aria-expanded'),'false');assert.equal(await page.getByRole('dialog').count(),0);
@@ -253,14 +260,14 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
  assert.deepEqual(select(eligible,{facebook:null,instagram:selection.instagram})(mixedChannels),{facebook:null,instagram:selection.instagram});
  for(const [name,node] of contexts){
   const properties=node.properties.filter(property=>(ts.isPropertyAssignment(property)||ts.isShorthandPropertyAssignment(property))&&["soundtrackByChannel","storySequenceResumeByChannel"].includes(property.name.getText(source)));
-  for(const soundtrackByChannel of [selection,{facebook:null,instagram:selection.instagram}]){
+  for(const soundtrackByChannel of [selection,{facebook:null,instagram:selection.instagram},{facebook:'none',instagram:null},{facebook:selection.facebook,instagram:'none'}]){
    const payload=evaluate(`({${properties.map(property=>property.getText(source)).join(",")}})`,{soundtrackByChannel,getPublicationSoundtracks:select(eligible,soundtrackByChannel),options:{retryPreviousSummary:summary},buildStorySequenceResumeByChannel,publishTargetChannels:mixedChannels,groupChannels:["instagram","gmb","threads","tiktok"]});
    assert.deepEqual(payload.soundtrackByChannel,name==="schedule"?{instagram:soundtrackByChannel.instagram}:soundtrackByChannel,`${name} must preserve independent music and explicit null Auto without extending non-Meta channels`);
    if(name==="publish")assert.deepEqual(payload.storySequenceResumeByChannel,{instagram:reference});
   }
  }
  assert.ok(restoration);
- for(const [payload,expected] of [[{soundtrackByChannel:selection},selection],[{soundtrackId:selection.facebook},{facebook:selection.facebook,instagram:selection.facebook}],[{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:null}},{facebook:null,instagram:selection.facebook}],[{soundtrackByChannel:{instagram:"https://external.invalid/audio.wav"}},{facebook:null,instagram:null}],[{},{facebook:null,instagram:null}]] as const){
+ for(const [payload,expected] of [[{soundtrackByChannel:selection},selection],[{soundtrackId:selection.facebook},{facebook:selection.facebook,instagram:selection.facebook}],[{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:null}},{facebook:null,instagram:selection.facebook}],[{soundtrackByChannel:{instagram:"https://external.invalid/audio.wav"}},{facebook:null,instagram:null}],[{},{facebook:null,instagram:null}],[{soundtrackId:selection.facebook,soundtrackByChannel:{facebook:'none',instagram:null}},{facebook:'none',instagram:null}]] as const){
   const restored=evaluate(restoration.getText(source),{payload,normalizeMediaSoundtrackByChannel});assert.deepEqual(restored,expected);
  }
  assert.match(source.text,/setSoundtrackByChannel\(nextSoundtrackByChannel\)/);

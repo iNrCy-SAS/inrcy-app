@@ -120,6 +120,8 @@ test("a catalogue request that never replies cannot leave the selector loading f
     assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureState).choices), [], "A failed catalogue never changes a saved/default selection");
     await page.getByRole("option", { name: "publication_music_auto", exact: false }).click();
     assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureState).choices), [null], "Auto remains usable after failure");
+    await page.getByRole("option", { name: "publication_music_none", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureState).choices), [null, "none"], "No music works without a catalogue");
     await page.evaluate(() => { (window as unknown as FixtureState).autoReply = true; });
     await page.locator("[data-soundtrack-retry]").click();
     await page.getByRole("option", { name: "Jazz velours" }).waitFor();
