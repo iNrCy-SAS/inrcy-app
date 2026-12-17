@@ -59,7 +59,7 @@ test('the list shares one authenticated session, limits concurrency and returns 
   for(const id of [1,2,3]){
     const {audit}=await (await f.detail(id)).json();
     const row=result.scores.find(entry=>entry.id===id);
-    assert.deepEqual(row,{id,status:id===2?'draft':'publish',modifiedAt,revision:audit.contentRevision,score:audit.score});
+    assert.deepEqual(row,{id,status:id===2?'draft':'publish',modifiedAt,revision:audit.contentRevision,score:audit.score,quality:audit.quality});
   }
   assert.equal(JSON.stringify(result).includes('Private title'),false);
 });
@@ -120,4 +120,32 @@ test('aborted, invalidated, stale connection or missing scores never populate th
   state.result.scores[0].score=101;
   assert.equal((await read()).get(2).state,'unavailable');
   assert.equal(api.recentWordPressSeoScores(scope,list).size,0);
+});
+
+test('quality summaries preserve blockers and coverage while legacy numbers stay ungraded',async()=>{
+  const {api,state,read}=clientFixture();
+  const quality={level:'blocked',score:0,technicalScore:0,contentScore:80,blockers:1,known:18,total:18};
+  state.result.scores[0].quality=quality;
+  const first=await read();
+  assert.deepEqual(first.get(1).quality,quality);
+  assert.equal(first.get(2).quality,undefined,'an old numerical score cannot imply a good grade');
+  assert.deepEqual(api.recentWordPressSeoScores(scope,list).get(1).quality,quality);
+  assert.equal(api.recentWordPressSeoScores(scope.replace('viewer','another-viewer'),list).size,0);
+  api.clearWordPressSeoScores();
+  assert.equal(api.recentWordPressSeoScores(scope,list).size,0);
+  api.rememberWordPressSeoScore(scope,{kind:'pages',...list.items[0],revision:'b'.repeat(64)},{score:0,quality,contentRevision:revision});
+  assert.equal(api.recentWordPressSeoScores(scope,list).size,0,'a different document revision cannot seed quality');
+});
+
+test('malformed or inconsistent quality cannot seed a cache or masquerade as green',async()=>{
+  const {api,state,read}=clientFixture();
+  const base={level:'good',score:85,technicalScore:90,contentScore:80,blockers:0,known:18,total:18};
+  for(const quality of [{...base,level:'invented'},{...base,known:19},{...base,contentScore:null},{...base,score:90},{...base,total:-1}]){
+    state.result.scores=[{...list.items[1],revision,score:85,quality}];
+    const scores=await read();
+    assert.equal(scores.get(2).state,'unavailable');
+    assert.equal(api.recentWordPressSeoScores(scope,list).size,0);
+  }
+  state.result.scores=[{...list.items[1],revision,score:85,quality:base}];
+  assert.equal((await read()).get(2).quality.level,'good');
 });

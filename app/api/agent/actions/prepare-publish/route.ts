@@ -42,7 +42,7 @@ import { generateBoosterPosts, prepareInrAgentEditorialIdea } from "@/lib/inrAge
 import { canUseInrAgentPublicationSettings, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentPublishUsesRestrictedOptions, readInrAgentAdminPublishOptIn, type InrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
 import { isInrAgentAdminAutomaticPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
-import { INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
+import { INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
 
 export const maxDuration = 800;
 export const runtime = "nodejs";
@@ -202,24 +202,27 @@ export async function POST(request: Request) {
   const ghostOnlyPublication = availableChannels.length === 1 && availableChannels[0] === "threads" && threadsPublicationSettings?.mode === "ghost";
   const plannedMediaKind = editorialTarget?.plan.mediaKind;
   const requestedMediaChoice = editorialTarget ? editorialTarget.plan.mediaChoice : instantMediaMix?.mediaChoice;
-  let library: import("@/lib/inrAgentLibraryResolution").LibraryResolution | undefined;
+  let library: import("@/lib/inrAgentExistingMediaResolution").ExistingMediaResolution | undefined;
   const requestedLibrary = isInrAgentLibraryChoice(requestedMediaChoice);
-  const librarySignature = requestedLibrary
+  const requestedExisting = isInrAgentExistingMediaChoice(requestedMediaChoice);
+  const librarySignature = requestedExisting
     ? createHash("sha256").update(JSON.stringify([editorialTarget?.plan.criteriaSignature, requestedMediaChoice, 1])).digest("hex")
     : null;
-  if (requestedLibrary && availableChannels.length && !ghostOnlyPublication) {
+  if (requestedExisting && availableChannels.length && !ghostOnlyPublication) {
     const saved = asRecord(editorialTarget?.metadata.editorialMediaGeneration);
-    const { resolveInrAgentLibraryMedia } = await import("@/lib/inrAgentLibraryResolution");
+    const { resolveInrAgentExistingMedia } = await import("@/lib/inrAgentExistingMediaResolution");
     try {
-      library = await resolveInrAgentLibraryMedia({
-        userId, choice: requestedMediaChoice,
+      library = await resolveInrAgentExistingMedia({
+        context: preparationContext, business: generationContext.business, automation,
+        theme: editorialTarget?.plan.theme || automation.allowedThemes[0] || "conseils",
+        choice: requestedMediaChoice,
         channels: availableChannels.filter(channel => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost"),
         snapshot: saved.signature === librarySignature && typeof saved.idea === "string" ? saved : undefined,
       });
     } catch (error) {
       if (!(error instanceof InrAgentMediaUnderstandingError)) throw error;
       return NextResponse.json({ code: error.code, retryable: true,
-        error: "La médiathèque est momentanément indisponible. Réessayez dans quelques instants." }, { status: 503 });
+        error: "La source de médias est momentanément indisponible. Réessayez dans quelques instants." }, { status: 503 });
     }
   }
   const mediaChoice = library?.choice ?? requestedMediaChoice;
@@ -348,7 +351,7 @@ export async function POST(request: Request) {
   const generationStudioPreferences = reuseMediaSnapshot
     ? (savedMediaSnapshot.studioPreferences ? normalizeAiMediaGeneratorPreferences(savedMediaSnapshot.studioPreferences) : null)
     : studioMediaPreferences;
-  if (!fromLibrary && !ghostOnlyPublication && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)) {
+  if (!library && !fromLibrary && !ghostOnlyPublication && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)) {
     existingMediaAssets = savedMediaSnapshot.existingAssets as ImageBankAsset[];
   }
   if (fromLibrary) {
@@ -362,9 +365,6 @@ export async function POST(request: Request) {
         code: "inr_agent_library_unavailable", retryable: false,
       }, { status: 422 });
     }
-  }
-  if (mediaChoice === "imageBank" && !ghostOnlyPublication && !existingMediaAssets.length) {
-    return NextResponse.json({ error: INR_AGENT_BANK_UNAVAILABLE_MESSAGE, code: "inr_agent_image_bank_unavailable", retryable: false }, { status: 422 });
   }
   // A retry of a historical snapshot keeps its historical requests. New
   // preparations freeze the format plan before the first billable call.
@@ -382,7 +382,7 @@ export async function POST(request: Request) {
       .select("id").maybeSingle();
     if (saved.error || !saved.data) throw new Error("editorial_media_snapshot_unavailable");
   };
-  const mediaSnapshot = !fromLibrary && reuseMediaSnapshot ? savedMediaSnapshot : {
+  const mediaSnapshot: Record<string, unknown> = !fromLibrary && reuseMediaSnapshot ? { ...savedMediaSnapshot, existingAssets: existingMediaAssets } : {
     signature: mediaSnapshotSignature, idea, theme: agentTheme,
     ...(library?.fallback ? { libraryFallback: library.fallback, requestedMediaChoice } : {}),
     studioPreferences: studioMediaPreferences,
@@ -391,7 +391,7 @@ export async function POST(request: Request) {
     enginePolicyVersion: 2,
     ...(mediaChoice ? { mediaChoice, studioMediaPreferencePercent: automation.studioMediaPreferencePercent } : {}),
   };
-  if (editorialTarget && (!reuseMediaSnapshot || fromLibrary)) {
+  if (editorialTarget && (!reuseMediaSnapshot || fromLibrary || library?.selection)) {
     await saveMediaSnapshot(editorialTarget, mediaSnapshot);
   }
   let preparedExistingImages: Awaited<ReturnType<typeof prepareInrAgentExistingPublicationImages>> | undefined = library?.preparedImages;
@@ -625,6 +625,7 @@ export async function POST(request: Request) {
   const mediaSelectionTrace = {
     policyVersion: mediaChoice ? "explicit_publication_media_mix_v1" : "media_selection_v8_shared_editorial_instant_mix",
     ...(mediaChoice ? { mediaChoice } : {}),
+    ...(library?.fallback ? { requestedMediaChoice, existingMediaFallback: library.fallback } : {}),
     editorialPlan: editorialTarget?.plan || null,
     editorialFocus: publicationFocus,
     mediaSubjectSource,

@@ -3,7 +3,8 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SiteWordPressDocument, SiteWordPressSeoAudit } from "@/lib/sites/workspaceContracts";
-import { wordPressSeoCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
+import { wordPressSeoCopy, wordPressSeoQualityCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
+import { checkedWordPressSeoQuality, wordPressSeoFindingCategory } from "./wordPressSeoQuality";
 import css from "./WordPressSeo.module.css";
 import {wordPressRankMathCopy,wordPressRankMathInstallLabel} from "./wordPressRankMathCopy";
 import { textWordSegments } from "@/lib/textSegmentation";
@@ -29,7 +30,7 @@ const fold = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").t
 const order = { fail: 0, warning: 1, unknown: 2, pass: 3 };
 
 export default function WordPressSeo({ audit, document, pending = false, canGenerate, aiPrice, onRecommend, onOpenWordPress, onOpenCompanion, focus, onFocusChange, draft, onDraftChange, rankMathControls }: WordPressSeoProps) {
-  const locale = useLocale(), t = useTranslations("dashboard.siteWorkspace"), c = wordPressSeoCopy(locale);
+  const locale = useLocale(), t = useTranslations("dashboard.siteWorkspace"), c = wordPressSeoCopy(locale), qc = wordPressSeoQualityCopy(locale);
   const [filter, setFilter] = useState<"issues" | "all">("issues");
   const [copied, setCopied] = useState<string | null>(null);
   const metrics = audit.metrics;
@@ -69,14 +70,25 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
     "[SEO:content] Réécris uniquement le premier paragraphe éditorial existant pour présenter clairement le sujet. Intègre naturellement l’expression cible dans les 80 premiers mots si elle correspond au contenu. Conserve les faits, le reste de la page, les balises, les liens et la langue. Si la demande n’est pas pertinente, choisis unchanged.",
     focus), "SEO_OPENING");
   const current = audit.contentRevision === document.revision;
-  return <section className={css.root} aria-label={c.overview}>
+  const quality = current ? checkedWordPressSeoQuality(audit.quality) : null;
+  const level = quality?.level ?? "unknown";
+  const shown = filter === "all" ? findings : issues;
+  const known = quality?.known ?? audit.coverage.known, total = quality?.total ?? audit.coverage.total;
+  const categoryOf = (finding: (typeof findings)[number]) => finding.category ?? wordPressSeoFindingCategory(finding.code);
+  const findingCopy = (code: string) => (qc.findings as Record<string, { title: string; advice: string }>)[code];
+  return <section className={css.root} aria-label={c.overview} data-quality={level} data-wordpress-seo-quality>
     <header className={css.hero}>
-      <div className={css.score} aria-label={`${audit.score ?? "—"} / 100`} style={{ "--score": `${audit.score ?? 0}%` } as CSSProperties}><strong>{audit.score ?? "—"}</strong><span>/100</span></div>
+      <div className={css.score} aria-label={`${qc[level]} · ${quality?.score ?? "—"} / 100`} style={{ "--score": `${quality?.score ?? 0}%` } as CSSProperties}><strong>{quality?.score ?? "—"}</strong><span>/100</span></div>
       <div className={css.heroText}><span className={css.eyebrow}>WORDPRESS · SEO</span><h2>{c.overview}</h2><p>{audit.publicPage?.checked ? c.public : c.fragment}</p>
-        <div className={css.coverage}><span>{audit.coverage.known} {c.checks}</span><span>{audit.coverage.unknown ?? audit.coverage.total - audit.coverage.known} {c.unknown}</span></div>
+        <div className={css.coverage}><strong className={css.qualityStatus}>{qc[level]}</strong><span>{qc.coverage} · {known}/{total}</span><span>{total - known} {c.unknown}</span>{Boolean(quality?.blockers) && <strong>{quality!.blockers} {qc.blockers}</strong>}</div>
       </div>
-      <p className={css.scoreHint}>{c.scoreHint}</p>
     </header>
+    <div className={css.qualityBreakdown}>
+      <div><span>{qc.technical}</span><strong>{quality?.technicalScore ?? "—"}<small>/100</small></strong><p>{qc.technicalHint}</p></div>
+      <div><span>{qc.content}</span><strong>{quality?.contentScore ?? "—"}<small>/100</small></strong><p>{qc.contentHint}</p></div>
+      <details><summary>{qc.criteriaTitle}</summary><p>{qc.criteria}</p><p>{c.scoreHint}</p></details>
+    </div>
+    {(!current || level === "unknown") && <p className={css.unknownNotice} role="status">{current ? qc.unknownHint : qc.stale}</p>}
     {metrics && <div className={css.metrics}>
       {[{ label: c.words, value: metrics.wordCount }, { label: "H1", value: metrics.headingCounts.h1 }, { label: c.images, value: metrics.images.total }, { label: c.links, value: metrics.links.total }].map(item => <div key={item.label}><strong>{item.value}</strong><span>{item.label}</span></div>)}
     </div>}
@@ -88,11 +100,13 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
         </div>
         <div className={css.findings} data-wordpress-findings>
           {filter === "issues" && issues.length === 0 && <div className={css.allGood}>
-            <span aria-hidden="true">✓</span><h3>{c.allGood}</h3><p>{c.allGoodHint}</p><button type="button" onClick={() => setFilter("all")}>{c.all}</button>
+            <span aria-hidden="true">{level === "good" ? "✓" : "?"}</span><h3>{level === "good" ? c.allGood : qc[level]}</h3><p>{level === "good" ? c.allGoodHint : qc.unknownHint}</p><button type="button" onClick={() => setFilter("all")}>{c.all}</button>
           </div>}
-          {(filter === "all" ? findings : issues).map(finding => <article key={finding.code} className={css.finding} data-status={finding.status}>
-            <div className={css.findingTop}><span className={css.dot} aria-hidden="true">{finding.status === "pass" ? "✓" : finding.status === "unknown" ? "?" : "!"}</span><h3>{t(`auditTitle_${finding.code}`)}</h3><span className={css.status}>{t(`auditStatus_${finding.status}`)}</span></div>
-            <p>{rankMath&&["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code)?rm.active:t(`auditAdvice_${finding.code}`)}</p>
+          {(["technical", "content", "information"] as const).map(category => shown.some(finding => categoryOf(finding) === category) && <section key={category} className={css.findingGroup} aria-label={qc[category]}>
+            <header><h3>{qc[category]} <small>{shown.filter(finding => categoryOf(finding) === category).length}</small></h3><p>{qc[`${category}Hint`]}</p></header>
+          {shown.filter(finding => categoryOf(finding) === category).map(finding => <article key={finding.code} className={css.finding} data-status={finding.status} data-blocking={finding.blocking && finding.status === "fail" ? "true" : undefined}>
+            <div className={css.findingTop}><span className={css.dot} aria-hidden="true">{finding.status === "pass" ? "✓" : finding.status === "unknown" ? "?" : "!"}</span><h3>{findingCopy(finding.code)?.title ?? t(`auditTitle_${finding.code}`)}</h3><span className={css.status}>{finding.blocking && finding.status === "fail" ? qc.blocked : t(`auditStatus_${finding.status}`)}</span></div>
+            <p>{rankMath&&["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code)?rm.active:finding.code === "SEO_INDEXABILITY" ? qc.indexingHint : findingCopy(finding.code)?.advice ?? t(`auditAdvice_${finding.code}`)}</p>
             {finding.code === "SEO_TITLE" && metrics?.title.value && <blockquote>{metrics.title.value}<small>{metrics.title.length} {c.chars}</small></blockquote>}
             {finding.code === "SEO_DESCRIPTION" && <blockquote>{metrics?.description.value || c.empty}<small>{metrics?.description.length ?? 0} {c.chars}</small></blockquote>}
             {finding.code === "SEO_H1" && metrics && <div className={css.measure}><span>{c.headingCount}</span><b>H1 · {metrics.headingCounts.h1}</b></div>}
@@ -105,6 +119,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
             {finding.code === "SEO_H1" && metrics?.headings.filter(heading => heading.level === 1).map((heading, index) => <blockquote key={index}>{heading.text}</blockquote>)}
             {finding.code === "SEO_HEADING_ORDER" && metrics && metrics.headings.length > 0 && <details><summary>{c.details}</summary><ol className={css.headingList}>{metrics.headings.slice(0, 20).map((heading, index) => <li key={index} style={{ paddingInlineStart: `${Math.min(heading.level - 1, 3) * 10}px` }}><b>H{heading.level}</b>{heading.text}</li>)}</ol></details>}
             {finding.code === "SEO_IMAGE_ALT" && metrics?.images.examples?.length ? <details><summary>{c.details}</summary>{metrics.images.examples.map((image, index) => <p className={css.source} key={index}>{image.src.split("/").at(-1)?.split("?")[0] || c.images} · alt {image.alt === null ? "—" : '""'}</p>)}</details> : null}
+            {(findingCopy(finding.code) || finding.code === "SEO_INDEXABILITY") && Array.isArray(finding.evidence) && finding.evidence.length > 0 && <details><summary>{qc.evidence}</summary><ul className={css.evidenceList}>{finding.evidence.map((evidence, index) => <li key={index}>{evidence}</li>)}</ul></details>}
             {finding.status !== "pass" && <div className={css.action}>
               {rankMath&&["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code)?<button type="button" disabled={pending} onClick={()=>globalThis.document.getElementById("wordpress-rank-math-snippet")?.scrollIntoView({block:"start",behavior:"smooth"})}>Rank Math ↘</button>:finding.action?.kind === "ai" && finding.action.instruction
                 ? <><button type="button" disabled={pending || !canGenerate || !current} onClick={() => onRecommend(wordPressSeoRequest(finding.action!.instruction!, focus), finding.code)}><span aria-hidden="true">✦</span> {finding.action.fields.includes("title") ? c.aiTitle : finding.action.fields.includes("excerpt") ? c.aiExcerpt : c.ai}</button>
@@ -113,11 +128,11 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
                   {onOpenWordPress && finding.action.fields.some(field => field === "title" || field === "excerpt") && <button type="button" className={css.native} disabled={pending} onClick={onOpenWordPress}>{c.wordpress} <span aria-hidden="true">↗</span></button>}</>
                 : onOpenWordPress && <><button type="button" className={css.native} disabled={pending} onClick={onOpenWordPress}>{finding.status === "unknown" ? c.verify : c.wordpress} <span aria-hidden="true">↗</span></button><small>{c.protected}</small></>}
             </div>}
-          </article>)}
+          </article>)}</section>)}
         </div>
       </div>
       <aside className={css.sidebar}>
-        <section className={css.panel}><h3>{c.focus}</h3><input aria-label={c.focus} value={focus} maxLength={120} onChange={event => onFocusChange(event.target.value)} /><p>{c.focusHint}</p>{focusSignals.length > 0 && <ul className={css.signals}>{focusSignals.map(signal => <li key={signal.label}><span>{signal.label}</span><b data-found={signal.found}>{signal.found ? c.present : c.missing}</b></li>)}</ul>}
+        <section className={css.panel}><h3>{c.focus}</h3><input aria-label={c.focus} value={focus} maxLength={120} onChange={event => onFocusChange(event.target.value)} /><p>{c.focusHint}</p><p>{qc.focusScope}</p>{focusSignals.length > 0 && <ul className={css.signals}>{focusSignals.map(signal => <li key={signal.label}><span>{signal.label}</span><b data-found={signal.found}>{signal.found ? c.present : c.missing}</b></li>)}</ul>}
           {openingMissing && document.editableFields.includes("content") && Boolean(document.content.raw?.trim()) &&
             (document.content.raw?.length ?? Infinity) <= 12000 && <div className={css.action}>
               <button type="button" disabled={pending || !canGenerate || !current} onClick={suggestOpening}><span aria-hidden="true">✦</span> {c.ai} · {c.opening}</button>
@@ -132,5 +147,6 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
         </section>
       </aside>
     </div>
+    <section className={css.auditLimits} aria-label={qc.limitsTitle}><h3>{qc.limitsTitle}</h3><p>{qc.limits}</p></section>
   </section>;
 }

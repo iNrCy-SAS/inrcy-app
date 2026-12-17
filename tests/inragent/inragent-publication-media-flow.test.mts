@@ -15,6 +15,7 @@ import {
   InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia,
 } from "../../lib/inrAgentMediaUnderstandingError.ts";
 import { isInrAgentLibraryChoice, isInrAgentExistingMediaChoice } from "../../lib/inrAgentPublicationMediaMix.ts";
+import { inrAgentManualCreditAvailability, inrAgentManualPublishCreditBudget } from "../../lib/inrAgentManualCreditPolicy.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 
 const { requiresManualValidation, getExecutionPolicy, getInitialStatus } = runtimeModules()<Pick<typeof import("../../lib/inrAgentPublicationPreparationPolicy.ts"), "requiresManualValidation" | "getExecutionPolicy" | "getInitialStatus">>("lib/inrAgentPublicationPreparationPolicy.ts");
@@ -33,6 +34,8 @@ assert.notEqual(quotaStart, -1);
 // return/finally. Authentication/context helpers have already resolved above
 // this boundary; only network/provider/DB dependencies are replaced below.
 const body = post.body.statements.slice(quotaStart).map((node) => node.getText(route)).join("\n");
+const manualCreditPreflight = post.body.statements.find(node => ts.isIfStatement(node) && node.expression.getText(route) === "!isCron && !existingOnly");
+assert.ok(manualCreditPreflight);
 const services = [
   ["lib/inrAgentPublicationMediaSelection.ts", "inrAgentLibraryMediaSelection"],
   ["lib/inrAgentPublicationMediaSelection.ts", "selectInrAgentPublicationMedia"],
@@ -45,7 +48,7 @@ const services = [
   assert.ok(declaration);
   return declaration.getText(source).replace(/^export\s+/, "");
 }).join("\n");
-const compiled = ts.transpileModule(`${services}\nasync function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+const compiled = ts.transpileModule(`${services}\nasync function run(){${manualCreditPreflight.getText(route)}\n${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
 function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; mediaFailureCode?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3 | 5; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
   const accountId = options.accountId || "account";
@@ -116,6 +119,9 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
       librarySignature: null, library: undefined, requestedMediaChoice: overrides.mediaChoice,
       isInrAgentLibraryChoice, fromLibrary: isInrAgentLibraryChoice(overrides.mediaChoice),
       existingOnly: isInrAgentExistingMediaChoice(overrides.mediaChoice), videoChannelExclusions: [], excludeGhost: false,
+      getDashboardEditionForAccountId: async () => "premium",
+      getAiMediaQuotaSnapshot: async () => ({ creditsReady: true, credits: { remaining: 0 } }),
+      inrAgentManualCreditAvailability, inrAgentManualPublishCreditBudget,
       getCandidateSummary: () => ({}), pickImportedLibraryAsset: async () => fallbackAssets[0] || null,
       adminAutomaticPublish: null, effectiveValidationMode: "notify_before_validation", mediaChoice: undefined,
       isInrAgentAdminAutomaticPublicationAuthorized: () => { throw new Error("The manual media flow must never request an automatic admin grant"); },
@@ -267,7 +273,7 @@ test("a five-image carousel resumes its five stable parts and preserves each ima
   assert.ok(h.mediaCalls.every(call => /CARROUSEL COHÉRENT DE 5 IMAGES.*visuel [1-5]\/5/.test(String(call.idea))));
 });
 
-test("explicit stock goes to both Meta placements without a generated substitute, even when the bank is empty", async () => {
+test("explicit usable stock goes to both Meta placements, while an empty bank can use the normal generated safety net", async () => {
   const asset: Media = { id: "bank", kind: "image", mediaType: "image", source: "freepik", librarySource: "inrcy_image_bank", storagePath: "poissonnerie/1.jpg" };
   const success = harness({ imageCount: 1, existingAssets: [asset] });
   assert.equal((await success.run({ mediaChoice: "imageBank" })).status, 200);
@@ -278,10 +284,65 @@ test("explicit stock goes to both Meta placements without a generated substitute
   assert.equal(success.mediaCalls.length, 0);
   assert.equal(success.textCalls[0].mediaSubjectSource, "media");
   const empty = harness({ imageCount: 1 });
-  assert.equal((await empty.run({ mediaChoice: "imageBank" })).body.code, "inr_agent_image_bank_unavailable");
-  assert.equal(empty.mediaCalls.length, 0);
-  assert.equal(empty.textCalls.length, 0);
-  assert.equal(empty.credits.rolledBack, 1);
+  const resolved = { mediaChoice: "singleImage", requestedMediaChoice: "imageBank", librarySignature: "bank-request-signature",
+    library: { choice: "singleImage", fallback: "ai", exclusions: [] },
+    automation: { useImageBank: true, preferredMediaSource: "image_bank", studioMediaPreferencePercent: 100,
+      publicationMediaMix: { imageBank: 100, singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, librarySingle: 0, libraryVideo: 0 } } };
+  assert.equal((await empty.run(resolved)).status, 200);
+  assert.equal(empty.mediaCalls.length, 1); assert.equal(empty.textCalls.length, 1);
+  assert.equal(empty.credits.committed, 1); assert.equal(empty.credits.rolledBack, 0);
+  assert.equal((empty.storedAction!.payload as RecordValue).requestedMediaChoice, "imageBank");
+  assert.equal((empty.storedAction!.payload as RecordValue).libraryFallback, "ai");
+  assert.equal((await empty.run(resolved)).status, 200);
+  assert.equal(empty.generated.size, 1, "retry replays the same paid media job");
+  assert.equal(empty.events.filter(event => event === "media-replayed").length, 1);
+  const insufficient = harness({ imageCount: 1 });
+  assert.equal((await insufficient.run({ ...resolved, isCron: false })).status, 429);
+  assert.equal(insufficient.credits.reserved, 0, "manual fallback checks the complete media budget before any paid reservation");
+  assert.equal(insufficient.mediaCalls.length + insufficient.textCalls.length, 0);
+});
+
+test("an empty-source safety net cannot skip a required professional photo or turn an unknown provider error into success", async () => {
+  const params = { mediaChoice: "singleImage", requestedMediaChoice: "imageBank", librarySignature: "bank-reference-signature",
+    library: { choice: "singleImage", fallback: "ai", exclusions: [] } };
+  for (const [outcome, errorCode, expectedStatus, expectedCode] of [
+    ["reference_unavailable", "inr_agent_reference_unavailable", 409, "inr_agent_reference_unavailable"],
+    ["quota_reached", "AI_MEDIA_QUOTA_REACHED", 429, "editorial_media_required_unavailable"],
+    ["generation_failed", "unknown private provider error", 502, "AI_MEDIA_GENERATION_FAILED"],
+  ] as const) {
+    const h = harness({ imageCount: 1 });
+    const result = await h.run({ ...params, generateInrAgentMedia: async () => ({
+      item: null, kind: "image", outcome, errorCode, referencesRequired: true,
+    }) });
+    assert.equal(result.status, expectedStatus); assert.equal(result.body.code, expectedCode);
+    assert.equal(h.storedAction, null); assert.equal(h.textCalls.length, 0);
+    assert.equal(h.credits.committed, 0); assert.equal(h.credits.rolledBack, 1);
+    assert.doesNotMatch(JSON.stringify(result), /private provider/);
+  }
+});
+
+test("a verified replacement bank asset updates an old checkpoint instead of resurrecting its missing object", async () => {
+  const prior: Media = { id: "old-bank", kind: "image", mediaType: "image", source: "freepik", librarySource: "inrcy_image_bank", storagePath: "immobilier/old.jpg" };
+  const replacement = { ...prior, id: "replacement-bank", storagePath: "immobilier/new.jpg" };
+  const h = harness({ imageCount: 1, existingAssets: [prior] });
+  const resolution = (item: Media) => ({ choice: "imageBank", exclusions: [],
+    selection: { fallbackAssets: [item], recentMediaUsage: { proMediaIds: new Set(), imageBankIds: new Set(), storageKeys: new Set() },
+      diversifiedMediaSelection: { media: item, diversificationTrace: {}, proCandidate: null, imageBankCandidate: {} } },
+    preparedImages: { assets: [item], replaced: false, imagesForAI: new Map([[item, [{ id: item.id }]]]) } });
+  const base = { mediaChoice: "imageBank", requestedMediaChoice: "imageBank", librarySignature: "same-bank-signature" };
+  assert.equal((await h.run({ ...base, library: resolution(prior) })).status, 200);
+  assert.equal((await h.run({ ...base, library: resolution(replacement) })).status, 200);
+  assert.equal((h.metadata.editorialMediaGeneration as RecordValue).existingAssets && ((h.metadata.editorialMediaGeneration as RecordValue).existingAssets as Media[])[0].id, replacement.id);
+  assert.deepEqual((h.storedAction!.payload as RecordValue).mediaAssets, [replacement]);
+  assert.deepEqual(h.textCalls.at(-1)!.imagesForAI, [{ id: replacement.id }]);
+  assert.equal(h.mediaCalls.length, 0);
+});
+
+test("the intentional text-only Threads mode never generates an image even with an empty bank choice", async () => {
+  const h = harness({ ghostOnly: true });
+  assert.equal((await h.run({ mediaChoice: "imageBank" })).status, 200);
+  assert.equal(h.mediaCalls.length, 0);
+  assert.equal((h.storedAction!.payload as RecordValue).media, null);
 });
 
 test("a writer timeout after six native media jobs preserves their IDs and retries only the unfinished copy", async () => {

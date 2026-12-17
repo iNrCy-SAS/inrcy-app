@@ -439,6 +439,7 @@ test("all seven formats fit on one row above their shares in the actual desktop 
       const { errors } = await mount(page, { complete: true, edition: "premium", locale });
       const card = page.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
       await expect(card.locator("#agent-media-mix-hint")).toHaveText(t(locale, "preferred_media_hint"));
+      await expect(card.getByRole("group")).toHaveAccessibleDescription(t(locale, "preferred_media_hint"));
       for (const width of [1024, 1280, 1440, 1920, 2560]) {
         await page.setViewportSize({ width, height: width === 1024 ? 768 : 900 });
         const aligned = await card.evaluate(element => {

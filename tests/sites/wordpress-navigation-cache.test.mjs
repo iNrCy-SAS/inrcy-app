@@ -20,7 +20,7 @@ test('opening WordPress warms visible pages and SEO scores, then returns immedia
         if(holdList&&!req.prefetch)await new Promise(resolve=>{listRelease=resolve;});
         return {...base,kind:'pages',page:1,perPage:10,total:3,totalPages:1,nextPage:null,items};
       }
-      if(req.path.endsWith('/seo-scores'))return {...base,kind:'pages',connectionId:site.id,connectionVersion:site.version,scores:items.map((item,i)=>({...item,revision:doc.revision,score:[25,63,92][i]}))};
+      if(req.path.endsWith('/seo-scores'))return {...base,kind:'pages',connectionId:site.id,connectionVersion:site.version,scores:items.map((item,i)=>({...item,revision:doc.revision,score:[25,63,92][i],quality:{level:['poor','poor','good'][i],score:[25,63,92][i],technicalScore:[30,65,94][i],contentScore:[20,61,90][i],blockers:0,known:18,total:18}}))};
       const id=Number(req.path.match(/\/pages\/(\d+)/)?.[1]);
       if(id){
         const current={...doc,id,title:field(items.find(item=>item.id===id).title),modifiedAt:items[0].modifiedAt,url:site.siteUrl+'/page-'+id};

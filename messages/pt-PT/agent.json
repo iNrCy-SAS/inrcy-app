@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "para um vídeo.",
   "preferred_media_ai": "Geração por IA",
   "preferred_media_bank": "Banco iNrCy",
-  "preferred_media_hint": "Na biblioteca, a IA analisa os ficheiros que carregou e exclui as criações da IA da iNrCy. Se nenhum for compatível, a IA cria o conteúdo multimédia com os seus créditos habituais.",
+  "preferred_media_hint": "A IA analisa os ficheiros da biblioteca, excluindo criações IA da iNrCy. Sem meios compatíveis nas fontes assinaladas, gera um meio de recurso com os seus créditos, mesmo com os formatos IA desmarcados. O modo só texto continua sem meios multimédia.",
   "preferred_media_library": "Biblioteca multimédia",
   "preferred_media_title": "Conteúdo preferido",
   "studio_media_preference_title": "Usar as definições do iNrStudio para os meios gerados",

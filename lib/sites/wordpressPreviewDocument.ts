@@ -5,6 +5,11 @@ export type WordPressPublicSeoSnapshot = {
   title: string | null; description: string | null; robots: string | null; canonicalUrl: string | null;
   headings: { level: number; text: string }[]; images: { src: string; alt: string | null }[];
   links: { href: string; text: string }[]; lang: string | null; status: number; finalUrl: string; xRobotsTag: string | null;
+  canonicalUrls?: string[];
+  xRobotsTagLines?: string[];
+  xRobotsTagTruncated?: boolean;
+  content?: { text: string; paragraphs: string[]; source: "main" | "article" | "body"; truncated: boolean };
+  structuredData?: { present: number; valid: number; invalid: number; types: string[]; truncated: boolean };
 };
 export type WordPressPreviewElement = { id: string; text: string; field?: "title" | "content"; elementorKey?: string; sourceStart?:number };
 const textOf = (node: Tree.Node): string => {
@@ -175,11 +180,63 @@ function safeCss(input: string, source: URL): string {
     }).replace(/expression\s*\(|-moz-binding\s*:|behavior\s*:/giu, "blocked(");
 }
 
+const SEO_TEXT_SKIP = new Set(["script", "style", "template", "noscript", "head", "nav", "header", "footer", "aside", "form", "button", "svg", "canvas", "iframe"]);
+function mainSeoContent(tree: Tree.Node): NonNullable<WordPressPublicSeoSnapshot["content"]> {
+  let main: Tree.Element | undefined, article: Tree.Element | undefined, body: Tree.Element | undefined;
+  const locate = (node: Tree.Node, depth = 0) => {
+    if (depth > 128) return;
+    if (element(node)) {
+      if (node.tagName === "main" || attr(node, "role") === "main") main ??= node;
+      if (node.tagName === "article") article ??= node;
+      if (node.tagName === "body") body ??= node;
+      if (SEO_TEXT_SKIP.has(node.tagName)) return;
+    }
+    if ("childNodes" in node) node.childNodes.forEach(child => locate(child, depth + 1));
+  };
+  locate(tree);
+  const root = main ?? article ?? body ?? tree, source = main ? "main" : article ? "article" : "body";
+  const fragments: string[] = [], paragraphs: string[] = [];
+  let size = 0, visited = 0, truncated = false;
+  const collect = (node: Tree.Node, depth = 0) => {
+    if (depth > 128 || size >= 150_000 || visited++ >= 50_000) { truncated = true; return; }
+    if (element(node) && (SEO_TEXT_SKIP.has(node.tagName) || attr(node, "hidden") !== null || attr(node, "aria-hidden") === "true")) return;
+    if (node.nodeName === "#text") {
+      const value = (node as Tree.TextNode).value;
+      const bounded = value.slice(0, 150_000 - size);
+      fragments.push(bounded); size += bounded.length;
+      if (bounded.length !== value.length) truncated = true;
+    } else if ("childNodes" in node) {
+      const start = fragments.length;
+      const block = element(node) && /^(?:p|div|section|article|main|li|h[1-6]|br|blockquote)$/u.test(node.tagName);
+      if (block) fragments.push(" ");
+      node.childNodes.forEach(child => collect(child, depth + 1));
+      if (block) fragments.push(" ");
+      if (element(node) && node.tagName === "p" && paragraphs.length < 1000) {
+        const paragraph = fragments.slice(start).join("").replace(/\s+/gu, " ").trim(); if (paragraph) paragraphs.push(paragraph);
+      }
+    }
+  };
+  collect(root);
+  return { text: fragments.join("").replace(/\s+/gu, " ").trim(), paragraphs, source, truncated };
+}
+
+export const extractWordPressSeoContent = (html: string) => mainSeoContent(parse(html));
+
 /** Parse and rebuild the full public document, retaining the theme's CSS/layout.
  * It must still be rendered inside an opaque-origin sandboxed iframe. */
-export function sanitizeWordPressPreview(html: string, sourceUrl: string, options: PreviewSource & { status?: number; xRobotsTag?: string | null } = {}) {
+export function sanitizeWordPressPreview(html: string, sourceUrl: string, options: PreviewSource & { status?: number; xRobotsTag?: string | null; xRobotsTagLines?: string[]; xRobotsTagTruncated?: boolean } = {}) {
   const source = new URL(sourceUrl), tree = parse(html);
-  const metadata: WordPressPublicSeoSnapshot = { title: null, description: null, robots: null, canonicalUrl: null, headings: [], images: [], links: [], lang: null, status: options.status ?? 200, finalUrl: sourceUrl, xRobotsTag: options.xRobotsTag ?? null };
+  const structuredData = { present: 0, valid: 0, invalid: 0, types: [] as string[], truncated: false };
+  const metadata: WordPressPublicSeoSnapshot = { title: null, description: null, robots: null, canonicalUrl: null, canonicalUrls: [], headings: [], images: [], links: [], lang: null, status: options.status ?? 200, finalUrl: sourceUrl, xRobotsTag: options.xRobotsTag ?? null, content: mainSeoContent(tree), structuredData };
+  if (options.xRobotsTagLines) { metadata.xRobotsTagLines = options.xRobotsTagLines; metadata.xRobotsTagTruncated = options.xRobotsTagTruncated === true; }
+  const collectSchemaTypes = (value: unknown, depth = 0) => {
+    if (depth > 8 || structuredData.types.length >= 24) return;
+    if (Array.isArray(value)) { value.slice(0, 100).forEach(item => collectSchemaTypes(item, depth + 1)); return; }
+    if (!value || typeof value !== "object") return;
+    const record = value as Record<string, unknown>, types = Array.isArray(record["@type"]) ? record["@type"] : [record["@type"]];
+    for (const type of types) if (typeof type === "string" && /^[a-z][a-z0-9:/._-]{0,100}$/iu.test(type) && !structuredData.types.includes(type)) structuredData.types.push(type);
+    if (record["@graph"]) collectSchemaTypes(record["@graph"], depth + 1);
+  };
   const visit = (node: Tree.Node, depth = 0) => {
     if (depth > 128) return;
     if (!element(node)) { if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1)); return; }
@@ -187,9 +244,25 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
     if (tag === "html") metadata.lang = attr(node, "lang");
     if (tag === "title" && metadata.title === null) metadata.title = text;
     if (tag === "meta") {
-      const name = attr(node, "name")?.toLowerCase();
+      const name = attr(node, "name")?.trim().toLowerCase();
       if (name === "description" && metadata.description === null) metadata.description = attr(node, "content");
-      if (name === "robots" && metadata.robots === null) metadata.robots = attr(node, "content");
+      if (["robots", "googlebot"].includes(name ?? "")) {
+        const directives = attr(node, "content");
+        if (directives) metadata.robots = [metadata.robots, directives].filter(Boolean).join(",");
+      }
+    }
+    if (tag === "script" && attr(node, "type")?.trim().toLowerCase() === "application/ld+json") {
+      structuredData.present++;
+      if (structuredData.present > 20) structuredData.truncated = true;
+      else {
+        const raw = node.childNodes.filter(child => child.nodeName === "#text").map(child => (child as Tree.TextNode).value).join("");
+        if (raw.length > 256_000) structuredData.truncated = true;
+        else try {
+          const value: unknown = JSON.parse(raw);
+          if (!value || typeof value !== "object") structuredData.invalid++;
+          else { structuredData.valid++; collectSchemaTypes(value); }
+        } catch { structuredData.invalid++; }
+      }
     }
     if (/^h[1-6]$/u.test(tag) && metadata.headings.length < 500) metadata.headings.push({ level: Number(tag[1]), text });
     if (tag === "img" && metadata.images.length < 1000) metadata.images.push({ src: safeLink(attr(node, "src") ?? "", source) ?? "", alt: attr(node, "alt") });
@@ -200,7 +273,11 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
       const href = /^(mailto|tel):./iu.test(raw) ? raw.slice(0, raw.indexOf(":") + 1) : safeLink(raw, source) ?? "";
       metadata.links.push({ href, text: linkLabel(node, text) });
     }
-    if (tag === "link" && attr(node, "rel")?.toLowerCase().split(/\s/u).includes("canonical")) metadata.canonicalUrl = safeLink(attr(node, "href") ?? "", source);
+    if (tag === "link" && attr(node, "rel")?.toLowerCase().split(/\s/u).includes("canonical")) {
+      const canonical = safeLink(attr(node, "href") ?? "", source);
+      metadata.canonicalUrl ??= canonical;
+      if (canonical && metadata.canonicalUrls!.length < 20) metadata.canonicalUrls!.push(canonical);
+    }
     if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1));
   };
   visit(tree);

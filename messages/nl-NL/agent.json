@@ -468,7 +468,7 @@
   "pour_une_video_021e8484": "voor een video.",
   "preferred_media_ai": "AI-generatie",
   "preferred_media_bank": "iNrCy-beeldbank",
-  "preferred_media_hint": "AI analyseert je uploads in de mediabibliotheek en sluit AI-creaties van iNrCy uit. Is geen upload geschikt, dan maakt AI beeldmateriaal met je gebruikelijke credits.",
+  "preferred_media_hint": "AI analyseert je bibliotheekuploads, zonder AI-creaties van iNrCy. Hebben de aangevinkte bronnen geen geschikte media, dan genereert AI vervangende media met je credits, ook als AI-formaten uitgevinkt zijn. De modus alleen tekst blijft zonder media.",
   "preferred_media_library": "Mediabibliotheek",
   "preferred_media_title": "Voorkeursinhoud",
   "studio_media_preference_title": "iNrStudio-instellingen gebruiken voor gegenereerde media",

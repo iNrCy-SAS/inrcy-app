@@ -29,7 +29,7 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
           try {
             const document = await readWordPressContentInSession(session, { kind, id });
             const audit = await inspectWordPressSeo(document, signal);
-            scores.push({ id, revision: audit.contentRevision, modifiedAt: document.modifiedAt, status: document.status, score: audit.score });
+            scores.push({ id, revision: audit.contentRevision, modifiedAt: document.modifiedAt, status: document.status, score: audit.score, quality: audit.quality });
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof WordPressConnectorError && error.code === "WP_AUTH_FAILED") throw error;

@@ -1,10 +1,12 @@
 import type { SiteContentList, SiteContentSeoScores, SiteWordPressDocument, SiteWordPressSeoAudit, SiteWorkspaceTarget } from "@/lib/sites/workspaceContracts";
 import { requestSiteJson } from "./siteConnectionClient";
+import { checkedWordPressSeoQuality, type WordPressSeoQuality } from "./wordPressSeoQuality";
 
 export type WordPressSeoScore = {
   score: number | null;
   state: "ready" | "unavailable" | "unanalysed";
   revision?: string;
+  quality?: WordPressSeoQuality;
 };
 
 // In-memory summaries only. The caller's scope binds viewer, account, connection ID,
@@ -26,11 +28,13 @@ function remember(key: string | null, value: WordPressSeoScore) {
   cache.set(key, { value, expires: Date.now() + 45_000 });
 }
 
-function checkedScore(score: number | null, revision: string): WordPressSeoScore {
+function checkedScore(score: number | null, revision: string, value?: unknown): WordPressSeoScore {
   if (typeof revision !== "string" || !/^[a-f0-9]{64}$/u.test(revision)) return unavailable;
-  if (score === null) return unanalysed;
-  if (!Number.isInteger(score) || score < 0 || score > 100) return unavailable;
-  return { score, revision, state: "ready" };
+  const quality = value === undefined ? undefined : checkedWordPressSeoQuality(value);
+  if (quality === null || quality && quality.score !== score) return unavailable;
+  if (score === null && !quality) return unanalysed;
+  if (score !== null && (!Number.isInteger(score) || score < 0 || score > 100)) return unavailable;
+  return { score, revision, state: "ready", ...(quality ? { quality } : {}) };
 }
 
 export function clearWordPressSeoScores() {
@@ -40,7 +44,7 @@ export function clearWordPressSeoScores() {
 
 export function rememberWordPressSeoScore(scope: string | null, doc: SiteWordPressDocument, audit: SiteWordPressSeoAudit) {
   if (doc.revision !== audit.contentRevision) return;
-  remember(cacheKey(scope, doc.kind, doc), checkedScore(audit.score, audit.contentRevision));
+  remember(cacheKey(scope, doc.kind, doc), checkedScore(audit.score, audit.contentRevision, audit.quality));
 }
 
 export function recentWordPressSeoScores(scope: string | null, list: SiteContentList) {
@@ -75,7 +79,7 @@ export async function readWordPressSeoScores(scope: string | null, context: Site
     const row = valid && result.scores.find(entry => entry?.id === item.id);
     // A changed post is not the version currently displayed. Wait for a fresh list.
     const value = !row ? unavailable : row.modifiedAt !== item.modifiedAt || row.status !== item.status
-      ? unanalysed : checkedScore(row.score, row.revision);
+      ? unanalysed : checkedScore(row.score, row.revision, row.quality);
     scores.set(item.id, value);
     remember(cacheKey(scope, list.kind, item), value);
   }

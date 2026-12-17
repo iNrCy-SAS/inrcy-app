@@ -20,6 +20,58 @@ function nodes(html){const all=[];const walk=node=>{if(node.tagName)all.push(nod
 const attr=(node,key)=>node.attrs.find(a=>a.name===key)?.value;
 const content=node=>(node.childNodes??[]).map(child=>child.value??content(child)).join('');
 
+test('page quality distinguishes measured content defects from sound HTML and keeps draft noindex intentional',()=>{
+  const source=legacy({count:3}),before=structuredClone(source);
+  const paragraph='Notre atelier fabrique des meubles en bois pour les maisons et les bureaux. Nous choisissons le chêne, dessinons les plans, assemblons les pièces et réalisons des finitions adaptées à chaque usage.';
+  const distinct=[paragraph,'Les dimensions sont relevées sur place avant de préparer le devis. Le client reçoit les plans et les informations sur les matériaux pour vérifier la proposition et organiser la livraison.','Le mobilier peut intégrer des rangements, des étagères ou une table de travail. Un échange avec notre équipe permet de préciser les couleurs, les contraintes et les possibilités d’entretien.'];
+  source.pages[0].title='Notre atelier de meubles en bois';
+  source.pages[0].sections.forEach((section,index)=>{section.body=distinct[index];});
+  source.pages[1].sections.forEach((section,index)=>{section.body='Banane '.repeat(130).trim();section.title='Présentation '+index;});
+  source.pages[2].sections.forEach((section,index)=>{section.body=`Pour contacter la boutique, écrivez à notre équipe en indiquant votre disponibilité. Nous préparons le rendez-vous et répondons par téléphone pour confirmer les horaires et le lieu de rencontre ${index}.`;});
+  source.seo={version:2,pages:source.pages.map(page=>({id:page.id,title:'Atelier de meubles en bois sur mesure',description:'Notre atelier fabrique des meubles en bois pour votre maison. Découvrez nos matériaux, nos plans et les finitions choisies pour votre mobilier.'}))};
+  const old=structuredClone(source),audit=api.auditGeneratedSiteSeo(source,{indexable:false}),good=audit.pages[0],poor=audit.pages[1];
+  assert.deepEqual(source,old,'read-only audit never edits the draft');assert.deepEqual(before.pages.map(page=>page.id),source.pages.map(page=>page.id));
+  assert.equal(good.findings.find(f=>f.code==='indexability').status,'pass');assert.equal(good.quality.blockers,0);assert.notEqual(good.quality.level,'blocked');
+  assert.equal(poor.findings.find(f=>f.code==='textRepetition').status,'fail');assert.ok(poor.score<good.score,`${poor.score} < ${good.score}`);assert.equal(poor.quality.level,'poor');assert.ok(poor.quality.contentScore<poor.quality.technicalScore);
+  assert.equal(good.score,good.quality.score);assert.ok(good.quality.known<=good.quality.total);assert.ok(good.quality.technicalScore>=90);
+  const live=api.auditGeneratedSiteSeo(source,{indexable:true});assert.equal(live.pages[0].findings.find(f=>f.code==='indexability').status,'pass');assert.equal(live.pages[0].quality.blockers,0);
+});
+
+test('generated content comparisons find real repeated paragraphs across pages without counting headings or navigation',()=>{
+  const source=legacy({count:3}),same='Notre équipe prépare chaque intervention avec soin. Les matériaux sont contrôlés, les étapes sont expliquées et les documents sont remis au client avant la livraison du projet.';
+  source.pages[0].sections.forEach(section=>{section.body=same;});source.pages[1].sections.forEach(section=>{section.body=same;});
+  source.pages[2].sections.forEach((section,index)=>{section.body=`Horaires de visite et rendez-vous ${index}. Appelez la boutique pour connaître les disponibilités de notre équipe et organiser votre venue. Le parking et les transports permettent de rejoindre facilement les locaux.`;});
+  const audit=api.auditGeneratedSiteSeo(source),home=audit.pages[0],contact=audit.pages[2];
+  assert.equal(home.findings.find(f=>f.code==='paragraphDuplication').status,'fail');
+  assert.deepEqual(home.findings.find(f=>f.code==='duplicateContent').relatedPages,['services']);
+  assert.equal(home.findings.find(f=>f.code==='duplicateContent').status,'fail');assert.equal(contact.findings.find(f=>f.code==='duplicateContent').status,'pass');
+  source.pages[1].sections.forEach((section,index)=>{section.body='Une présentation utile.';section.title=source.pages[0].sections[index].title;});
+  assert.equal(api.auditGeneratedSiteSeo(source).pages[1].findings.find(f=>f.code==='duplicateContent').status,'unknown','short text and identical headings cannot prove prose duplication');
+});
+
+test('lexical topic checks inspect prose independently and retain unknowns when evidence is insufficient',()=>{
+  const source=legacy({count:3});source.seo={version:2,pages:source.pages.map(page=>({id:page.id,title:'Réparation automobile et moteurs diesel',description:'Entretien de voitures, vidange des moteurs diesel et réparation de carrosserie dans notre garage automobile spécialisé.'}))};
+  source.pages[0].title='Réparation automobile et moteurs diesel';
+  source.pages[0].sections.forEach((section,index)=>{section.body=`Le fleuriste prépare des bouquets de roses et de tulipes pour les anniversaires. Les compositions sont choisies en boutique selon les couleurs, la saison, les parfums et le budget prévu ${index}.`;});
+  let audit=api.auditGeneratedSiteSeo(source);assert.equal(audit.pages[0].findings.find(f=>f.code==='topicAlignment').status,'warning');assert.equal(audit.pages[0].findings.find(f=>f.code==='descriptionAlignment').status,'warning');assert.notEqual(audit.pages[0].quality.level,'good');
+  source.pages[0].sections.forEach(section=>{section.body='Merci.';});audit=api.auditGeneratedSiteSeo(source);assert.equal(audit.pages[0].findings.find(f=>f.code==='topicAlignment').status,'unknown');assert.equal(audit.pages[0].findings.find(f=>f.code==='textRepetition').status,'unknown');assert.ok(audit.pages[0].quality.known<audit.pages[0].quality.total);
+});
+
+test('generated audits count Chinese and Thai words without requiring spaces',()=>{
+  for(const [language,body] of [['zh','我们设计实用的木制家具并选择耐用材料。客户可以讨论颜色尺寸和交付时间。工匠完成组装检查表面并解释日常保养方法。'],['th','เราออกแบบเฟอร์นิเจอร์ไม้และเลือกวัสดุที่เหมาะสมลูกค้าสามารถพูดคุยเรื่องสีขนาดและเวลาจัดส่งช่างประกอบตรวจพื้นผิวและอธิบายวิธีดูแลรักษา']]){
+    const source=legacy({count:3});source.language=language;source.pages.forEach(page=>page.sections.forEach(section=>{section.body=body;}));
+    const audit=api.auditGeneratedSiteSeo(source);assert.ok(audit.pages[0].wordCount>20,language);assert.equal(audit.pages[0].findings.find(f=>f.code==='language').status,'pass',language);
+  }
+});
+
+test('a relevant heading does not conceal an unrelated native search title',()=>{
+  const source=legacy({count:3});source.pages[0].title='Conseils pour la construction de terrasses';
+  source.pages[0].sections.forEach((section,index)=>{section.body=`Nos conseils expliquent les étapes de construction des terrasses en bois. Les clients choisissent les matériaux, les dimensions et les finitions adaptées au terrain. Le projet comprend les fondations, les lames, les fixations et les délais de réalisation ${index}.`;});
+  source.seo={version:2,pages:source.pages.map(page=>({id:page.id,title:'Boulangerie artisanale pains frais croissants pâtisserie Paris',description:'Des conseils pour la construction des terrasses en bois, les matériaux et les dimensions à choisir pour préparer votre projet et ses finitions.'}))};
+  const result=api.auditGeneratedSiteSeo(source).pages[0],topic=result.findings.find(item=>item.code==='topicAlignment');
+  assert.equal(topic.status,'warning');assert.match(topic.value,/^SEO 0\//u);assert.notEqual(result.quality.level,'good');
+});
+
 test('reviewed SEO is an exact immutable per-page edit and freezing defaults leaves every other effective listing unchanged',()=>{
   for(const source of [legacy(),native()]){
     source.seo={pages:source.pages.map(page=>({id:page.id,title:'Atelier — Une même présentation',description:'Présentation des créations de notre atelier et de ses services.'}))};
