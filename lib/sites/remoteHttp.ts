@@ -10,12 +10,17 @@ export type SitesRemoteHttpErrorCode =
   | "REMOTE_TIMEOUT" | "REMOTE_ABORTED" | "REMOTE_NETWORK_UNAVAILABLE"
   | "REMOTE_TLS_FAILED" | "REMOTE_REDIRECT_REFUSED" | "REMOTE_RESPONSE_TOO_LARGE"
   | "REMOTE_RESPONSE_INVALID";
+export type SitesRemoteHttpPhase = "dns" | "connect" | "tls" | "headers" | "body";
+export type SitesRemoteHttpDiagnostic = { phase: SitesRemoteHttpPhase; durationMs: number };
 
 /** Fixed codes only: never retain request headers, remote bodies or provider errors. */
 export class SitesRemoteHttpError extends Error {
-  constructor(readonly code: SitesRemoteHttpErrorCode) {
+  declare readonly diagnostic?: SitesRemoteHttpDiagnostic;
+  constructor(readonly code: SitesRemoteHttpErrorCode, diagnostic?: SitesRemoteHttpDiagnostic) {
     super(code);
     this.name = "SitesRemoteHttpError";
+    // Server-only metadata never joins serialized errors or public responses.
+    if (diagnostic) Object.defineProperty(this, "diagnostic", { value: diagnostic });
   }
 }
 
@@ -119,10 +124,13 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
   const timer = setTimeout(() => deadline.abort(), timeoutMs);
   const signal = options.signal ? AbortSignal.any([deadline.signal, options.signal]) : deadline.signal;
   let incoming: IncomingMessage | undefined;
+  const started = performance.now();
+  let phase: SitesRemoteHttpPhase = "dns";
   try {
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const target = await resolveTarget(hostname, signal);
     signal.throwIfAborted();
+    phase = "connect";
     incoming = await new Promise<IncomingMessage>((resolve, reject) => {
       const request = requestHttps({
         protocol: "https:",
@@ -146,7 +154,11 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
         maxHeaderSize: 16 * 1024,
         agent: false,
         signal,
-      }, resolve);
+      }, response => { phase = "headers"; resolve(response); });
+      request.once("socket", socket => {
+        socket.once("connect", () => { phase = "tls"; });
+        socket.once("secureConnect", () => { phase = "headers"; });
+      });
       request.once("error", reject);
       request.end(requestBody);
     });
@@ -160,6 +172,7 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
     if (contentLength !== undefined && (!/^\d+$/u.test(String(contentLength)) || Number(contentLength) > maxBytes)) throw new SitesRemoteHttpError("REMOTE_RESPONSE_TOO_LARGE");
     const chunks: Buffer[] = [];
     let bytes = 0;
+    phase = "body";
     for await (const chunk of incoming) {
       signal.throwIfAborted();
       const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
@@ -189,7 +202,9 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
     if (format === "text") { const robots = incoming.headers["x-robots-tag"]; if (typeof robots === "string" && robots.length <= 512 && !/[\r\n\0]/u.test(robots)) headers.set("x-robots-tag",robots); }
     return { status, headers, data, ...(format === "text" ? { robotsHeaders: readRobotsHeaders(incoming) } : {}) };
   } catch (error) {
-    throw safeNetworkError(error, signal, deadline.signal.aborted);
+    const safe = safeNetworkError(error, signal, deadline.signal.aborted);
+    const elapsed = performance.now() - started;
+    throw new SitesRemoteHttpError(safe.code, { phase, durationMs: Number.isFinite(elapsed) ? Math.min(60_000, Math.max(0, Math.round(elapsed))) : 0 });
   } finally {
     clearTimeout(timer);
     incoming?.destroy();
