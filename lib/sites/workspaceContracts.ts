@@ -18,6 +18,8 @@ export type SiteContentAudit = { ok: true; accountId: string; audit: SiteWordPre
 export type SiteContentSeoScores = SiteWorkspaceTarget & {
   ok: true; accountId: string; kind: SiteContentKind;
   scores: Array<{ id: number; revision: string; modifiedAt: string | null; status: string; score: number | null; quality?: SeoPageQuality }>;
+  /** Requested IDs whose content read failed transiently; never a score or fresh proof. */
+  retryableIds?: number[];
 };
 export type SiteWordPressChangeStatus = "proposed" | "applying" | "applied" | "failed" | "conflict" | "reverted" | "reconcile_required";
 export type SiteWordPressChangeSummary = {
