@@ -78,6 +78,8 @@ const controls = compile(`export default function Controls(){
   const i18nT=translate,runtimeT=i18nT,agentConnectedChannels=null;
   const AgentSchedulePopover=require('app/dashboard/agent/_components/AgentSchedulePopover.tsx').default;
   const AgentPremiumFrequencySelect=require('app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx').default;
+  const AgentDailyOption=require("app/dashboard/agent/_components/AgentDailyOption.tsx").default;
+  const publicationIdeasOpen=false;
   const {CalendarMetaIcon,ShieldLineIcon,SparkSettingsIcon,TextMetaIcon,ImageMetaIcon,SendPlaneIcon}=require('app/dashboard/agent/_components/AgentVisuals.tsx');
   const setNotice=noOp,setTableMissing=noOp,writeCachedAgentViewSnapshot=noOp,refreshActions=async()=>{},showNotice=noOp;
   const { useDashboardSubscriptionEdition } = require("app/dashboard/_components/DashboardEditionProvider.tsx");
@@ -100,7 +102,6 @@ const controls = compile(`export default function Controls(){
     const {toggleChannelItem}=require("app/dashboard/agent/_lib/agent.settings.ts");
     const {initialInrAgentPublicationMediaMix}=require("lib/inrAgentPublicationMediaMix.ts");
     const AgentPublicationMediaMix=require("app/dashboard/agent/_components/AgentPublicationMediaMix.tsx").default;
-    const AgentDailyOption=require("app/dashboard/agent/_components/AgentDailyOption.tsx").default;
     const AgentSettingsMultiSelect=require("app/dashboard/agent/_components/AgentSettingsMultiSelect.tsx").default;
     const AgentMediaReferences=require("app/dashboard/agent/_components/AgentMediaReferences.tsx").default;
     const AgentWorkspaceHeader=require("app/dashboard/agent/_components/AgentWorkspaceHeader.tsx").default;
@@ -109,7 +110,7 @@ const controls = compile(`export default function Controls(){
     const publish=automations.find(item=>item.key==="publish");
     const settingsAvailableThemes=publish.availableThemes,settingsAvailableChannels=publish.availableChannels,settingsDisplayedChannels=publish.availableChannels;
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
-    const publicationIdeasOpen=false,setPublicationIdeasDraft=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
+    const setPublicationIdeasDraft=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
     const setPublicationIdeasOpen=value=>{if(value)window.adminSettings.actions.push("ideas")};
     const selectedAvailableChannels=publish.availableChannels,prepareActionState="idle",manualCredits={availability:null};
     const testAutomationNow=key=>window.adminSettings.actions.push("prepare:"+key);
@@ -1235,6 +1236,26 @@ test("Standard shows two disabled Premium frequencies and can save automatic app
       await expect(downgraded.getByRole("option", { name: "Publier sans validation préalable", exact: true })).toHaveJSProperty("disabled", false);
     } finally { await downgraded.close(); }
   } finally { await browser.close(); }
+});
+
+for (const engine of [chromium,webkit]) test(`${engine.name()} server-limited Premium planning keeps locked frequencies and billing review usable in its compact view`,async()=>{
+  const browser=await engine.launch();
+  try{
+    const page=await browser.newPage();
+    const {errors,network}=await mount(page,{admin:false,edition:"premium",serverAccess:{highFrequency:false,automaticPublish:true}});
+    const frequency=page.getByRole("button",{name:/^Jours de publication/});
+    await frequency.click();
+    await expect(page.getByRole("option",{name:"5 jours par semaine — Premium",exact:true})).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option",{name:"Publier sans validation préalable",exact:true})).toHaveJSProperty("disabled",false);
+    await page.getByRole("button",{name:t("fr-FR","daily_option_open"),exact:true}).click();
+    const billing=page.getByRole("dialog",{name:t("fr-FR","daily_option_title"),exact:true});
+    await expect(billing.getByRole("button",{name:t("fr-FR","daily_option_review"),exact:true})).toBeVisible();
+    await billing.getByRole("button",{name:"Fermer",exact:true}).click();
+    assert.deepEqual((await snapshot(page)).writes,[]);
+    assert.equal(await page.evaluate("window.adminSettings.billingRequests.filter(item=>item.method!=='GET').length"),0);
+    assert.deepEqual({errors,network},{errors:[],network:[]});
+  }finally{await browser.close();}
 });
 
 test("Standard desktop frequency choices expose Premium crowns and skip locked choices with the keyboard", async () => {
