@@ -12,22 +12,23 @@ const field=value=>({raw:value,rendered:value});
 const document={id:12,kind:'pages',status:'publish',siteUrl:'https://atelier.example',url:'https://atelier.example/accueil/',revision:'a'.repeat(64),
   title:field('Atelier local'),excerpt:field('Prestations de notre atelier'),content:field('<h1>Atelier local</h1><p>Nos prestations de création.</p>'),
   editor:{kind:'classic'},editableFields:['title','excerpt','content'],metadata:{seo:{source:'unavailable'}}};
-const base={level:'good',score:94,technicalScore:95,contentScore:93,blockers:0,known:16,total:18};
+const base={version:2,level:'good',score:94,technicalScore:95,contentScore:93,blockers:0,known:16,total:18};
 const audit={contentRevision:document.revision,score:94,quality:base,coverage:{known:16,unknown:2,total:18},findings:[]};
 const render=(value=audit)=>renderToStaticMarkup(React.createElement(Seo,{audit:value,document,focus:'',draft:null,canGenerate:true,
   onFocusChange(){},onDraftChange(){},onRecommend(){throw Error('Background AI must never run');}}));
 
 test('SEO status and limits explain measured quality rather than treating a raw number as green',()=>{
   const good=render();
-  assert.match(good,/data-quality="good"/);assert.match(good,/Bon/);assert.match(good,/Contrôles techniques/);assert.match(good,/Contrôles du contenu/);
+  assert.match(good,/data-quality="good"/);assert.match(good,/Qualité de la page/);assert.match(good,/Contrôles techniques/);assert.match(good,/Contrôles du contenu/);
   assert.match(good,/16\/18/);assert.match(good,/Core Web Vitals/);assert.match(good,/sans IA/);
   assert.match(good,/poids différents/);assert.match(good,/ne recalcule pas l’audit/);
   const legacy=render({...audit,quality:undefined,score:100});
   assert.match(legacy,/data-quality="unknown"/);assert.match(legacy,/Non évalué/);assert.doesNotMatch(legacy,/>100<\/strong>/);
   const stale=render({...audit,contentRevision:'b'.repeat(64)});
   assert.match(stale,/data-quality="unknown"/);assert.match(stale,/Le contenu a changé/);
-  const blocked=render({...audit,score:35,quality:{...base,level:'blocked',score:35,blockers:1},findings:[{code:'SEO_INDEXABILITY',status:'fail',category:'technical',blocking:true,evidence:[],action:null}]});
-  assert.match(blocked,/data-quality="blocked"/);assert.match(blocked,/data-blocking="true"/);assert.match(blocked,/Bloqué/);
+  const noindex=render({...audit,metrics:{title:{value:null},description:{value:null},wordCount:0,indexability:{indexAllowed:false,robots:'noindex,follow'},headings:[],headingCounts:{h1:0},images:{total:0},links:{total:0}},findings:[{code:'SEO_INDEXABILITY',status:'warning',category:'information',blocking:false,evidence:[],action:null}]});
+  assert.match(noindex,/data-quality="good"/);assert.match(noindex,/data-status="information"/);assert.match(noindex,/Hors indexation \(noindex\)/);
+  assert.match(noindex,/Informations Google/);assert.doesNotMatch(noindex,/Bloqué|data-blocking="true"/);assert.match(noindex,/>94<\/strong>/);
 });
 
 test('all supported languages have named grades, honest limits and explanations for every new criterion',()=>{
@@ -38,6 +39,22 @@ test('all supported languages have named grades, honest limits and explanations 
     for(const [code,item] of Object.entries(copy.findings)) assert.ok(item.title.length>2&&item.advice.length>20,`${locale}.${code}`);
     assert.notEqual(copy.good,copy.blocked);
     assert.notEqual(copy.unknown,copy.good);
+  }
+});
+
+test('a public HTTP 403 without a Google noindex instruction stays unconfirmed and preserves the HTTP evidence',()=>{
+  const {auditWordPressSeo}=load('lib/sites/wordpressSeo.ts');
+  const {sanitizeWordPressPreview}=load('lib/sites/wordpressPreviewDocument.ts');
+  const readable={...document,metadata:{seo:{source:'unavailable',title:null,description:null,canonicalUrl:null,robotsIndex:null}}};
+  for(const xRobotsTag of [null,'bingbot: noindex']){
+    const preview=sanitizeWordPressPreview('<html><body>Access denied</body></html>',document.url,{status:403,xRobotsTag});
+    const value=auditWordPressSeo(readable,preview.metadata);
+    assert.equal(value.metrics.indexability.indexAllowed,false,'HTTP denial is separate from a robots instruction');
+    const html=render(value);
+    assert.match(html,/Consigne d’indexation non confirmée/);
+    assert.doesNotMatch(html,/Hors indexation \(noindex\)/);
+    assert.doesNotMatch(html,/Page publique analysée/);
+    assert.match(html,/HTTP 403/);assert.match(html,/HTTP: 403/);
   }
 });
 
@@ -55,10 +72,12 @@ test('legacy findings without an evidence array keep the SEO form readable while
   assert.match(html,/Éléments lus/);assert.match(html,/HTML robots: index,follow/);assert.match(html,/HTTP X-Robots-Tag: noindex/);
 });
 
-test('quality presentation keeps blocked, poor and unknown distinct without trusting incomplete good grades',()=>{
+test('quality presentation rejects old models and incomplete good grades without reviving an indexing penalty',()=>{
   assert.equal(checkedWordPressSeoQuality(undefined),null);
+  assert.equal(checkedWordPressSeoQuality({...base,version:1}),null);
+  assert.equal(checkedWordPressSeoQuality({...base,version:undefined}),null);
   assert.equal(checkedWordPressSeoQuality({...base,technicalScore:20}),null);
   assert.equal(checkedWordPressSeoQuality({...base,known:2}),null);
-  assert.equal(checkedWordPressSeoQuality({...base,blockers:1}).level,'blocked');
+  assert.equal(checkedWordPressSeoQuality({...base,blockers:1}),null);
   for(const [level,tone] of [['good','good'],['warning','improve'],['poor','low'],['blocked','low'],['unknown','unknown']]) assert.equal(wordPressSeoQualityTone(level),tone);
 });

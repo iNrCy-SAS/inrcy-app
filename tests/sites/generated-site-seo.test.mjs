@@ -31,10 +31,12 @@ test('page quality distinguishes measured content defects from sound HTML and ke
   source.seo={version:2,pages:source.pages.map(page=>({id:page.id,title:'Atelier de meubles en bois sur mesure',description:'Notre atelier fabrique des meubles en bois pour votre maison. Découvrez nos matériaux, nos plans et les finitions choisies pour votre mobilier.'}))};
   const old=structuredClone(source),audit=api.auditGeneratedSiteSeo(source,{indexable:false}),good=audit.pages[0],poor=audit.pages[1];
   assert.deepEqual(source,old,'read-only audit never edits the draft');assert.deepEqual(before.pages.map(page=>page.id),source.pages.map(page=>page.id));
-  assert.equal(good.findings.find(f=>f.code==='indexability').status,'pass');assert.equal(good.quality.blockers,0);assert.notEqual(good.quality.level,'blocked');
+  const indexing=good.findings.find(f=>f.code==='indexability');
+  assert.equal(indexing.status,'pass');assert.equal(indexing.category,'information');assert.equal(indexing.weight,0);assert.ok(!indexing.blocking);assert.equal(good.quality.blockers,0);assert.notEqual(good.quality.level,'blocked');assert.equal(good.quality.version,2);
   assert.equal(poor.findings.find(f=>f.code==='textRepetition').status,'fail');assert.ok(poor.score<good.score,`${poor.score} < ${good.score}`);assert.equal(poor.quality.level,'poor');assert.ok(poor.quality.contentScore<poor.quality.technicalScore);
   assert.equal(good.score,good.quality.score);assert.ok(good.quality.known<=good.quality.total);assert.ok(good.quality.technicalScore>=90);
   const live=api.auditGeneratedSiteSeo(source,{indexable:true});assert.equal(live.pages[0].findings.find(f=>f.code==='indexability').status,'pass');assert.equal(live.pages[0].quality.blockers,0);
+  for(let index=0;index<live.pages.length;index++)assert.deepEqual(live.pages[index].quality,audit.pages[index].quality,'draft noindex and indexable publication have the same content quality');
 });
 
 test('generated content comparisons find real repeated paragraphs across pages without counting headings or navigation',()=>{

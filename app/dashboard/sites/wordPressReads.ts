@@ -5,7 +5,8 @@ import { clearWordPressSeoScores } from "./wordPressSeoScores";
 import { siteReadDeadline } from "./siteReadDeadline";
 
 // Read-only snapshots stay in this tab's memory. Server checks still precede
-// every write. Nothing is placed in browser storage or shared across identities.
+// every write. Raw snapshots never enter browser storage; only the separate,
+// versioned SEO numerical-summary cache can persist across reloads.
 const lifetimeMs = 45_000;
 const retentionMs = 30 * 60_000;
 const lists = new Map<string, { expires: number; freshUntil: number; list: SiteContentList }>();
@@ -20,7 +21,7 @@ export function wordPressReadsGeneration() { return generation; }
 
 export function wordPressReadScope(viewerId: string | undefined, accountId: string) {
   const key = viewerId ? JSON.stringify([viewerId, accountId]) : null;
-  if (scope !== key) { clearWordPressReads(); scope = key; }
+  if (scope !== key) { clearWordPressReads({ preserveSeoSummaries: scope === null && key !== null }); scope = key; }
   return key;
 }
 
@@ -95,14 +96,14 @@ export function recentWordPressTheme(page: SiteWordPressDocument, path: string, 
   return null;
 }
 
-export function clearWordPressReads() {
+export function clearWordPressReads({ preserveSeoSummaries = false } = {}) {
   generation++;
   lists.clear();
   documents.clear();
   connections.clear();
   audits.clear();
   themes.clear();
-  clearWordPressSeoScores();
+  clearWordPressSeoScores({ persistent: !preserveSeoSummaries });
 }
 
 export async function requestWordPressJson<T>(path: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, prefetch = false) {

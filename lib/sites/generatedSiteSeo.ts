@@ -110,7 +110,7 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
     const substantive = paragraphs.join(" ");
     paragraphsByPage.set(page.key, paragraphs.filter(paragraph => [...paragraph].length >= 60).map(compare));
     const findings: GeneratedPageSeoAudit["findings"] = [];
-    const add = (code: GeneratedSeoFindingCode, status: SeoQualityStatus, category: "technical" | "content", weight: number, value?: number | string, blocking = false) =>
+    const add = (code: GeneratedSeoFindingCode, status: SeoQualityStatus, category: "technical" | "content" | "information", weight: number, value?: number | string, blocking = false) =>
       findings.push({ code, status, category, weight, ...(value !== undefined ? { value } : {}), ...(blocking ? { blocking } : {}) });
     add("title", !title ? "fail" : [...title].length < 25 || [...title].length > 65 ? "warning" : "pass", "content", 8, [...title].length);
     add("description", !description ? "fail" : [...description].length < 70 || [...description].length > 160 ? "warning" : "pass", "content", 6, [...description].length);
@@ -122,7 +122,7 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
     add("wordCount", wordCount < 100 ? "warning" : "pass", "content", 3, wordCount);
     add("canonical", canonicalUrl === page.url ? "pass" : "fail", "technical", 15, canonicalUrl);
     // A draft's deliberate noindex is correct; it is not an SEO quality failure.
-    add("indexability", robots === (indexable ? "index, follow" : "noindex, nofollow") ? "pass" : "fail", "technical", 20, robots, true);
+    add("indexability", robots === (indexable ? "index, follow" : "noindex, nofollow") ? "pass" : "warning", "information", 0, robots);
     add("language", seoLanguageStatus(project.language, substantive), "technical", 5, project.language);
     const titleAlignment = seoTopicAlignment(title, substantive, project.language);
     const headingAlignment = seoTopicAlignment(h1.join(" "), substantive, project.language);

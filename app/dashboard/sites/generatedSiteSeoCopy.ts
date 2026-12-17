@@ -30,7 +30,7 @@ const editRows: Record<string, [string,string,string]> = {
  zh:["有未保存的更改","放弃未保存的更改吗？","请在保存前检查标记的字段。"],
  th:["มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก","ต้องการละทิ้งการเปลี่ยนแปลงที่ยังไม่ได้บันทึกหรือไม่","โปรดตรวจสอบช่องที่ไฮไลต์ก่อนบันทึก"],
 };
-export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|(typeof editKeys)[number]|(typeof qualityKeys)[number]|"reviewFix"|"scopeDetails", string>;
+export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|(typeof editKeys)[number]|(typeof qualityKeys)[number]|(typeof assessmentKeys)[number]|"reviewFix"|"scopeDetails", string>;
 const reviewLabels:Record<string,string>={fr:"Relire la correction",en:"Review the change",de:"Änderung prüfen",es:"Revisar la corrección",it:"Rivedi la correzione",nl:"Wijziging bekijken",pt:"Rever a correção",tr:"Düzeltmeyi incele",zh:"审阅修改",th:"ตรวจทานการแก้ไข"};
 const actionRows:Record<string,string[]>={
  fr:["Optimiser avec l’IA","Modifier","Optimisation…","1 crédit","Corrige ce point dans le brouillon uniquement. Une retouche utilise 1 crédit. Relisez avant publication.","Brouillon mis à jour. Relisez la correction avant de publier votre site.","Optimiser les descriptifs de la page avec l’IA","L’IA améliore les descriptifs déjà renseignés des images de cette page. Elle n’analyse pas les photos et n’invente aucun détail. Les descriptifs absents se complètent manuellement."],
@@ -68,6 +68,114 @@ const rows: Record<string,string[]> = {
  zh:["优化 SEO","逐页检查内容、搜索展示和改进事项。","需要优化的页面","焦点关键词","选择页面的主要主题。是否出现仅供参考，无需刻意重复。","Google 搜索预览","SEO 标题","元描述","保存到草稿","草稿已保存，请在发布前审阅网站。","修改未保存，请重试。","修改会更新草稿，发布后才会在网站上显示。","用 AI 优化元数据","AI 仅修改此页的 SEO 标题和描述。每次修改使用 1 个点数，手动修改免费。","标题结构","模板管理 H1、H2 和 H3 级别，可修改文字而不改变布局。","主标题","照片替代文本","请如实描述照片，不要编造信息。修改会应用于使用此照片的所有页面。","此项目没有内容照片。","待改进","全部检查","已验证的检查结果良好。","项检查","内容词数","图片","链接","规范网址","验证后的域名管理规范网址和索引，技术地址不会被索引。","指标汇总内容检查结果，不预测 Google 排名。","字符","关闭 SEO","手动修改","通过","与其他页面文字相同","缺少文字","请检查长度","检查页面标题","描述有信息意义的图片","补充对访客有用的信息","检查此页链接","已出现","未出现","检查为此页准备的 HTML，不衡量 Google 统计或实际性能。","标题最多 70 字符，描述 170，替代文本 200。"],
  th:["ปรับปรุง SEO","เนื้อหา ตัวอย่างการค้นหา และสิ่งที่ควรปรับปรุงแยกตามหน้า","หน้าที่จะปรับปรุง","วลีหลักเป้าหมาย","เลือกหัวข้อหลัก การพบวลีเป็นแนวทางโดยไม่ต้องใส่ซ้ำตามจำนวน","ตัวอย่างผลการค้นหา Google","ชื่อ SEO","คำอธิบายเมตา","บันทึกในฉบับร่าง","บันทึกฉบับร่างแล้ว โปรดตรวจเว็บไซต์ก่อนเผยแพร่","บันทึกการแก้ไขไม่สำเร็จ โปรดลองอีกครั้ง","การแก้ไขจะอัปเดตฉบับร่าง โปรดเผยแพร่ภายหลังเพื่อให้เห็นบนเว็บไซต์","ปรับข้อมูลเมตาด้วย AI","AI แก้ไขเฉพาะชื่อ SEO และคำอธิบายของหน้านี้ ใช้ 1 เครดิตต่อครั้ง ส่วนการแก้ไขเองไม่มีค่าเครดิต","โครงสร้างหัวข้อ","เทมเพลตจัดระดับ H1 H2 และ H3 คุณแก้ข้อความได้โดยไม่เปลี่ยนเค้าโครง","หัวข้อหลัก","ข้อความแทนภาพถ่าย","อธิบายสิ่งที่เห็นโดยไม่แต่งข้อมูล การแก้ไขมีผลกับทุกหน้าที่ใช้ภาพเดียวกัน","โครงการนี้ไม่มีภาพถ่ายเนื้อหา","สิ่งที่ควรปรับปรุง","การตรวจสอบทั้งหมด","ผลการตรวจที่ยืนยันแล้วอยู่ในเกณฑ์ดี","รายการตรวจ","จำนวนคำในเนื้อหา","รูปภาพ","ลิงก์","URL หลัก","โดเมนที่ยืนยันแล้วจัดการ URL หลักและการจัดทำดัชนี ที่อยู่ทางเทคนิคไม่ถูกจัดทำดัชนี","ตัวบ่งชี้สรุปการตรวจเนื้อหา ไม่ได้คาดการณ์อันดับ Google","อักขระ","ปิด SEO","แก้ไขเอง","ผ่าน","ข้อความซ้ำกับหน้าอื่น","ไม่มีข้อความ","ตรวจความยาว","ตรวจหัวข้อของหน้านี้","อธิบายภาพที่ให้ข้อมูล","เพิ่มข้อมูลที่เป็นประโยชน์ต่อผู้เข้าชม","ตรวจลิงก์ของหน้านี้","พบ","ไม่พบ","ตรวจ HTML ที่เตรียมไว้สำหรับหน้านี้ ไม่ได้วัดสถิติ Google หรือประสิทธิภาพจริง","ชื่อสูงสุด 70 อักขระ คำอธิบาย 170 ข้อความแทนภาพ 200"],
 };
+const assessmentKeys = ["pageQuality","googleInformation","noindex","indexingAllowed","indexingUnknown","indexingNote","criteria","indexingHint"] as const;
+const assessmentRows: Record<string, string[]> = {
+  "fr": [
+    "Qualité de la page",
+    "Informations Google",
+    "Hors indexation (noindex)",
+    "Aucune consigne noindex détectée",
+    "Consigne d’indexation non confirmée",
+    "Consigne Google indépendante de la note. Conservez noindex pendant la préparation ; rien n’est changé automatiquement.",
+    "La note combine les contrôles techniques et du contenu, avec des poids différents. Les éléments inconnus ne valent pas validation. Les consignes d’indexation sont présentées séparément et n’affectent pas cette note.",
+    "Les consignes robots indiquent si la page peut être proposée à Google. Une consigne noindex peut être volontaire pendant la préparation. Elle n’affecte pas la note de qualité et n’est pas retirée automatiquement."
+  ],
+  "en": [
+    "Page quality",
+    "Google information",
+    "Excluded from indexing (noindex)",
+    "No noindex instruction detected",
+    "Indexing instruction not confirmed",
+    "Google instruction, separate from the score. Keep noindex while preparing the site; nothing changes automatically.",
+    "The score combines weighted technical and content checks. Unknown checks are not passes. Indexing instructions are shown separately and do not affect this score.",
+    "Robots instructions indicate whether the page may be offered to Google. A noindex instruction may be intentional while preparing the site. It does not affect the quality score and is not removed automatically."
+  ],
+  "de": [
+    "Seitenqualität",
+    "Google-Informationen",
+    "Von Indexierung ausgenommen (noindex)",
+    "Keine noindex-Anweisung erkannt",
+    "Indexierungsanweisung nicht bestätigt",
+    "Google-Anweisung, unabhängig vom Wert. Behalten Sie noindex während der Vorbereitung bei; keine automatische Änderung.",
+    "Der Wert kombiniert gewichtete Technik- und Inhaltsprüfungen. Unbekannte Punkte gelten nicht als bestanden. Indexierungsanweisungen erscheinen getrennt und beeinflussen den Wert nicht.",
+    "Robots-Anweisungen geben an, ob die Seite Google angeboten werden darf. noindex kann während der Vorbereitung beabsichtigt sein. Es beeinflusst die Qualitätsnote nicht und wird nicht automatisch entfernt."
+  ],
+  "es": [
+    "Calidad de la página",
+    "Información para Google",
+    "Fuera de indexación (noindex)",
+    "No se ha detectado una instrucción noindex",
+    "Instrucción de indexación sin confirmar",
+    "Instrucción para Google independiente de la nota. Conserva noindex durante la preparación; no cambia automáticamente.",
+    "La nota combina controles técnicos y de contenido con pesos distintos. Los controles desconocidos no cuentan como aprobados. Las instrucciones de indexación se muestran aparte y no afectan a la nota.",
+    "Las instrucciones robots indican si la página puede ofrecerse a Google. noindex puede ser intencional durante la preparación. No afecta a la nota de calidad ni se elimina automáticamente."
+  ],
+  "it": [
+    "Qualità della pagina",
+    "Informazioni per Google",
+    "Esclusa dall’indicizzazione (noindex)",
+    "Nessuna istruzione noindex rilevata",
+    "Istruzione di indicizzazione non confermata",
+    "Istruzione per Google separata dal punteggio. Mantieni noindex durante la preparazione; nessuna modifica automatica.",
+    "Il punteggio combina controlli tecnici e dei contenuti con pesi diversi. I controlli sconosciuti non sono superati. Le istruzioni di indicizzazione sono separate e non incidono sul punteggio.",
+    "Le istruzioni robots indicano se la pagina può essere proposta a Google. noindex può essere intenzionale durante la preparazione. Non influisce sul punteggio di qualità e non viene rimosso automaticamente."
+  ],
+  "nl": [
+    "Paginakwaliteit",
+    "Google-informatie",
+    "Uitgesloten van indexering (noindex)",
+    "Geen noindex-instructie gevonden",
+    "Indexeringsinstructie niet bevestigd",
+    "Google-instructie los van de score. Behoud noindex tijdens de voorbereiding; er verandert niets automatisch.",
+    "De score combineert gewogen technische en inhoudscontroles. Onbekende controles zijn niet goedgekeurd. Indexeringsinstructies staan apart en beïnvloeden de score niet.",
+    "Robots-instructies geven aan of de pagina aan Google mag worden aangeboden. noindex kan tijdens de voorbereiding bewust zijn ingesteld. Dit beïnvloedt de kwaliteitsscore niet en wordt niet automatisch verwijderd."
+  ],
+  "pt": [
+    "Qualidade da página",
+    "Informações para Google",
+    "Fora da indexação (noindex)",
+    "Nenhuma instrução noindex detetada",
+    "Instrução de indexação não confirmada",
+    "Instrução para Google separada da nota. Mantenha noindex durante a preparação; nada muda automaticamente.",
+    "A nota combina controlos técnicos e de conteúdo com pesos diferentes. Controlos desconhecidos não contam como aprovados. As instruções de indexação são separadas e não afetam a nota.",
+    "As instruções robots indicam se a página pode ser apresentada ao Google. noindex pode ser intencional durante a preparação. Não afeta a nota de qualidade nem é removido automaticamente."
+  ],
+  "tr": [
+    "Sayfa kalitesi",
+    "Google bilgileri",
+    "Dizine ekleme dışında (noindex)",
+    "noindex yönergesi algılanmadı",
+    "Dizine ekleme yönergesi doğrulanmadı",
+    "Puandan bağımsız Google yönergesi. Hazırlık sırasında noindex korunsun; hiçbir şey otomatik değişmez.",
+    "Puan, farklı ağırlıklara sahip teknik ve içerik kontrollerini birleştirir. Bilinmeyen kontroller başarılı sayılmaz. Dizine ekleme yönergeleri ayrıdır ve puanı etkilemez.",
+    "Robots yönergeleri sayfanın Google’a sunulup sunulamayacağını belirtir. Hazırlık sırasında noindex bilinçli olabilir. Kalite puanını etkilemez ve otomatik kaldırılmaz."
+  ],
+  "zh": [
+    "页面质量",
+    "Google 信息",
+    "不纳入索引（noindex）",
+    "未检测到 noindex 指令",
+    "索引指令未确认",
+    "Google 指令独立于评分。准备期间请保留 noindex，不会自动更改。",
+    "评分结合不同权重的技术和内容检查，未知项目不算通过。索引指令单独显示，不影响评分。",
+    "robots 指令表明是否允许向 Google 提供此页。准备期间可能有意使用 noindex，它不影响质量评分，也不会自动移除。"
+  ],
+  "th": [
+    "คุณภาพของหน้า",
+    "ข้อมูลสำหรับ Google",
+    "ไม่ให้จัดทำดัชนี (noindex)",
+    "ไม่พบคำสั่ง noindex",
+    "ยังไม่ยืนยันคำสั่งดัชนี",
+    "คำสั่ง Google แยกจากคะแนน เก็บ noindex ไว้ระหว่างเตรียมเว็บไซต์ ไม่มีการเปลี่ยนอัตโนมัติ",
+    "คะแนนรวมการตรวจเทคนิคและเนื้อหาที่มีน้ำหนักต่างกัน รายการที่ไม่ทราบไม่ถือว่าผ่าน คำสั่งดัชนีแสดงแยกและไม่กระทบคะแนน",
+    "คำสั่ง robots ระบุว่าหน้านี้เสนอให้ Google ได้หรือไม่ อาจตั้ง noindex ไว้ระหว่างเตรียมเว็บไซต์ โดยไม่กระทบคะแนนคุณภาพและไม่ถูกลบอัตโนมัติ"
+  ]
+};
+function seoAssessmentCopy(locale: string) {
+  const values = assessmentRows[locale.split("-")[0]] ?? assessmentRows.en;
+  return Object.fromEntries(assessmentKeys.map((key,index) => [key,values[index]])) as Record<(typeof assessmentKeys)[number], string>;
+}
+
 export function generatedSiteSeoCopy(locale:string):GeneratedSiteSeoCopy {
  const language=locale.split("-")[0],values=rows[language]??rows.en,navigation=navigationRows[language]??navigationRows.en,actions=actionRows[language]??actionRows.en;
  const edits=editRows[language]??editRows.en;
@@ -75,5 +183,5 @@ export function generatedSiteSeoCopy(locale:string):GeneratedSiteSeoCopy {
  const copy=Object.fromEntries([...keys.map((key,index)=>[key,values[index]]),...navigationKeys.map((key,index)=>[key,navigation[index]]),...actionKeys.map((key,index)=>[key,actions[index]]),...editKeys.map((key,index)=>[key,edits[index]]),...qualityKeys.map((key,index)=>[key,quality[index]]),["scopeDetails",scopeLabels[language]??scopeLabels.en],["reviewFix",reviewLabels[language]??reviewLabels.en]]) as GeneratedSiteSeoCopy;
  [copy.technicalScore,copy.contentScore]=categoryLabels[language]??categoryLabels.en;
  copy.heuristicScope+=" "+(humanReviewLimits[language]??humanReviewLimits.en);
- return copy;
+ return Object.assign(copy, seoAssessmentCopy(locale));
 }

@@ -9,12 +9,12 @@ const metric = (value: unknown) => value === null || typeof value === "number" &
 export function checkedWordPressSeoQuality(value: unknown): WordPressSeoQuality | null {
   if (!value || typeof value !== "object") return null;
   const quality = value as WordPressSeoQuality;
-  if (!levels.includes(quality.level) || !metric(quality.score) || !metric(quality.technicalScore) || !metric(quality.contentScore)
+  if (quality.version !== 2 || !levels.includes(quality.level) || !metric(quality.score) || !metric(quality.technicalScore) || !metric(quality.contentScore)
     || ![quality.blockers, quality.known, quality.total].every(count => Number.isInteger(count) && count >= 0)
     || quality.known > quality.total || quality.blockers > quality.known) return null;
-  // A blocking finding must remain visibly blocked even if an old server returns
-  // a reassuring level. Inconsistent non-blocking grades are not reusable.
-  if (quality.blockers > 0) return { ...quality, level: "blocked" };
+  // Model 2 separates indexing instructions from page quality. A legacy grade
+  // that folds noindex into its score must not survive the model transition.
+  if (quality.blockers > 0) return null;
   if (quality.level === "blocked" || quality.level !== "unknown" && quality.score === null) return null;
   if (quality.level === "good" && (quality.score! < 85 || (quality.technicalScore ?? 0) < 80 || (quality.contentScore ?? 0) < 75
     || !quality.total || quality.known / quality.total < 0.75)) return null;
@@ -26,6 +26,6 @@ export function wordPressSeoQualityTone(level: WordPressSeoQualityLevel) {
 }
 
 export function wordPressSeoFindingCategory(code: string): "technical" | "content" | "information" {
-  if (["SEO_CONTENT_COMPLETE", "SEO_EDITOR_SUPPORT"].includes(code)) return "information";
+  if (["SEO_CONTENT_COMPLETE", "SEO_EDITOR_SUPPORT", "SEO_INDEXABILITY"].includes(code)) return "information";
   return ["SEO_WORD_COUNT", "SEO_LINK_TEXT", "SEO_TOPIC_ALIGNMENT", "SEO_DESCRIPTION_ALIGNMENT", "SEO_TEXT_REPETITION", "SEO_PARAGRAPH_DUPLICATION", "SEO_INTERNAL_LINKS"].includes(code) ? "content" : "technical";
 }

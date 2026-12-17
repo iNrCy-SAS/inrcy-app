@@ -75,9 +75,10 @@ test('invalid batches never reach WordPress and a changed connection suppresses 
   assert.equal((await response.json()).scores,undefined);
 });
 
+const qualityFor=score=>({version:2,level:score>=85?'good':score>=65?'warning':'poor',score,technicalScore:score,contentScore:score,blockers:0,known:18,total:18});
 function clientFixture(){
   const state={calls:[],result:{ok:true,accountId:ACCOUNT,kind:list.kind,...target,
-    scores:list.items.map(item=>({...item,revision,score:item.id===1?0:85}))}};
+    scores:list.items.map(item=>({...item,revision,score:item.id===1?0:85,quality:qualityFor(item.id===1?0:85)}))}};
   const load=modules({'./siteConnectionClient':{requestSiteJson:async(path,accountId,signal,method='GET')=>{
     assert.equal(accountId,ACCOUNT);assert.equal(method,'GET');assert.ok(signal);
     state.calls.push(new URL(path,'https://app.example'));return state.result;
@@ -101,7 +102,7 @@ test('one visible-page GET reuses only fresh scores within an exact scope and co
   const scores=await api.readWordPressSeoScores(scope,target,updated,new AbortController().signal);
   assert.equal(state.calls[1].searchParams.get('ids'),'1');
   assert.equal(scores.get(1).state,'unanalysed','an older document cannot score a newer list entry');
-  api.rememberWordPressSeoScore(scope,{kind:'pages',...list.items[0],revision},{score:97,contentRevision:revision});
+  api.rememberWordPressSeoScore(scope,{kind:'pages',...list.items[0],revision},{score:97,quality:qualityFor(97),contentRevision:revision});
   assert.equal((await read()).get(1).score,97);
   api.clearWordPressSeoScores();
   assert.equal(api.recentWordPressSeoScores(scope,list).size,0);
@@ -122,10 +123,11 @@ test('aborted, invalidated, stale connection or missing scores never populate th
   assert.equal(api.recentWordPressSeoScores(scope,list).size,0);
 });
 
-test('quality summaries preserve blockers and coverage while legacy numbers stay ungraded',async()=>{
+test('model-two summaries preserve coverage while old numbers and blocked model-one summaries cannot seed a cache',async()=>{
   const {api,state,read}=clientFixture();
-  const quality={level:'blocked',score:0,technicalScore:0,contentScore:80,blockers:1,known:18,total:18};
+  const quality=qualityFor(0);
   state.result.scores[0].quality=quality;
+  delete state.result.scores[1].quality;
   const first=await read();
   assert.deepEqual(first.get(1).quality,quality);
   assert.equal(first.get(2).quality,undefined,'an old numerical score cannot imply a good grade');
@@ -139,8 +141,8 @@ test('quality summaries preserve blockers and coverage while legacy numbers stay
 
 test('malformed or inconsistent quality cannot seed a cache or masquerade as green',async()=>{
   const {api,state,read}=clientFixture();
-  const base={level:'good',score:85,technicalScore:90,contentScore:80,blockers:0,known:18,total:18};
-  for(const quality of [{...base,level:'invented'},{...base,known:19},{...base,contentScore:null},{...base,score:90},{...base,total:-1}]){
+  const base={...qualityFor(85),technicalScore:90,contentScore:80};
+  for(const quality of [{...base,version:undefined},{...base,version:1},{...base,level:'blocked',blockers:1},{...base,level:'invented'},{...base,known:19},{...base,contentScore:null},{...base,score:90},{...base,total:-1}]){
     state.result.scores=[{...list.items[1],revision,score:85,quality}];
     const scores=await read();
     assert.equal(scores.get(2).state,'unavailable');
