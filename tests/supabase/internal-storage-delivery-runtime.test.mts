@@ -154,7 +154,10 @@ test("commercial mail requires both an explicit grant and a live subscription, i
 function scheduledRoute(file: string) {
   const actionPreview = load("lib/inrAssistantActionPreview.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses });
   const soundtrackCatalog = load("lib/aiMediaSoundtrackCatalog.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses, "./aiMediaSoundtrackDefinitions.ts": soundtrackDefinitions });
-  const soundtrackSelection = load("lib/boosterSoundtracks.ts", { "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog });
+  const soundtrackSelection = load("lib/boosterSoundtracks.ts", {
+    "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog,
+    "@/lib/mediaSoundtrackSelection": load("lib/mediaSoundtrackSelection.ts", {}),
+  });
   const writes: AnyRecord[] = []; const minted: string[] = [];
   const filters: Array<[string, unknown]> = [];
   let row: AnyRecord = { status: "scheduled", updated_at: new Date().toISOString(), attempt_count: 0, executed_at: null };
