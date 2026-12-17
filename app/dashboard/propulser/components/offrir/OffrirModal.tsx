@@ -269,7 +269,7 @@ export default function OffrirModal({ styles, onClose, onDone = onClose, saveDra
             style={{
               display: "grid",
               gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : instructionField
-                ? "repeat(2, minmax(0, 1fr)) 280px auto"
+                ? "minmax(116px, 1fr) minmax(0, 2fr) 280px auto"
                 : "minmax(0, 1fr) 280px auto",
               alignItems: "end",
               gap: 10,

@@ -9,7 +9,11 @@ const FREE_SUBJECT = "free_subject";
 export function useCampaignTemplateChoice(templates: TemplateDef[], restoreKey: string, subject: string, bodyHtml: string) {
   const t = useTranslations("growth");
   const [key, setSelectedKey] = useState("");
-  const [instruction, setInstruction] = useState("");
+  // Switching drafts of the same campaign can keep this editor mounted.
+  // The prompt belongs only to the current draft and is never persisted.
+  const [brief, setBrief] = useState({ restoreKey, value: "" });
+  const instruction = brief.restoreKey === restoreKey ? brief.value : "";
+  const setInstruction = (value: string) => setBrief({ restoreKey, value });
   const free = key === FREE_SUBJECT;
   const label = t("campaign_free_subject");
   const selected = free

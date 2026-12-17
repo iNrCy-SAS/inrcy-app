@@ -70,7 +70,7 @@ function runtime(options: {
               throw error;
             }
             const response = plan.status && plan.status >= 400
-              ? Response.json({ error: "Provider unavailable" }, { status: plan.status })
+              ? Response.json(plan.envelope ?? { error: "Provider unavailable" }, { status: plan.status })
               : Response.json(plan.envelope ?? { output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(plan.value || payload) }] }], usage: { input_tokens: 100, output_tokens: 100, total_tokens: 200 } });
             await httpOptions.onAttemptSettled?.({ attempt, response, willRetry: false });
             return response;
@@ -219,6 +219,36 @@ test("a truncated Mistral response cannot pass as a complete template even with 
   assert.deepEqual(await h.generate(), completeMail);
   assert.deepEqual(h.requests.map(r => r.model), ["mistral/mistral-large-4", "openai/gpt-5.6-luna"]);
   assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+for (const [status, message] of [
+  [422, "reasoning.effort is not supported"],
+  [400, "Invalid value for reasoning.effort. Expected one of: none, high"],
+  [400, "Unsupported value: text.format"],
+] as const) test(`manual Mistral email recovers from ${status} ${message}`, async () => {
+  const h = templateRuntime((_, index) => index
+    ? { durationMs: 2000, value: completeMail }
+    : { durationMs: 100, status, envelope: { error: { message } } });
+  assert.deepEqual(await h.generate(), completeMail);
+  assert.deepEqual(h.requests.map(r => r.model), ["mistral/mistral-large-4", "openai/gpt-5.6-luna"]);
+  assert.equal(h.requests[1].body.reasoning, undefined);
+  assert.deepEqual(h.requests[1].body.text?.format, h.requests[0].body.text?.format);
+  assert.deepEqual(h.credits, { reserved: 1, committed: 1, rolledBack: 0 });
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 1, rolledBack: 1 });
+});
+
+test("manual Mistral recovery excludes input errors, other engines and automatic campaigns", async () => {
+  for (const [message, engine, feature] of [
+    ["Invalid value for input. Expected one of: text, image", "mistral", "templates.generate"],
+    ["Unsupported value: input.text", "mistral", "templates.generate"],
+    ["reasoning.effort is not supported", "anthropic", "templates.generate"],
+    ["reasoning.effort is not supported", "mistral", "agent.campaign"],
+  ] as const) {
+    const h = templateRuntime(() => ({ durationMs: 100, status: 422, envelope: { error: { message } } }));
+    await assert.rejects(h.generate({ engine }, feature), { code: "ai_gateway_invalid_request" });
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.credits, { reserved: 1, committed: 0, rolledBack: 1 });
+  }
 });
 
 test("manual campaigns do not salvage malformed JSON, expose the draft in diagnostics or spend a credit on failure", async () => {

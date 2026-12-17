@@ -36,9 +36,11 @@ const css = read("app/globals.css").replace('@import "tailwindcss";', readFileSy
 const fixture = `
 const sources=${JSON.stringify(sources)}, messages=${JSON.stringify(messages)}, cache={};
 const styles=new Proxy({}, {get:(_,key)=>key});
+let params, draft;
 const mocks={
   'next-intl': {useTranslations: ns=>key=>messages[ns][key] || key, useLocale:()=>'fr-FR'},
-  'next/navigation': {useRouter:()=>({}), useSearchParams:()=>new URLSearchParams()},
+  'next/navigation': {useRouter:()=>({}), useSearchParams:()=>params},
+  workflowCampaignState: {readWorkflowCampaignState:key=>key===draft.draftId ? draft : null},
   messageTemplates: {getTemplates:()=>[{key:'example',category:'test',title:'Actualités',subject:'Nos nouvelles',body:'Bonjour à tous'}]},
   useBusinessTemplateContext: {useBusinessTemplateContext:()=>({})},
   useInrAssistantLocalInterface: {useInrAssistantLocalInterface(){}},
@@ -52,7 +54,7 @@ function load(id) {
   if (mocks[name]) return mocks[name];
   if (['DashboardAssistantTrigger','AiEngineInfoModal','MediaLibraryPickerModal','MediaOptimizerModal'].includes(name)) return ()=>null;
   if (['browserAccountCache','inrcyDialog','inrAssistantShellSelection','mailboxPhase25','mediaLibraryOptimizationPolicy',
-    'mediaUploadPolicy','supabaseClient','userFacingErrors','workflowMailPrefillAttachments','workflowCampaignState'].includes(name)) return {};
+    'mediaUploadPolicy','supabaseClient','userFacingErrors','workflowMailPrefillAttachments'].includes(name)) return {};
   if (!sources[name]) throw Error('Unexpected campaign dependency '+id);
   if (!cache[name]) {
     const module=cache[name]={exports:{}};
@@ -67,12 +69,24 @@ window.fetch=async(url, init)=>{
   return Response.json({subject:'Objet proposé par le service',body_text:'Message généré pour vous'});
 };
 const h=load('react').createElement, root=load('react-dom/client').createRoot(document.querySelector('main'));
-window.mount=(tool,name)=>root.render(h(load('WorkflowBaseModal').default,
-  {key:name, title:name, moduleLabel:tool, wideOnDesktop:true, titleOnLeftOnMobile:true, hideModuleLabelOnMobile:true, onClose(){}},
-  h(load(name).default,{styles,onClose(){}})));
+window.mount=(tool,name,draftId='')=>{
+  params=new URLSearchParams({restore_key:draftId});
+  draft={kind:tool,action:tool==='fideliser'?'inform':'promo',templateKey:'free_subject',
+    draftId,subject:'Objet '+draftId,bodyText:'Message '+draftId};
+  root.render(h(load('WorkflowBaseModal').default,
+    {key:name, title:name, moduleLabel:tool, wideOnDesktop:true, titleOnLeftOnMobile:true, hideModuleLabelOnMobile:true, onClose(){}},
+    h(load(name).default,{styles,onClose(){}})));
+};
 `;
 
-type Fixture = typeof window & { mount: (tool: string, name: string) => void; generation: { instruction: string } };
+type Fixture = typeof window & { mount: (tool: string, name: string, draftId?: string) => void; generation: { instruction: string } };
+
+async function checkInstructionLayout(dialog: Locator, context: string) {
+  const model = await dialog.getByRole("combobox", { name: "Choisir un modèle" }).boundingBox();
+  const field = await dialog.getByRole("textbox", { name: "Consigne" }).boundingBox();
+  assert.ok(model && field && field.x >= model.x + model.width && Math.abs(2 * model.width - field.width) <= 2,
+    `${context}: expected the instruction field to be twice as wide as the template selector, got ${field?.width}px and ${model?.width}px`);
+}
 
 async function checkEditing(editor: Locator, context: string, replacement: string) {
   const bounds = await editor.evaluate(node => {
@@ -115,10 +129,7 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
           const generate = dialog.getByRole("button", { name: /Générer avec iNrCy/ });
           assert.ok(await generate.isDisabled(), context);
           await prompt.fill(instruction);
-          if (width === 1707) {
-            const model = await menu.boundingBox(), field = await prompt.boundingBox();
-            assert.ok(model && field && field.x > model.x && Math.abs(model.width - field.width) <= 1, context);
-          }
+          if (width === 1707) await checkInstructionLayout(dialog, context);
           await generate.click();
           await editor.filter({ hasText: "Message généré pour vous" }).waitFor();
           assert.equal(await page.evaluate(() => (window as Fixture).generation.instruction), instruction, context);
@@ -130,8 +141,20 @@ for (const engine of [chromium, webkit]) test(`campaign editors stay visible and
           const expanded = page.getByRole("dialog", { name: "Éditeur de message en plein écran" });
           assert.equal(await expanded.getByRole("textbox", { name: "Consigne" }).inputValue(), instruction, context);
           assert.equal(await expanded.getByRole("combobox", { name: "Choisir un modèle" }).inputValue(), "free_subject", context);
+          if (width === 1707) await checkInstructionLayout(expanded, context + " fullscreen");
           await expanded.getByRole("button", { name: /Réduire l.éditeur/ }).click();
           await editor.filter({ hasText: "Message retravaillé" }).waitFor();
+
+          // Replacing a draft in the same action changes restore_key without remounting the editor.
+          for (const id of ["A", "B"]) {
+            if (id === "B") await prompt.fill("Consigne privée du brouillon A");
+            await page.evaluate(([tool, name, id]) => (window as Fixture).mount(tool, name, id), [tool, name, id]);
+            await editor.filter({ hasText: `Message ${id}` }).waitFor();
+            assert.equal(await prompt.inputValue(), "", context);
+            assert.ok(await generate.isDisabled(), context);
+            assert.equal(await subject.evaluate(node => node instanceof HTMLInputElement ? node.value : node.textContent),
+              `Objet ${id}`, context);
+          }
         }
       }
     }

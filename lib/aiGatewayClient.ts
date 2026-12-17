@@ -428,6 +428,23 @@ function hasTimeForFallback(deadlineAt: number, minimumMs = 5_750) {
   return deadlineAt - Date.now() > minimumMs;
 }
 
+function classifyRejectedTemplateOption(error: unknown, opts: AiGenerateJsonOptions, model: string) {
+  // Only these server-selected options can warrant a transport change here.
+  // An ordinary invalid prompt or field must still fail on the first attempt.
+  if (opts.feature === "templates.generate" && model === "mistral/mistral-large-4" && opts.responseSchema &&
+      error instanceof AiGatewayHttpError && [400, 422].includes(error.status)) {
+    const detail = error.message.replace(/[\\"'`]/g, "").replace(/\s+/g, " ");
+    if (
+      /\breasoning[._]effort (?:is )?(?:not supported|unsupported)\b/i.test(detail) ||
+      /\binvalid value for reasoning[._]effort[.:, ]+expected one of\b/i.test(detail) ||
+      /\bunsupported value\s*:\s*text\.format\b/i.test(detail)
+    ) {
+      return { eligible: true, skipGatewayModelFallback: false, reason: "provider_incompatible" as const };
+    }
+  }
+  return null;
+}
+
 function classifyAiAttemptFallback(error: unknown, hasImages: boolean) {
   const classification = getFallbackReason(error);
   if (classification.eligible) return classification;
@@ -943,7 +960,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     } catch (error) {
       lastError = error;
       if (opts.allowProviderFallback === false) throw error;
-      const classification = classifyAiAttemptFallback(error, hasImages);
+      const classification = classifyRejectedTemplateOption(error, opts, primaryModel)
+        ?? classifyAiAttemptFallback(error, hasImages);
       if(opts.feature==="sites.generate"&&opts.returnInvalidOutputToCaller&&classification.reason==="invalid_output")throw error;
       if (!classification.eligible) throw error;
       fallbackReason = classification.reason;

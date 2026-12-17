@@ -126,7 +126,7 @@
 
 @media (min-width: 1181px) {
   .shell.withInstruction {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(240px, .8fr) minmax(190px, auto);
+    grid-template-columns: minmax(116px, 1fr) minmax(0, 2fr) minmax(240px, 1.2fr) minmax(190px, auto);
   }
 }
 
