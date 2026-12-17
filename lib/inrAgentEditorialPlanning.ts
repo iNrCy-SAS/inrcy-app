@@ -1,7 +1,7 @@
 import { publicationScheduleIso } from "./publicationScheduleTime.ts";
 import {
   INR_AGENT_FREQUENCIES,
-  getInrAgentDefaultScheduleDays,
+  normalizeInrAgentPublicationsPerDay,
   normalizeInrAgentPublicationMediaTypes,
   type InrAgentAutomationSettings,
   type InrAgentChannel,
@@ -13,7 +13,7 @@ import {
   effectiveInrAgentMonthDays,
   inrAgentMonthlyDateCount,
   inrAgentMonthlyOccurrenceIndex,
-  inrAgentMonthlyScheduleTimeForDate,
+  inrAgentMonthlyScheduleTimesForDate,
   isInrAgentScheduledMonthDay,
   normalizeInrAgentMonthScheduleSlots,
   normalizeInrAgentMonthDays,
@@ -23,6 +23,7 @@ import {
   normalizeInrAgentPublicationMediaRotation,
 } from "./inrAgentEditorialMediaPolicy.ts";
 import type { InrAgentEditorialFocus } from "@/lib/inrAgentEditorialVariation";
+import { normalizeInrAgentWeeklyScheduleSlots } from "./inrAgentDailySchedule.ts";
 import { inrAgentPublicationMediaMixSignature, isInrAgentExistingMediaChoice, type InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_HORIZON_DAYS = 15;
@@ -144,26 +145,9 @@ function normalizeScheduleSlots(
   const frequency = frequencyValue(automation.frequency);
   const baseDay = normalizeDay(automation.dayOfWeek);
   const baseTime = normalizeTime(automation.time);
-  const fallback = getInrAgentDefaultScheduleDays(frequency, baseDay).map(day => ({ dayOfWeek: day, time: baseTime }));
-  const slotCount = fallback.length;
   const metadata = asRecord(automation.metadata);
-  const raw = Array.isArray(metadata.scheduleSlots)
-    ? metadata.scheduleSlots
-    : [];
-  const configured = raw
-    .map((item) => {
-      const record = asRecord(item);
-      return {
-        dayOfWeek: normalizeDay(record.dayOfWeek),
-        time: normalizeTime(record.time),
-      };
-    })
-    .filter(
-      (slot, index, list) =>
-        list.findIndex((candidate) => candidate.dayOfWeek === slot.dayOfWeek) === index,
-    )
-    .slice(0, slotCount);
-  return configured.length === slotCount ? configured : fallback;
+  return normalizeInrAgentWeeklyScheduleSlots(metadata.scheduleSlots, frequency, baseDay, baseTime,
+    automation.publicationsPerDay ?? metadata.publicationsPerDay);
 }
 
 function normalizeMonthlyScheduleSlots(
@@ -176,6 +160,7 @@ function normalizeMonthlyScheduleSlots(
     metadata.monthlyScheduleSlots ?? monthDays,
     frequency,
     normalizeTime(automation.time),
+    automation.publicationsPerDay ?? metadata.publicationsPerDay,
   );
 }
 
@@ -232,10 +217,15 @@ function publicationOrdinal(args: {
   frequency: InrAgentFrequency;
   scheduleSlots: ScheduleSlot[];
   monthDays: number[];
+  monthlyScheduleSlots: Array<{ day: number; time: string }>;
+  publicationsPerDay: number;
 }) {
   const local = getLocalParts(new Date(args.scheduledFor), args.timezone);
+  const localTime = `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`;
+  const dailyRank = (times: string[]) => Math.max(0, times.indexOf(localTime));
   if (args.frequency === "daily") {
-    return Math.floor((Date.UTC(local.year, local.month - 1, local.day) - Date.UTC(2020, 0, 1)) / 86_400_000) + 1;
+    const dayIndex = Math.floor((Date.UTC(local.year, local.month - 1, local.day) - Date.UTC(2020, 0, 1)) / 86_400_000);
+    return dayIndex * args.publicationsPerDay + dailyRank(args.scheduleSlots.filter(slot => slot.dayOfWeek === local.weekday).map(slot => slot.time).sort()) + 1;
   }
   if (args.frequency === "one_off") return 1;
   if (inrAgentMonthlyDateCount(args.frequency)) {
@@ -248,10 +238,12 @@ function publicationOrdinal(args: {
         2020 + Math.floor(index / 12), (index % 12) + 1, args.monthDays,
       ).length;
     }
-    return previousOccurrences + inrAgentMonthlyOccurrenceIndex(local, args.monthDays) + 1;
+    return (previousOccurrences + inrAgentMonthlyOccurrenceIndex(local, args.monthDays)) * args.publicationsPerDay
+      + dailyRank(inrAgentMonthlyScheduleTimesForDate(local, args.monthlyScheduleSlots)) + 1;
   }
   if (args.frequency === "quarterly") {
-    return (local.year - 2020) * 4 + Math.floor((local.month - 1) / 3) + 1;
+    return ((local.year - 2020) * 4 + Math.floor((local.month - 1) / 3)) * args.publicationsPerDay
+      + dailyRank(args.scheduleSlots.filter(slot => slot.dayOfWeek === local.weekday).map(slot => slot.time).sort()) + 1;
   }
   // Monday of the week containing 1 January 2020. Use local calendar dates so
   // daylight-saving changes never move the publication's format.
@@ -262,7 +254,6 @@ function publicationOrdinal(args: {
   const orderedSlots = [...args.scheduleSlots].sort((left, right) =>
     ((left.dayOfWeek + 6) % 7) - ((right.dayOfWeek + 6) % 7) || left.time.localeCompare(right.time),
   );
-  const localTime = `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`;
   const rank = orderedSlots.findIndex((slot) => slot.dayOfWeek === local.weekday && slot.time === localTime);
   return weekIndex * orderedSlots.length + Math.max(0, rank) + 1;
 }
@@ -369,13 +360,11 @@ export function buildInrAgentEditorialPlan(args: {
 
   for (let offset = 0; offset <= horizonDays + 2; offset += 1) {
     const localDate = addLocalDays(localStart, offset);
-    const monthlyTime = inrAgentMonthlyDateCount(frequency)
-      ? inrAgentMonthlyScheduleTimeForDate(localDate, monthlyScheduleSlots)
-      : null;
+    const monthlyTimes = inrAgentMonthlyDateCount(frequency)
+      ? inrAgentMonthlyScheduleTimesForDate(localDate, monthlyScheduleSlots)
+      : [];
     const dayScheduleSlots = inrAgentMonthlyDateCount(frequency)
-      ? monthlyTime
-        ? [{ dayOfWeek: 0, time: monthlyTime }]
-        : []
+      ? monthlyTimes.map(time => ({ dayOfWeek: 0, time }))
       : scheduleSlots;
     for (const slot of dayScheduleSlots) {
       const [hour, minute] = slot.time.split(":").map(Number);
@@ -419,7 +408,8 @@ export function buildInrAgentEditorialPlan(args: {
     const slotKey = slotKeys[index];
     const theme = plannedTheme(automation.allowedThemes, planSeed, index);
     const media = inrAgentPublicationMediaAt(publicationOrdinal({
-      scheduledFor, timezone, frequency, scheduleSlots, monthDays,
+      scheduledFor, timezone, frequency, scheduleSlots, monthDays, monthlyScheduleSlots,
+      publicationsPerDay: normalizeInrAgentPublicationsPerDay(automation.publicationsPerDay ?? asRecord(automation.metadata).publicationsPerDay),
     }), mediaTypes, asRecord(automation.metadata).publicationMediaRotation, automation.publicationMediaMix);
     let channels = [...baseChannels];
 

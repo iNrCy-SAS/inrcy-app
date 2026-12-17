@@ -187,6 +187,21 @@ export function agentFrequencyLabel(frequency: string, t: AgentTranslator) {
   return key ? t(key) : frequency;
 }
 
+/** Display publishing days while keeping the saved frequency values unchanged. */
+export function agentPublicationFrequencyLabel(frequency: string, t: AgentTranslator) {
+  const keys: Record<string, string> = {
+    daily: "agent_publish_days_daily", "Publier tous les jours": "agent_publish_days_daily",
+    weekly: "agent_publish_days_weekly", "1 fois par semaine": "agent_publish_days_weekly",
+    twice_weekly: "agent_publish_days_twice_weekly", "2 fois par semaine": "agent_publish_days_twice_weekly",
+    three_times_weekly: "agent_publish_days_three_weekly", "3 fois par semaine": "agent_publish_days_three_weekly",
+    five_times_weekly: "agent_publish_days_five_weekly", "5 fois par semaine": "agent_publish_days_five_weekly",
+    monthly: "agent_publish_days_monthly", "1 fois par mois": "agent_publish_days_monthly",
+    biweekly: "agent_publish_days_twice_monthly", "2 fois par mois": "agent_publish_days_twice_monthly",
+    three_times_monthly: "agent_publish_days_three_monthly", "3 fois par mois": "agent_publish_days_three_monthly",
+  };
+  return keys[frequency] ? t(keys[frequency]) : agentFrequencyLabel(frequency, t);
+}
+
 export function agentValidationLabel(validation: string, t: AgentTranslator) {
   const key = VALIDATION_KEYS[validation];
   return key ? t(key) : validation;

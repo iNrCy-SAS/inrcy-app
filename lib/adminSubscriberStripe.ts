@@ -1,6 +1,6 @@
 import { stripeDisplayTerms, stripeSubscriptionNetPrice } from "./stripeSubscriptionNetPrice.ts";
 export { stripeDisplayTerms, stripeNetPricePatch, stripeSubscriptionNetPrice, resolveStripeNetPrice } from "./stripeSubscriptionNetPrice.ts";
-import { isSitePageItem } from "./sitePagePrices.ts";
+import { commercialSubscriptionItems, isSubscriptionOptionItem } from "./subscriptionOptionItems.ts";
 import type {
   AdminSubscriberProfileRow,
   AdminSubscriberSubscriptionRow,
@@ -98,8 +98,9 @@ function subscriptionPeriodEnd(subscription: LooseObject): string | null {
   if (items?.has_more === true) return null;
 
   const candidates = unique([unixDate(subscription.current_period_end)]);
-  const data = Array.isArray(items?.data) ? items.data : [];
-  for (const rawItem of data.filter(item=>!isSitePageItem(item))) {
+  const data = commercialSubscriptionItems(subscription);
+  if (!data) return null;
+  for (const rawItem of data) {
     const candidate = unixDate(asObject(rawItem)?.current_period_end);
     if (candidate) candidates.push(candidate);
   }
@@ -128,7 +129,7 @@ export function stripeSubscriptionMonthlyTerms(value: unknown): {
   }
   const items = asObject(subscription.items);
   const data = Array.isArray(items?.data) ? items.data : [];
-  if (items?.has_more === true) {
+  if (items?.has_more === true || !commercialSubscriptionItems(subscription)) {
     return { amountEur: null, billingCycle: null, priceId: null };
   }
   const cycles = new Set<string>();
@@ -142,8 +143,8 @@ export function stripeSubscriptionMonthlyTerms(value: unknown): {
     const recurring = asObject(price?.recurring);
     if (!price || !recurring) continue;
 
-    const siteOption = isSitePageItem(rawItem);
-    if (!siteOption) {
+    const option = isSubscriptionOptionItem(rawItem);
+    if (!option) {
       recurringItemCount += 1;
       firstPriceId ||= stripeObjectId(price);
     }
@@ -173,7 +174,7 @@ export function stripeSubscriptionMonthlyTerms(value: unknown): {
     }
 
     amountEur += (unitAmountCents * quantity * factor) / 100;
-    if (siteOption) continue;
+    if (option) continue;
     if (interval === "month" && intervalCount === 1) cycles.add("monthly");
     else if (interval === "year" && intervalCount === 1) cycles.add("yearly");
     else cycles.add(`${interval}:${intervalCount}`);

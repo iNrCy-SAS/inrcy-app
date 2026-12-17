@@ -7,6 +7,26 @@
     ],
     "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
     "exclusions": {
+      "app/dashboard/agent/AgentClient.tsx#AgentPremiumFrequencySelect:42ccc5af6852c94c:1": {
+        "reason": "Nombre de publications par jour dans les réglages automatiques uniquement. Le mode manuel Basique ne peut ouvrir ces réglages, y compris depuis l’assistant. Ce choix ne souscrit aucune option payante.",
+        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
+        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
+      },
+      "app/dashboard/agent/AgentClient.tsx#select:0af850b2d2eba1b4:1": {
+        "reason": "Sélecteur du nombre journalier des réglages automatiques, rendu après contrôle de la capacité serveur. Réglages masqué et ouverture refusée dans le planning manuel Basique.",
+        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
+        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx", "lib/inrAgentPublicationOptionAccessServer.ts"]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:bc515f1538023b38:1": {
+        "reason": "Valeurs du sélecteur journalier dans les réglages automatiques inaccessibles au planning manuel Basique ; aucun contrôle de programmation manuelle n’est supprimé.",
+        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
+        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
+      },
+      "app/dashboard/agent/AgentClient.tsx#AgentPremiumFrequencySelect:64223dadfa9fbf77:1": {
+        "reason": "Fréquence des jours du planning automatique Standard/Premium ; l’accès aux réglages est masqué et refusé en Basique. Les créneaux manuels Booster restent dans leur propre parcours.",
+        "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
+        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
+      },
       "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1": {
         "reason": "Branche bilan automatisé/campagne ou action explicitement réservée hors manualPlanningOnly ; le Basic ne possède que le planning manuel.",
         "gateAnchor": "manualPlanningOnly={edition === \"basic\"}",
@@ -1467,6 +1487,17 @@
     "gateFiles": [
       "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx",
       "app/dashboard/agent/AgentClient.tsx"
+    ]
+  },
+  "app/dashboard/agent/_components/AgentDailyOption.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Gestion de l’option payante trois publications par jour dans les réglages automatiques hors Basique. Premium peut vérifier et confirmer l’achat ; Standard voit uniquement la gestion et l’arrêt d’un éventuel ancien item, sans achat ni droit à trois publications. Le planning manuel Basique masque Réglages et refuse son ouverture par l’assistant. Ce dialogue ne modifie aucun planning et ne souscrit rien depuis le chat ; devis, droits et arrêt exigent le titulaire et le contrat du compte attendu côté serveur.",
+    "gateAnchor": "manageOnly={subscriptionEdition !== \"premium\"}",
+    "gateFiles": [
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx",
+      "app/api/billing/inr-agent-daily-option/route.ts",
+      "lib/inrAgentDailyOptionBilling.ts"
     ]
   },
   "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx": {

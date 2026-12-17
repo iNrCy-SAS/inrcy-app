@@ -42,6 +42,7 @@ import {
 import {
   configsToSettings,
   connectedChannelsForAutomation,
+  normalizeConfigMonthScheduleSlots,
   normalizeConfigScheduleSlots,
   normalizeConfigsForConnectedChannels,
   settingsToConfigs,
@@ -150,7 +151,10 @@ export function useAgentAutomationController({
         ...currentConfig,
         frequency,
         scheduleSlots: frequency === "5 fois par semaine" && currentConfig.frequency !== frequency
-          ? weekDays.slice(0, 5).map((day) => currentConfig.scheduleSlots.find((slot) => slot.day === day) ?? { day, time: currentConfig.time })
+          ? weekDays.slice(0, 5).flatMap((day) => {
+              const existing = currentConfig.scheduleSlots.filter((slot) => slot.day === day);
+              return existing.length ? existing : [{ day, time: currentConfig.time }];
+            })
           : currentConfig.scheduleSlots,
       });
       const monthlyScheduleSlots = normalizeInrAgentMonthScheduleSlots(
@@ -159,6 +163,7 @@ export function useAgentAutomationController({
           : currentConfig.monthDays,
         frequency,
         currentConfig.time,
+        key === "publish" ? currentConfig.publicationsPerDay : 1,
       );
       const monthDays = normalizeInrAgentMonthDays(
         monthlyScheduleSlots.map((slot) => slot.day),
@@ -190,9 +195,15 @@ export function useAgentAutomationController({
     setConfigs((current) => {
       const currentConfig = current[key];
       const slots = normalizeConfigScheduleSlots(currentConfig);
-      if (patch.day && slots.some((slot, slotIndex) => slotIndex !== index && slot.day === patch.day)) {
+      if (!slots[index]) return current;
+      const previousDay = slots[index].day;
+      if (patch.day && slots.some((slot) => slot.day !== previousDay && slot.day === patch.day)) {
         return current;
       }
+      if (patch.time && slots.some((slot, slotIndex) => slotIndex !== index && slot.day === previousDay && slot.time === patch.time)) return current;
+      if (patch.day) slots.forEach((slot, slotIndex) => {
+        if (slot.day === previousDay) slots[slotIndex] = { ...slot, day: patch.day! };
+      });
       slots[index] = { ...slots[index], ...patch };
       return {
         ...current,
@@ -216,23 +227,23 @@ export function useAgentAutomationController({
     setConfigs((current) => {
       const currentConfig = current[key];
       const count = inrAgentMonthlyDateCount(currentConfig.frequency);
-      if (!count || index < 0 || index >= count) return current;
-      const slots = normalizeInrAgentMonthScheduleSlots(
-        currentConfig.monthlyScheduleSlots?.length
-          ? currentConfig.monthlyScheduleSlots
-          : currentConfig.monthDays,
-        currentConfig.frequency,
-        currentConfig.time,
-      );
+      if (!count || index < 0) return current;
+      const slots = normalizeConfigMonthScheduleSlots(currentConfig);
+      if (!slots[index]) return current;
+      const previousDay = slots[index].day;
       const day = patch.day === undefined
         ? slots[index].day
         : Math.min(31, Math.max(1, Math.floor(Number(patch.day)) || 1));
-      if (patch.day !== undefined && slots.some((slot, slotIndex) => slotIndex !== index && slot.day === day)) {
+      if (patch.day !== undefined && slots.some((slot) => slot.day !== previousDay && slot.day === day)) {
         return current;
       }
+      if (patch.time && slots.some((slot, slotIndex) => slotIndex !== index && slot.day === previousDay && slot.time === patch.time)) return current;
+      if (patch.day !== undefined) slots.forEach((slot, slotIndex) => {
+        if (slot.day === previousDay) slots[slotIndex] = { ...slot, day };
+      });
       slots[index] = { ...slots[index], ...patch, day };
       slots.sort((left, right) => left.day - right.day);
-      const monthDays = slots.map((slot) => slot.day);
+      const monthDays = Array.from(new Set(slots.map((slot) => slot.day)));
       return {
         ...current,
         [key]: {

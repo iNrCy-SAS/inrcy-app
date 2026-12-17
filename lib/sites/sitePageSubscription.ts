@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
 import { stripeGet, stripePost } from "@/lib/stripeRest";
-import { sitePageOptions, sitePagePriceTier, SITE_PAGE_PRICE_PRODUCT, type SitePageTier } from "@/lib/sitePagePrices";
+import { sitePageOptions, sitePagePriceTier, type SitePageTier } from "@/lib/sitePagePrices";
 import { SiteApiError, type SiteAccess } from "./access";
+import { commercialSubscriptionItems, subscriptionOptionItems, subscriptionOptionItemKind } from "@/lib/subscriptionOptionItems";
 
 type StripeItem = { id: string; current_period_end?:number; quantity?: number; price: { id: string; product: string; recurring?: { interval?: string; interval_count?:number } } };
 type StripeInvoice = { id?: string; status?: string; customer?: string; subscription?: string;
@@ -52,9 +53,9 @@ async function live(accountId:string) {
   if(binding.error || binding.data!==true)throw unavailable();
   const sub:StripeSub=await stripeGet("/subscriptions/"+subscription+"?expand%5B%5D=latest_invoice");
   if(sub.id!==subscription||sub.customer!==customer||sub.items.has_more||!Array.isArray(sub.items.data))throw unavailable();
-  const options=sub.items.data.filter(it=>it.price?.product===SITE_PAGE_PRICE_PRODUCT);
-  const base=sub.items.data.filter(it=>it.price?.product!==SITE_PAGE_PRICE_PRODUCT);
-  if(options.length>1||base.length!==1||options.some(it=>!sitePagePriceTier(it.price)||it.quantity!==1))throw unavailable();
+  const options=sub.items.data.filter(it=>subscriptionOptionItemKind(it)==='site_pages');
+  const base=commercialSubscriptionItems(sub) as StripeItem[] | null;
+  if(!subscriptionOptionItems(sub)||!base||options.length>1||base.length!==1||options.some(it=>!sitePagePriceTier(it.price)||it.quantity!==1))throw unavailable();
   const item=options[0]??null;
   const pages:SitePageTier=sub.status==="active"&&item?sitePagePriceTier(item.price)??4:4;
   const editable=sub.status==="active"&&!sub.cancel_at_period_end&&!sub.cancel_at&&!sub.schedule&&!sub.pending_update&&

@@ -1,4 +1,5 @@
 import type { DashboardEdition } from './dashboardEdition.ts';
+import { normalizeInrAgentPublicationsPerDay } from './inrAgentSettings.ts';
 
 export const INR_AGENT_ADMIN_PUBLISH_MODE = 'admin_automatic_publish' as const;
 export type InrAgentAdminPublishOptIn = { version: 1; id: string; enabledAt: string };
@@ -25,17 +26,26 @@ export function isInrAgentHighPublicationFrequency(frequency: unknown) {
   return frequency === 'daily' || frequency === 'five_times_weekly';
 }
 
-export type InrAgentPublicationOptionAccess = { highFrequency: boolean; automaticPublish: boolean };
+export type InrAgentPublicationOptionAccess = { highFrequency: boolean; automaticPublish: boolean; maxPublicationsPerDay?: 1 | 2 | 3 };
+export type InrAgentPublicationOptionSettings = { frequency?: unknown; validationMode?: unknown; publicationsPerDay?: unknown; metadata?: unknown };
+export function inrAgentMaximumPublicationsPerDay(access: InrAgentPublicationOptionAccess): 1 | 2 | 3 {
+  return access.maxPublicationsPerDay === 3 ? 3 : access.maxPublicationsPerDay === 2 ? 2
+    : access.maxPublicationsPerDay === 1 ? 1 : access.highFrequency ? 2 : 1;
+}
+export function inrAgentHasMultipleDailyPublications(automation: InrAgentPublicationOptionSettings) {
+  return normalizeInrAgentPublicationsPerDay(automation.publicationsPerDay ?? record(automation.metadata).publicationsPerDay) > 1;
+}
 
 export function getInrAgentPublicationOptionAccess(edition: DashboardEdition, existingAdminAccess: boolean): InrAgentPublicationOptionAccess {
   const highFrequency = existingAdminAccess || edition === 'premium';
-  return { highFrequency, automaticPublish: highFrequency || edition === 'standard' };
+  return { highFrequency, automaticPublish: highFrequency || edition === 'standard', maxPublicationsPerDay: highFrequency ? 2 : 1 };
 }
 
 export function isInrAgentPublicationSettingAllowed(
-  automation: { frequency?: unknown; validationMode?: unknown }, access: InrAgentPublicationOptionAccess,
+  automation: InrAgentPublicationOptionSettings, access: InrAgentPublicationOptionAccess,
 ) {
   return (!isInrAgentHighPublicationFrequency(automation.frequency) || access.highFrequency)
+    && normalizeInrAgentPublicationsPerDay(automation.publicationsPerDay ?? record(automation.metadata).publicationsPerDay) <= inrAgentMaximumPublicationsPerDay(access)
     && (automation.validationMode !== INR_AGENT_ADMIN_PUBLISH_MODE || access.automaticPublish);
 }
 
@@ -51,8 +61,8 @@ export function requestedInrAgentAdminOptions(value: unknown) {
   };
 }
 
-export function inrAgentPublishUsesRestrictedOptions(automation: { frequency?: unknown; validationMode?: unknown }) {
-  return isInrAgentHighPublicationFrequency(automation.frequency) || automation.validationMode === INR_AGENT_ADMIN_PUBLISH_MODE;
+export function inrAgentPublishUsesRestrictedOptions(automation: InrAgentPublicationOptionSettings) {
+  return isInrAgentHighPublicationFrequency(automation.frequency) || inrAgentHasMultipleDailyPublications(automation) || automation.validationMode === INR_AGENT_ADMIN_PUBLISH_MODE;
 }
 
 export function inrAgentAdminMarkerMatchesOptIn(markerValue: unknown, optInValue: unknown, accountId: string) {

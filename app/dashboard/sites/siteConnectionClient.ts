@@ -56,7 +56,8 @@ export async function requestSiteJson<T>(endpoint: string, accountId: string, si
   });
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!response.ok || !payload || payload.ok !== true) {
-    const code = typeof payload?.code === "string" && /^SITE_[A-Z0-9_]{1,100}$/.test(payload.code) ? payload.code : "SITE_REQUEST_FAILED";
+    const fallback = response.status === 401 ? "SITE_AUTH_REQUIRED" : response.status === 403 ? "SITE_ACCESS_DENIED" : "SITE_REQUEST_FAILED";
+    const code = typeof payload?.code === "string" && /^SITE_[A-Z0-9_]{1,100}$/.test(payload.code) ? payload.code : fallback;
     throw new SiteConnectionRequestError(code);
   }
   if (typeof payload.accountId === "string" && payload.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");

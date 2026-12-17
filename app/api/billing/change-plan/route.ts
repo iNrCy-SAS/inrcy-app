@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { isSitePageItem } from "@/lib/sitePagePrices";
+import { commercialSubscriptionItems, subscriptionOptionItems } from "@/lib/subscriptionOptionItems";
 import { commercialPriceFromId, configuredBasicPriceId, configuredPremiumPriceId, configuredStandardPriceId } from "@/lib/billingCatalog";
 import { isCommercialDowngrade } from "@/lib/subscriptionPlanChangePolicy";
 import { requireUser } from "@/lib/requireUser";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { stripeGet, stripePost } from "@/lib/stripeRest";
+import { beginPlanMutationReservation, reconcilePlanMutationReservation, SubscriptionMutationReservationError } from "@/lib/subscriptionMutationReservation";
 import { stripeSubscriptionPeriodEndUnix } from "@/lib/stripeSubscription";
 import { CURRENT_COMMERCIAL_PRICING_VERSION, hasUnsupportedBillingEdition, type BillingCycle } from "@/lib/subscriptionOffers";
 import {
@@ -46,14 +48,14 @@ function result(body: Record<string, unknown>, status = 200) {
 }
 
 function failure(error: unknown) {
-  if (error instanceof PlanChangeError) {
+  if (error instanceof PlanChangeError || error instanceof SubscriptionMutationReservationError) {
     return result({ error: error.message, code: error.code }, error.status);
   }
   console.error("[billing-change-plan]", error instanceof Error ? error.message : "unknown_error");
   return result({ error: "Le changement de forfait est momentanément indisponible." }, 503);
 }
 
-async function loadContext() {
+async function loadContext(ownsReservation = false) {
   const { supabase, user, activeUserId, errorResponse } = await requireUser();
   if (errorResponse) return { errorResponse } as const;
   if (await getApprovedAccountSubscription(activeUserId || user.id, user.id)) {
@@ -96,6 +98,13 @@ async function loadContext() {
   const metadataUserId = record(subscription.metadata).user_id;
   if (typeof metadataUserId === "string" && metadataUserId && metadataUserId !== user.id) {
     throw new PlanChangeError("STRIPE_IDENTITY_MISMATCH", "L’abonnement Stripe ne correspond pas à ce compte.");
+  }
+  const optionReservation = ownsReservation ? {data:false,error:null} : await supabaseAdmin.rpc("inrcy_subscription_option_busy", { p_subscription_id: subscriptionId });
+  if (optionReservation.error || typeof optionReservation.data !== "boolean") {
+    throw new PlanChangeError("OPTION_VERIFICATION_UNAVAILABLE", "Les modifications d’options doivent être vérifiées avant de changer de forfait.", 503);
+  }
+  if (optionReservation.data) {
+    if (!await reconcilePlanMutationReservation(user.id,subscriptionId,customerId)) throw new PlanChangeError("BILLING_RECONCILIATION_REQUIRED", "Une modification de facturation attend sa vérification avant toute nouvelle confirmation.");
   }
   if (subscription.status !== "active" && subscription.status !== "trialing") {
     throw new PlanChangeError("SUBSCRIPTION_NOT_ACTIVE", "Le changement de forfait sera disponible une fois l’abonnement actif.");
@@ -165,8 +174,8 @@ function assertCompatibleTax(context: Exclude<Awaited<ReturnType<typeof loadCont
 }
 
 function assertSchedulableTerms(context: Exclude<Awaited<ReturnType<typeof loadContext>>, { errorResponse: NextResponse }>) {
-  const rawItems = record(context.subscription.items).data;
-  const rawItem = Array.isArray(rawItems) ? record(rawItems.find(item=>!isSitePageItem(item))) : {};
+  const rawItems = commercialSubscriptionItems(context.subscription);
+  const rawItem = rawItems?.length === 1 ? record(rawItems[0]) : {};
   if ([context.subscription.discounts, rawItem.discounts, context.subscription.default_tax_rates, rawItem.tax_rates]
     .some((value) => Array.isArray(value) && value.length > 0) || stripeObjectId(context.subscription.discount) || stripeObjectId(rawItem.discount)) {
     throw new PlanChangeError("SCHEDULE_UNSUPPORTED", "Les remises ou taxes spécifiques de ce contrat doivent être conservées avec l’équipe iNrCy.");
@@ -337,9 +346,15 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  let reservation: Awaited<ReturnType<typeof beginPlanMutationReservation>> | null = null;
   try {
-    const context = await loadContext();
+    const initial = await loadContext();
+    if ("errorResponse" in initial) return initial.errorResponse;
+    reservation = await beginPlanMutationReservation(initial.userId, initial.subscriptionId);
+    const context = await loadContext(true);
     if ("errorResponse" in context) return context.errorResponse;
+    if (context.userId!==initial.userId || context.subscriptionId!==initial.subscriptionId || context.customerId!==initial.customerId) throw new PlanChangeError('QUOTE_CHANGED','L’abonnement a changé. Vérifiez le nouveau devis.');
+    const stripePost = reservation.post;
     const body = record(await req.json().catch(() => ({})));
     const target = body.targetPlan;
     if (target !== "Basic" && target !== "Standard" && target !== "Premium") {
@@ -507,7 +522,7 @@ export async function POST(req: Request) {
     const createdItem = Array.isArray(createdItems) ? record(createdItems[0]) : {};
     const scheduleParams = Array.isArray(createdItem.discounts) && createdItem.discounts.length > 0 ? null : downgradeScheduleParams({
       schedule: created,
-      siteOptionPriceId: stripeObjectId(record((record(context.subscription.items).data as unknown[]).find(isSitePageItem)).price) ?? undefined,
+      currentOptionPriceIds: (subscriptionOptionItems(context.subscription) ?? []).map(item => stripeObjectId(record(item).price) ?? ""),
       currentPriceId: context.item.priceId,
       nextPriceId: priceId,
       periodEndUnix: context.periodEndUnix,
@@ -533,13 +548,21 @@ export async function POST(req: Request) {
     return result({ scheduled: true, renewalAt: new Date(context.periodEndUnix * 1000).toISOString() });
   } catch (error) {
     return failure(error);
+  } finally {
+    try {await reservation?.finish();} catch (error) {return failure(error);}
   }
 }
 
 export async function DELETE() {
+  let reservation: Awaited<ReturnType<typeof beginPlanMutationReservation>> | null = null;
   try {
-    const context = await loadContext();
+    const initial = await loadContext();
+    if ("errorResponse" in initial) return initial.errorResponse;
+    reservation = await beginPlanMutationReservation(initial.userId, initial.subscriptionId);
+    const context = await loadContext(true);
     if ("errorResponse" in context) return context.errorResponse;
+    if (context.userId!==initial.userId || context.subscriptionId!==initial.subscriptionId || context.customerId!==initial.customerId) throw new PlanChangeError('QUOTE_CHANGED','L’abonnement a changé. Vérifiez le nouveau devis.');
+    const stripePost = reservation.post;
     if (!context.scheduleId || !ownDowngrade(context)) {
       throw new PlanChangeError("NO_DOWNGRADE_SCHEDULED", "Aucun changement à échéance n’est programmé.");
     }
@@ -548,5 +571,7 @@ export async function DELETE() {
     return result({ canceled: true });
   } catch (error) {
     return failure(error);
+  } finally {
+    try {await reservation?.finish();} catch (error) {return failure(error);}
   }
 }

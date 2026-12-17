@@ -328,6 +328,102 @@ const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra 
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
 
+test('daily count writes reject malformed, conflicting and non-Premium requests before changing any setting', async () => {
+  for (const raw of [
+    { publicationsPerDay: 0 }, { publicationsPerDay: 4 }, { publicationsPerDay: '3' },
+    { publicationsPerDay: 1, metadata: { publicationsPerDay: 3 } },
+  ]) {
+    const db = database('premium'), route = settingsRoute(db);
+    const response = await save(route, { automations: { publish: { frequency: 'weekly', ...raw } } });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'inr_agent_publications_per_day_invalid');
+    assert.equal(db.writes.length, 0);
+  }
+  for (const edition of ['basic', 'standard', 'premium'] as const) for (const count of [2, 3]) for (const raw of [{ publicationsPerDay: count }, { metadata: { publicationsPerDay: count } }]) {
+    if (edition === 'premium' && count === 2) continue;
+    const db = database(edition); db.tables.profiles.forEach(row => { row.role = 'user'; });
+    const response = await save(settingsRoute(db, { edition }), { automations: { publish: { frequency: 'weekly', ...raw } } });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'INR_AGENT_ADMIN_OPTIONS_FORBIDDEN');
+    assert.equal(db.writes.length, 0);
+  }
+});
+
+test('Premium can save two distinct hours per publishing day; reloading and deferring retain the count', async () => {
+  const db = database('premium'); db.tables.profiles.forEach(row => { row.role = 'user'; });
+  const route = settingsRoute(db, { edition: 'premium', impact: true });
+  const settings = publicationForm(); settings.automations.publish.validationMode = 'notify_before_validation';
+  settings.automations.publish.publicationsPerDay = 2;
+  settings.automations.publish.metadata = { ...settings.automations.publish.metadata, publicationsPerDay: 2,
+    scheduleSlots: [{ dayOfWeek: 1, time: '08:00' }, { dayOfWeek: 1, time: '18:00' }] };
+  const preview = await save(route, settings, { confirmPublicationSettings: true });
+  assert.equal(preview.status, 409); assert.equal(db.writes.length, 0);
+  assert.equal((await save(route, settings, { confirmPublicationSettings: true, editorialPlanApplyMode: 'next_cycle' })).status, 200);
+  const active = db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!;
+  assert.equal(active.metadata.publicationsPerDay, 1, 'the current cycle remains unchanged');
+  assert.equal(active.metadata.pendingEditorialSettings.publicationsPerDay, 2);
+  const read = await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json();
+  assert.equal(read.settings.automations.publish.publicationsPerDay, 2);
+  assert.equal(read.settings.automations.publish.metadata.scheduleSlots.length, 2);
+});
+
+test('a stored multiple-publication calendar rechecks account rights at reconciliation and automatic execution', async () => {
+  const db = database('premium'); db.tables.profiles.forEach(row => { row.role = 'user'; });
+  const row = db.tables.inr_agent_automation_settings[0]; row.frequency = 'weekly'; row.metadata.publicationsPerDay = 2;
+  const authorization = modules(db)<typeof import('../../lib/inrAgentAdminPublishServer.ts')>('lib/inrAgentAdminPublishServer.ts');
+  const eligible = () => authorization.isInrAgentAdminAutomaticPublicationAuthorized({ supabase: db.client, accountId, isCron: true, marker });
+  assert.equal(await eligible(), true);
+  db.subscription.edition = 'standard';
+  assert.equal(await eligible(), false, 'Standard automatic-publish rights do not grant multiple daily posts');
+  const current = sanitizeInrAgentAutomationSettings('publish', { ...publish(), frequency: 'weekly', metadata: row.metadata, publicationsPerDay: 2 });
+  await assert.rejects(editorialModule(db).reconcileInrAgentEditorialPlan({ supabase: db.client, userId: accountId, automation: current, timezone: 'Europe/Paris' }), /INR_AGENT_ADMIN_OPTIONS_FORBIDDEN/);
+  const read = await (await settingsRoute(db, { edition: 'standard' }).GET(new Request('http://isolated.test/api/agent/settings'))).json();
+  assert.equal(read.settings.automations.publish.publicationsPerDay, 1, 'the downgraded account cannot reuse the stored Premium count');
+});
+
+test('real plan impact includes daily-count and per-day-hour changes in the cycle decision and credit estimate', async () => {
+  const db = database('premium'), now = new Date('2027-01-03T00:00:00Z');
+  const current = sanitizeInrAgentAutomationSettings('publish', { ...publish(), frequency: 'weekly', validationMode: 'notify_before_validation' });
+  const oldPlan = buildInrAgentEditorialPlan({ automation: current, timezone: 'Europe/Paris', now });
+  db.tables.inr_agent_actions = oldPlan.map((slot, index) => ({ ...source(), id: 'existing-' + index,
+    status: 'draft', execution_policy: 'manual_validation', validation_required: true, scheduled_for: slot.scheduledFor,
+    metadata: { editorialPlan: true }, payload: { editorialPlan: slot } }));
+  const server = editorialModule(db);
+  for (const next of [
+    sanitizeInrAgentAutomationSettings('publish', { ...current, publicationsPerDay: 3 }),
+    sanitizeInrAgentAutomationSettings('publish', { ...current, metadata: { ...current.metadata, scheduleSlots: [{ dayOfWeek: 1, time: '11:00' }] } }),
+  ]) {
+    const impact = await server.analyzeInrAgentEditorialPlanChange({ supabase: db.client, userId: accountId,
+      currentAutomation: current, nextAutomation: next, currentTimezone: 'Europe/Paris', nextTimezone: 'Europe/Paris', now });
+    assert.equal(impact.requiresConfirmation, true, 'the real signature change triggers the timing choice without a client override');
+    assert.equal(impact.affectedPublications, oldPlan.length);
+    const nextPlan = buildInrAgentEditorialPlan({ automation: next, timezone: 'Europe/Paris', now });
+    assert.equal(impact.requiredImages, nextPlan.reduce((count, slot) => count + slot.imageCount, 0));
+    assert.equal(impact.requiredVideos, 0);
+    assert.ok(impact.protectedUntil);
+    assert.equal(db.writes.length, 0, 'previewing a choice does not consume quota or modify content');
+  }
+});
+
+for (const count of [2, 3]) test(`the durable scheduled worker refuses ${count} daily publications after downgrade or without its paid entitlement`, async () => {
+  const db = database('premium'); db.tables.profiles.forEach(row => { row.role = 'user'; });
+  db.tables.inr_agent_automation_settings[0].frequency = 'weekly';
+  db.tables.inr_agent_automation_settings[0].metadata.publicationsPerDay = count;
+  let claims = 0;
+  db.onClaim(() => { claims++; db.subscription.edition = 'standard'; });
+  const route = modules(db)<typeof import('../../app/api/cron/inr-agent-scheduled-actions/route.ts')>('app/api/cron/inr-agent-scheduled-actions/route.ts');
+  const originalFetch = globalThis.fetch; let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error('No publication is authorized after downgrade'); };
+  try {
+    assert.equal((await route.POST(new Request('http://isolated.test/api/cron/inr-agent-scheduled-actions'))).status, 200);
+    assert.equal(providerCalls, 0);
+    assert.equal(claims, count === 2 ? 1 : 0, 'three is denied before claiming without a paid entitlement');
+    assert.equal(db.tables.inr_agent_scheduled_actions[0].status, 'cancelled');
+    assert.equal(db.tables.inr_agent_actions[0].status, 'pending_validation');
+    assert.equal(db.tables.inr_agent_actions[0].validation_required, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('new publication selections receive the automatic preset on the server and survive unrelated saves', async () => {
   const db=database(), route=settingsRoute(db);
   const read=async()=> (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings;
@@ -483,7 +579,7 @@ for (const edition of ['standard', 'premium', 'basic'] as const) {
     const highFrequency = edition === 'premium';
     const automaticPublish = edition !== 'basic';
     const read = await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json();
-    assert.deepEqual(read.publicationOptionAccess, { highFrequency, automaticPublish });
+    assert.deepEqual(read.publicationOptionAccess, { highFrequency, automaticPublish, maxPublicationsPerDay: highFrequency ? 2 : 1 });
     assert.equal(read.settings.automations.publish.frequency, highFrequency ? 'daily' : 'weekly');
     assert.equal(read.settings.automations.publish.validationMode, automaticPublish ? 'admin_automatic_publish' : 'notify_before_validation');
     const common = sanitizeInrAgentSettings({ globalEnabled: true, automations: { ...sanitizeInrAgentSettings(null).automations, publish: publish() } });

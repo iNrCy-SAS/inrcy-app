@@ -1,4 +1,5 @@
 import type { InrAgentFrequency } from "@/lib/inrAgentSettings";
+import { normalizeInrAgentDailyTimes } from "./inrAgentDailySchedule.ts";
 
 export type InrAgentMonthlyFrequency = Extract<
   InrAgentFrequency,
@@ -103,6 +104,7 @@ export function normalizeInrAgentMonthScheduleSlots(
   value: unknown,
   frequency: unknown,
   fallbackTime: string,
+  publicationsPerDay: unknown = 1,
 ): InrAgentMonthScheduleSlot[] {
   const days = normalizeInrAgentMonthDays(
     Array.isArray(value) ? value.map((slot) => {
@@ -127,15 +129,29 @@ export function normalizeInrAgentMonthScheduleSlots(
       timeByDay.set(day, time);
     }
   }
-  return days.map((day) => ({ day, time: timeByDay.get(day) || fallback }));
+  if (publicationsPerDay !== 2 && publicationsPerDay !== 3) return days.map((day) => ({ day, time: timeByDay.get(day) || fallback }));
+  return days.flatMap((day) => normalizeInrAgentDailyTimes(
+    raw.filter(item => item && typeof item === "object" && !Array.isArray(item)
+      && Math.min(31, Math.max(1, Math.floor(Number((item as Record<string, unknown>).day)) || 0)) === day)
+      .map(item => (item as Record<string, unknown>).time),
+    timeByDay.get(day) || fallback,
+    publicationsPerDay,
+  ).map(time => ({ day, time })));
+}
+
+export function inrAgentMonthlyScheduleTimesForDate(
+  local: { year: number; month: number; day: number },
+  slots: readonly InrAgentMonthScheduleSlot[],
+): string[] {
+  const requestedDays = [...new Set(slots.map(slot => slot.day))].sort((a, b) => a - b);
+  const effectiveDays = effectiveInrAgentMonthDays(local.year, local.month, requestedDays);
+  const index = effectiveDays.indexOf(local.day);
+  return index < 0 ? [] : [...new Set(slots.filter(slot => slot.day === requestedDays[index]).map(slot => slot.time))].sort();
 }
 
 export function inrAgentMonthlyScheduleTimeForDate(
   local: { year: number; month: number; day: number },
   slots: readonly InrAgentMonthScheduleSlot[],
 ): string | null {
-  const ordered = [...slots].sort((left, right) => left.day - right.day);
-  const days = effectiveInrAgentMonthDays(local.year, local.month, ordered.map(slot => slot.day));
-  const index = days.indexOf(local.day);
-  return index < 0 ? null : ordered[index]?.time ?? null;
+  return inrAgentMonthlyScheduleTimesForDate(local, slots)[0] ?? null;
 }

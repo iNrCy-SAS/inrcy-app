@@ -1,0 +1,11 @@
+# Reprise d’une modification Stripe incertaine
+
+L’option iNrAgent 3/jour exige Premium et une preuve de paiement reçue par webhook signé. Un retour navigateur ne donne aucun droit. Les abonnements et options partagent une réservation durable par abonnement ; aucune reprise ne renvoie aveuglément une mutation.
+
+Pour un changement de formule dont la réponse Stripe est perdue, une réouverture consulte le journal serveur (`inrcy_subscription_option_reservations`) et recherche un événement Stripe portant exactement la clé d’idempotence enregistrée. L’identité de la ressource, de l’abonnement et du client doit correspondre. Une preuve valide d’update/release libère la réservation, puis le contexte et le devis sont relus. Cette reprise effectue uniquement des lectures Stripe.
+
+Sans événement vérifiable, l’API répond `BILLING_RECONCILIATION_REQUIRED`. Une création de schedule interrompue avant sa configuration finale relève également de cette vérification ; l’événement de création seul ne prouve pas que le changement demandé est entièrement configuré. Un délai écoulé n’est jamais une preuve d’absence d’effet.
+
+L’opérateur doit vérifier le journal exact, les événements `request.idempotency_key`, l’abonnement et ses éventuels schedule/facture/pending_update. Il ne faut ni effacer une réservation sur son âge, ni renvoyer une création avec une nouvelle clé. Après constat documenté du résultat certain ou réparation explicite du schedule correspondant, le serveur peut appeler `inrcy_release_plan_change` avec le propriétaire, l’abonnement et le `quote_id` exacts. La fonction refuse une autre intention. En l’absence de preuve, conserver la réservation et traiter l’incident de facturation.
+
+Pour l’option elle-même, l’intention applying reste liée au devis et à sa clé d’idempotence. Un webhook payé/appliqué la termine ; une facture void vérifiée libère l’intention sans paiement. Les événements refund/dispute/early fraud bloquent uniquement la facture qui prouve actuellement le droit. Un ancien événement payé ne réactive pas cette facture ; une nouvelle période réellement payée peut fournir une nouvelle preuve. Aucun de ces parcours ne résilie ni ne rembourse le forfait principal automatiquement.

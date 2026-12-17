@@ -30,3 +30,14 @@ test("valid wall-clock recurrence keeps its selected time on both sides of DST",
  assert.deepEqual(plan.slice(0,2).map(slot=>slot.scheduledFor),["2027-03-21T08:00:00.000Z","2027-03-28T07:00:00.000Z"]);
  assert.ok(plan.every(slot=>publicationScheduleParts(slot.scheduledFor,"Europe/Paris").time==="09:00"));
 });
+
+test("monthly UI recurrence keeps the second and third times of the current date before advancing",()=>{
+ const automation: InrAgentAutomationSettings={...INR_AGENT_DEFAULT_SETTINGS.automations.publish,enabled:true,frequency:"biweekly",publicationsPerDay:3,time:"08:00",allowedChannels:["gmb"],metadata:{publicationsPerDay:3,monthDays:[10,20],monthlyScheduleSlots:[10,20].flatMap(day=>["08:00","12:00","18:00"].map(time=>({day,time})))}};
+ const settings={...INR_AGENT_DEFAULT_SETTINGS,automations:{...INR_AGENT_DEFAULT_SETTINGS.automations,publish:automation}};
+ const config=settingsToConfigs(settings).publish;
+ for(const [now,expected]of [["2027-01-10T08:00:00Z","2027-01-10T11:00:00.000Z"],["2027-01-10T11:00:00Z","2027-01-10T17:00:00.000Z"],["2027-01-10T18:00:00Z","2027-01-20T07:00:00.000Z"]]){
+  assert.equal(computeNextOccurrence(config,"Europe/Paris",new Date(now)),expected);
+  const plan=buildInrAgentEditorialPlan({automation,timezone:"Europe/Paris",now:new Date(now),horizonDays:15});
+  assert.equal(plan[0]?.scheduledFor,expected,"the UI and worker must show the same next occurrence");
+ }
+});

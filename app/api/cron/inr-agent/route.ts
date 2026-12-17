@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { buildInternalCronHeaders, getAppOriginFromRequest, isAuthorizedCronRequest } from "@/lib/cronAuth";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { INR_AGENT_FREQUENCIES, getInrAgentDefaultScheduleDays, type InrAgentAutomationKey, type InrAgentFrequency } from "@/lib/inrAgentSettings";
+import { INR_AGENT_FREQUENCIES, type InrAgentAutomationKey, type InrAgentFrequency } from "@/lib/inrAgentSettings";
+import { normalizeInrAgentWeeklyScheduleSlots } from "@/lib/inrAgentDailySchedule";
 import {
   inrAgentMonthlyDateCount,
   inrAgentMonthlyOccurrenceIndex,
+  inrAgentMonthlyScheduleTimesForDate,
   inrAgentMonthlyScheduleTimeForDate,
   isInrAgentScheduledMonthDay,
   normalizeInrAgentMonthDays,
@@ -140,21 +142,9 @@ function timeParts(time: string) {
 function normalizeScheduleSlots(row: AutomationRow, frequency: InrAgentFrequency): AutomationScheduleSlot[] {
   const dayOfWeek = normalizeDay(row.day_of_week);
   const time = normalizeTime(row.time || "09:00");
-  const fallback = getInrAgentDefaultScheduleDays(frequency, dayOfWeek).map(day => ({ dayOfWeek: day, time }));
-  const slotCount = fallback.length;
   const metadata = asRecord(row.metadata);
-  const rawSlots = Array.isArray(metadata.scheduleSlots) ? metadata.scheduleSlots : [];
-  const slots = rawSlots
-    .map((item) => {
-      const source = asRecord(item);
-      return {
-        dayOfWeek: normalizeDay(source.dayOfWeek),
-        time: normalizeTime(source.time),
-      };
-    })
-    .filter((slot, index, list) => list.findIndex((candidate) => candidate.dayOfWeek === slot.dayOfWeek) === index)
-    .slice(0, slotCount);
-  return slots.length >= slotCount ? slots : fallback;
+  return normalizeInrAgentWeeklyScheduleSlots(metadata.scheduleSlots, frequency, dayOfWeek, time,
+    row.automation_key === "publish" ? metadata.publicationsPerDay : 1);
 }
 
 function normalizeMonthlyScheduleSlots(row: AutomationRow, frequency: InrAgentFrequency, monthDays: number[]) {
@@ -163,6 +153,7 @@ function normalizeMonthlyScheduleSlots(row: AutomationRow, frequency: InrAgentFr
     metadata.monthlyScheduleSlots ?? monthDays,
     frequency,
     normalizeTime(row.time || "09:00"),
+    row.automation_key === "publish" ? metadata.publicationsPerDay : 1,
   );
 }
 
@@ -258,11 +249,11 @@ function computeNextRunAt(row: AutomationRow, after: Date, timeZone: string) {
   const monthlySlots = normalizeMonthlyScheduleSlots(row, frequency, monthDays);
   for (let offset = 0; offset <= 110; offset += 1) {
     const localDate = addLocalDays(start, offset);
-    const monthlyTime = inrAgentMonthlyDateCount(frequency)
-      ? inrAgentMonthlyScheduleTimeForDate(localDate, monthlySlots)
-      : null;
+    const monthlyTimes = inrAgentMonthlyDateCount(frequency)
+      ? inrAgentMonthlyScheduleTimesForDate(localDate, monthlySlots)
+      : [];
     const daySlots = inrAgentMonthlyDateCount(frequency)
-      ? monthlyTime ? [{ dayOfWeek: 0, time: monthlyTime }] : []
+      ? monthlyTimes.map(time => ({ dayOfWeek: 0, time }))
       : slots;
     const candidates = daySlots
       .map((slot) => {

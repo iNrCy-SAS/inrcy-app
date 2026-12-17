@@ -1,8 +1,9 @@
-import * as sitePagePrices from "../../lib/sitePagePrices.ts";
+import * as subscriptionOptionItems from "../../lib/subscriptionOptionItems.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
+import { runtimeModules } from '../inragent/runtime-module-loader.mts';
 import ts from "typescript";
 import * as planChange from "../../lib/subscriptionPlanChange.ts";
 import * as subscriptionPeriods from "../../lib/stripeSubscription.ts";
@@ -24,6 +25,7 @@ function fixture(options: {
   schedule?: ObjectRow; missingRenewal?: boolean; previewAmount?: number; secondPreviewAmount?: number;
   statefulSchedules?: boolean;
   targetPricesMissing?: boolean; previewTaxStatus?: string | null; createdPhase?: ObjectRow;
+  optionBusy?: boolean; optionBusyUnavailable?: boolean; changeIdentityOnClaim?: boolean;
 } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const plan = options.plan ?? "Standard";
@@ -60,8 +62,16 @@ function fixture(options: {
   let previewCount = 0;
   const modules = new Map<string, unknown>([
     ["@/lib/accountBillingSubscriptionServer", { getApprovedAccountSubscription: async () => null }],
+    ["@/lib/supabaseAdmin", { supabaseAdmin: { rpc: async (name: string, args: { p_subscription_id: string }) => {
+      assert.equal(args.p_subscription_id, "sub_account");
+      if(name==='inrcy_claim_plan_change' && options.changeIdentityOnClaim) live.customer='cus_changed';
+      if(['inrcy_claim_plan_change','inrcy_release_plan_change','inrcy_record_plan_change_request'].includes(name)) return {data:true,error:null};
+      if(name === 'inrcy_read_plan_change_reservation') return {data:[],error:null};
+      assert.equal(name, "inrcy_subscription_option_busy");
+      return { data: options.optionBusy === true, error: options.optionBusyUnavailable ? {} : null };
+    } } }],
     ["@/lib/subscriptionPlanChangePolicy", changePolicy],
-    ["node:crypto", { randomUUID }],
+    ["node:crypto", { createHash, randomUUID }],
     ["next/server", { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } }],
     ["@/lib/billingCatalog", {
       configuredBasicPriceId: (cycle: Cycle) => options.targetPricesMissing ? "" : price("Basic", cycle, "international_ht_v2"),
@@ -81,7 +91,7 @@ function fixture(options: {
         ? { errorResponse: Response.json({ error: "Unauthorized" }, { status: 401 }) }
         : { user: { id: "user_1" }, supabase: { from: () => query } };
     } }],
-    ["@/lib/sitePagePrices", sitePagePrices],
+    ["@/lib/subscriptionOptionItems", subscriptionOptionItems],
     ["@/lib/stripeRest", {
       stripeGet: async (path: string) => {
         gets.push(path);
@@ -153,6 +163,7 @@ function fixture(options: {
     }],
   ]);
   const runtime = { exports: {} as { GET: (request: Request) => Promise<Response>; POST: (request: Request) => Promise<Response>; DELETE: () => Promise<Response> } };
+  modules.set('@/lib/subscriptionMutationReservation',runtimeModules(Object.fromEntries(modules))('lib/subscriptionMutationReservation.ts'));
   new Function("module", "exports", "require", "console", "process", output)(runtime, runtime.exports, (name: string) => {
     assert.ok(modules.has(name), `Unmocked dependency: ${name}`);
     return modules.get(name);
@@ -173,6 +184,48 @@ const confirmation = (quote: ObjectRow) => ({
 const downgradeConfirmation = (route: ReturnType<typeof fixture>, billingCycle: Cycle) => ({
   targetPlan: "Standard", billingCycle, expectedCurrentPriceId: route.currentPrice,
   expectedTargetPriceId: price("Standard", billingCycle, "international_ht_v2"),
+});
+
+for (const unavailable of [false, true]) test(`plan changes refuse an applying paid option or an unavailable reservation check: ${unavailable}`, async () => {
+  const route = fixture({ optionBusy: !unavailable, optionBusyUnavailable: unavailable });
+  for (const response of [await route.get("Premium"), await route.post({ targetPlan: "Premium" })]) {
+    assert.equal(response.status, unavailable ? 503 : 409);
+    assert.equal((await response.json()).code, unavailable ? "OPTION_VERIFICATION_UNAVAILABLE" : "BILLING_RECONCILIATION_REQUIRED");
+  }
+  assert.equal(route.posts.length, 0, "an option reservation is checked before any quote or Stripe mutation");
+});
+
+test('a plan change rechecks the exact Stripe contract after acquiring its reservation',async()=>{
+  const route=fixture({changeIdentityOnClaim:true});const preview=await (await route.get('Premium')).json();
+  const response=await route.post(confirmation(preview.quote));
+  assert.equal(response.status,409);assert.equal((await response.json()).code,'STRIPE_IDENTITY_MISMATCH');
+  assert.equal(route.executions(),0);assert.equal(route.scheduleExecutions(),0);assert.equal(route.posts.filter(post=>post.path!=='/invoices/create_preview').length,0);
+});
+
+for (const target of ["Basic", "Standard"] as const) test(`Premium with both paid options downgrades to ${target} without renewing those options`, async () => {
+  const end = Math.floor(Date.now() / 1000) + 60 * 86_400;
+  const currentPrice = price("Premium", "yearly", "international_ht_v2");
+  const site = { id: "si_site", quantity: 1, current_period_end: end - 30 * 86_400,
+    price: { id: "price_site", product: "inrcy_site_pages_premium_v1", lookup_key: "inrcy_site_6_monthly_eur_v1", unit_amount: 2000,
+      currency: "eur", tax_behavior: "exclusive", recurring: { interval: "month", interval_count: 1 } } };
+  const daily = { id: "si_daily", quantity: 1, current_period_end: end - 30 * 86_400,
+    price: { id: "price_daily", product: "inrcy_inr_agent_daily3_v1", lookup_key: "inrcy_inr_agent_daily3_monthly_eur_v1", unit_amount: 1000,
+      currency: "eur", tax_behavior: "exclusive", recurring: { interval: "month", interval_count: 1 } } };
+  const route = fixture({ plan: "Premium", cycle: "yearly", version: "international_ht_v2", subscription: { items: { has_more: false, data: [daily, site,
+    { id: "si_current", quantity: 1, current_period_end: end, price: { id: currentPrice, recurring: { interval: "year", interval_count: 1 } } }] } },
+    createdPhase: { start_date: end - 365 * 86_400, end_date: end, items: [{ price: "price_daily", quantity: 1 }, { price: currentPrice, quantity: 1 }, { price: "price_site", quantity: 1 }] } });
+  const quote = await route.get(target, "yearly");
+  assert.equal(quote.status, 200);
+  assert.equal((await quote.json()).renewalAt, new Date(end * 1000).toISOString());
+  const response = await route.post({ targetPlan: target, billingCycle: "yearly", expectedCurrentPriceId: currentPrice,
+    expectedTargetPriceId: price(target, "yearly", "international_ht_v2") });
+  assert.equal(response.status, 200);
+  const update = route.posts.find(call => call.path === "/subscription_schedules/sched_new")!;
+  assert.ok(update);
+  assert.deepEqual([update.params.get("phases[0][items][1][price]"), update.params.get("phases[0][items][2][price]")].sort(), ["price_daily", "price_site"]);
+  assert.equal(update.params.get("phases[1][items][1][price]"), null);
+  assert.equal(update.params.get("phases[0][end_date]"), String(end));
+  assert.equal(route.posts.some(call => call.path === "/subscriptions/sub_account"), false, "the already paid current subscription is not rewritten");
 });
 
 for (const version of ["legacy_ttc_v1", "international_ht_v2"] as const) {

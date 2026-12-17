@@ -2,6 +2,7 @@ import type { SiteContentList, SiteContentSeoScores, SiteWordPressDocument, Site
 import { requestSiteJson } from "./siteConnectionClient";
 import { checkedWordPressSeoQuality, type WordPressSeoQuality } from "./wordPressSeoQuality";
 import { SEO_PAGE_QUALITY_VERSION } from "@/lib/sites/seoPageQuality";
+import { clearWordPressListSummaries } from "./wordPressListSummaries";
 
 export type WordPressSeoScore = {
   score: number | null;
@@ -117,7 +118,7 @@ export function recentWordPressSeoScores(scope: string | null, list: SiteContent
   return scores;
 }
 
-export async function readWordPressSeoScores(scope: string | null, context: SiteWorkspaceTarget, list: SiteContentList, signal: AbortSignal) {
+export async function readWordPressSeoScores(scope: string | null, context: SiteWorkspaceTarget, list: SiteContentList, signal: AbortSignal, onInvalidated?: (code: string) => void) {
   const owner = scopeParts(scope);
   if (!owner || owner[1] !== list.accountId || owner[2] !== context.connectionId || owner[3] !== context.connectionVersion) return new Map<number, WordPressSeoScore>();
   hydrateWordPressSeoScores();
@@ -144,6 +145,8 @@ export async function readWordPressSeoScores(scope: string | null, context: Site
   const denied = failure && ["SITE_AUTH_REQUIRED", "SITE_AUTH_FAILED", "SITE_INVALID_CREDENTIALS", "SITE_PERMISSION_DENIED", "SITE_ACCESS_DENIED", "SITE_ACCOUNT_CHANGED", "SITE_CONNECTION_CHANGED", "SITE_NOT_CONNECTED", "SITE_CONTENT_CHANGED", "SITE_INVALID_RESPONSE"].includes(failure);
   if (denied || result && !valid) {
     clearWordPressSeoScores();
+    clearWordPressListSummaries();
+    onInvalidated?.(failure ?? "SITE_INVALID_RESPONSE");
     return new Map(list.items.map(item => [item.id, unavailable]));
   }
   for (const item of items) {

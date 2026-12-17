@@ -1,8 +1,9 @@
-import * as sitePagePrices from "../../lib/sitePagePrices.ts";
+import * as subscriptionOptionItems from "../../lib/subscriptionOptionItems.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
+import { runtimeModules } from '../inragent/runtime-module-loader.mts';
 import ts from "typescript";
 import * as planChange from "../../lib/subscriptionPlanChange.ts";
 import * as periods from "../../lib/stripeSubscription.ts";
@@ -39,8 +40,9 @@ function fixture(options: { plan?: Plan; cycle?: Cycle; legacy?: boolean; subscr
   const gets: string[] = [];
   const modules = new Map<string, unknown>([
     ["@/lib/accountBillingSubscriptionServer", { getApprovedAccountSubscription: async () => null }],
+    ["@/lib/supabaseAdmin", { supabaseAdmin: { rpc: async (name:string) => ({ data: name!=='inrcy_subscription_option_busy', error: null }) } }],
     ["@/lib/subscriptionPlanChangePolicy", changePolicy],
-    ["node:crypto", { randomUUID }],
+    ["node:crypto", { createHash, randomUUID }],
     ["next/server", { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } }],
     ["@/lib/billingCatalog", {
       configuredBasicPriceId: (cycle: Cycle) => price("Basic", cycle),
@@ -54,7 +56,7 @@ function fixture(options: { plan?: Plan; cycle?: Cycle; legacy?: boolean; subscr
       const query = { select() { return query; }, eq() { return query; }, maybeSingle: async () => ({ data: row, error: null }) };
       return { user: { id: "user_trial" }, supabase: { from: () => query } };
     } }],
-    ["@/lib/sitePagePrices", sitePagePrices],
+    ["@/lib/subscriptionOptionItems", subscriptionOptionItems],
     ["@/lib/stripeRest", {
       stripeGet: async (path: string) => {
         gets.push(path);
@@ -82,6 +84,7 @@ function fixture(options: { plan?: Plan; cycle?: Cycle; legacy?: boolean; subscr
     }],
   ]);
   const runtime = { exports: {} as { GET: (request: Request) => Promise<Response>; POST: (request: Request) => Promise<Response> } };
+  modules.set('@/lib/subscriptionMutationReservation',runtimeModules(Object.fromEntries(modules))('lib/subscriptionMutationReservation.ts'));
   new Function("module", "exports", "require", "console", "process", output)(runtime, runtime.exports, (name: string) => {
     assert.ok(modules.has(name), `Unmocked dependency: ${name}`);
     return modules.get(name);
@@ -127,7 +130,7 @@ for (const legacy of [false, true]) for (const plan of ["Basic", "Standard", "Pr
         proration_behavior: "none", trial_end: String(route.trialEnd), payment_behavior: "error_if_incomplete",
       });
       assert.ok(route.posts[0].idempotencyKey?.includes(String(route.trialEnd)));
-      assert.deepEqual(route.gets, ["/subscriptions/sub_trial", "/subscriptions/sub_trial"]);
+      assert.deepEqual(route.gets, ["/subscriptions/sub_trial", "/subscriptions/sub_trial", "/subscriptions/sub_trial"]);
     });
   }
 }

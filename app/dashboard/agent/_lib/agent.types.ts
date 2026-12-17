@@ -36,6 +36,7 @@ export type Automation = {
 export type AutomationConfig = {
   enabled: boolean;
   frequency: string;
+  publicationsPerDay?: 1 | 2 | 3;
   day: string;
   time: string;
   scheduleSlots: Array<{ day: string; time: string }>;

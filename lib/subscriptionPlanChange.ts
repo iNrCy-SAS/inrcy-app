@@ -1,5 +1,5 @@
 import type { BillingCycle, CommercialPlan } from "./subscriptionOffers.ts";
-import { isSitePageItem } from "./sitePagePrices.ts";
+import { commercialSubscriptionItems } from "./subscriptionOptionItems.ts";
 
 type LooseObject = Record<string, unknown>;
 
@@ -21,10 +21,8 @@ export type LiveCommercialItem = {
 
 export function singleCommercialItem(subscription: unknown): LiveCommercialItem | null {
   const items = record(record(subscription).items);
-  const all = Array.isArray(items.data) ? items.data : [];
-  const data = all.filter(item => !isSitePageItem(item));
-  if (all.length - data.length > 1) return null;
-  if (items.has_more === true || data.length !== 1) return null;
+  const data = commercialSubscriptionItems(subscription);
+  if (items.has_more === true || !data || data.length !== 1) return null;
   const item = record(data[0]);
   const price = record(item.price);
   const recurring = record(price.recurring);
@@ -99,6 +97,7 @@ export function downgradeScheduleParams({
   userId,
   nextPlan = "Standard",
   siteOptionPriceId,
+  currentOptionPriceIds,
 }: {
   schedule: unknown;
   currentPriceId: string;
@@ -107,16 +106,19 @@ export function downgradeScheduleParams({
   userId: string;
   nextPlan?: CommercialPlan;
   siteOptionPriceId?: string;
+  currentOptionPriceIds?: readonly string[];
 }): URLSearchParams | null {
   const row = record(schedule);
   const phases = row.phases;
   if (!Array.isArray(phases) || phases.length !== 1) return null;
   const phase = record(phases[0]);
   const items = phase.items;
-  if (!Array.isArray(items) || items.length !== (siteOptionPriceId ? 2 : 1)) return null;
+  const optionIds = currentOptionPriceIds ?? (siteOptionPriceId ? [siteOptionPriceId] : []);
+  if (optionIds.length > 2 || new Set(optionIds).size !== optionIds.length || optionIds.some(id => !id || id === currentPriceId)) return null;
+  if (!Array.isArray(items) || items.length !== 1 + optionIds.length) return null;
   const item = record(items.find(value => stripeObjectId(record(value).price) === currentPriceId));
-  if (siteOptionPriceId) {
-    const option = record(items.find(value => stripeObjectId(record(value).price) === siteOptionPriceId));
+  for (const optionId of optionIds) {
+    const option = record(items.find(value => stripeObjectId(record(value).price) === optionId));
     if (!option.price || Number(option.quantity ?? 1) !== 1 || [option.discounts,option.tax_rates].some(v=>Array.isArray(v)&&v.length)) return null;
   }
   if (stripeObjectId(item.price) !== currentPriceId || Number(item.quantity ?? 1) !== 1) return null;
@@ -138,12 +140,17 @@ export function downgradeScheduleParams({
   params.set("phases[0][end_date]", String(end));
   params.set("phases[0][items][0][price]", currentPriceId);
   params.set("phases[0][items][0][quantity]", "1");
-  if(siteOptionPriceId){params.set("phases[0][items][1][price]",siteOptionPriceId);params.set("phases[0][items][1][quantity]","1");}
+  optionIds.forEach((id, index) => {
+    params.set(`phases[0][items][${index + 1}][price]`, id); params.set(`phases[0][items][${index + 1}][quantity]`, "1");
+  });
   for (const [key, value] of Object.entries(record(phase.metadata))) {
     if (typeof value === "string") params.set(`phases[0][metadata][${key}]`, value);
   }
   params.set("phases[1][items][0][price]", nextPriceId);
   params.set("phases[1][items][0][quantity]", "1");
+  if (nextPlan === "Premium") optionIds.forEach((id, index) => {
+    params.set(`phases[1][items][${index + 1}][price]`, id); params.set(`phases[1][items][${index + 1}][quantity]`, "1");
+  });
   params.set("phases[1][iterations]", "1");
   params.set("phases[1][proration_behavior]", "none");
   params.set("phases[1][metadata][user_id]", userId);

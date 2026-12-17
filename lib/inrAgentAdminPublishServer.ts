@@ -21,7 +21,7 @@ export async function isInrAgentAdminAutomaticPublicationAuthorized(args: {
   const authorized = global.data?.global_enabled === true && automation.data?.enabled === true
     && automation.data.validation_mode === INR_AGENT_ADMIN_PUBLISH_MODE
     && inrAgentAdminMarkerMatchesOptIn(args.marker, automation.data.metadata?.adminPublishOptIn, args.accountId)
-    && await canUseInrAgentPublicationSettings(args.supabase, args, { frequency: automation.data.frequency, validationMode: automation.data.validation_mode });
+    && await canUseInrAgentPublicationSettings(args.supabase, args, { frequency: automation.data.frequency, validationMode: automation.data.validation_mode, metadata: automation.data.metadata });
   if (!authorized || !args.sourceActionId) return authorized;
   const action = await args.supabase.from('inr_agent_actions')
     .select('automation_key,action_type,target_tool,status,validation_required,execution_policy,validated_at,payload,metadata')

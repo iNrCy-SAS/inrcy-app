@@ -71,6 +71,10 @@ export const INR_AGENT_PREFERRED_MEDIA_SOURCES = [
   "ai_generation",
 ] as const;
 export const INR_AGENT_PLANNING_HORIZON_DAYS = [7, 15, 30] as const;
+export type InrAgentPublicationsPerDay = 1 | 2 | 3;
+export function normalizeInrAgentPublicationsPerDay(value: unknown): InrAgentPublicationsPerDay {
+  return value === 2 || value === 3 ? value : 1;
+}
 
 export type InrAgentAutomationKey = (typeof INR_AGENT_AUTOMATION_KEYS)[number];
 export type InrAgentFrequency = (typeof INR_AGENT_FREQUENCIES)[number];
@@ -170,6 +174,7 @@ export type InrAgentAction = (typeof INR_AGENT_ACTIONS)[number];
 
 export type InrAgentAutomationSettings = {
   enabled: boolean;
+  publicationsPerDay?: InrAgentPublicationsPerDay;
   frequency: InrAgentFrequency;
   dayOfWeek: number;
   time: string;
@@ -558,6 +563,9 @@ export function sanitizeInrAgentAutomationSettings(
     defaults.allowedChannels,
   );
   const metadata = sanitizeMetadata(source.metadata);
+  const publicationsPerDay = key === "publish"
+    ? normalizeInrAgentPublicationsPerDay(source.publicationsPerDay ?? metadata.publicationsPerDay)
+    : 1;
   const allowedThemes = sanitizeMaybeEmptyStringArray(
     INR_AGENT_THEMES,
     source.allowedThemes,
@@ -609,9 +617,11 @@ export function sanitizeInrAgentAutomationSettings(
       : {}),
   };
   delete normalizedMetadataBase.publicationMediaMix;
+  if (key !== "publish") delete normalizedMetadataBase.publicationsPerDay;
   if (publicationMediaMix) delete normalizedMetadataBase.studioMediaPreferencePercent;
   const normalizedMetadata = {
     ...normalizedMetadataBase,
+    ...(key === "publish" ? { publicationsPerDay } : {}),
     preferredMediaSource,
     ...(publicationMediaMix ? { publicationMediaMix } : { studioMediaPreferencePercent }),
     planningHorizonDays,
@@ -636,6 +646,7 @@ export function sanitizeInrAgentAutomationSettings(
 
   return {
     enabled: sanitizeBoolean(source.enabled, defaults.enabled),
+    ...(key === "publish" ? { publicationsPerDay } : {}),
     frequency: includesValue(INR_AGENT_FREQUENCIES, source.frequency) && (key === "publish" || (source.frequency !== "daily" && source.frequency !== "five_times_weekly")) ? source.frequency : defaults.frequency,
     dayOfWeek: sanitizeDay(source.dayOfWeek, defaults.dayOfWeek),
     time: sanitizeTime(source.time, defaults.time),
@@ -731,6 +742,7 @@ export function automationSettingsToDbRow(userId: string, key: InrAgentAutomatio
     next_run_at: automation.nextRunAt,
     metadata: {
       ...automation.metadata,
+      ...(key === "publish" ? { publicationsPerDay: normalizeInrAgentPublicationsPerDay(automation.publicationsPerDay ?? automation.metadata.publicationsPerDay) } : {}),
       ...(key === "publish" && automation.publicationMediaMix ? { publicationMediaMix: automation.publicationMediaMix } : {}),
       ...(key === "publish" ? { publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
         automation.publicationMediaTypes ?? automation.metadata.publicationMediaTypes,

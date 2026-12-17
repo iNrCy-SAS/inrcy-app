@@ -57,6 +57,7 @@ function fixture(plan: Plan, cycle: Cycle, trial = false, money: boolean | "imag
   const writes: Row[] = [];
   const moneyCalls: Row[] = [];
   const approvedSyncs: unknown[] = [];
+  const dailyOptionCalls: unknown[] = [],dailyOptionFailure={enabled:false};
   const moneyFailure = { enabled: false };
   const cyclicomFailure = { enabled: false };
   const cyclicomCalls: Array<{ id: string; type: string }> = [];
@@ -103,6 +104,9 @@ function fixture(plan: Plan, cycle: Cycle, trial = false, money: boolean | "imag
     return query;
   };
   const route = load<{ POST(req: Request): Promise<Response> }>("app/api/stripe/webhook/route.ts", {
+    '@/lib/inrAgentDailyOptionBilling':{reconcileInrAgentDailyOptionStripeEvent:async(event:unknown)=>{
+      dailyOptionCalls.push(event);if(dailyOptionFailure.enabled)throw Error('Synthetic daily option retry');return false;
+    }},
     "@/lib/accountBillingSubscriptionServer": {
       getApprovedAccountSubscriptionByStripeId: async (id: string) => approvedSecondary && id === "sub_verified"
         ? { account_id: "business_secondary", auth_user_id: "user_account", stripe_subscription_id: id } : null,
@@ -155,7 +159,7 @@ function fixture(plan: Plan, cycle: Cycle, trial = false, money: boolean | "imag
   const post = (type: string, object: Row, id = `evt_${type}`, signature = "fixture-verified") => route.POST(new Request("https://example.invalid/api/stripe/webhook", {
     method: "POST", headers: { "stripe-signature": signature }, body: JSON.stringify({ id, type, data: { object } }),
   }));
-  return { row, writes, live, checkout, post, trialEnd, moneyCalls, moneyFailure, events, approvedSyncs, cyclicomFailure, cyclicomCalls };
+  return { row, writes, live, checkout, post, trialEnd, moneyCalls, moneyFailure, events, approvedSyncs, cyclicomFailure, cyclicomCalls,dailyOptionCalls,dailyOptionFailure };
 }
 
 test("a signed Cyclicom Checkout retries before completion and never reaches iNrCy subscription matching", async () => {
@@ -221,6 +225,15 @@ test("an approved secondary contract syncs current Stripe state and durably comp
   const replay = await run.post("invoice.paid", { subscription: "sub_verified" });
   assert.deepEqual(await replay.json(), { received: true, duplicate: true });
   assert.equal(run.approvedSyncs.length, 4);
+});
+test('daily option synchronization is signature-gated, retryable and runs before the secondary contract early return',async()=>{
+  const run=fixture('Premium','monthly',false,false,true),object={subscription:'sub_verified',customer:'cus_account'};
+  assert.equal((await run.post('invoice.paid',object,'evt_daily','forged')).status,400);assert.equal(run.dailyOptionCalls.length,0);
+  run.dailyOptionFailure.enabled=true;assert.equal((await run.post('invoice.paid',object,'evt_daily')).status,500);
+  assert.equal(run.approvedSyncs.length,0);assert.notEqual(run.events.get('evt_daily')?.status,'completed');
+  run.dailyOptionFailure.enabled=false;assert.equal((await run.post('invoice.paid',object,'evt_daily')).status,200);
+  assert.equal(run.dailyOptionCalls.length,2);assert.equal(run.approvedSyncs.length,1);
+  assert.deepEqual(await (await run.post('invoice.paid',object,'evt_daily')).json(),{received:true,duplicate:true});assert.equal(run.dailyOptionCalls.length,2);
 });
 
 for (const plan of ["Standard", "Premium"] as const) {

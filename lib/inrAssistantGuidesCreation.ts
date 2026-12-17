@@ -374,6 +374,16 @@ Campagne en pause : lire le motif et le délai dans ses détails avant « Repren
     ],
   },
   {
+    id: "agent-daily-planning-option",
+    title: "iNrAgent : publications par jour, horaires et option Premium à 10 € HT/mois",
+    keywords: ["publications par jour", "1 fois", "2 fois", "3 fois", "trois publications", "deux publications", "horaires", "fréquence", "planning", "Premium", "10 euros", "option payante", "prorata", "arrêt option"],
+    content: `Dans [Publications](/dashboard/agent/publications) → Réglages, Planning présente « Publications par jour », « Jours de publication » et « Contenus préparés à l’avance ». Standard permet une publication par jour. Premium inclut une ou deux ; trois nécessitent l’option à 10 € HT/mois, réservée à Premium. Il n’existe pas d’option Standard.
+La fréquence compte les jours : deux publications par jour sur trois jours donnent six publications par semaine. Ouvrez Planning et choisissez autant d’horaires distincts que de publications pour chaque jour ou date. Les heures locales ambiguës ou absentes sont refusées en manuel, sautées en récurrence. Tout nombre, créneau ou autre réglage modifié propose maintenant ou au prochain cycle. Les crédits et quotas mensuels restent applicables.
+« Option 3 publications/jour » ouvre un devis. Le titulaire d’un abonnement Stripe compatible vérifie les 10 € HT/mois, le montant immédiat taxes comprises et l’échéance avant de confirmer l’option payante. Une configuration incompatible est signalée sans modifier le contrat. Un paiement à finaliser ouvre la facture sécurisée Stripe ; vérifiez ensuite l’état. Le retour navigateur seul ne donne aucun droit : le serveur doit confirmer le paiement appliqué.
+L’activation ne sélectionne pas trois, n’enregistre pas les réglages et ne lance aucun contenu. Choisissez ensuite trois et enregistrez pour appliquer maintenant ou au prochain cycle. Si le droit disparaît pendant l’édition, le brouillon trois reste visible comme option inactive ; choisissez une valeur autorisée. L’arrêt supprime les prochains suppléments sans remboursement automatique et conserve l’accès jusqu’à la fin payée, sous réserve d’un Premium actif. Un ancien item reste résiliable après expiration ou passage à Standard, sans permettre un nouvel achat Standard. L’Assistant ne souscrit ni ne résilie l’option.`,
+    sourceFiles: ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentDailyOption.tsx", "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx", "app/dashboard/agent/_components/AgentSchedulePopover.tsx", "app/dashboard/agent/_lib/agent.config.ts", "app/dashboard/agent/_lib/agent.settings.ts", "app/api/agent/settings/route.ts", "lib/inrAgentDailySchedule.ts", "lib/inrAgentMonthSchedule.ts", "lib/inrAgentEditorialPlanning.ts", "lib/inrAgentPublicationOptionAccessServer.ts", "lib/inrAgentDailyOptionBilling.ts", "lib/inrAgentDailyOptionContracts.ts", "lib/inrAgentDailyOptionPayment.ts", "lib/inrAgentDailyOptionPrices.ts", "lib/aiUsageQuota.ts", "app/api/billing/inr-agent-daily-option/route.ts", "app/api/stripe/webhook/route.ts", "messages/fr-FR/agent.json"],
+  },
+  {
     id: "agents",
     title: "Agents IA : Publications, Emailings et Stats",
     keywords: ["agent", "agents", "automatisation", "automatique", "planning", "réglages", "contenu privilégié", "répartition", "pourcentages", "formats", "idées", "publications", "emailings", "stats", "bilan", "premium", "standard"],
@@ -389,6 +399,17 @@ Validation manuelle par défaut. Dès Standard, confirmez « Publier sans valida
 Emailings exige boîte et destinataires. Stats → Envoyer un bilan peut envoyer un PDF.`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/inrAgentMonthSchedule.ts", "lib/inrAgentPublicationRevision.ts", "lib/inrAgentPublicationRevisionServer.ts", "lib/inrAgentRevisionExpiryServer.ts", "lib/inrAgentScheduleMutationServer.ts", "lib/inrAgentPublicationHistory.ts", "app/api/agent/actions/route.ts", "app/api/agent/actions/schedule/route.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "app/api/cron/inr-agent-scheduled-actions/route.ts", "app/dashboard/agent/_lib/agent.schedule-items.ts", "lib/productNavigation.ts",
       "lib/inrAgentWorkspaces.ts",
+      "lib/inrAgentDailySchedule.ts",
+      "lib/inrAgentDailyOptionBilling.ts",
+      "lib/inrAgentDailyOptionContracts.ts",
+      "lib/inrAgentDailyOptionPayment.ts",
+      "lib/inrAgentDailyOptionPrices.ts",
+      "lib/aiUsageQuota.ts",
+      "app/api/stripe/webhook/route.ts",
+      "app/api/billing/inr-agent-daily-option/route.ts",
+      "app/dashboard/agent/_components/AgentDailyOption.tsx",
+      "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx",
+      "app/dashboard/agent/_components/AgentSchedulePopover.tsx",
       "lib/inrAgentMediaEngines.ts",
       "lib/inrAgentMediaFallback.ts",
       "lib/inrAgentMediaCheckpoint.ts",
