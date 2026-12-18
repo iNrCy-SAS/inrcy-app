@@ -6760,6 +6760,18 @@ button.campaignInfoCard:hover {
   scrollbar-color: rgba(125, 211, 252, 0.34) transparent;
 }
 
+.campaignMailRichContent {
+  color: rgba(237, 244, 255, 0.88);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.campaignMailRichContent a {
+  color: #7dd3fc;
+  text-decoration: underline;
+}
+
 .campaignMailContent p {
   margin: 0 0 clamp(10px, 1.05vw, 16px);
   max-width: 980px;

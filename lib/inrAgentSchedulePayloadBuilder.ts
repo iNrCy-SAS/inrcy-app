@@ -1,4 +1,5 @@
 import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import "server-only";
 
@@ -362,7 +363,10 @@ export async function buildScheduledPayload(
       payload.campaignBody || payload.bodyText || payload.text,
       6000,
     );
-    const html = cleanText(payload.bodyHtml || payload.html, 9000);
+    const html = normalizeRichMailHtmlForSend(
+      text,
+      typeof payload.bodyHtml === "string" ? payload.bodyHtml : typeof payload.html === "string" ? payload.html : "",
+    );
     const recipients = normalizeCampaignRecipients(
       payload.recipients || action.recipients,
     );

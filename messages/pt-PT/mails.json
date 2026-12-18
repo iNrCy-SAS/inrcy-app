@@ -1076,5 +1076,19 @@
   "editor_shrink": "Reduzir",
   "editor_shrink_label": "Reduzir o editor",
   "social_history_no_edit": "Já não é possível editar esta publicação.",
-  "social_history_readonly": "Apenas leitura. Não é possível editar nem eliminar esta publicação."
+  "social_history_readonly": "Apenas leitura. Não é possível editar nem eliminar esta publicação.",
+  "editor_link_button": "Inserir ou editar uma ligação",
+  "editor_link_add": "Inserir uma ligação",
+  "editor_link_edit": "Editar a ligação",
+  "editor_link_url": "Endereço da ligação",
+  "editor_link_label": "Texto a apresentar",
+  "editor_link_invalid": "Introduza um endereço válido que comece por https://, http:// ou mailto:",
+  "editor_link_remove": "Remover a ligação",
+  "editor_link_save": "Guardar",
+  "editor_link_cancel": "Cancelar",
+  "editor_font_button": "Tipo e tamanho de letra",
+  "editor_font_family": "Tipo de letra",
+  "editor_font_size": "Tamanho do texto",
+  "editor_font_default": "Predefinido",
+  "editor_text_limit": "Alteração recusada. A mensagem ultrapassaria o limite de {limit} caracteres."
 }

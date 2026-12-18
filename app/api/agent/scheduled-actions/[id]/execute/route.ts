@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { POST as executeAgentAction } from "@/app/api/agent/actions/execute/route";
 import { POST as publishNowBooster } from "@/app/api/booster/publish-now/route";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
@@ -210,7 +211,10 @@ function buildActionFromScheduled(row: any, userId: string) {
       subject,
       campaignBody: text,
       bodyText: text,
-      bodyHtml: cleanText(campaign.html || payload.bodyHtml || payload.html, 9000),
+      bodyHtml: normalizeRichMailHtmlForSend(
+        text,
+        typeof campaign.html === "string" ? campaign.html : typeof payload.bodyHtml === "string" ? payload.bodyHtml : typeof payload.html === "string" ? payload.html : "",
+      ),
       recipients,
       recipientCount: recipients.length,
       folder: cleanText(campaign.folder || payload.folder, 80),

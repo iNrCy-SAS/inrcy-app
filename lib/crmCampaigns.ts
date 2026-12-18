@@ -2,9 +2,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendMailFromIntegration } from "@/lib/inrsend/sendMailFromIntegration";
 import { canUseCommercialMail, commercialMailMetadata } from "@/lib/inrsend/commercialMailAccess";
 import { OutlookTransferDeferred } from "@/lib/inrsend/sendOutlookMailWithTransferBudget";
-import { stripTemplateSignatureBlock } from "@/lib/mailTemplateCleanup";
-import { textToSimpleHtml } from "@/lib/inrsendSignature";
-import { sanitizeRichMailHtml } from "@/lib/mailRichText";
+import { prepareRichMailBody } from "@/lib/mailBody";
 import { normalizeMailSubject } from "@/lib/mailEncoding";
 import { awardWeeklyFeatureUseForCampaign } from "@/lib/loyalty/serverAward";
 import { normalizeMailDeliveryError } from "@/lib/mailDeliveryErrors";
@@ -1091,12 +1089,10 @@ async function processSingleMailCampaign(args: {
       if (!isOutlook && !row) continue;
 
       const unsubscribeUrl = buildRecipientUnsubscribeUrl(campaignId, recipientId);
-      const originalTextBody = asString(campaign.body_text) || "";
-      const rawTextBody = stripTemplateSignatureBlock(originalTextBody);
-      const rawHtmlBody = sanitizeRichMailHtml(asString(campaign.body_html) || "");
-      const textBody = rawTextBody;
-      const htmlWasLikelyBuiltFromTemplate = originalTextBody.trim() !== rawTextBody.trim();
-      const htmlBody = htmlWasLikelyBuiltFromTemplate || !rawHtmlBody.trim() ? textToSimpleHtml(rawTextBody) : rawHtmlBody;
+      const { text: textBody, html: htmlBody } = prepareRichMailBody(
+        asString(campaign.body_text) || "",
+        asString(campaign.body_html) || "",
+      );
 
       let providerWasCalled = false;
       let sendResult: Awaited<ReturnType<typeof sendMailFromIntegration>> | null = null;

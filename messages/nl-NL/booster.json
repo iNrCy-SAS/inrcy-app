@@ -3208,5 +3208,12 @@
   "dailymotion_audience_required": "Geef aan of de video voor kinderen is gemaakt.",
   "dailymotion_title_required": "Voeg een titel voor Dailymotion toe.",
   "dailymotion_for_kids": "Ja, voor kinderen",
-  "dailymotion_not_for_kids": "Nee"
+  "dailymotion_not_for_kids": "Nee",
+  "editor_link_insert": "Een link invoegen",
+  "editor_link_plain_hint": "Het linkadres wordt in het bericht weergegeven. Of erop kan worden geklikt, hangt af van het netwerk.",
+  "editor_link_invalid": "Voer een geldig HTTP- of HTTPS-adres in.",
+  "editor_native_format_hint": "Het publicatienetwerk bepaalt het lettertype en de tekstgrootte.",
+  "editor_ads_destination_link": "Bestemmingslink",
+  "editor_ads_destination_hint": "Deze link is de bestemming van de advertentie. Het advertentieplatform bepaalt het lettertype en de tekstgrootte.",
+  "editor_ads_destination_invalid": "Voer een geldig HTTPS-adres in."
 }

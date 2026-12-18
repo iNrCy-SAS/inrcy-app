@@ -701,7 +701,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"bold\")}\n                  title={i18nT(\"gras_bd63d1e9\")}\n                >\n  ",
+    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"bold\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"gras_bd63d1e9\")}\n                >\n                  <strong>B</strong>\n                </button>",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -714,7 +714,7 @@
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:2979c3e1831ba4f2:1"
+      "app/dashboard/agent/AgentClient.tsx#button:3c59a317ae9da67a:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -725,7 +725,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"italic\")}\n                  title={i18nT(\"italique_023eb97e\")}\n              ",
+    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"italic\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"italique_023eb97e\")}\n                >\n                  <em>I</em>\n                </button>",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -738,7 +738,7 @@
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:174ea9ee9363b687:1"
+      "app/dashboard/agent/AgentClient.tsx#button:1a48beca253c2b12:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -749,7 +749,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"underline\")}\n                  title={i18nT(\"souligne_591b8563\")}\n           ",
+    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"underline\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"souligne_591b8563\")}\n                >\n                  <span className={styles.underlineToolbarLabel}>U</span>\n                </button>",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -762,7 +762,7 @@
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:603d087e4e21531c:1"
+      "app/dashboard/agent/AgentClient.tsx#button:c88f5e7698c4007b:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -797,7 +797,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<RichSiteContentEditor\n                value={publishTextDraft.body}\n                onChange={(value) =>\n                  setPublishTextDraft((current) => ({\n                    ...current,\n                    body: value.slice(0, 6000),\n",
+    "sourceAnchor": "<RichSiteContentEditor\n                value={publishTextDraft.body}\n                allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\"}\n                onChange={(value) =>\n                  setPublishTextDraft((current) => ({\n                    ...current,\n                    body: value.slice(0, 6000),\n                  }))\n                }\n                minHeight={260}\n                editorRef={publishBodyEditorRef}\n                className={styles.richTextEditorSurface}\n                style={AGENT_RICH_TEXT_EDITOR_STYLE}\n              />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationAction",
@@ -811,7 +811,7 @@
     ],
     "testAnchor": "Basic manual schedule text/media edits use signed previews, native CAS and owned assets without publishing",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:ffe93126d09c4676:1"
+      "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:eca230b9ff7ad5dd:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Texte ou médias du canal manuel exact via aperçu signé, snapshot CAS et relecture native ; champs omis préservés, aucun envoi. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -3768,5 +3768,35 @@
         "testAnchor": "publication history allows deletion of confirmed Dailymotion, Bluesky and Spotlight posts and blocks retry on unknown status"
       }
     ]
+  },
+  {
+    "id": "history-plan-editor-publication-link",
+    "label": "Insérer une adresse dans une publication programmée",
+    "domain": "schedule",
+    "sourceFiles": [
+      "app/dashboard/agent/AgentClient.tsx"
+    ],
+    "sourceAnchor": "<VisiblePublicationLinkButton key={`link:${publishTextDraft.channel}`} value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />",
+    "capabilityId": "schedule.change",
+    "toolNames": [
+      "previewScheduledPublicationEdit",
+      "applyScheduledPublicationAction"
+    ],
+    "mode": "form",
+    "coverageStatus": "server_equivalent",
+    "testFiles": [
+      "tests/ai-assistant/scheduled-editor-native-controls.test.mts"
+    ],
+    "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-content-links.test.mts",
+        "testAnchor": "a selected social caption label keeps both its wording and the visible destination"
+      }
+    ],
+    "controlIds": [
+      "app/dashboard/agent/AgentClient.tsx#VisiblePublicationLinkButton:e38d70193a2a1814:1"
+    ],
+    "notes": "Le planning manuel Basique conserve l’édition de texte de son canal exact via aperçu signé et mise à jour native CAS. Le bouton de lien est désactivé pendant la sauvegarde et pour une publication sans légende, notamment publishMediaOnly. L’adresse est visible dans le texte social. L’équivalent serveur porte sur le contenu final, sans prétendre piloter la sélection du composeur ni envoyer la publication."
   }
 ]

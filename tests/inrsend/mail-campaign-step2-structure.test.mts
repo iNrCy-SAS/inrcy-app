@@ -10,10 +10,11 @@ const pacing = readFileSync("lib/mailCampaignPacing.ts", "utf8");
 const suppression = readFileSync("lib/mailSuppression.ts", "utf8");
 const sql = readFileSync("ops/sql/2026-07-27_inrsend_step2_intelligent_campaigns.sql", "utf8");
 
-test("la campagne est plafonnee a 300 destinataires meme avec une ancienne variable", () => {
-  assert.match(createRoute, /HARD_MAX_CAMPAIGN_RECIPIENTS = 300/);
-  assert.match(createRoute, /Math\.min\(HARD_MAX_CAMPAIGN_RECIPIENTS/);
+test("la campagne accepte plus de 300 destinataires avec la cadence par boite conservee", () => {
+  assert.doesNotMatch(createRoute, /HARD_MAX_CAMPAIGN_RECIPIENTS|CRM_CAMPAIGN_MAX_RECIPIENTS|getMaxCampaignRecipients/);
   assert.match(createRoute, /getMailCampaignDeliveryConfig.*mailCampaignPacing/);
+  assert.match(createRoute, /evaluateCampaignDispatchState/);
+  assert.match(createRoute, /chunkArray\(rows, 500\)/);
 });
 
 test("les garde-fous de cadence ne peuvent pas etre acceleres par Vercel", () => {
@@ -21,7 +22,7 @@ test("les garde-fous de cadence ne peuvent pas etre acceleres par Vercel", () =>
   assert.match(pacing, /DELAY_MS, 8_000, 8_000/);
   assert.match(pacing, /BATCH_PAUSE_MS, 60_000, 60_000/);
   assert.match(pacing, /HOURLY_LIMIT, 150, 1, 150/);
-  assert.match(pacing, /DAILY_LIMIT, 300, 1, 300/);
+  assert.match(pacing, /DAILY_LIMIT, 400, 1, 400/);
 });
 
 test("les destinataires sont reclames atomiquement", () => {

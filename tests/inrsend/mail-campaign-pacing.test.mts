@@ -8,7 +8,7 @@ test("iNr'Send uses safe campaign defaults", () => {
   assert.equal(config.sendDelayMs, 8_000);
   assert.equal(config.batchPauseMs, 60_000);
   assert.equal(config.hourlyLimit, 150);
-  assert.equal(config.dailyLimit, 300);
+  assert.equal(config.dailyLimit, 400);
   assert.equal(config.maxActivePerIntegration, 1);
   assert.equal(config.lockLeaseSeconds, 180);
 });
@@ -28,7 +28,12 @@ test("unsafe environment values are bounded", () => {
   assert.equal(config.sendDelayMs, 8_000);
   assert.equal(config.batchPauseMs, 60_000);
   assert.equal(config.hourlyLimit, 150);
-  assert.equal(config.dailyLimit, 300);
+  assert.equal(config.dailyLimit, 400);
   assert.equal(config.maxActivePerIntegration, 1);
   assert.equal(config.lockLeaseSeconds, 900);
+});
+
+test("an explicitly lower daily mailbox quota remains effective", () => {
+  const config = getMailCampaignDeliveryConfig({ NODE_ENV: "test", INRSEND_CAMPAIGN_DAILY_LIMIT: "275" });
+  assert.equal(config.dailyLimit, 275);
 });

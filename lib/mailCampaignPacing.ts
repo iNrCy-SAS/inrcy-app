@@ -35,7 +35,7 @@ export function getMailCampaignDeliveryConfig(
     sendDelayMs: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_DELAY_MS, 8_000, 8_000, 30_000),
     batchPauseMs: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_BATCH_PAUSE_MS, 60_000, 60_000, 60 * 60_000),
     hourlyLimit: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_HOURLY_LIMIT, 150, 1, 150),
-    dailyLimit: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_DAILY_LIMIT, 300, 1, 300),
+    dailyLimit: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_DAILY_LIMIT, 400, 1, 400),
     maxActivePerIntegration: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_MAX_ACTIVE_PER_BOX, 1, 1, 1),
     lockLeaseSeconds: parseBoundedEnvInt(env.INRSEND_CAMPAIGN_LOCK_LEASE_SECONDS, 180, 60, 900),
   };

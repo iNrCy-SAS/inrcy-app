@@ -3208,5 +3208,12 @@
   "dailymotion_audience_required": "Indica se il video è destinato ai bambini.",
   "dailymotion_title_required": "Aggiungi un titolo per Dailymotion.",
   "dailymotion_for_kids": "Sì, per bambini",
-  "dailymotion_not_for_kids": "No"
+  "dailymotion_not_for_kids": "No",
+  "editor_link_insert": "Inserisci un link",
+  "editor_link_plain_hint": "L’indirizzo del link verrà visualizzato nel post. La possibilità di fare clic dipende dal social network.",
+  "editor_link_invalid": "Inserisci un indirizzo HTTP o HTTPS valido.",
+  "editor_native_format_hint": "Il carattere e la dimensione del testo sono definiti dal social network di pubblicazione.",
+  "editor_ads_destination_link": "Link di destinazione",
+  "editor_ads_destination_hint": "Questo link è la destinazione dell’annuncio. Il carattere e la dimensione del testo sono definiti dalla piattaforma pubblicitaria.",
+  "editor_ads_destination_invalid": "Inserisci un indirizzo HTTPS valido."
 }

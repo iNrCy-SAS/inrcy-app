@@ -72,6 +72,7 @@ import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
 import { useInrAssistantRefresh } from "../_hooks/useInrAssistantRefresh";
 import { useInrAssistantScheduledPublicationControls } from "../_hooks/useInrAssistantScheduledPublicationControls";
 import { confirmInrcy } from "@/lib/inrcyDialog";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import CampaignScheduleModal from "../_components/CampaignScheduleModal";
 import PublishScheduleModal, {
   type PublishScheduleItem,
@@ -83,6 +84,7 @@ import TiktokPublicationSettingsModal, {
 } from "../booster/publier/components/TiktokPublicationSettingsModal";
 import TiktokReviewCheckbox from "../booster/publier/components/TiktokReviewCheckbox";
 import RichSiteContentEditor from "../booster/publier/components/RichSiteContentEditor";
+import VisiblePublicationLinkButton from "../_components/VisiblePublicationLinkButton";
 import MediaLibraryPickerModal, {
   type MediaLibraryPickerItem,
 } from "../_components/MediaLibraryPickerModal";
@@ -716,6 +718,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [campaignTextDraft, setCampaignTextDraft] = useState({
     subject: "",
     body: "",
+    html: "",
   });
   const [campaignSaveState, setCampaignSaveState] = useState<"idle" | "saving">(
     "idle"
@@ -818,14 +821,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
   const {
     publishBodyEditorRef,
-    campaignBodyEditorRef,
     publishEmojiSelectionRef,
-    campaignEmojiSelectionRef,
     saveRichEditorSelection,
-    applyCampaignTextFormat,
     applyPublishTextFormat,
     insertPublishEmoji,
-    insertCampaignEmoji,
   } = useAgentRichTextEditors({
     setCampaignTextDraft,
     setPublishTextDraft,
@@ -2147,7 +2146,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   function openMailTextEditor() {
     const preview = extractCampaignMailPreview(selectedPreparedAction);
     if (!preview) return;
-    setCampaignTextDraft({ subject: preview.subject, body: preview.body });
+    setCampaignTextDraft({ subject: preview.subject, body: preview.body, html: preview.html || "" });
     setCampaignEditOpen(false);
     setMailTextEditOpen(true);
   }
@@ -2170,6 +2169,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           editType: "campaign_text",
           subject,
           bodyText: body,
+          bodyHtml: normalizeRichMailHtmlForSend(body, campaignTextDraft.html),
         },
         i18nT("modification_du_mail_impossible_79c8df8a")
       );
@@ -6174,7 +6174,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         <strong>{campaignDisplayPreview.subject}</strong>
                       </div>
                       <div className={styles.campaignMailContent}>
-                        {campaignDisplayPreview.paragraphs.map(
+                        {campaignDisplayPreview.html ? (
+                          <div
+                            className={styles.campaignMailRichContent}
+                            dangerouslySetInnerHTML={{ __html: normalizeRichMailHtmlForSend(campaignDisplayPreview.body, campaignDisplayPreview.html) }}
+                          />
+                        ) : campaignDisplayPreview.paragraphs.map(
                           (paragraph, index) => (
                             <p
                               key={`${
@@ -7429,6 +7434,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => applyPublishTextFormat("bold")}
+                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
                   title={i18nT("gras_bd63d1e9")}
                 >
                   <strong>B</strong>
@@ -7437,6 +7443,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => applyPublishTextFormat("italic")}
+                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
                   title={i18nT("italique_023eb97e")}
                 >
                   <em>I</em>
@@ -7445,10 +7452,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => applyPublishTextFormat("underline")}
+                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
                   title={i18nT("souligne_591b8563")}
                 >
                   <span className={styles.underlineToolbarLabel}>U</span>
                 </button>
+                <VisiblePublicationLinkButton key={`link:${publishTextDraft.channel}`} value={publishTextDraft.body}
+                  editorRef={publishBodyEditorRef} disabled={publishSaveState === "saving" || publishMediaOnly || publishTextDraft.channel === "snapchat" && activeSnapchatMode === "story"}
+                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />
                 {(publishTextDraft.channel !== "snapchat" || activeSnapchatMode !== "story") && <EmojiPickerButton
                   onBeforeOpen={() =>
                     saveRichEditorSelection(
@@ -7461,6 +7472,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               </div>
               <RichSiteContentEditor
                 value={publishTextDraft.body}
+                allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === "site_web"}
                 onChange={(value) =>
                   setPublishTextDraft((current) => ({
                     ...current,
@@ -7472,6 +7484,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 className={styles.richTextEditorSurface}
                 style={AGENT_RICH_TEXT_EDITOR_STYLE}
               />
+              {boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web" && <small role="note" style={{ color: "#b9c9df", fontSize: 12, lineHeight: 1.45 }}>{boosterT("editor_native_format_hint")}</small>}
             </label>
             <div
               className={`${styles.mailTextField} ${styles.publishCtaEditor}`}
@@ -7798,23 +7811,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         open={mailTextEditOpen}
         preview={campaignMailPreview}
         draft={campaignTextDraft}
-        editorRef={campaignBodyEditorRef}
         saveState={campaignSaveState}
         onClose={() => setMailTextEditOpen(false)}
         onSubjectChange={(subject) =>
           setCampaignTextDraft((current) => ({ ...current, subject }))
         }
-        onBodyChange={(body) =>
-          setCampaignTextDraft((current) => ({ ...current, body }))
+        onBodyChange={(body, html) =>
+          setCampaignTextDraft((current) => ({ ...current, body, html }))
         }
-        onFormat={applyCampaignTextFormat}
-        onBeforeEmojiOpen={() =>
-          saveRichEditorSelection(
-            campaignBodyEditorRef.current,
-            campaignEmojiSelectionRef
-          )
-        }
-        onEmojiSelect={insertCampaignEmoji}
         onSave={saveCampaignText}
       />
 

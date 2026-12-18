@@ -1076,5 +1076,19 @@
   "editor_shrink": "缩小",
   "editor_shrink_label": "缩小编辑器",
   "social_history_no_edit": "此帖子已无法编辑。",
-  "social_history_readonly": "仅可查看。此帖子无法编辑或删除。"
+  "social_history_readonly": "仅可查看。此帖子无法编辑或删除。",
+  "editor_link_button": "插入或编辑链接",
+  "editor_link_add": "插入链接",
+  "editor_link_edit": "编辑链接",
+  "editor_link_url": "链接地址",
+  "editor_link_label": "显示文本",
+  "editor_link_invalid": "请输入以 https://、http:// 或 mailto: 开头的有效地址",
+  "editor_link_remove": "移除链接",
+  "editor_link_save": "保存",
+  "editor_link_cancel": "取消",
+  "editor_font_button": "字体和字号",
+  "editor_font_family": "字体",
+  "editor_font_size": "文字大小",
+  "editor_font_default": "默认",
+  "editor_text_limit": "修改被拒绝。消息将超出 {limit} 个字符的限制。"
 }

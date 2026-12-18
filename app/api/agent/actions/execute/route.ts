@@ -6,6 +6,7 @@ import { isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResp
 import { canonicalSiteWebChannel } from "@/lib/siteWebChannel";
 import { normalizeCtaCallPhones } from "@/lib/ctaPhoneNumbers";
 import { NextResponse } from "next/server";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { normalizeBoosterSoundtrackByChannel, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import { POST as publishNowBooster } from "@/app/api/booster/publish-now/route";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
@@ -711,7 +712,10 @@ async function executeCampaignAction(args: {
     payload.campaignBody || payload.bodyText || payload.text,
     6000,
   );
-  const html = cleanText(payload.bodyHtml || payload.html, 9000);
+  const html = normalizeRichMailHtmlForSend(
+    text,
+    typeof payload.bodyHtml === "string" ? payload.bodyHtml : typeof payload.html === "string" ? payload.html : "",
+  );
   const recipients = normalizeCampaignRecipients(
     payload.recipients || action.recipients,
   );

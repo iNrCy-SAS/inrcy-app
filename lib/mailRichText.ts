@@ -7,7 +7,10 @@ const ENTITY_REPLACEMENTS: Record<string, string> = {
   nbsp: " ",
 };
 
-const ALLOWED_TAGS = new Set(["strong", "b", "em", "i", "u", "br", "div", "p", "span", "a"]);
+const ALLOWED_TAGS = new Set(["strong", "b", "em", "i", "u", "br", "div", "p", "span", "font", "a"]);
+export const MAIL_FONT_FAMILIES = ["Arial", "Verdana", "Georgia", "Times New Roman", "Courier New"];
+// Rich text commands use legacy HTML sizes. The editor and outgoing spans use the same pixels.
+export const MAIL_FONT_SIZES = ["14px", "16px", "18px", "22px", "26px"];
 const URL_RE = /https?:\/\/[^\s<>()"']+/gi;
 const TEMPLATE_PLACEHOLDER_RE = /\[[^\]\n]{1,80}\]/g;
 const TEMPLATE_PLACEHOLDER_SPAN_STYLE =
@@ -45,9 +48,10 @@ function linkifyEscapedUrls(escapedText: string): string {
       hrefPart = hrefPart.slice(0, -1);
     }
     if (!hrefPart) return rawMatch;
-    const safeHref = escapeRichMailHtml(decodeEntities(hrefPart));
-    const safeLabel = escapeRichMailHtml(decodeEntities(hrefPart));
-    return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>${escapeRichMailHtml(decodeEntities(trailingPart))}`;
+    const href = safeRichMailHref(decodeEntities(hrefPart));
+    if (!href) return rawMatch;
+    const safeHref = escapeRichMailHtml(href);
+    return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeHref}</a>${escapeRichMailHtml(decodeEntities(trailingPart))}`;
   });
 }
 
@@ -141,11 +145,48 @@ export function richMailHtmlToText(html: string): string {
     .trimEnd();
 }
 
+/** Check the decoded address, retaining its original path, query and fragment. */
+export function safeRichMailHref(value: string): string {
+  const href = value.trim();
+  if (!href || /[\s\p{Cc}\\<>"]/u.test(href)) return "";
+  if (/^mailto:/i.test(href)) {
+    const addresses = href.slice(7).split("?")[0].split(",");
+    return addresses.every(address => /^[^@:/#]+@[^@:/#]+$/.test(address)) ? href : "";
+  }
+  if (!/^https?:\/\/[^/]/i.test(href)) return "";
+  try {
+    return new URL(href).hostname ? href : "";
+  } catch {
+    return "";
+  }
+}
+
 function getSafeHref(attrs: string): string {
   const raw = String(attrs || "").match(/\shref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-  const href = decodeEntities(raw?.[2] || raw?.[3] || raw?.[4] || "").trim();
-  if (/^(https?:\/\/|mailto:)/i.test(href)) return href;
-  return "";
+  return safeRichMailHref(decodeEntities(raw?.[2] || raw?.[3] || raw?.[4] || ""));
+}
+
+// Never pass arbitrary CSS through. Rebuild both declarations from known constants.
+export function richMailFontStyle(family: string, size: string): string {
+  const name = family.trim().replace(/^["']|["']$/g, "").toLowerCase();
+  const face = MAIL_FONT_FAMILIES.find(font => font.toLowerCase() === name);
+  const pixels = MAIL_FONT_SIZES.find(value => value === size.trim().toLowerCase());
+  return [face && "font-family:" + face, pixels && "font-size:" + pixels].filter(Boolean).join(";");
+}
+
+export function fontStyleFromAttributes(tag: string, attrs: string) {
+  if (tag === "font") {
+    const face = attrs.match(/\sface\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+    const legacy = attrs.match(/\ssize\s*=\s*["']?([2-6])(?=["'\s]|$)/i);
+    return richMailFontStyle(face?.[1] || face?.[2] || face?.[3] || "", legacy ? MAIL_FONT_SIZES[Number(legacy[1]) - 2] : "");
+  }
+  const style = attrs.match(/\sstyle\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
+  if (!style) return "";
+  const css = decodeEntities(style[1] || style[2]);
+  return richMailFontStyle(
+    css.match(/(?:^|;)\s*font-family\s*:\s*([^;]+)/i)?.[1] ?? "",
+    css.match(/(?:^|;)\s*font-size\s*:\s*([^;]+)/i)?.[1] ?? "",
+  );
 }
 
 export function sanitizeRichMailHtml(html: string): string {
@@ -160,7 +201,7 @@ export function sanitizeRichMailHtml(html: string): string {
       const tag = String(rawTag || "").toLowerCase();
       if (!ALLOWED_TAGS.has(tag)) return "";
       if (tag === "br") return "<br/>";
-      const normalizedTag = tag === "b" ? "strong" : tag === "i" ? "em" : tag;
+      const normalizedTag = tag === "b" ? "strong" : tag === "i" ? "em" : tag === "font" ? "span" : tag;
       if (closing) return `</${normalizedTag}>`;
       if (normalizedTag === "a") {
         const href = getSafeHref(String(attrs || ""));
@@ -169,6 +210,10 @@ export function sanitizeRichMailHtml(html: string): string {
       }
       if (normalizedTag === "span" && /\bdata-inrcy-placeholder\s*=/.test(String(attrs || ""))) {
         return `<span data-inrcy-placeholder="1" style="${TEMPLATE_PLACEHOLDER_SPAN_STYLE}">`;
+      }
+      if (normalizedTag === "span") {
+        const style = fontStyleFromAttributes(tag, attrs);
+        if (style) return `<span style="${style}">`;
       }
       return `<${normalizedTag}>`;
     })

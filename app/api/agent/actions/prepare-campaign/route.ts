@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTemplates, type TemplateAction } from "@/lib/messageTemplates";
-import { textToRichMailHtml } from "@/lib/mailRichText";
+import { normalizeRichMailHtmlForSend, textToRichMailHtml } from "@/lib/mailRichText";
 import { normalizeMailSubject } from "@/lib/mailEncoding";
 import { stripTemplateSignatureBlock } from "@/lib/mailTemplateCleanup";
 import { resolveInrAgentActionRequest } from "@/lib/inrAgentRequest";
@@ -569,7 +569,10 @@ function buildDraftPayloadFromAction(args: {
     payload.campaignBody || payload.bodyText || payload.text || action.previewText,
     6000,
   );
-  const bodyHtml = cleanText(payload.bodyHtml || payload.html, 10000) || textToRichMailHtml(bodyText);
+  const bodyHtml = normalizeRichMailHtmlForSend(
+    bodyText,
+    typeof payload.bodyHtml === "string" ? payload.bodyHtml : typeof payload.html === "string" ? payload.html : "",
+  );
   const folder =
     cleanText(payload.folder, 80) ||
     (automationKey === "loyalty" ? "fidelisations" : "propulsions");

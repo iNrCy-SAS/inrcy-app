@@ -21,6 +21,7 @@ import { getChannelSettingsHeaderStyle } from "@/app/dashboard/channel-settings"
 import MediaGeneratorModal from "@/app/dashboard/_components/MediaGeneratorModal";
 import DashboardToolHeading from "@/app/dashboard/_components/DashboardToolHeading";
 import MediaSubjectVoiceButton from "@/app/dashboard/_components/MediaSubjectVoiceButton";
+import AdDestinationLinkControl from "@/app/dashboard/_components/AdDestinationLinkControl";
 import LocalMediaUploadChoice from "@/app/dashboard/_components/LocalMediaUploadChoice";
 import MediaLibraryPickerModal, {
   type MediaLibraryPickerItem,
@@ -4253,6 +4254,10 @@ export default function AdsClient({ initialChannel, initialEditCampaignId, initi
         <StudioStepHeader number={creativeStep + 1} label={channelId === "pinterest" ? i18nT("epingle_sponsorisee_b9ffbb19") : i18nT("creations_fcb4954e")} title={channelId === "pinterest" ? i18nT("le_titre_et_la_description_de_eaa8c606") : i18nT("des_messages_qui_donnent_envie_d_68a06d36")} mobileTitle={channelId === "pinterest" ? i18nT("votre_epingle_ab9a10fd") : i18nT("vos_messages_d5765374")} channel={channelMeta.label} />
         <p className={`${styles.intro} ${styles.studioOptionalIntro}`}>{channelId === "pinterest" ? creationPath === "inrcy" ? i18nT("le_titre_la_description_et_l_34c67f43") : i18nT("preparez_le_titre_et_la_description_27cbcf86") : i18nT("vous_pouvez_ecrire_vous_meme_partir_d43d34d6")}</p>
         <div className={styles.studioGrid}>
+          {destinationFieldVisible && <div className={`${styles.field} ${styles.studioWide}`}>
+            <AdDestinationLinkControl key={channelId} value={draft.destinationUrl} disabled={busy !== null}
+              onChange={destinationUrl => updateDraft({ destinationUrl })} />
+          </div>}
           {nativeSettings?.channel === "x" && <>
             <label className={styles.field}>{i18nT("format_du_post_x_ads_89c56005")}<select value={nativeSettings.format} onChange={(event) => updateNativeSettings({ ...nativeSettings, format: event.target.value as XWizardSettings["format"] })}>{(nativeSettings.objective === "video_views" ? ["video"] : ["text", "image", "video"]).map((value) => <option key={value} value={value}>{nativeBriefTerm(value, i18nT)}</option>)}</select><small>{nativeSettings.format === "text" ? i18nT("le_post_texte_est_le_seul_2431cad4") : i18nT("le_fichier_sera_prepare_dans_l_995d407f")}</small></label>
           </>}

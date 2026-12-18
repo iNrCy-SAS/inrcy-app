@@ -1076,5 +1076,19 @@
   "editor_shrink": "ย่อ",
   "editor_shrink_label": "ย่อเครื่องมือแก้ไข",
   "social_history_no_edit": "ไม่สามารถแก้ไขโพสต์นี้ได้อีกต่อไป",
-  "social_history_readonly": "อ่านอย่างเดียว ไม่สามารถแก้ไขหรือลบโพสต์นี้ได้"
+  "social_history_readonly": "อ่านอย่างเดียว ไม่สามารถแก้ไขหรือลบโพสต์นี้ได้",
+  "editor_link_button": "แทรกหรือแก้ไขลิงก์",
+  "editor_link_add": "แทรกลิงก์",
+  "editor_link_edit": "แก้ไขลิงก์",
+  "editor_link_url": "ที่อยู่ลิงก์",
+  "editor_link_label": "ข้อความที่แสดง",
+  "editor_link_invalid": "ป้อนที่อยู่ที่ถูกต้องซึ่งขึ้นต้นด้วย https://, http:// หรือ mailto:",
+  "editor_link_remove": "นำลิงก์ออก",
+  "editor_link_save": "บันทึก",
+  "editor_link_cancel": "ยกเลิก",
+  "editor_font_button": "แบบอักษรและขนาด",
+  "editor_font_family": "แบบอักษร",
+  "editor_font_size": "ขนาดข้อความ",
+  "editor_font_default": "ค่าเริ่มต้น",
+  "editor_text_limit": "ไม่ยอมรับการแก้ไข ข้อความจะเกินขีดจำกัด {limit} อักขระ"
 }

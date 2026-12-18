@@ -3208,5 +3208,12 @@
   "dailymotion_audience_required": "Videonun çocuklar için hazırlanıp hazırlanmadığını belirtin.",
   "dailymotion_title_required": "Dailymotion için bir başlık ekleyin.",
   "dailymotion_for_kids": "Evet, çocuklar için",
-  "dailymotion_not_for_kids": "Hayır"
+  "dailymotion_not_for_kids": "Hayır",
+  "editor_link_insert": "Bağlantı ekle",
+  "editor_link_plain_hint": "Bağlantı adresi gönderide görüntülenir. Tıklanabilir olması sosyal ağa bağlıdır.",
+  "editor_link_invalid": "Geçerli bir HTTP veya HTTPS adresi girin.",
+  "editor_native_format_hint": "Yazı tipi ve metin boyutu, gönderinin yayınlandığı sosyal ağ tarafından belirlenir.",
+  "editor_ads_destination_link": "Hedef bağlantı",
+  "editor_ads_destination_hint": "Bu bağlantı reklamın hedefidir. Yazı tipi ve metin boyutu reklam platformu tarafından belirlenir.",
+  "editor_ads_destination_invalid": "Geçerli bir HTTPS adresi girin."
 }

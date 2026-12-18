@@ -1,7 +1,5 @@
 import { useTranslations } from "next-intl";
-import type { RefObject } from "react";
-import EmojiPickerButton from "../../_components/EmojiPickerButton";
-import RichSiteContentEditor from "../../booster/publier/components/RichSiteContentEditor";
+import RichMailEditor from "../../_components/RichMailEditor";
 import styles from "../agent.module.css";
 import { AGENT_RICH_TEXT_EDITOR_STYLE } from "../_lib/agent.config";
 import {
@@ -15,7 +13,7 @@ import type {
   CrmContactForAgent,
 } from "../_lib/agent.types";
 
-type CampaignTextDraft = { subject: string; body: string };
+type CampaignTextDraft = { subject: string; body: string; html: string };
 
 type AgentTranslator = (key: any) => string;
 
@@ -65,14 +63,10 @@ type CampaignMailTextModalProps = {
   open: boolean;
   preview: CampaignMailPreview | null;
   draft: CampaignTextDraft;
-  editorRef: RefObject<HTMLDivElement | null>;
   saveState: "idle" | "saving";
   onClose: () => void;
   onSubjectChange: (value: string) => void;
-  onBodyChange: (value: string) => void;
-  onFormat: (kind: "bold" | "italic" | "underline") => void;
-  onBeforeEmojiOpen: () => void;
-  onEmojiSelect: (emoji: string) => void;
+  onBodyChange: (value: string, html: string) => void;
   onSave: () => void;
 };
 
@@ -80,14 +74,10 @@ export function CampaignMailTextModal({
   open,
   preview,
   draft,
-  editorRef,
   saveState,
   onClose,
   onSubjectChange,
   onBodyChange,
-  onFormat,
-  onBeforeEmojiOpen,
-  onEmojiSelect,
   onSave,
 }: CampaignMailTextModalProps) {
   const i18nT = useTranslations("agent");
@@ -108,29 +98,20 @@ export function CampaignMailTextModal({
           <span>{i18nT("objet_3de621c5")}</span>
           <input value={draft.subject} onChange={(event) => onSubjectChange(event.target.value)} maxLength={220} />
         </label>
-        <label className={styles.mailTextField}>
+        <div className={styles.mailTextField}>
           <span>{i18nT("corps_du_mail_aa87a409")}</span>
-          <div className={styles.richTextToolbar} aria-label={i18nT("mise_en_forme_du_corps_du_26c0498d")}>
-            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onFormat("bold")} title={i18nT("gras_bd63d1e9")}>
-              <strong>B</strong>
-            </button>
-            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onFormat("italic")} title={i18nT("italique_023eb97e")}>
-              <em>I</em>
-            </button>
-            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onFormat("underline")} title={i18nT("souligne_591b8563")}>
-              <span className={styles.underlineToolbarLabel}>U</span>
-            </button>
-            <EmojiPickerButton onBeforeOpen={onBeforeEmojiOpen} onSelect={onEmojiSelect} />
-          </div>
-          <RichSiteContentEditor
-            value={draft.body}
-            onChange={(value) => onBodyChange(value.slice(0, 6000))}
+          <RichMailEditor
+            text={draft.body}
+            html={draft.html}
+            maxLength={6000}
+            onChange={({ text, html }) => onBodyChange(text, html)}
             minHeight={250}
-            editorRef={editorRef}
             className={styles.richTextEditorSurface}
-            style={AGENT_RICH_TEXT_EDITOR_STYLE}
+            editorStyle={AGENT_RICH_TEXT_EDITOR_STYLE}
+            hideToolbarLabel
+            allowFullscreen
           />
-        </label>
+        </div>
         <div className={styles.modalActions}>
           <button type="button" onClick={onClose}>{i18nT("annuler_49ba3292")}</button>
           <button type="button" onClick={onSave} disabled={saveState === "saving"}>

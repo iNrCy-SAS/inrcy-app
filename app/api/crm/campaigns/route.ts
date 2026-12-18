@@ -13,8 +13,7 @@ import { getConnectionDisplayStatus, mailConnectionKind } from "@/lib/connection
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { inferInrSendFileRole, saveInrSendHistoryFiles } from "@/lib/inrsend/historyFiles";
 import { parseMailAttachmentRefs } from "@/lib/mailAttachmentRefs";
-import { stripTemplateSignatureBlock } from "@/lib/mailTemplateCleanup";
-import { sanitizeRichMailHtml } from "@/lib/mailRichText";
+import { prepareRichMailBody } from "@/lib/mailBody";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { findSimilarUpcomingScheduledCampaign } from "@/lib/scheduledCampaignDedupe";
 import {
@@ -131,14 +130,6 @@ function isMissingStep4CampaignColumnError(error: { code?: string; message?: str
     || message.includes("report_summary")
     || message.includes("completion_email_status")
   );
-}
-
-const HARD_MAX_CAMPAIGN_RECIPIENTS = 300;
-
-function getMaxCampaignRecipients() {
-  const raw = Number(process.env.CRM_CAMPAIGN_MAX_RECIPIENTS || String(HARD_MAX_CAMPAIGN_RECIPIENTS));
-  if (!Number.isFinite(raw) || raw <= 0) return HARD_MAX_CAMPAIGN_RECIPIENTS;
-  return Math.max(1, Math.min(HARD_MAX_CAMPAIGN_RECIPIENTS, Math.floor(raw)));
 }
 
 function chunkArray<T>(items: T[], size: number) {
@@ -286,8 +277,7 @@ async function createCampaignHandler(req: Request) {
   const accountId = String(body.accountId || "").trim();
   const type = String(body.type || "mail").trim() || "mail";
   const subject = normalizeMailSubject(String(body.subject || "").trim() || "(sans objet)");
-  const text = stripTemplateSignatureBlock(String(body.text || ""));
-  const html = sanitizeRichMailHtml(String(body.html || ""));
+  const { text, html } = prepareRichMailBody(String(body.text || ""), String(body.html || ""));
   const sourceDocSaveId = String(body.sourceDocSaveId || "").trim();
   const sourceDocType = String(body.sourceDocType || "").trim();
   const sourceDocNumber = String(body.sourceDocNumber || "").trim();
@@ -304,14 +294,6 @@ async function createCampaignHandler(req: Request) {
   }
   if (normalizedRecipients.length === 0) {
     return NextResponse.json({ error: "Aucun destinataire valide." }, { status: 400 });
-  }
-
-  const maxRecipients = getMaxCampaignRecipients();
-  if (normalizedRecipients.length > maxRecipients) {
-    return NextResponse.json(
-      { error: `Campagne trop volumineuse. Maximum autorisé : ${maxRecipients} destinataires.` },
-      { status: 413 },
-    );
   }
 
   const defaultFolder: CampaignFolder = type === "facture" ? "factures" : type === "devis" ? "devis" : "mails";
