@@ -138,15 +138,16 @@ test("Threads keeps originals and offers draft editing, remote deletion and retr
   assert.equal(getBoosterImageDecision({ channel: "threads", meta: { width: 3000, height: 600 } }).mode, "original");
 });
 
-test("the approved 14 fixed channel weights total 100, with Mails and iNr tools in the lowest tier", () => {
-  const approved: Readonly<Record<string, number>> = { gmb: 12, site_web: 12, facebook: 10, instagram: 10, linkedin: 10, tiktok: 6, youtube_shorts: 6, pinterest: 6, x: 6, threads: 6, mails: 4, inr_search: 4, inr_directory: 4, inrbadge: 4 };
+test("the 15 channel weights total 100, with Bluesky included on every plan", () => {
+  const approved: Readonly<Record<string, number>> = { gmb: 11, site_web: 11, facebook: 10, instagram: 10, linkedin: 10, tiktok: 6, youtube_shorts: 6, pinterest: 6, x: 6, threads: 6, mails: 4, inr_search: 4, inr_directory: 4, inrbadge: 4, bluesky: 2 };
   const admin = getDashboardChannelPowerSetup(true);
   const user = getDashboardChannelPowerSetup(false);
   assert.deepEqual(Object.fromEntries(admin.map(({ key, weight }) => [key, weight])), approved);
   assert.equal(admin.reduce((sum, channel) => sum + channel.weight, 0), 100);
   assert.deepEqual(admin.map((channel) => channel.key), Object.keys(approved), "the help grid follows the approved tier order");
   for (const channel of user) assert.equal(channel.weight, approved[channel.key], "hiding Threads must preserve " + channel.key);
-  assert.equal(admin.filter((channel) => channel.weight > 4).reduce((sum, channel) => sum + channel.weight, 0), 84);
+  assert.equal(admin.filter((channel) => channel.weight > 4).reduce((sum, channel) => sum + channel.weight, 0), 82);
+  assert.deepEqual(admin.filter(channel => channel.weight < 4).map(channel => channel.key), ["bluesky"]);
   assert.equal(admin.filter((channel) => channel.weight === 4).reduce((sum, channel) => sum + channel.weight, 0), 16);
 });
 
@@ -158,15 +159,16 @@ test("fixed scoring reaches ADMIN 100 and USER 94 without compensating for unava
   assert.equal(computeDashboardChannelPower(user.map((channel) => ({ weight: channel.weight, completed: true }))), 94);
   assert.equal(computeDashboardChannelPower(admin.map((channel) => ({ weight: channel.weight, completed: true }))), 100);
   assert.equal(score(true, user.map((channel) => channel.key)), 94);
-  assert.equal(score(false, ["site_web", "gmb"]), 24);
-  assert.equal(score(true, ["site_web", "gmb"]), 24);
-  assert.equal(score(true, ["site_web", "gmb", "threads"]), 30);
-  assert.equal(score(false, ["site_web", "gmb", "threads"]), 24, "an inaccessible cached Threads connection adds no points");
+  assert.equal(score(false, ["site_web", "gmb"]), 22);
+  assert.equal(score(true, ["site_web", "gmb"]), 22);
+  assert.equal(score(true, ["site_web", "gmb", "threads"]), 28);
+  assert.equal(score(false, ["site_web", "gmb", "threads"]), 22, "an inaccessible cached Threads connection adds no points");
   assert.equal(score(true, ["tiktok", "youtube_shorts", "pinterest", "x", "threads"]), 30);
   assert.equal(score(false, user.filter((channel) => channel.key !== "mails").map((channel) => channel.key)), 90);
   assert.equal(score(true, admin.filter((channel) => channel.key !== "mails").map((channel) => channel.key)), 96);
   assert.equal(score(true, admin.filter((channel) => !["instagram", "inr_directory"].includes(channel.key)).map((channel) => channel.key)), 86);
   for (const key of ["mails", "inr_search", "inr_directory", "inrbadge"]) assert.equal(score(true, [key]), 4);
+  assert.equal(score(false, ["bluesky"]), 2);
   assert.equal(score(false, []), 0);
   assert.equal(computeDashboardChannelPower([{ weight: 80, completed: true }, { weight: 40, completed: true }, { weight: 99, completed: false }]), 100);
 });
@@ -200,9 +202,10 @@ test("the shared bubble hub counts only the channels available to USER and ADMIN
     const modal = renderNodes(renderChannelConnections(pilot)).find(node => node.type === "./DashboardChannelsModal");
     assert.ok(modal);
     const summary = modal.props.summary as { connected: number; total: number };
-    assert.deepEqual(summary, { connected: pilot ? 14 : 13, total: pilot ? 14 : 13 });
+    assert.deepEqual(summary, { connected: pilot ? 15 : 14, total: pilot ? 15 : 14 });
     const items = modal.props.items as Array<{ key: string }>;
     assert.equal(items.some(item => item.key === "threads"), pilot);
+    assert.equal(items.some(item => item.key === "bluesky"), true);
     assert.equal(items.filter(item => item.key === "inr_directory").length, 1, "Annuaire is a separate channel in both account contexts");
     assert.equal(new Set(items.map(item => item.key)).size, items.length);
   }

@@ -8,6 +8,7 @@ import { buildScheduledPublicationRequest } from "../../lib/inrAgentScheduledPub
 import { getMetaTargetSettings, normalizeMetaPublicationSelection } from "../../lib/metaPublicationTargets.ts";
 import { parseThreadsPublicationSettings } from "../../lib/threadsPublicationPreferences.ts";
 import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
+import { requiresPremiumSocialAccess } from "../../lib/premiumSocialTypes.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 type Row = Record<string, unknown>;
@@ -121,7 +122,7 @@ test("Instagram text validation preserves source and active-account checks befor
 
 test("the actual Instagram PATCH returns a normal validation error before lock acquisition, media preparation or Sentry", async () => {
   const h = nativeHarness(); let acquisitions = 0, captures = 0;
-  const deps: Row = { NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased,
+  const deps: Row = { NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased, requiresPremiumSocialAccess,
     PublicationCtaContextUnavailableError: nativeContextErrorClass(),
     requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
     readInrSendPublicationEditState: async () => h.state, validateInstagramPublicationEdit: h.validate,
@@ -225,6 +226,7 @@ function scheduledMixedPreflightHarness(options: {
     internalAsyncWorkerDispatch: false,
     supabaseAdmin: {},
     normalizeBoosterPublicationChannels,
+    requiresPremiumSocialAccess,
     parseThreadsPublicationSettings,
     normalizeMetaPublicationSelection,
     getMetaTargetSettings,
@@ -474,7 +476,7 @@ test("native Instagram and Pinterest reject unknown profile defaults before any 
   for (const channel of ["instagram", "pinterest"]) for (const failedTable of ["profiles", "pro_tools_configs"]) {
     let acquisitions = 0, captures = 0;
     const h = nativeHarness();
-    const deps: Row = { NextResponse: Response, PublicationCtaContextUnavailableError: ContextError, guardPublishedPublicationEdit, isChannelReleased, ...preferences,
+    const deps: Row = { NextResponse: Response, PublicationCtaContextUnavailableError: ContextError, guardPublishedPublicationEdit, isChannelReleased, requiresPremiumSocialAccess, ...preferences,
       requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
       readInrSendPublicationEditState: async () => h.state,
       validateInstagramPublicationEdit: h.validate, validatePinterestPublicationEdit: h.validate,
