@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { TOOLBAR_CONTRACT, contractTestBatches, selectContractTestShard, selectContractTests } from "../../scripts/contract-test-batches.mjs";
+import { TOOLBAR_CONTRACTS, contractTestBatches, selectContractTestShard, selectContractTests } from "../../scripts/contract-test-batches.mjs";
 
 const files = Array.from({ length: 650 }, (_, index) => `tests/representative-contract-suite/contract-regression-${index}.test.mts`);
 
@@ -30,12 +30,14 @@ test("the four original CI shards and the dedicated WebKit runner cover each rea
     .map(file => "tests/" + file.replaceAll("\\", "/"))
     .sort();
   const toolbar = selectContractTests(contracts, { group: "toolbar" });
-  assert.deepEqual(toolbar, [TOOLBAR_CONTRACT]);
+  assert.equal(toolbar.length, 4);
+  assert.deepEqual(toolbar, TOOLBAR_CONTRACTS);
+  assert.deepEqual(selectContractTests(contracts), contracts);
   const regular = indices.flatMap(index => {
     const shard = `${index}/${indices.length}`;
     const original = selectContractTestShard(contracts, shard);
     const selected = selectContractTests(contracts, { group: "sharded", shard });
-    assert.deepEqual(selected, original.filter(file => file !== TOOLBAR_CONTRACT));
+    assert.deepEqual(selected, original.filter(file => !TOOLBAR_CONTRACTS.includes(file)));
     return selected;
   });
   const assigned = [...regular, ...toolbar];
@@ -44,7 +46,7 @@ test("the four original CI shards and the dedicated WebKit runner cover each rea
 });
 
 test("the default run and a single shard both keep every contract in order", () => {
-  const complete = [...files, TOOLBAR_CONTRACT].sort();
+  const complete = [...files, ...TOOLBAR_CONTRACTS].sort();
   assert.deepEqual(selectContractTests(complete), complete);
   assert.deepEqual(selectContractTests(complete, { group: "all" }), complete);
   assert.deepEqual(selectContractTests(complete, { shard: "2/4" }), selectContractTestShard(complete, "2/4"));
@@ -53,7 +55,7 @@ test("the default run and a single shard both keep every contract in order", () 
 });
 
 test("invalid or empty contract groups cannot silently skip files or run an unintended suite", () => {
-  const complete = [...files, TOOLBAR_CONTRACT];
+  const complete = [...files, ...TOOLBAR_CONTRACTS];
   for (const group of ["", " ", "unknown", "toolbar ", "shard", "ALL"]) {
     assert.throws(() => selectContractTests(complete, { group }), /CONTRACT_TEST_GROUP/);
   }
@@ -62,10 +64,19 @@ test("invalid or empty contract groups cannot silently skip files or run an unin
     assert.throws(() => selectContractTests(complete, { group: "toolbar", shard }), /CONTRACT_TEST_SHARD/);
   }
   assert.throws(() => selectContractTests([], { group: "all" }), /No contracts/);
-  assert.throws(() => selectContractTests(files, { group: "toolbar" }), /exactly one toolbar/);
-  assert.throws(() => selectContractTests(files, { group: "sharded", shard: "1/4" }), /exactly one toolbar/);
-  assert.throws(() => selectContractTests([...complete, TOOLBAR_CONTRACT], { group: "toolbar" }), /exactly one toolbar/);
-  assert.throws(() => selectContractTests([TOOLBAR_CONTRACT], { group: "sharded", shard: "1/1" }), /No contracts/);
+  assert.throws(() => selectContractTests(TOOLBAR_CONTRACTS, { group: "sharded", shard: "1/1" }), /No contracts/);
+});
+
+test("each dedicated editor contract must be present exactly once in the inventory", () => {
+  for (const file of TOOLBAR_CONTRACTS) {
+    const others = TOOLBAR_CONTRACTS.filter(candidate => candidate !== file);
+    for (const options of [{ group: "toolbar" }, { group: "sharded", shard: "1/4" }]) {
+      assert.throws(() => selectContractTests([...files, ...others], options), /exactly one toolbar/);
+      assert.throws(() => selectContractTests([...files, ...TOOLBAR_CONTRACTS, file], options), /exactly one toolbar/);
+      // Replacing a missing contract with a duplicate must fail even when the total matches.
+      assert.throws(() => selectContractTests([...files, ...others, others[0]], options), /exactly one toolbar/);
+    }
+  }
 });
 
 test("one-based contract shards cover each file exactly once before Windows batching", () => {

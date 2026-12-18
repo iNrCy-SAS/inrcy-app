@@ -1,4 +1,11 @@
-export const TOOLBAR_CONTRACT = "tests/dashboard/booster-content-links-browser.test.mts";
+// Keep the full set of shared editor browser tests on the same sequential runner.
+export const TOOLBAR_CONTRACTS = Object.freeze([
+  "tests/dashboard/booster-content-links-browser.test.mts",
+  "tests/dashboard/campaign-template-editor-browser.test.mts",
+  "tests/dashboard/mailbox-publication-editor-browser.test.mts",
+  "tests/dashboard/rich-mail-links-browser.test.mts",
+]);
+const toolbarPaths = new Set(TOOLBAR_CONTRACTS);
 
 // Split the same sorted file list on each runner before any platform-specific batching.
 export function selectContractTestShard(files, shard) {
@@ -24,14 +31,21 @@ export function selectContractTests(files, { group = "all", shard } = {}) {
     throw new Error("The sharded group requires CONTRACT_TEST_SHARD.");
   }
   if (group !== "all") {
-    const toolbar = files.filter(file => file === TOOLBAR_CONTRACT);
-    if (toolbar.length !== 1) throw new Error(`Expected exactly one toolbar contract: ${TOOLBAR_CONTRACT}.`);
-    if (group === "toolbar") return toolbar;
+    if (!toolbarPaths.size || toolbarPaths.size !== TOOLBAR_CONTRACTS.length) {
+      throw new Error("The toolbar contract list must contain distinct paths.");
+    }
+    for (const file of toolbarPaths) {
+      const position = files.indexOf(file);
+      if (position === -1 || position !== files.lastIndexOf(file)) {
+        throw new Error(`Expected exactly one toolbar contract for ${file}.`);
+      }
+    }
+    if (group === "toolbar") return files.filter(file => toolbarPaths.has(file));
   }
 
   // Assign positions first so every other file stays on its original runner.
   const assigned = selectContractTestShard(files, shard);
-  const selected = group === "sharded" ? assigned.filter(file => file !== TOOLBAR_CONTRACT) : assigned;
+  const selected = group === "sharded" ? assigned.filter(file => !toolbarPaths.has(file)) : assigned;
   if (!selected.length) throw new Error(`No contracts selected for CONTRACT_TEST_GROUP=${group}.`);
   return selected;
 }
