@@ -34,6 +34,6 @@ test("unsafe environment values are bounded", () => {
 });
 
 test("an explicitly lower daily mailbox quota remains effective", () => {
-  const config = getMailCampaignDeliveryConfig({ INRSEND_CAMPAIGN_DAILY_LIMIT: "275" } as NodeJS.ProcessEnv);
+  const config = getMailCampaignDeliveryConfig({ NODE_ENV: "test", INRSEND_CAMPAIGN_DAILY_LIMIT: "275" });
   assert.equal(config.dailyLimit, 275);
 });

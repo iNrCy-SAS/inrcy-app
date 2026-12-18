@@ -1089,5 +1089,6 @@
   "editor_font_button": "Police et taille",
   "editor_font_family": "Police de caractères",
   "editor_font_size": "Taille du texte",
-  "editor_font_default": "Par défaut"
+  "editor_font_default": "Par défaut",
+  "editor_text_limit": "Modification refusée. Le message dépasserait la limite de {limit} caractères."
 }

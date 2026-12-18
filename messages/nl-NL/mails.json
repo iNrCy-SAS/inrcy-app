@@ -1089,5 +1089,6 @@
   "editor_font_button": "Lettertype en grootte",
   "editor_font_family": "Lettertype",
   "editor_font_size": "Tekstgrootte",
-  "editor_font_default": "Standaard"
+  "editor_font_default": "Standaard",
+  "editor_text_limit": "Wijziging geweigerd. Het bericht zou de limiet van {limit} tekens overschrijden."
 }

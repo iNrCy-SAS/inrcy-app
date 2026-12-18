@@ -1089,5 +1089,6 @@
   "editor_font_button": "Yazı tipi ve boyutu",
   "editor_font_family": "Yazı tipi",
   "editor_font_size": "Metin boyutu",
-  "editor_font_default": "Varsayılan"
+  "editor_font_default": "Varsayılan",
+  "editor_text_limit": "Değişiklik reddedildi. Mesaj {limit} karakter sınırını aşacaktı."
 }

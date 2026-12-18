@@ -12,12 +12,12 @@ function load(name: string): Record<string, unknown> {
   const file = name.replace(/^\.\//, "").replace(/\.ts$/, "");
   const cached = modules.get(file);
   if (cached) return cached;
-  const module = { exports: {} };
-  modules.set(file, module.exports);
+  const loaded = { exports: {} };
+  modules.set(file, loaded.exports);
   const source = readFileSync(new URL(`../../lib/${file}.ts`, import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  new Function("require", "module", "exports", code)(load, module, module.exports);
-  return module.exports;
+  new Function("require", "module", "exports", code)(load, loaded, loaded.exports);
+  return loaded.exports;
 }
 const { prepareRichMailBody, stripRichMailTemplateSignature } = load("./mailBody") as {
   prepareRichMailBody: (text: string, html: string) => { text: string; html: string };
@@ -52,6 +52,38 @@ test("campaign signature removal keeps named links, their query strings and chos
   assert.match(result.html, /font-family:Georgia/);
   assert.match(result.html, /font-size:18px/);
   assert.doesNotMatch(result.html, /Cordialement|L’équipe/);
+});
+
+test("final call-to-action links survive cleanup with or without a following signature", () => {
+  const url = "https://app.inrcy.com/dashboard";
+  for (const label of [
+    "Prendre rendez-vous", "Contactez-nous", "Connectez-vous à iNrCy", "Inscrivez-vous",
+    "24 h pour réserver", "📍 Retrouvez-nous au salon", "📞 Appelez-nous pour réserver", "✉️ Écrivez-nous",
+    "Découvrez nos offres sur {{site_url}}", "Réservez votre créneau, {{prenom}}", "📞 Réserver : {{telephone}}",
+  ]) {
+    const body = "Nos actualités\n" + label;
+    const markup = '<div>Nos actualités</div><div><a href="' + url + '">' + label + "</a></div>";
+    for (const signature of ["", "\nCordialement,\nL’équipe iNrCy"]) {
+      const result = prepareRichMailBody(body + signature, markup + signature.replaceAll("\n", "<br>"));
+      assert.equal(result.text, body);
+      assert.equal(richMailHtmlToText(result.html), body);
+      assert.deepEqual(hrefs(result.html), [url]);
+    }
+  }
+});
+
+test("actual contact details and template identities are still removed in both formats", () => {
+  for (const signature of [
+    "Jean-Luc Martin - Maison Lumière", "Camille Dupont — Maison Lumière", "{{nom_entreprise}} — {{telephone}}",
+    "Tél : 06 01 02 03 04", "Email : contact@example.test", "06.01.02.03.04", "📞 +33 (0)6 01 02 03 04",
+    "✉️ contact@example.test", "📍 12 rue des Lilas, 75000 Paris",
+    "{{ prenom }} {{nom}} — {{nom_entreprise}}", "{{adresse}}, {{code_postal}} {{ville}}",
+    "📞 {{telephone}}", "Tél : {{telephone}}", "Site : {{site_url}}", "L’équipe {{nom_entreprise}}",
+  ]) {
+    const result = prepareRichMailBody("Bonjour\n" + signature, "<div>Bonjour</div><div>" + signature + "</div>");
+    assert.equal(result.text, "Bonjour", signature);
+    assert.equal(richMailHtmlToText(result.html), "Bonjour", signature);
+  }
 });
 
 test("HTML trimming uses decoded text offsets for emoji, entities and nested paragraphs", () => {

@@ -1,6 +1,8 @@
 const SIGNOFF_LINE_RE = /^(?:cordialement|bien à vous|bien cordialement|à bientôt|a bient[oô]t|au plaisir|merci(?: d[’']avance)?|merci d’avance|bonne journée|bonne journee|bon week-end|bonne soirée|bonne soiree)[\s,;:!.-]*$/i;
-const CONTACT_LINE_RE = /^(?:t[ée]l(?:[ée]phone)?\s*:|tel\s*:|email\s*:|e-mail\s*:|site\s*:|adresse\s*:|portable\s*:|mobile\s*:|\+?\d|📞|✉️|📍)/i;
-const PLACEHOLDER_CONTACT_RE = /\{\{\s*(?:prenom|nom|nom_complet|nom_entreprise|telephone|email|adresse|code_postal|ville|site_url|facebook_url|gmb_url)\s*\}\}/i;
+const CONTACT_LINE_RE = /^(?:t[ée]l(?:[ée]phone)?|e-?mail|site|adresse|portable|mobile)\s*:\s*\S/i;
+const PHONE_LINE_RE = /^\+?\d[\d\s().-]*\d$/;
+const ADDRESS_LINE_RE = /^(?:\d{5}\s+\p{L}|(?:\d+\s+(?:(?:bis|ter)\s+)?)?(?:rue|quai|avenue|boulevard|place|allée|chemin|impasse|route|cours|square|passage|lotissement|av\.?|bd\.?)\s+\S)/iu;
+const PLACEHOLDER_CONTACT_RE = /^(?:\{\{\s*(?:prenom|nom|nom_complet|nom_entreprise|telephone|email|adresse|code_postal|ville|site_url|facebook_url|gmb_url)\s*\}\}[\s,|•—–-]*)+$/i;
 
 function normalizeLines(input: string): string[] {
   return String(input || "")
@@ -12,15 +14,16 @@ function normalizeLines(input: string): string[] {
 function isCompanyIdentityLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return false;
-  if (CONTACT_LINE_RE.test(trimmed)) return true;
-  if (PLACEHOLDER_CONTACT_RE.test(trimmed)) return true;
+  // An emoji, a number or a hyphen alone can also start a final call to action.
+  const contact = trimmed.replace(/^(?:📞|✉|📍)\uFE0F?\s*/u, "");
+  if (CONTACT_LINE_RE.test(contact)) return true;
+  if (PHONE_LINE_RE.test(contact) && /^\d{7,15}$/.test(contact.replace(/\D/g, ""))) return true;
+  if (trimmed.startsWith("✉") && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return true;
+  if (trimmed.startsWith("📍") && ADDRESS_LINE_RE.test(contact)) return true;
+  if (PLACEHOLDER_CONTACT_RE.test(contact)) return true;
   if (/^l[’']?équipe\b/i.test(trimmed)) return true;
   if (/^l[’']?equipe\b/i.test(trimmed)) return true;
-  if (/^l[’']?équipe\s+\{\{\s*nom_entreprise\s*\}\}$/i.test(trimmed)) return true;
-  if (/^\{\{\s*prenom\s*\}\}(?:\s+[—–-]\s+|\s+)\{\{\s*nom_entreprise\s*\}\}$/i.test(trimmed)) return true;
-  if (/^\{\{\s*prenom\s*\}\}(?:\s+\{\{\s*nom\s*\}\})?(?:\s+[—–-]\s+\{\{\s*nom_entreprise\s*\}\})?$/i.test(trimmed)) return true;
-  if (/^\{\{\s*nom_entreprise\s*\}\}(?:\s+[—–-]\s+\{\{\s*telephone\s*\}\})?$/i.test(trimmed)) return true;
-  if (/^[\p{L}][\p{L}\p{M}'’ .-]{1,40}(?:\s+[—–-]\s+[\p{L}\p{M}0-9 '&.-]{2,80})?$/u.test(trimmed) && /[—–-]/.test(trimmed)) return true;
+  if (/^[\p{L}][\p{L}\p{M}'’ .-]{1,40}\s+[—–-]\s+[\p{L}\p{M}0-9 '&.-]{2,80}$/u.test(trimmed)) return true;
   return false;
 }
 

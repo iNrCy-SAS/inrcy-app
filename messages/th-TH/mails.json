@@ -1089,5 +1089,6 @@
   "editor_font_button": "แบบอักษรและขนาด",
   "editor_font_family": "แบบอักษร",
   "editor_font_size": "ขนาดข้อความ",
-  "editor_font_default": "ค่าเริ่มต้น"
+  "editor_font_default": "ค่าเริ่มต้น",
+  "editor_text_limit": "ไม่ยอมรับการแก้ไข ข้อความจะเกินขีดจำกัด {limit} อักขระ"
 }

@@ -1089,5 +1089,6 @@
   "editor_font_button": "Schrift und Größe",
   "editor_font_family": "Schriftart",
   "editor_font_size": "Textgröße",
-  "editor_font_default": "Standard"
+  "editor_font_default": "Standard",
+  "editor_text_limit": "Änderung abgelehnt. Die Nachricht würde die Grenze von {limit} Zeichen überschreiten."
 }

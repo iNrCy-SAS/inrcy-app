@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
 import RichMailEditor from "../../_components/RichMailEditor";
-import { textToRichMailHtml } from "@/lib/mailRichText";
 import styles from "../agent.module.css";
 import { AGENT_RICH_TEXT_EDITOR_STYLE } from "../_lib/agent.config";
 import {
@@ -104,10 +103,8 @@ export function CampaignMailTextModal({
           <RichMailEditor
             text={draft.body}
             html={draft.html}
-            onChange={({ text, html }) => {
-              const nextText = text.slice(0, 6000);
-              onBodyChange(nextText, text.length > 6000 ? textToRichMailHtml(nextText) : html);
-            }}
+            maxLength={6000}
+            onChange={({ text, html }) => onBodyChange(text, html)}
             minHeight={250}
             className={styles.richTextEditorSurface}
             editorStyle={AGENT_RICH_TEXT_EDITOR_STYLE}

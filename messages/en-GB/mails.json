@@ -1089,5 +1089,6 @@
   "editor_font_button": "Font and size",
   "editor_font_family": "Font family",
   "editor_font_size": "Text size",
-  "editor_font_default": "Default"
+  "editor_font_default": "Default",
+  "editor_text_limit": "Change rejected. The message would exceed the limit of {limit} characters."
 }

@@ -31,7 +31,7 @@ let locale='fr-FR', onReopen;
 function load(id) {
   const name=sources[id] ? id : id.split('/').pop();
   if(name.endsWith('.module.css')) return {__esModule:true,default:new Proxy({}, {get:(_,key)=>key})};
-  if(id==='next-intl') return {useTranslations:ns=>key=>catalogs[locale][ns][key] || key, useLocale:()=>locale};
+  if(id==='next-intl') return {useTranslations:ns=>(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.split('{'+name+'}').join(String(value)),catalogs[locale][ns][key] || key), useLocale:()=>locale};
   if(name==='useInrAssistantLocalInterface') return {useInrAssistantLocalInterface(){}};
   if(name==='inrAssistantShellSelection') return {parseInrAssistantShellSelection:()=>null};
   if(!sources[name]) throw Error('Unexpected link editor dependency '+id);
@@ -52,7 +52,7 @@ function Composer() {
   window.empty=()=>{setValue({text:'',html:''});setGeneration(x=>x+1);};
   window.htmlForSend=()=>rich.normalizeRichMailHtmlForSend(value.text,value.html);
   return h('section',{'data-editor-generation':generation},h(load('RichMailEditor').default,{key:generation,text:value.text,html:value.html,onChange:setValue,
-    highlightTemplatePlaceholders:false,allowFullscreen:true,minHeight:260}));
+    highlightTemplatePlaceholders:false,allowFullscreen:true,minHeight:260,maxLength:6000}));
 }
 window.mount=nextLocale=>{locale=nextLocale||'fr-FR';root.render(h(Composer,{key:locale}));};
 window.mount('fr-FR');
@@ -96,6 +96,21 @@ async function replaceEditor(page: Page, action: "reopen" | "empty") {
   const generation = Number(await page.locator("[data-editor-generation]").getAttribute("data-editor-generation"));
   await page.evaluate(action => (window as Fixture)[action](), action);
   await page.locator(`[data-editor-generation="${generation + 1}"]`).waitFor();
+}
+
+async function pasteContent(editor: Locator, html: string, plain: string) {
+  await editor.evaluate((node, { html, plain }) => {
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const transfer = new DataTransfer();
+    transfer.setData("text/plain", plain);
+    if (html) transfer.setData("text/html", html);
+    node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+  }, { html, plain });
 }
 
 for (const [contextName, engine, context] of [
@@ -241,7 +256,47 @@ for (const [contextName, engine, context] of [
     assert.match((await textFont()).family, /Georgia/);
     assert.equal((await textFont()).size, "18px");
 
+    await t.test("renaming a pasted styled link with the keyboard preserves its destination and typography", async () => {
+      await pasteContent(editor(), '<a href="https://app.inrcy.com/avis?client=1&amp;nouveau=oui"><span style="font-family:Georgia;font-size:22px"><strong>Voir nos offres</strong></span></a>', "Voir nos offres");
+      await selectText(editor(), "Voir nos offres", true);
+      await editor().press("ControlOrMeta+k");
+      const linkDialog = page.getByRole("dialog", { name: messages.editor_link_edit, exact: true });
+      assert.equal(await linkDialog.getByRole("textbox", { name: messages.editor_link_url }).inputValue(), "https://app.inrcy.com/avis?client=1&nouveau=oui");
+      await linkDialog.getByRole("textbox", { name: messages.editor_link_label }).fill("Découvrir nos offres");
+      await linkDialog.getByRole("button", { name: messages.editor_link_save, exact: true }).click();
+      await linkDialog.waitFor({ state: "detached" });
+      await page.evaluate(() => (window as Fixture).save());
+      await replaceEditor(page, "reopen");
+      const link = editor().locator("a");
+      assert.equal(await link.getAttribute("href"), "https://app.inrcy.com/avis?client=1&nouveau=oui");
+      assert.equal(await link.innerText(), "Découvrir nos offres");
+      assert.equal(await link.locator("strong").count(), 1);
+      const appearance = await link.locator("strong").evaluate(node => ({
+        family: getComputedStyle(node).fontFamily, size: getComputedStyle(node).fontSize,
+      }));
+      assert.match(appearance.family, /Georgia/);
+      assert.equal(appearance.size, "22px");
+      assert.match(await page.evaluate(() => (window as Fixture).snapshot().html), /font-family:Georgia;font-size:22px/);
+    });
+
+    await t.test("rejecting an oversized clipboard keeps the accepted rich DOM and allows continued typing", async () => {
+      const beforeDom = await editor().innerHTML();
+      const beforeValue = await page.evaluate(() => (window as Fixture).snapshot());
+      await pasteContent(editor(), "", "x".repeat(6001));
+      assert.equal((await editor().innerHTML()) === beforeDom, true, "The accepted rich DOM changed after an oversized paste");
+      assert.deepEqual(await page.evaluate(() => (window as Fixture).snapshot()), beforeValue);
+      assert.match(await page.getByRole("alert").innerText(), /6000/);
+      await editor().click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.insertText("!");
+      const continued = await page.evaluate(() => (window as Fixture).snapshot());
+      assert.equal(continued.text, beforeValue.text + "!");
+      assert.match(continued.html, /href="https:\/\/app\.inrcy\.com\/avis\?client=1&amp;nouveau=oui"/);
+      assert.match(continued.html, /font-family:Georgia;font-size:22px/);
+    });
+
     if (contextName === "Chromium desktop") {
+      await replaceEditor(page, "empty");
       for (const locale of locales) {
         await page.evaluate(locale => (window as Fixture).mount(locale), locale);
         const catalog = catalogs[locale].mails;

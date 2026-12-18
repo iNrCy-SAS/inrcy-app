@@ -1089,5 +1089,6 @@
   "editor_font_button": "Fuente y tamaño",
   "editor_font_family": "Tipo de letra",
   "editor_font_size": "Tamaño del texto",
-  "editor_font_default": "Predeterminado"
+  "editor_font_default": "Predeterminado",
+  "editor_text_limit": "Cambio rechazado. El mensaje superaría el límite de {limit} caracteres."
 }

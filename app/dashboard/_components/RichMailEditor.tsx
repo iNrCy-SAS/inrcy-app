@@ -23,6 +23,7 @@ type RichMailEditorProps = {
   html: string;
   onChange: (next: { text: string; html: string }) => void;
   placeholder?: string;
+  maxLength?: number;
   minHeight?: string | number;
   className?: string;
   editorStyle?: CSSProperties;
@@ -40,6 +41,7 @@ export default function RichMailEditor({
   html,
   onChange,
   placeholder: suppliedPlaceholder,
+  maxLength,
   minHeight = "clamp(180px, 30vh, 260px)",
   className,
   editorStyle,
@@ -61,6 +63,8 @@ export default function RichMailEditor({
     highlightTemplatePlaceholders: boolean;
   } | null>(null);
   const composingRef = useRef(false);
+  const acceptedRef = useRef({ text: "", html: "" });
+  const caretRef = useRef<{ path: number[]; offset: number } | null>(null);
   const lastTouchYRef = useRef<number | null>(null);
   const savedSelectionRef = useRef<Range | null>(null);
   const skipNextToolbarClickRef = useRef(false);
@@ -68,6 +72,7 @@ export default function RichMailEditor({
   const [isExpanded, setIsExpanded] = useState(false);
   const [linkEdit, setLinkEdit] = useState<LinkEdit | null>(null);
   const [showFonts, setShowFonts] = useState(false);
+  const [limitExceeded, setLimitExceeded] = useState(false);
 
   const saveSelection = () => {
     const node = editorRef.current;
@@ -77,6 +82,16 @@ export default function RichMailEditor({
     const range = selection.getRangeAt(0);
     if (!node.contains(range.commonAncestorContainer)) return;
     savedSelectionRef.current = range.cloneRange();
+    if (maxLength !== undefined && !composingRef.current) {
+      // Unlike a live Range, this position survives a rejected edit replacing DOM nodes.
+      const path: number[] = [];
+      let child = range.endContainer;
+      while (child !== node && child.parentNode) {
+        path.unshift(Array.prototype.indexOf.call(child.parentNode.childNodes, child));
+        child = child.parentNode;
+      }
+      caretRef.current = { path, offset: range.endOffset };
+    }
   };
 
   const restoreSelection = () => {
@@ -111,6 +126,9 @@ export default function RichMailEditor({
     const normalizedHtml = normalizeRichMailHtmlForSend(text, html || textToRichMailHtml(text));
     const nextHtml = highlightTemplatePlaceholders ? highlightTemplatePlaceholdersInHtml(normalizedHtml) : stripTemplatePlaceholderHighlights(normalizedHtml);
     if (node.innerHTML !== nextHtml) node.innerHTML = nextHtml;
+    acceptedRef.current = { text, html: nextHtml };
+    caretRef.current = null;
+    setLimitExceeded(false);
     setIsEmpty(!String(text || "").trim());
   }, [highlightTemplatePlaceholders, html, isExpanded, text]);
 
@@ -121,6 +139,26 @@ export default function RichMailEditor({
     const cleanHtml = sanitizeRichMailHtml(rawHtml);
     const displayHtml = highlightTemplatePlaceholders ? highlightTemplatePlaceholdersInHtml(cleanHtml) : cleanHtml;
     const cleanText = richMailHtmlToText(cleanHtml || node.innerText || "");
+    if (maxLength !== undefined) {
+      if (cleanText.length > maxLength) {
+        node.innerHTML = acceptedRef.current.html;
+        const caret = caretRef.current;
+        const target = caret?.path.reduce<Node | undefined>((part, index) => part?.childNodes[index], node);
+        const range = document.createRange();
+        if (target && caret) {
+          const length = target instanceof Text ? target.length : target.childNodes.length;
+          range.setEnd(target, Math.min(caret.offset, length));
+        } else range.selectNodeContents(node);
+        range.collapse(false);
+        savedSelectionRef.current = range;
+        restoreSelection();
+        setLimitExceeded(true);
+        return;
+      }
+      // A toolbar command or paste may emit twice, including after a rejection.
+      if (cleanText !== acceptedRef.current.text) setLimitExceeded(false);
+      acceptedRef.current = { text: cleanText, html: displayHtml };
+    }
     if (syncDisplay && node.innerHTML !== displayHtml) {
       node.innerHTML = displayHtml;
     }
@@ -166,7 +204,20 @@ export default function RichMailEditor({
       return;
     }
     let content = escapeRichMailHtml(label);
-    if (label === linkEdit.label && !range.collapsed) {
+    if (anchor && label !== linkEdit.label) {
+      // For mixed styles, inherit the formatting of the first text run.
+      const firstText = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT).nextNode();
+      let formatted: Node = document.createTextNode(label);
+      for (let parent = firstText?.parentElement; parent && parent !== anchor; parent = parent.parentElement) {
+        if (parent.hasAttribute("data-inrcy-placeholder") || !/^(strong|b|em|i|u|span|font)$/.test(parent.localName)) continue;
+        const copy = parent.cloneNode(false);
+        copy.appendChild(formatted);
+        formatted = copy;
+      }
+      const wrapper = document.createElement("div");
+      wrapper.append(formatted);
+      content = sanitizeRichMailHtml(wrapper.innerHTML);
+    } else if (label === linkEdit.label && !range.collapsed) {
       const fragment = range.cloneContents();
       for (const link of fragment.querySelectorAll("a")) link.replaceWith(...link.childNodes);
       const wrapper = document.createElement("div");
@@ -390,6 +441,9 @@ export default function RichMailEditor({
       </div>
 
       {showFonts && <EditorFontControls editorRef={editorRef} onChange={emitChange} />}
+      {limitExceeded && maxLength !== undefined && (
+        <div role="alert" style={{ fontSize: 13, color: "#fca5a5" }}>{i18nT("editor_text_limit", { limit: maxLength })}</div>
+      )}
 
       {isExpanded && fullscreenHeader ? (
         <div data-campaign-fullscreen-header style={{ flex: "0 0 auto", minWidth: 0 }}>
@@ -428,7 +482,8 @@ export default function RichMailEditor({
           role="textbox"
           aria-multiline="true"
           className={[className, styles.linkEditor].filter(Boolean).join(" ")}
-          onCompositionStart={() => { composingRef.current = true; }}
+          onBeforeInput={maxLength !== undefined ? saveSelection : undefined}
+          onCompositionStart={() => { saveSelection(); composingRef.current = true; }}
           onCompositionEnd={() => {
             composingRef.current = false;
             emitChange();
@@ -458,6 +513,7 @@ export default function RichMailEditor({
           onMouseUp={saveSelection}
           onPaste={(event) => {
             event.preventDefault();
+            saveSelection();
             const plain = event.clipboardData.getData("text/plain");
             const html = cleanClipboardHtml(event.clipboardData.getData("text/html"), !!plain);
             if (html) insertMailHtml(event.currentTarget, html);

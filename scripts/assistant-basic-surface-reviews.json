@@ -324,7 +324,7 @@
     "app/dashboard/_components/ResponsiveActionButton.tsx": "a6bb689a8a64b49750d94e708930b733a34eccc51a28d41dd29e51dadbb54c85",
     "app/dashboard/_components/ResponsiveBottomNav.module.css": "d48bb4361c242898f6279d500f74842a891f99c54b45e12d1799abafd7275b96",
     "app/dashboard/_components/ResponsiveBottomNav.tsx": "c49da17e9295a882223302d6dd0f620014928608530d9f6a126dec306e0eb8a0",
-    "app/dashboard/_components/RichMailEditor.tsx": "7bbf2488106b897567a2db75cc2d4962af7c29ed9ca4136cf033e55fa2fb0e2f",
+    "app/dashboard/_components/RichMailEditor.tsx": "eaba28f2495c7b05378fd6a2a6a10a26dac8747040e104f78cb0b23e0be61055",
     "app/dashboard/_components/SaveIcon.tsx": "f11ff2d7299ef6181ea74fd4f92a68e9b916f868f0219521650daf5c39b07a68",
     "app/dashboard/_components/SchedulePlanningPreview.tsx": "490774584bc8692c743d81b21b4c57dfdb3aee75273b496cb833645e21a502f1",
     "app/dashboard/_components/SentryUserContext.tsx": "318c78554678b6fd15c2f0797985cf8839e617a3532d48578020f06a1df7995b",
@@ -504,7 +504,7 @@
     "app/dashboard/agent/AgentClient.tsx": "130ca462b4c69f0cf4700b73dcd3c99a2942dc055f220976191a717e6d599dd0",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "72d16ddaaca8c27c762b88c034ba1f10c693926774cee6bcbd3f8c68d9fc2aaf",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
-    "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "7cbbbe3272b73bb3c18e108ca9d76a64aecaced19884b963a1c39dc04cb06e27",
+    "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
     "app/dashboard/agent/_components/AgentDailyOption.module.css": "1d4c3ea86ba518752f59821307599f3730816f80001b61ed9557346d6304c6cc",
     "app/dashboard/agent/_components/AgentDailyOption.tsx": "2df9c91b123e6f849b0ec317ccae59d215cd447e9555af3aa41d0052bca9a395",
     "app/dashboard/agent/_components/AgentFeedbackModals.tsx": "0d398a1a405d94757dab7fe8a2409c5b9b3bbc47a7b6221fc90480bdd6aa5cfa",
@@ -1481,7 +1481,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "8c6b047ff58deee2d98e10edbc378078e4d803b4d28ec774e4649e06b7c33596",
+    "lib/inrAssistantCodeIndex.generated.ts": "23ba9d7b3480ab81c333a4a12105ed9f4e112d81e4915cb17566e28ffc30281d",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1717,7 +1717,7 @@
     "lib/mailNetworkTarget.ts": "7c60c92be68bbc0cf017f19add275b02e62da8f07c23e753625f23ae23800d9f",
     "lib/mailRichText.ts": "f8d5588abeca5472db1f231e3fad7dc583e626fedc8aff58ae1a94eba62f8fd2",
     "lib/mailSuppression.ts": "f1e74f5498797d1936e57d7155091ac08aac913260476600dfdfcd143f36dae9",
-    "lib/mailTemplateCleanup.ts": "53b9fdaf7c3815fa291e9f7c99a98c3c53ada1adc1efc519d27ac5922c010958",
+    "lib/mailTemplateCleanup.ts": "892acf185de56a3ce5b53f7147cc584481d9393c956c9fe731a1be76e4eee003",
     "lib/mailboxReputation.ts": "90c3026493a135571ba7cec6d256bf149c7776475fedc0b4764a257c122e9df5",
     "lib/maintenance.ts": "4c622ccbfa078fdc0d0b0a0e0ef7b9dffb22b5de51b0b2c7c8860b4fc6ea9fc1",
     "lib/mediaClientMetadata.ts": "56bd3eecb2baf5b983baab4cbe2c7022adb151d02965cea421da17cbab1f5332",
@@ -4430,7 +4430,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "\"/dashboard/propulser\",",
-      "sourceDigest": "7bbf2488106b897567a2db75cc2d4962af7c29ed9ca4136cf033e55fa2fb0e2f",
+      "sourceDigest": "eaba28f2495c7b05378fd6a2a6a10a26dac8747040e104f78cb0b23e0be61055",
       "controlIds": [
         "app/dashboard/_components/RichMailEditor.tsx#button:b45c5723418c8bfc:1",
         "app/dashboard/_components/RichMailEditor.tsx#button:9a696749e1677fc1:1",
@@ -4440,7 +4440,7 @@
         "app/dashboard/_components/RichMailEditor.tsx#EmojiPickerButton:06736023a7ef9752:1",
         "app/dashboard/_components/RichMailEditor.tsx#button:cba887015087f0d1:1",
         "app/dashboard/_components/RichMailEditor.tsx#EditorFontControls:2a93e5ac9c517c44:1",
-        "app/dashboard/_components/RichMailEditor.tsx#div:6446fb73fa8a8fa7:1"
+        "app/dashboard/_components/RichMailEditor.tsx#div:00109b9f0275884e:1"
       ]
     },
     "app/dashboard/_components/SiteActusWidgetCode.tsx": {
@@ -7249,13 +7249,13 @@
         "app/dashboard/agent/AgentClient.tsx",
         "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
       ],
-      "sourceDigest": "7cbbbe3272b73bb3c18e108ca9d76a64aecaced19884b963a1c39dc04cb06e27",
+      "sourceDigest": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
       "controlIds": [
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#div:120a293f05df6146:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#section:ec60baaa50e953d2:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#button:6289384316b0a1b3:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#input:e09bf66add3b75db:1",
-        "app/dashboard/agent/_components/AgentCampaignEditors.tsx#RichMailEditor:9f655fe72df3d90d:1",
+        "app/dashboard/agent/_components/AgentCampaignEditors.tsx#RichMailEditor:e6baa0dfb777d89b:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#button:cb715110862688aa:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#button:66697f758adc8a3f:1",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx#div:120a293f05df6146:2",
