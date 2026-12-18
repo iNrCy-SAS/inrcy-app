@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { contractTestBatches, selectContractTestShard } from "./contract-test-batches.mjs";
+import { contractTestBatches, selectContractTests } from "./contract-test-batches.mjs";
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,7 +36,8 @@ if (testFiles.length === 0) {
 }
 
 const shard = process.env.CONTRACT_TEST_SHARD;
-const selectedFiles = selectContractTestShard(testFiles, shard);
+const group = process.env.CONTRACT_TEST_GROUP ?? "all";
+const selectedFiles = selectContractTests(testFiles, { group, shard });
 const requestedConcurrency = Number.parseInt(
   process.env.CONTRACT_TEST_CONCURRENCY || "4",
   10,
@@ -45,8 +46,8 @@ const concurrency = Number.isFinite(requestedConcurrency)
   ? Math.max(1, Math.min(requestedConcurrency, 8))
   : 4;
 
-const scope = shard ? `Shard ${shard} running ${selectedFiles.length} of ${testFiles.length}` : `Running ${testFiles.length}`;
-console.log(`[contracts] ${scope} files with concurrency ${concurrency}.`);
+const scope = shard ? `${group} shard ${shard}` : group;
+console.log(`[contracts] ${scope} running ${selectedFiles.length} of ${testFiles.length} files with concurrency ${concurrency}.`);
 
 const batches = contractTestBatches(selectedFiles);
 let exitCode = 0;
