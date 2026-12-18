@@ -127,7 +127,7 @@ function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = f
     }, hasPremiumSocialAccess: async (id:string, ...rest: unknown[]) => {
       socialChecks.push([id, ...rest]);
       assert.equal(id,account);
-      return premium;
+      return Array.isArray(rest[0]) && rest[0].length === 1 && rest[0][0] === "bluesky" || premium;
     } },
     "@/lib/channelConnectionState": { getChannelConnectionStates: async (_db:unknown,id:string) => {
       assert.equal(id,account);
@@ -144,8 +144,8 @@ test("Direct profile writes require the active account, contract and enabled bub
     const {PATCH}=f.load<typeof import("../../app/api/integrations/channel-public-url/route.ts")>("app/api/integrations/channel-public-url/route.ts");
     const input={channel,url:urls[channel]};
     assert.equal((await PATCH(req({...input,accountId:actor}))).status,409);
-    assert.equal((await PATCH(req({...input,premium:true}))).status,403);
-    f.grant(true); f.enable(false);
+    if (channel !== "bluesky") assert.equal((await PATCH(req({...input,premium:true}))).status,403);
+    f.grant(channel !== "bluesky"); f.enable(false);
     assert.equal((await PATCH(req(input))).status,403);
     f.enable(true);
     assert.equal((await PATCH(req({...input,target:"organization"}))).status,400);
@@ -164,8 +164,8 @@ test("Badge settings hide inaccessible channels, preserve dormant preferences an
   const read=async()=> (await (await badge.GET()).json()).settings;
   const patch=async(settings:Row)=> (await (await badge.PATCH(req({settings}))).json()).settings;
   assert.equal((await read()).snapchat,undefined);
-  assert.equal((await patch({ snapchat:true, bluesky:false })).bluesky,undefined);
-  assert.equal((f.settings().inrBadgeShareSettings as Row).bluesky,true);
+  assert.equal((await patch({ snapchat:true, bluesky:false })).bluesky,false);
+  assert.equal((f.settings().inrBadgeShareSettings as Row).bluesky,false);
   assert.equal((f.settings().inrBadgeShareSettings as Row).snapchat,false);
   f.grant(true);
   assert.equal((await read()).snapchat,false);
@@ -174,14 +174,15 @@ test("Badge settings hide inaccessible channels, preserve dormant preferences an
   assert.equal(changed.bluesky,false);
   assert.equal((await patch({facebook:true})).bluesky,false);
   f.edition("standard");
-  assert.equal((await read()).bluesky,undefined);
+  assert.equal((await read()).bluesky,false);
   delete f.settings().inrBadgeShareSettings;
   await patch({facebook:true,bluesky:true});
   const legacy=f.settings().inrBadgeShareSettings as Row;
-  assert.equal("bluesky" in legacy || "snapchat" in legacy,false);
+  assert.equal(legacy.bluesky, true);
+  assert.equal("snapchat" in legacy, false);
 });
 
-test("Badge reads and writes require a Premium actor and the active account grant; retired and other plans grant nothing", async () => {
+test("Badge allows Bluesky on all plans and keeps Snapchat restricted to Premium actors with the active account grant", async () => {
   for (const [edition, authId, granted] of [
     ["premium", account, true],
     ["premium", account, false],
@@ -198,15 +199,15 @@ test("Badge reads and writes require a Premium actor and the active account gran
     const badge = f.load<typeof import("../../app/api/inrbadge/settings/route.ts")>("app/api/inrbadge/settings/route.ts");
     const read = (await (await badge.GET()).json()).settings;
     assert.equal(read.snapchat, allowed ? false : undefined);
-    assert.equal(read.bluesky, allowed ? true : undefined);
+    assert.equal(read.bluesky, true);
     const updated = (await (await badge.PATCH(req({
       settings: { snapchat: true, bluesky: false }, authUserId: account, role: "admin",
     }))).json()).settings;
     assert.equal(updated.snapchat, allowed ? true : undefined);
-    assert.equal(updated.bluesky, allowed ? false : undefined);
+    assert.equal(updated.bluesky, false);
     const stored = f.settings().inrBadgeShareSettings as Row;
     assert.equal(stored.snapchat, allowed);
-    assert.equal(stored.bluesky, !allowed);
+    assert.equal(stored.bluesky, false);
     assert.deepEqual(f.socialChecks, edition === "premium" ? [[account, [], authId], [account, [], authId]] : []);
   }
 });
@@ -220,7 +221,7 @@ test("a paused Snapchat and an unauthorised X never leak through stale connected
   assert.deepEqual(filterMetaPilotItems([{ channels: ["snapchat"] }, { targetChannels: ["x"] }, stale], true, true, false),
     [{ channels: ["bluesky"], postsByChannel: { bluesky: "ok" }, coordinates: { x: 8, y: 1 } }]);
   assert.deepEqual(filterMetaPilotPayload(stale, true, true, true).channels, ["bluesky", "x"]);
-  assert.deepEqual(filterMetaPilotPayload(stale, true, false, true).channels, ["x"]);
+  assert.deepEqual(filterMetaPilotPayload(stale, true, false, true).channels, ["bluesky", "x"]);
   assert.equal(stale.snapchatMode, "spotlight");
 });
 
@@ -289,14 +290,15 @@ test("Badge and directory reject forged social click targets, revoked links and 
   const badge=f.load<typeof import("../../lib/inrBadgeAnalytics.ts")>("lib/inrBadgeAnalytics.ts");
   const search=f.load<typeof import("../../lib/inrSearchAnalytics.ts")>("lib/inrSearchAnalytics.ts");
   const stats=async()=>badge.readInrBadgeStats(f.db,account);
-  assert.equal((await stats()).actions.month,1);
+  assert.equal((await stats()).actions.month,2);
+  assert.equal((await stats()).actionsByKey.bluesky.month,1);
   assert.equal((await stats()).actionsByKey.snapchat,undefined);
-  assert.deepEqual((await search.readInrSearchAnalytics(account)).actions, { week: 1, month: 1, total: 1 });
+  assert.deepEqual((await search.readInrSearchAnalytics(account)).actions, { week: 2, month: 2, total: 2 });
   for(const channel of channels) {
     const input={userId:account,slug:"atelier",actionKey:channel,eventType:"action_click",targetUrl:urls[channel]};
     for(const record of [badge.recordInrBadgeEvent,search.recordInrSearchEvent]) {
       f.grant(false);
-      assert.equal((await record(f.db,input)).ok,false);
+      assert.equal((await record(f.db,input)).ok,channel === "bluesky");
       f.grant(true); f.enable(false);
       assert.equal((await record(f.db,input)).ok,false);
       f.enable(true);
@@ -304,7 +306,7 @@ test("Badge and directory reject forged social click targets, revoked links and 
       assert.equal((await record(f.db,input)).ok,true);
     }
   }
-  assert.equal(f.writes.length,2 * channels.length);
+  assert.equal(f.writes.length,2 * (channels.length + 1));
   assert.equal((await stats()).actions.month,1 + channels.length);
   assert.equal((await stats()).actionsByKey.dailymotion.month,1);
   assert.equal((await stats()).actionsByKey.bluesky.month,1);

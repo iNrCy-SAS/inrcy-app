@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import { filterInrAgentPublicationChannels, pendingInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
@@ -1014,9 +1015,9 @@ async function executeAgentActionHandler(request: Request) {
   if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, authUserId)) {
     return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
   }
-  if (selectedChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if (selectedChannels.some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, selectedChannels, authUserId)) {
-    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, userId))) return metaChannelPilotDeniedResponse();
   const tiktokPublicationSettings = selectedChannels.includes("tiktok")

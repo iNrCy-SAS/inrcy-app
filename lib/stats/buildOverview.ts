@@ -260,12 +260,10 @@ export async function buildStatsOverview(args: {
   const cachePrefix = `metaPilot=${metaPilotEnabled ? 1 : 0}|days=${days}|include=${includeRaw || "all"}|snapshot=${dateWindow.snapshotDate || "live"}|conn=`;
   const channelStates = await channelStatesPromise;
   const snapchatAccess = channelStates.snapchat?.premiumSocialAccess === true;
-  const premiumSocialEnabled = Boolean(channelStates.bluesky?.premiumSocialAccess || channelStates.snapchat?.premiumSocialAccess || channelStates.dailymotion?.premiumSocialAccess);
-  const premiumSuffix = premiumSocialEnabled
-    ? "|premiumSocial=" + (["bluesky", "snapchat", "dailymotion"] as const)
-      .map(key => channelStates[key]?.premiumSocialAccess ? Number(Boolean(channelStates[key]?.connected)) : "x").join("")
-    : "";
-  const cacheSuffix = `${linkedInDateRangeCacheVersion}${providerRefusalCacheVersion}${premiumSuffix}`;
+  const premiumSocialEnabled = Boolean(snapchatAccess || channelStates.dailymotion?.premiumSocialAccess);
+  const socialSuffix = "|social=" + (["bluesky", "snapchat", "dailymotion"] as const)
+    .map(key => key === "bluesky" || channelStates[key]?.premiumSocialAccess ? Number(Boolean(channelStates[key]?.connected)) : "x").join("");
+  const cacheSuffix = `${linkedInDateRangeCacheVersion}${providerRefusalCacheVersion}${socialSuffix}`;
   const rangeKey = `${cachePrefix}${connectionsKey}${cacheSuffix}`;
 
   const {
@@ -633,7 +631,7 @@ export async function buildStatsOverview(args: {
 
   for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
     const state = channelStates[channel];
-    if (!state?.premiumSocialAccess) continue;
+    if (!state || (channel !== "bluesky" && !state.premiumSocialAccess)) continue;
     const connected = isStatsActiveConnection(state);
     sourcesStatus[channel] = { connected, metrics: null };
     if (!connected || !state.resource_id || (!includeAll && !includeSet.has(channel))) continue;
@@ -1533,7 +1531,7 @@ export async function buildStatsOverview(args: {
       days,
       selected: includeAll ? null : Array.from(includeSet),
       identities: {
-        ...(channelStates.bluesky?.connected && channelStates.bluesky.premiumSocialAccess ? {
+        ...(channelStates.bluesky?.connected ? {
           bluesky: { label: channelStates.bluesky.username, url: channelStates.bluesky.profile_url },
         } : {}),
         ...(channelStates.dailymotion?.connected && channelStates.dailymotion.premiumSocialAccess ? {
@@ -1637,8 +1635,7 @@ export async function buildStatsOverview(args: {
       },
       sources: sourcesStatus,
       inrcyActivity: withoutThreadsData(inrcyPublishedActivityStats, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess),
-      note: "Sources connectées: Site Web (GA4/GSC), GMB, Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest" +
-        (channelStates.bluesky?.premiumSocialAccess ? ", Bluesky" : "") +
+      note: "Sources connectées: Site Web (GA4/GSC), GMB, Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest, Bluesky" +
         (channelStates.snapchat?.premiumSocialAccess ? ", Snapchat" : "") +
         (channelStates.dailymotion?.premiumSocialAccess ? ", Dailymotion" : "") + ".",
       meta: {

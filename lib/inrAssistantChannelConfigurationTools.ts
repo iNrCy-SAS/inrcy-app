@@ -59,7 +59,7 @@ export function createInrAssistantChannelConfigurationTools(options: { request: 
   const state = async (channel: DisconnectableChannel, includeVerification = false) => {
     const auth = await scope();
     if (!auth) throw new Error("Compte actif modifié.");
-    if (["snapchat","bluesky","dailymotion"].includes(channel) && (!disconnectable.includes(channel) || !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, [channel], actorUserId))) throw new Error("Abonnement Premium requis.");
+    if (["snapchat","dailymotion"].includes(channel) && (!disconnectable.includes(channel) || !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, [channel], actorUserId))) throw new Error("Abonnement Premium requis.");
     return projectState((await getChannelConnectionStates(auth.supabase, accountId))[channel], includeVerification);
   };
   const once = (key: string, work: () => Promise<Row>) => {

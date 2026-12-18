@@ -5,7 +5,7 @@ export function isMetaPilotChannelVisible(channel: unknown, enabled: boolean, pr
   if (!isChannelReleased(key, snapchatAccess)) return false;
   if (key === "x" || key === "twitter" || key === "twitter_x" || key === "x_twitter") return xChannelAccess;
   if (key === "threads") return enabled;
-  return premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion");
+  return premiumSocialAccess || (key !== "snapchat" && key !== "dailymotion");
 }
 
 function inaccessibleItem(item: unknown, enabled: boolean, premium: boolean, xChannelAccess: boolean, snapchatAccess: boolean): boolean {

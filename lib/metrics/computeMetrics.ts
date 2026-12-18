@@ -723,7 +723,7 @@ export async function fetchCubeOverviews(args: {
       .then(mod => mod.hasSnapchatAccess(userId, args.actorAuthUserId)).catch(() => false))));
   const entries = await Promise.all(
     CUBES.filter(cube => (cube !== "threads" || metaPilotEnabled) && (cube !== "snapchat" || snapchatAccess) &&
-      (premiumSocialEnabled || (cube !== "bluesky" && cube !== "snapchat" && cube !== "dailymotion"))).map(async (cube) => {
+      (premiumSocialEnabled || (cube !== "snapchat" && cube !== "dailymotion"))).map(async (cube) => {
       const includeRaw = INCLUDE_BY_CUBE[cube];
       if (supabase && userId) {
         const directKey = `direct:${userId}:premiumSocial=${premiumSocialEnabled ? 1 : 0}:snapchat=${snapchatAccess ? 1 : 0}:metaPilot=${metaPilotEnabled ? 1 : 0}:schema=${INRCY_STATS_CACHE_SCHEMA_VERSION}:days=${days}:include=${includeRaw}:snapshot=${snapshotDate || (bypassCache ? 'live' : 'default')}:fresh=${bypassCache ? 1 : 0}`;

@@ -80,13 +80,16 @@ test("Stats accepts bounded polite direct requests without promoting requests fo
     assert.equal(inrAssistantUiSteps(request, context).some(step => step.command === "configure_stats_view"), false, request);
   }
 });
-test("Monthly stats for a Premium account include only released sources and reject unverified direct reads", async () => {
+test("Monthly stats include Bluesky for every plan and reject unreleased direct reads", async () => {
   const paths: string[] = [];
   const common = { now: new Date("2026-11-05T10:00:00Z"), stillCurrent: async () => true,
     read: async (path: string) => { paths.push(path); return {}; } };
   for (const edition of ["basic", "standard", "premium"]) {
-    const result = await readInrAssistantStatsEvolution({ ...common, channel: "bluesky", edition, premiumSocialAccess: edition === "basic" || edition === "standard" });
-    assert.equal(result.status, "blocked");
+    const result = await readInrAssistantStatsEvolution({ ...common, channel: "bluesky", edition, premiumSocialAccess: false });
+    assert.equal(result.ok, true);
+    assert.equal(paths.length, 2);
+    for (const path of paths) assert.match(path, /include=bluesky$/);
+    paths.length = 0;
   }
   const granted = { ...common, edition: "premium", premiumSocialAccess: true };
   for (const channel of ["snapchat","dailymotion"] as const) {

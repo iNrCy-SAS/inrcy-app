@@ -48,10 +48,10 @@ export async function captureVisibilityIndex(args: { userId: string; snapchatAcc
     if (coefficient === null) throw new Error("visibility_account_date_invalid");
     const own = await ownSignals(supabaseAdmin, args.userId, now);
     const activity = object(args.activity);
-    // Preserve all 14 legacy rows. Extra rows require both the release and
+    // Include Bluesky alongside all 14 legacy rows. Extra rows require both the release and
     // the per-provider server grant, including before a profile is connected.
     const visibleKeys = VISIBILITY_INDEX_CHANNELS.filter(key => {
-      if (key !== "bluesky" && key !== "snapchat" && key !== "dailymotion") return true;
+      if (key !== "snapchat" && key !== "dailymotion") return true;
       return isChannelReleased(key, args.snapchatAccess) && args.channelStates[key]?.premiumSocialAccess === true;
     });
     const channels: VisibilityIndexChannel[] = visibleKeys.map(key => {

@@ -11,7 +11,7 @@ function runtime(options: {unauthorized?:boolean; failed?:boolean; entitled?: bo
     "next/server":{NextResponse:{json:(body:unknown,init:ResponseInit = {}) => Response.json(body,init)}},
     "@/lib/requireUser":{requireUser:async () => ({activeUserId:"trusted-active-account",authUserId:"verified-actor",errorResponse:options.unauthorized ? Response.json({error:"unauthorized"},{status:401}) : null})},
     "@/lib/premiumSocialAccess":{hasPremiumSocialAccess:async (account:string, channels:string[], actor:string) =>
-      options.entitled && account === "trusted-active-account" && actor === "verified-actor" && channels.length === 1 && channels[0] === "bluesky"},
+      options.entitled && account === "trusted-active-account" && actor === "verified-actor" && channels.length === 1 && channels[0] === "snapchat"},
     "@/lib/supabaseAdmin":{supabaseAdmin:{from(table:string) {reads++; assert.equal(table,"inrstats_visibility_snapshots","The summary cannot touch tracking, rewards or any other table");return query;}}},
     "@/lib/inrstats/visibilityIndexModel":{VISIBILITY_INDEX_CHANNELS:["facebook", "bluesky", "snapchat", "dailymotion", "x"],VISIBILITY_INDEX_MODEL:{version:"v1"}},
     "@/lib/inrstats/visibilityIndexSnapshots":{},
@@ -41,15 +41,20 @@ test("a failed private read reports unavailable rather than fabricating a zero",
 test("the visibility history and summary reject suspended or unauthorized sources before any read", async () => {
   const denied = runtime(), granted = runtime({entitled:true});
   for (const query of ["summary=1&", ""]) {
-    for (const channel of ["bluesky", "snapchat", "dailymotion"]) {
+    for (const channel of ["snapchat", "dailymotion"]) {
       const request = new Request("https://app.test/api/inrstats/visibility-index?"+query+"channel="+channel);
       assert.equal((await denied.get(request)).status,403);
-      if (channel !== "bluesky") assert.equal((await granted.get(request)).status,403);
+      if (channel !== "snapchat") assert.equal((await granted.get(request)).status,403);
     }
   }
   assert.equal(denied.reads(),0); assert.equal(granted.reads(),0);
-  assert.equal((await granted.get(new Request("https://app.test/?summary=1&channel=bluesky"))).status,200);
-  assert.equal(granted.filters.channel_key,"bluesky");
+  for (const account of [denied, granted]) {
+    assert.equal((await account.get(new Request("https://app.test/?summary=1&channel=bluesky"))).status,200);
+    assert.equal(account.filters.channel_key,"bluesky");
+    assert.equal(account.filters.user_id,"trusted-active-account");
+  }
+  assert.equal((await granted.get(new Request("https://app.test/?summary=1&channel=snapchat"))).status,200);
+  assert.equal(granted.filters.channel_key,"snapchat");
   assert.equal((await denied.get(new Request("https://app.test/?summary=1&channel=x"))).status,200);
   assert.equal(denied.filters.channel_key,"x");
 });

@@ -8,7 +8,7 @@ const account = "c1111111-1111-4111-8111-111111111111";
 const owner = "e2222222-2222-4222-8222-222222222222";
 const sql = (name: string) => readFileSync("supabase/migrations/" + name + ".sql", "utf8");
 
-test("Premium SQL is account-bound, checks delayed schedules and checks the legacy 14 and Premium 15/16/17-row visibility formats", async t => {
+test("Bluesky is available on every plan, other Premium channels remain account-bound for schedules and 14–17-row visibility snapshots", async t => {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(`
@@ -62,12 +62,33 @@ test("Premium SQL is account-bound, checks delayed schedules and checks the lega
   assert.equal(await entitled(), true);
   await db.exec(`insert into inrcy_account_subscriptions values ('${account}', '${owner}', 'Premium', 'canceled', null, null)`);
   assert.equal(await entitled(), false, "Canceled account contract overrides legacy Premium");
-  for (const channel of ["bluesky", "snapchat", "dailymotion"]) {
+  async function checkAccess(channels: string[]) {
     const result = await db.query<{ selection: string; schedule: string }>(`
-      select public.inrcy_set_agent_publication_channels($1,$2,array[$3],now())->>'outcome' as selection,
+      select public.inrcy_set_agent_publication_channels($1,$2,$3::text[],now())->>'outcome' as selection,
         public.inrcy_confirm_editorial_publication_schedule($2,$1,$4::jsonb)->>'outcome' as schedule`,
-      [account,owner,channel,JSON.stringify([{ channels: [channel] }])]);
-    assert.deepEqual(result.rows[0], { selection: "premium_required", schedule: "premium_required" });
+      [account, owner, channels, JSON.stringify([{ channels }])]);
+    return result.rows[0];
+  }
+  const denied = { selection: "premium_required", schedule: "premium_required" };
+  for (const channel of ["bluesky", "snapchat", "dailymotion"]) {
+    assert.deepEqual(await checkAccess([channel]), denied);
+  }
+
+  const allPlans = sql("20261218095723_bluesky_all_plans");
+  await db.exec(allPlans);
+  await db.exec(allPlans);
+  for (const plan of ["Basique", "Standard"]) {
+    await db.query("update inrcy_account_subscriptions set plan=$1, status='active'", [plan]);
+    assert.equal(await entitled(), false);
+    assert.equal(await capture(standard), 14, "legacy worker during rollout");
+    assert.equal(await capture(bluesky), 15);
+    await assert.rejects(() => capture([...bluesky.slice(1), "bluesky"]), /invalid_channel_set/);
+    // With no matching action, reaching the lookup proves both access checks passed.
+    assert.deepEqual(await checkAccess(["facebook", "bluesky"]), { selection: "not_found", schedule: "not_found" });
+    for (const restricted of ["snapchat", "dailymotion"]) {
+      await assert.rejects(() => capture([...bluesky, restricted]), /invalid_channel_set/);
+      assert.deepEqual(await checkAccess(["bluesky", restricted]), denied);
+    }
   }
   await db.exec("update inrcy_account_subscriptions set plan = 'Founder', status = 'active'");
   assert.equal(await entitled(), false);
@@ -97,8 +118,11 @@ test("Premium SQL is account-bound, checks delayed schedules and checks the lega
   assert.equal(await addChannel("snapchat", { ...story, snapchatMode: "spotlight" }), "invalid_preparation");
   assert.equal(await addChannel("snapchat", story), "saved");
   assert.equal(await addChannel("snapchat", null, true), "saved");
+  await db.exec("update inrcy_account_subscriptions set plan = 'Standard'");
+  assert.equal(await addChannel("bluesky", story), "premium_required");
   assert.equal(await addChannel("bluesky", { ...story, channel: "bluesky" }), "saved");
   assert.equal(await addChannel("bluesky", null, true), "saved");
+  await db.exec("update inrcy_account_subscriptions set plan = 'iNrCy Premium'");
   assert.equal(await addChannel("instagram", { ...story, channel: "instagram" }), "invalid_preparation");
   const movie = { channel:"dailymotion", post: { title: "Test", content:"Vidéo" }, mediaModeByChannel:"video", videoByChannel:{ id:"video" } };
   assert.equal(await addChannel("dailymotion", { ...story, channel:"dailymotion" }), "invalid_preparation");

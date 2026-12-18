@@ -112,10 +112,11 @@ export async function POST(req: Request) {
       }, { status: 400 });
     }
 
-    const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [channel], authUserId);
+    const requiresPremium = channel === "snapchat" || channel === "dailymotion";
+    const premiumSocialEnabled = requiresPremium && await hasPremiumSocialAccess(activeUserId, [channel], authUserId);
     const snapchatAccess = channel === "snapchat" && premiumSocialEnabled;
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
-    if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !premiumSocialEnabled) {
+    if (requiresPremium && !premiumSocialEnabled) {
       return NextResponse.json({ error: "premium_required" }, { status: 403 });
     }
     if (channel === "threads" && !metaPilotEnabled) return metaChannelPilotDeniedResponse();

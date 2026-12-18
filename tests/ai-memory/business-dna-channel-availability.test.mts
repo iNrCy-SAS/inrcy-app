@@ -28,7 +28,7 @@ test("Business DNA projects the canonical Dashboard connection states", () => {
   );
 });
 
-test("the DNA availability response exposes the nine requested analysis channels in order", () => {
+test("the DNA availability response exposes the ten included analysis channels in order", () => {
   const channelStates = Object.fromEntries(
     BUSINESS_DNA_DASHBOARD_CHANNELS
       .map(({ key }, index) => [key, { connected: index % 2 === 0 }]),
@@ -42,6 +42,7 @@ test("the DNA availability response exposes the nine requested analysis channels
       "gmb",
       "facebook",
       "instagram",
+      "bluesky",
       "linkedin",
       "tiktok",
       "youtube_shorts",
@@ -49,16 +50,19 @@ test("the DNA availability response exposes the nine requested analysis channels
       "x",
     ],
   );
-  assert.equal(result.length, 9);
+  assert.equal(result.length, 10);
   assert.equal(result.every(({ analyzable }) => analyzable), true);
 });
 
-test("the nine pills remain present when every channel is disconnected", () => {
+test("the ten pills remain present when every channel is disconnected", () => {
   const result = buildBusinessDnaDashboardChannelAvailability({ channelStates: {} });
   const visibleKeys: readonly string[] = result.map(({ key }) => key);
 
-  assert.equal(result.length, 9);
+  assert.equal(result.length, 10);
   assert.equal(result.every(({ status }) => status === "not_connected"), true);
+  assert.equal(visibleKeys.includes("bluesky"), true);
+  assert.equal(visibleKeys.includes("snapchat"), false);
+  assert.equal(visibleKeys.includes("dailymotion"), false);
   assert.equal(visibleKeys.includes("inrbadge"), false);
   assert.equal(visibleKeys.includes("inr_search"), false);
   assert.equal(visibleKeys.includes("mails"), false);

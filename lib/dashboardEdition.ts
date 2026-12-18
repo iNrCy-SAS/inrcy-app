@@ -87,6 +87,7 @@ export const STANDARD_PUBLICATION_CHANNEL_KEYS = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
   "linkedin",
   "tiktok",
   "youtube_shorts",

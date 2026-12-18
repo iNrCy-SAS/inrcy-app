@@ -115,7 +115,7 @@ test("the actual iNrSend save caller transmits the observed source version and a
   };
   const save = actualFunction("app/dashboard/mails/MailboxClient.tsx", "saveChannelPublication", deps) as () => Promise<void>;
   await save(); await save(); assert.equal(calls.length, 2); assert.equal(calls[0].expectedState, sourceVersion); assert.equal(calls[0].operationKey, calls[1].operationKey); assert.deepEqual(errors, []);
-  deps.activeDetailsChannelEntry = { key: "bluesky" };
+  deps.activeDetailsChannelEntry = { key: "dailymotion" };
   await save(); assert.equal(calls.length, 2); assert.deepEqual(errors, [], "hidden channels must return before accessing the edit baseline");
   deps.activeDetailsChannelEntry = { key: "facebook" };
   (deps.publicationEditBaselineRef as { current: unknown }).current = null; await save(); assert.equal(calls.length, 2); assert.match(errors.at(-1)!, /version d’origine/);

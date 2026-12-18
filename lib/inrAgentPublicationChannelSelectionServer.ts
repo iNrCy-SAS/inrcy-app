@@ -1,4 +1,5 @@
 import "server-only";
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
@@ -19,9 +20,9 @@ export async function saveAgentPublicationChannels(args: {
   if (args.channels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(args.userId, args.actorAuthUserId)) {
     return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
   }
-  if (args.channels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if (args.channels.some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(args.userId, args.channels, args.actorAuthUserId)) {
-    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   const tiktokSettings = args.tiktokPublicationSettings ? normalizeTiktokPublicationSettings(args.tiktokPublicationSettings) : null;
   if (args.tiktokPublicationSettings && !tiktokSettings) return NextResponse.json({ error: "Paramètres TikTok invalides." }, { status: 400 });

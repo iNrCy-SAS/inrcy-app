@@ -33,6 +33,10 @@ function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: bool
     return query;
   } };
   const deps: Record<string, unknown> = {
+    "@/lib/bluesky": { getBlueskyConnection: async (accountId: string) => {
+      assert.equal(accountId, "active");
+      return { connected: true, configured: true, label: "private-handle", url: "https://bsky.app/profile/private-handle.bsky.social" };
+    } },
     "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (accountId: string, channels: readonly unknown[], actorUserId?: string) => {
       assert.equal(accountId, "active");
       assert.deepEqual([...channels], []);
@@ -77,6 +81,7 @@ function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: bool
   deps["./inrDirectoryCatalog.ts"] = load("lib/inrDirectoryCatalog.ts");
   const nativeActivation = load<typeof import("../../lib/nativeChannelActivation.ts")>("lib/nativeChannelActivation.ts");
   deps["@/lib/nativeChannelActivation"] = nativeActivation;
+  deps["./channelPublicUrl.ts"] = load("lib/channelPublicUrl.ts");
   deps["@/lib/connectionVersions"] = load("lib/connectionVersions.ts");
   deps["@/lib/googleBusinessVerificationStore"] = load("lib/googleBusinessVerificationStore.ts");
   deps["./channelConnectionState"] = load("lib/channelConnectionState.ts");
@@ -85,7 +90,7 @@ function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: bool
   return { read: () => tool.execute({}), tool, rows, calls };
 }
 
-test("Only a verified Premium account sees the released additional channels, independent of the Threads pilot", async () => {
+test("Every plan sees Bluesky while other additional channels retain their Premium and release gates", async () => {
   const old = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
   try {
     for (const enabled of [false, true]) {
@@ -94,10 +99,12 @@ test("Only a verified Premium account sees the released additional channels, ind
         for (const premiumSocialAccess of [false, true]) {
           const result = await harness({ edition, premiumSocialAccess }).read();
           const entitled = edition === "premium" && premiumSocialAccess;
-          assert.equal(result.catalogTotal, entitled ? (enabled ? 16 : 15) : 14);
+          assert.equal(result.catalogTotal, entitled && enabled ? 16 : 15);
           assert.equal(result.visibleTotal, result.catalogTotal);
-          for (const key of ["snapchat", "bluesky", "dailymotion"]) assert.equal(result.channels.some(channel => channel.key === key), entitled && key !== "snapchat" && (key !== "dailymotion" || enabled));
-          if (!entitled) assert.doesNotMatch(JSON.stringify(result), /bluesky|snapchat|dailymotion/i);
+          assert.ok(result.channels.some(channel => channel.key === "bluesky"));
+          assert.equal(result.channels.some(channel => channel.key === "dailymotion"), entitled && enabled);
+          assert.equal(result.channels.some(channel => channel.key === "snapchat"), false);
+          if (!entitled) assert.doesNotMatch(JSON.stringify(result), /snapchat|dailymotion/i);
         }
       }
       const legacy = await harness({ edition: "premium", premiumSocialAccess: true, pilot: false }).read();
@@ -110,9 +117,21 @@ test("Only a verified Premium account sees the released additional channels, ind
   }
 });
 
+test("A connected Bluesky account is counted in Basic and Standard without disclosing its handle", async () => {
+  for (const edition of ["basic", "standard"] as const) {
+    const h = harness({ edition, premiumSocialAccess: false, xChannelAccess: false });
+    (h.rows.integrations as Row[]).push({ provider: "bluesky", source: "bluesky", product: "bluesky", status: "connected", resource_id: "private-resource", meta: {} });
+    const result = await h.read();
+    assert.equal(result.channels.find(channel => channel.key === "bluesky")?.status, "connected");
+    assert.equal(result.disconnected.includes("bluesky"), false);
+    assert.doesNotMatch(JSON.stringify(result), /private-handle|private-resource/);
+  }
+});
+
 test("a new standard registration cannot be prompted to connect X or Snapchat", async () => {
   const result = await harness({ edition: "standard", xChannelAccess: false }).read();
-  assert.equal(result.catalogTotal, 13);
+  assert.equal(result.catalogTotal, 14);
+  assert.ok(result.channels.some(c => c.key === "bluesky"));
   assert.equal(result.channels.some(c => c.key === "x" || c.key === "snapchat"), false);
 });
 
@@ -122,18 +141,18 @@ test("Premium channel access closes when the authenticated actor changes inside 
   assert.equal(result.channels, undefined);
 });
 
-test("12/14 is derived from real canonical state and names the actual two missing channels", async () => {
+test("12/15 is derived from real canonical state and names the actual three missing channels", async () => {
   const h = harness(); const result = await h.read();
-  assert.equal(result.ok, true); assert.equal(result.visibleTotal, 14); assert.equal(result.connectedCount, 12);
-  assert.deepEqual([...result.disconnected].sort(), ["inr_directory", "x"]);
-  assert.equal(result.liveVerified, false); assert.equal(result.catalogTotal, setup.DASHBOARD_CHANNEL_SETUP.length);
+  assert.equal(result.ok, true); assert.equal(result.visibleTotal, 15); assert.equal(result.connectedCount, 12);
+  assert.deepEqual([...result.disconnected].sort(), ["bluesky", "inr_directory", "x"]);
+  assert.equal(result.liveVerified, false); assert.equal(result.catalogTotal, setup.getDashboardChannelSetup(true).length);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE|private@example|private-mail|private-resource|private-board/);
   assert.ok(h.calls.every(call => call.account === "active"));
 });
 
 test("pilot and commercial rights match the cockpit instead of inventing absent or paid channels", async () => {
   const h = harness({ pilot: false, edition: "standard" }); const result = await h.read();
-  assert.equal(result.visibleTotal, 13); assert.equal(result.connectedCount, 10);
+  assert.equal(result.visibleTotal, 14); assert.equal(result.connectedCount, 10);
   assert.equal(result.channels.some((channel: Row) => channel.key === "threads"), false);
   assert.equal(result.channels.find((channel: Row) => channel.key === "mails")!.cause, "premium_required");
 });

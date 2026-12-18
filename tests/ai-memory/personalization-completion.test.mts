@@ -145,7 +145,7 @@ test("les seuils existants des six objectifs et stratégies valent chacun un six
 });
 
 test("un site et un téléphone disponibles ne remplacent pas les choix CTA explicites obligatoires", () => {
-  assert.deepEqual(getCtaCompletion({}, destinations, true), { points: 0, maxPoints: 15, percent: 0, configuredCount: 0, totalCount: 10 });
+  assert.deepEqual(getCtaCompletion({}, destinations, true), { points: 0, maxPoints: 15, percent: 0, configuredCount: 0, totalCount: 11 });
   assert.equal(getCtaCompletion({ facebook: { choice: "none", mode: "none" } }, destinations, true).configuredCount, 0);
   assert.equal(getCtaCompletion({ inconnu: { choice: "site", url: "https://example.com" } }, destinations, true).configuredCount, 0);
 });
@@ -160,13 +160,13 @@ test("le CTA exige une destination utilisable et refuse les overrides explicitem
 });
 
 test("Threads est retiré du dénominateur lorsqu’il est masqué, les autres canaux restent tous requis", () => {
-  const nineCtas = { ...ctas }; delete nineCtas.threads;
-  const hidden = getCtaCompletion(nineCtas, destinations, false);
-  assert.equal(hidden.totalCount, 9); assert.equal(hidden.configuredCount, 9); assert.equal(hidden.points, 15);
-  const visible = getCtaCompletion(nineCtas, destinations, true);
-  assert.equal(visible.totalCount, 10); assert.equal(visible.configuredCount, 9); assert.equal(visible.points, 13.5);
+  const tenCtas = { ...ctas }; delete tenCtas.threads;
+  const hidden = getCtaCompletion(tenCtas, destinations, false);
+  assert.equal(hidden.totalCount, 10); assert.equal(hidden.configuredCount, 10); assert.equal(hidden.points, 15);
+  const visible = getCtaCompletion(tenCtas, destinations, true);
+  assert.equal(visible.totalCount, 11); assert.equal(visible.configuredCount, 10); assert.equal(visible.points, 150 / 11);
   assert.equal(getCtaCompletion({ threads: ctas.threads }, destinations, false).configuredCount, 0);
-  assert.equal(getCtaCompletion({ facebook: ctas.facebook }, destinations, false).totalCount, 9);
+  assert.equal(getCtaCompletion({ facebook: ctas.facebook }, destinations, false).totalCount, 10);
 });
 
 test("le score global conserve les fractions puis arrondit seulement le résultat final", () => {

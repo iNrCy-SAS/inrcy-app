@@ -692,8 +692,8 @@ export default function InrBadgeSettingsContent({
     { key: "siteWeb", label: i18nT("site_web_7e78af33"), connected: canShareChannel(channels.siteWeb), helper: i18nT("disponible_si_le_site_web_est_8e4d92e0") },
     { key: "googleBusiness", label: i18nT("google_business_a605b655"), connected: canShareChannel(channels.googleBusiness), helper: i18nT("disponible_si_google_business_est_connecte_39bbde49") },
     { key: "facebook", label: i18nT("facebook_82da67b2"), connected: canShareChannel(channels.facebook), helper: i18nT("disponible_si_la_page_facebook_est_8a5a0eb7") },
+    { key: "bluesky" as ShareKey, label: "Bluesky", connected: canShareChannel(channels.bluesky || { connected: false }), helper: "Bluesky" },
     ...(premiumSocialAccess ? [
-      { key: "bluesky" as ShareKey, label: "Bluesky", connected: canShareChannel(channels.bluesky || { connected: false }), helper: "Bluesky" },
       { key: "dailymotion" as ShareKey, label: "Dailymotion", connected: canShareChannel(channels.dailymotion || { connected: false }), helper: "Dailymotion" },
       { key: "snapchat" as ShareKey, label: "Snapchat", connected: canShareChannel(channels.snapchat || { connected: false }), helper: "Snapchat" },
     ].filter(item => isChannelReleased(item.key, snapchatAccess)) : []),

@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
 import ts from "typescript";
 import * as capabilities from "../../lib/inrsend/instagramCapabilities.ts";
+import * as socialTypes from "../../lib/premiumSocialTypes.ts";
 
 type Fixture = {
   authMode?: "instagram_login" | "facebook_login";
@@ -74,6 +75,7 @@ function runtime(options: Fixture = {}) {
     "@/lib/socialChannelRelease": { isChannelReleased: (channel: string, access: boolean) => channel !== "snapchat" || access === true },
     "@/lib/premiumSocialAccess": { hasSnapchatAccess: async (accountId: string, actor: string) => accountId === "owned-account" && accountId === actor },
     "@/lib/inrsend/instagramCapabilities": capabilities,
+    "@/lib/premiumSocialTypes": socialTypes,
     "@/lib/siteWebChannel": { normalizeSiteWebPublicationPayload: (value: unknown) => structuredClone(value), canonicalSiteWebChannel: (value: unknown) => value },
     "@/lib/instagramAuthMode": { resolveInstagramAuthMode: (meta: any) => meta?.auth_mode === "instagram_login" ? "instagram_login" : "facebook_login" },
     "@/lib/metaChannelRolloutServer": { isMetaChannelPilotEnabledForActorAndAccount: async () => true, isMetaChannelPilotEnabledForAccount: async () => true },
@@ -103,6 +105,17 @@ function runtime(options: Fixture = {}) {
   const handlers = exported.createPublicationChannelHandlers(channel);
   return { before, state, reads, writes, nativeCalls, reconnectCalls, run: (body: unknown = {}, method: "PATCH" | "DELETE" = "DELETE") => handlers[method](new Request("https://fixture.test/api/inrsend/publications/publication/" + channel, { method, body: JSON.stringify(body) }), { params: Promise.resolve({ publicationId: "publication" }) }) as Promise<Response> };
 }
+
+test("Bluesky reaches the scoped publication lookup without Premium and still requires authentication", async () => {
+  const missing = runtime({ channel: "bluesky", missingPublication: true });
+  assert.equal((await missing.run()).status, 404);
+  assert.ok(missing.reads.length > 0);
+  assert.deepEqual(missing.writes, []);
+  assert.deepEqual(missing.nativeCalls, []);
+  const signedOut = runtime({ channel: "bluesky", authDenied: true });
+  assert.equal((await signedOut.run()).status, 401);
+  assert.deepEqual(signedOut.reads, []);
+});
 
 test("A native provider refusal during deletion reaches reconnect detection for the active account", async () => {
   const error = Object.assign(new Error("X HTTP 401 Unauthorized"), { status: 401 });

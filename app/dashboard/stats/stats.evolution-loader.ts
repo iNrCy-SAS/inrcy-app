@@ -15,8 +15,8 @@ const isActiveAccount = (accountId: string) => Boolean(accountId) && (getActiveB
 
 /** Same catalogue as iNr'Stats, including the account's edition and pilot access. */
 export function statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess = false, snapchatAccess = false): string {
-  const keys: CubeKey[] = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
-  if (premiumSocialAccess) keys.push("snapchat", "bluesky", "dailymotion");
+  const keys: CubeKey[] = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "bluesky", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+  if (premiumSocialAccess) keys.push("snapchat", "dailymotion");
   if (metaPilotEnabled) keys.push("threads");
   if (!standardMode) keys.push("mails");
   return releasedChannelKey(keys.join(","), snapchatAccess);

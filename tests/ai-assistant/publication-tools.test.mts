@@ -183,11 +183,23 @@ test("provider strict object schemas require every declared key while native opt
 });
 const publish = { draftId: DRAFT, mode: "publish", scheduledAt: null, timezone: null };
 
-test("Restricted social channels are absent from schemas and rejected on direct calls and mixed draft replays", async () => {
+test("Bluesky drafts and immediate publishing work on every plan without a Premium grant", async () => {
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    const h = harness({ edition, premiumSocialAccess: false, message: "Prépare un post sur Bluesky et publie-le maintenant" });
+    assert.match(JSON.stringify(h.tools.preparePublication.inputSchema.schema), /bluesky/);
+    const draft = await h.tools.preparePublication.execute({ ...prepare, posts: [{ ...post, channel: "bluesky" }] });
+    assert.equal(draft.status, "draft");
+    assert.equal((await h.tools.executePublication.execute({ ...publish, draftId: draft.draftId })).status, "queued");
+    assert.deepEqual(h.calls.find(call => call.action === "publish")!.body!.channels, ["bluesky"]);
+  }
+});
+
+test("Restricted social channels are absent from schemas and rejected on direct calls and mixed draft replays", async t => {
+  enableFutureSnapchat(t);
   for (const edition of ["basic","standard","premium"] as const) {
-    const h = harness({ edition, premiumSocialAccess: edition === "basic" || edition === "standard", payload: storedPayload(["facebook","bluesky"]) });
-    for (const tool of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(tool.inputSchema.schema), /snapchat|bluesky|dailymotion/i);
-    for (const channel of ["snapchat","bluesky","dailymotion"]) {
+    const h = harness({ edition, premiumSocialAccess: edition === "basic" || edition === "standard", payload: storedPayload(["bluesky","snapchat"]) });
+    for (const tool of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(tool.inputSchema.schema), /snapchat|dailymotion/i);
+    for (const channel of ["snapchat","dailymotion"]) {
       assert.equal((await h.tools.preparePublication.execute({ ...prepare, posts: [{ ...post, channel }] })).status, "blocked");
     }
     assert.equal((await h.tools.preparePublication.execute({ ...prepare, draftId: DRAFT })).status, "blocked");

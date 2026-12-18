@@ -56,7 +56,7 @@ test("Basic opens over the dashboard on mobile with no other offers or automatic
     assert.match(await dialog.evaluate(node => getComputedStyle(node).backgroundImage), /linear-gradient\(145deg/);
     assert.ok(await f.page.evaluate(() => document.documentElement.scrollWidth <= 390));
     await dialog.locator("details").first().locator("summary").click();
-    assert.match(await dialog.innerText(), /Publication sur 10 canaux/);
+    assert.match(await dialog.innerText(), /Publication sur 11 canaux/);
     await dialog.locator("footer details summary").click();
     assert.match(await dialog.innerText(), /Sans période d’essai\. Premier paiement aujourd’hui/);
     assert.equal(await dialog.getByRole("link", { name: "Conditions d’abonnement" }).getAttribute("href"), "https://inrcy.com/basique/conditions/");

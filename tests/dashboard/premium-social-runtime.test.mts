@@ -180,7 +180,7 @@ test("the Premium workspace loads profiles, disconnects, and safely switches pub
     await page.getByText("Authorize").waitFor({ state: "detached" });
     await page.evaluate('window.enableSnapchat(); window.show("snapchat",true,false)');
     await page.getByText("Authorize").waitFor();
-    await page.evaluate('window.show("bluesky")');
+    await page.evaluate('window.show("bluesky",false,false)');
     await page.getByText("Authorize").waitFor();
     assert.equal(await page.getByRole("textbox").count(), 0);
     assert.equal(await page.getByText("stale account").count(), 0);

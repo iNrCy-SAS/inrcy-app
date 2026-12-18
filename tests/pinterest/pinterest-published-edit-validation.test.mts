@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
+import { requiresPremiumSocialAccess } from "../../lib/premiumSocialTypes.ts";
 
 type Row = Record<string, unknown>;
 const nativePath = "lib/inrsend/publicationChannelActions.ts";
@@ -93,7 +94,7 @@ test("Pinterest preflight preserves account and source checks before consuming a
 test("the actual Pinterest PATCH routes over-limit input through read-only validation before locks, media work or Sentry capture", async () => {
   const h = harness(); let acquisitions = 0, captures = 0;
   const deps: Row = {
-    NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased,
+    NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased, requiresPremiumSocialAccess,
     PublicationCtaContextUnavailableError: actualFunction("PublicationCtaContextUnavailableError", {}),
     requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
     readInrSendPublicationEditState: async () => h.state,

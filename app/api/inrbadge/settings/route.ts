@@ -168,7 +168,7 @@ export async function PATCH(req: Request) {
     if (!xChannelAccess || typeof safeObj(input.settings).x !== "boolean") requestedShareSettings.x = currentShareSettings.x;
     // Older full-form clients do not include these switches. Never reset a hidden choice.
     for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
-      if (!premiumSocialEnabled || !isChannelReleased(channel, snapchatAccess) || typeof safeObj(input.settings)[channel] !== "boolean") {
+      if ((channel !== "bluesky" && !premiumSocialEnabled) || !isChannelReleased(channel, snapchatAccess) || typeof safeObj(input.settings)[channel] !== "boolean") {
         requestedShareSettings[channel] = currentShareSettings[channel];
       }
     }
@@ -202,7 +202,7 @@ export async function PATCH(req: Request) {
     const previous = safeObj(currentSettings.inrBadgeShareSettings);
     if (!xChannelAccess && typeof previous.x !== "boolean") delete storedShareSettings.x;
     for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
-      if ((!premiumSocialEnabled || !isChannelReleased(channel, snapchatAccess)) && typeof previous[channel] !== "boolean") delete storedShareSettings[channel];
+      if (((channel !== "bluesky" && !premiumSocialEnabled) || !isChannelReleased(channel, snapchatAccess)) && typeof previous[channel] !== "boolean") delete storedShareSettings[channel];
     }
 
     const nextSettings = {

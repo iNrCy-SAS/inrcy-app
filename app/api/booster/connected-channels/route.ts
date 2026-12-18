@@ -180,7 +180,7 @@ export async function GET() {
       facebook: isBubbleEnabled(bubbleAccess, "facebook"),
       instagram: isBubbleEnabled(bubbleAccess, "instagram") && (states.instagram.authMode !== "instagram_login" || metaPilotEnabled),
       threads: metaPilotEnabled && isBubbleEnabled(bubbleAccess, "threads"),
-      bluesky: Boolean(states.bluesky?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "bluesky")),
+      bluesky: isBubbleEnabled(bubbleAccess, "bluesky"),
       dailymotion: Boolean(states.dailymotion?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "dailymotion")),
       snapchat: Boolean(snapchatAccess && states.snapchat?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "snapchat", snapchatAccess)),
       linkedin: isBubbleEnabled(bubbleAccess, "linkedin"),
@@ -375,7 +375,7 @@ export async function GET() {
         },
       },
     };
-    for (const key of ["snapchat", "bluesky", "dailymotion", "x"] as const) {
+    for (const key of ["snapchat", "dailymotion", "x"] as const) {
       if (key === "x" ? xChannelAccess : key === "snapchat" ? channelEnabled.snapchat : states[key]?.premiumSocialAccess && isChannelReleased(key)) continue;
       Reflect.deleteProperty(response.channels, key);
       Reflect.deleteProperty(response.channelDetails, key);

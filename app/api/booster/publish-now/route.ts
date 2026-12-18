@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { groupPublicationVideoSources } from "@/lib/inrAgentChannelMedia";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { resolveInstagramAuthMode } from "@/lib/instagramAuthMode";
@@ -732,7 +733,8 @@ async function publishNowHandler(req: Request) {
     if (snapchatAccess && body.snapchatMode != null && !["story", "spotlight"].includes(String(body.snapchatMode))) {
       return NextResponse.json({ ok: false, code: "snapchat_invalid_mode", retryable: false }, { status: 400 });
     }
-    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && snapchatAccess) || (ch === "dailymotion" && isChannelReleased(ch)));
+    const socialSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && snapchatAccess) || (ch === "dailymotion" && isChannelReleased(ch)));
+    const premiumSelected = socialSelected.filter(requiresPremiumSocialAccess);
     if (premiumSelected.length && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, premiumSelected, actorAuthUserId)) {
       const denied = { ok: false, source: "server_preflight", code: "premium_social_required", error: "Un abonnement Premium actif est requis pour ce canal.", retryable: false };
       if (premiumSelected.length === selected.length && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
@@ -759,7 +761,7 @@ async function publishNowHandler(req: Request) {
         clientPreflightFailuresByChannel.dailymotion = failure;
       }
     }
-    const socialLanguage = premiumSelected.some(channel => !clientPreflightFailuresByChannel[channel])
+    const socialLanguage = socialSelected.some(channel => !clientPreflightFailuresByChannel[channel])
       ? await (await import("@/lib/premiumSocialAccess")).premiumPublicationLanguage(userId,
           internalAsyncWorkerDispatch ? body.socialLanguage : undefined).catch(() => undefined)
       : undefined;

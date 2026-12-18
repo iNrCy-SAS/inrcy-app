@@ -78,8 +78,13 @@ for (const channel of ["bluesky", "snapchat"] as const) {
     assert.equal(empty[0].content, "");
   });
 
-  test(channel + " DNA has no source or read access for non-Premium accounts", async () => {
+  test(channel + " DNA respects channel access for non-Premium accounts", async () => {
     const h = harness(channel, false);
+    if (channel === "bluesky") {
+      assert.equal((await h.collect([channel])).length, 1);
+      assert.equal(h.projections.length, 1);
+      return;
+    }
     assert.deepEqual(await h.collect([channel]), []);
     assert.equal(h.projections.length, 0);
   });

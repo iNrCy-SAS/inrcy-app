@@ -85,7 +85,8 @@ test('the public channel projection is scoped to the current account and avoids 
       eq(key,id){assert.equal(key,'user_id');assert.equal(id,ACCOUNT);return this;},
       in(key, products){
         assert.equal(key, 'product');
-        assert.equal(products.includes('snapchat') || products.includes('bluesky'), false);
+        assert.equal(products.includes('snapchat'), false);
+        assert.equal(products.includes('bluesky'), true);
         return this;
       },order(){return this;},
       abortSignal(){return table==='integrations'?Promise.resolve({data:[],error:null}):this;},
@@ -99,12 +100,17 @@ test('the public channel projection is scoped to the current account and avoids 
   for(const {columns} of calls)assert.doesNotMatch(columns,/(?:^|,)(?:\*|meta|settings)(?:,|$)|token|secret|email/iu);
 });
 
-test('Snapchat is absent from public profiles until release, even with cached Premium links', () => {
+test('Snapchat is absent from public profiles until release, even with cached Premium links', t => {
+  const previous = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (previous !== undefined) process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = previous;
+  });
   const links = resolveSiteSocialChannels({}, [row('snapchat', { username: 'atelier' })], true, true);
   assert.deepEqual(links, []);
 });
 
-test('only active Premium profiles reach previews, static footers and structured data', (t) => {
+test('active Bluesky profiles reach previews, footers and structured data on all plans while Snapchat requires Premium', (t) => {
   const old = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   t.after(() => {
     if (old === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
@@ -121,8 +127,8 @@ test('only active Premium profiles reach previews, static footers and structured
     { channel: 'bluesky', url: 'https://bsky.app/profile/' + identity },
     { channel: 'snapchat', url: 'https://www.snapchat.com/add/atelier' },
   ];
-  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true), []);
-  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true, false), []);
+  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true), [expected[0]]);
+  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true, false), [expected[0]]);
   const socialLinks = resolveSiteSocialChannels(staleSettings, profiles, false, true);
   assert.deepEqual(socialLinks, expected);
   for (const patch of [{status:'disconnected'}, {status:'account_connected'}, {reconnect:'true'}, {reconnect:true}, {source:'other'}]) {

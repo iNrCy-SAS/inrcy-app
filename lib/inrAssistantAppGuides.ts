@@ -70,7 +70,7 @@ function isOtherReviewsQuery(query: string): boolean {
 }
 
 function rankGuides(query: string, premiumSocialAccess = false, snapchatAccess = false) {
-  const visible = INR_ASSISTANT_APP_GUIDES.filter(guide => isChannelReleased(guide.id.replace(/^channel-/, ""), snapchatAccess) && (premiumSocialAccess || !["channel-snapchat", "channel-bluesky", "channel-dailymotion"].includes(guide.id)));
+  const visible = INR_ASSISTANT_APP_GUIDES.filter(guide => isChannelReleased(guide.id.replace(/^channel-/, ""), snapchatAccess) && (premiumSocialAccess || !["channel-snapchat", "channel-dailymotion"].includes(guide.id)));
   const exact = visible.find(guide => guide.id === query.trim());
   if (exact) return [{ guide: exact, score: 1000, index: 0 }];
   const normalized = searchQuery(query);

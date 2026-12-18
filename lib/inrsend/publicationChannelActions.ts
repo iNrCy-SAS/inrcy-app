@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { buildInstagramDeleteTokenCandidates, deleteInstagramMediaWithFallback, type InstagramDeleteResult } from "./instagramPublicationDeletion";
 import { canRemoveInstagramDraftLocally, hasInstagramPublishedMedia, INSTAGRAM_DELETE_UNSUPPORTED_MESSAGE } from "@/lib/inrsend/instagramCapabilities";
 import { loadThreadsPublicationPreferences } from "@/lib/threadsPublicationPreferencesServer";
@@ -2841,7 +2842,7 @@ function buildCancelledPayload(params: {
 
 export function createPublicationChannelHandlers(channel: ChannelKey) {
   async function checkChannelAccess(accountId: string, actorAuthUserId: string) {
-    if (channel !== "snapchat" && channel !== "bluesky" && channel !== "dailymotion") return { snapchatAccess: false };
+    if (!requiresPremiumSocialAccess(channel)) return { snapchatAccess: false };
     const { hasSnapchatAccess, hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
     const snapchatAccess = channel === "snapchat" && Boolean(actorAuthUserId) && await hasSnapchatAccess(accountId, actorAuthUserId);
     if (!isChannelReleased(channel, snapchatAccess)) return { snapchatAccess, denied: NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 }) };

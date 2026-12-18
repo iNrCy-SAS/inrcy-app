@@ -222,7 +222,17 @@ test("CTA guidance follows the real mode normalizer and never invents a profile 
   assert.match(instructions, /N’invente aucun repli vers un profil\/À propos ni bouton natif/);
 });
 
-test("Only a verified Premium scope gets the official social connection guide", () => {
+test("Bluesky connection help is available on every plan", () => {
+  const question = "Comment connecter Bluesky ?";
+  for (const premium of [false, true]) {
+    const answer = runtime.getInrAssistantAppKnowledge(question, 1200, premium);
+    assert.match(answer, /Bluesky est inclus dans les offres Basique, Standard et Premium/);
+    assert.doesNotMatch(answer, /bouton Premium|exige Premium/);
+    assert.match(runtime.getVerifiedInrAssistantNavigation(question, premium) ?? "", /Bluesky/);
+  }
+});
+
+test("Snapchat and Dailymotion guides still require both verified access and release", () => {
   const paused = "Comment connecter Snapchat ?";
   assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused, 1200, true), /snapchat/i);
   assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(paused, true) ?? "", /snapchat/i);
@@ -231,13 +241,10 @@ test("Only a verified Premium scope gets the official social connection guide", 
   assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused, 1200, false, true), /snapchat/i);
   releaseEnv.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   try {
-    for (const name of ["Snapchat","Bluesky"]) {
-      const question = "Comment connecter " + name + " ?";
-      assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(question), /snapchat|bluesky|dailymotion/i);
-      assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(question) ?? "", /snapchat|bluesky|dailymotion/i);
-      assert.match(runtime.getInrAssistantAppKnowledge(question, 1200, true), new RegExp(name, "i"));
-      assert.match(runtime.getVerifiedInrAssistantNavigation(question, true) ?? "", new RegExp(name, "i"));
-    }
+    assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused), /snapchat|dailymotion/i);
+    assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(paused) ?? "", /snapchat|dailymotion/i);
+    assert.match(runtime.getInrAssistantAppKnowledge(paused, 1200, true), /snapchat/i);
+    assert.match(runtime.getVerifiedInrAssistantNavigation(paused, true) ?? "", /snapchat/i);
   } finally { delete releaseEnv.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED; }
   const question = "Comment connecter Dailymotion ?";
   assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(question, 1200, true), /dailymotion/i);

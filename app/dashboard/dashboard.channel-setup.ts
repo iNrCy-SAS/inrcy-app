@@ -27,7 +27,7 @@ const ALL_CHANNELS = [...DASHBOARD_CHANNEL_SETUP, ...PREMIUM_SOCIAL_CHANNELS] as
 
 export function getDashboardChannelSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true, snapchatAccess = false) {
   const available = DASHBOARD_CHANNEL_SETUP.filter(({ key }) => (key !== "threads" || metaPilotEnabled) && (key !== "x" || xChannelAccess));
-  const social = premiumSocialAccess ? PREMIUM_SOCIAL_CHANNELS.filter(({ key }) => isChannelReleased(key, snapchatAccess)) : [];
+  const social = PREMIUM_SOCIAL_CHANNELS.filter(({ key }) => (key === "bluesky" || premiumSocialAccess) && isChannelReleased(key, snapchatAccess));
   // Les nouveaux canaux actifs prennent leurs points sur les cinq premiers.
   // Les points de X verrouillé reviennent à Google et au site. Threads conserve son poids réservé.
   const socialWeight = social.reduce((sum, channel) => sum + channel.weight, 0);
@@ -49,10 +49,6 @@ export function getDashboardChannelPowerSetup(metaPilotEnabled = false, premiumS
 
 export type DashboardSetupChannelKey = (typeof ALL_CHANNELS)[number]["key"];
 
-export const DASHBOARD_CHANNEL_POWER_SETUP = DASHBOARD_CHANNEL_SETUP.filter(
-  (channel) => channel.weight > 0 && channel.key !== "threads",
-);
-
 export const DASHBOARD_CHANNEL_FORCE_BY_KEY: Readonly<Record<DashboardSetupChannelKey, number>> =
   Object.freeze(Object.fromEntries(
     ALL_CHANNELS.map((channel) => [channel.key, channel.weight]),
@@ -62,3 +58,5 @@ export const DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY: Readonly<Record<DashboardSetu
   Object.freeze(Object.fromEntries(
     ALL_CHANNELS.map((channel) => [channel.key, channel.createHref]),
   ) as Record<DashboardSetupChannelKey, string | null>);
+
+export const DASHBOARD_CHANNEL_POWER_SETUP = getDashboardChannelPowerSetup();

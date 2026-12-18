@@ -13,7 +13,7 @@ export function assistantChannelAllowed(scope: AssistantSocialScope, channel: un
   const key = typeof channel === "string" ? channel.trim().toLowerCase() : "";
   if (!isChannelReleased(key, scope.snapchatAccess)) return false;
   if (["x", "twitter", "twitter_x", "x_twitter"].includes(key)) return scope.xChannelAccess === true || assistantHasSocialAccess(scope);
-  return !["bluesky", "snapchat", "dailymotion"].includes(key) || assistantHasSocialAccess(scope);
+  return !["snapchat", "dailymotion"].includes(key) || assistantHasSocialAccess(scope);
 }
 
 type Row = Record<string, unknown>;

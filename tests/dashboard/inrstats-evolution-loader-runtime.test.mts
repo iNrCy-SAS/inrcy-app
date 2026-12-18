@@ -62,6 +62,11 @@ test("a suspended channel cannot reappear in monthly statistics from a stale Pre
   const h = setup(t);
   assert.ok(h.loader.statsEvolutionChannels(false, true, true, true).split(",").includes("snapchat"));
   assert.ok(!h.loader.statsEvolutionChannels(false, true, false, true).split(",").includes("snapchat"));
+  for (const standardMode of [true, false]) {
+    const channels = h.loader.statsEvolutionChannels(standardMode, false, false).split(",");
+    assert.ok(channels.includes("bluesky"));
+    assert.ok(!channels.includes("snapchat") && !channels.includes("dailymotion"));
+  }
   const offered = h.loader.statsEvolutionChannels(false, true, true).split(",");
   assert.ok(offered.includes("bluesky") && !offered.includes("snapchat"));
   assert.ok(!offered.includes("dailymotion"));

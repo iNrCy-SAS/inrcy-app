@@ -20,7 +20,9 @@ test("the public catalogue agrees with real Basic credit and publication policie
   assert.equal(catalogue.monthly_media_credits, AI_MEDIA_BASIC_MONTHLY_CREDITS);
   const basic = BOOSTER_PUBLICATION_CHANNELS.filter(channel => isMetaPilotChannelVisible(channel, true, false, false, false));
   assert.deepEqual(Object.keys(catalogue.channels).sort(), [...basic].sort());
-  assert.equal(basic.length, 10);
+  assert.equal(basic.length, 11);
+  assert.ok(basic.includes("bluesky"));
+  assert.equal(catalogue.channels.bluesky, "Bluesky");
   assert.equal(isMetaPilotChannelVisible("x", true, false, true, false), true, "existing X access is preserved");
   assert.equal(isMetaPilotChannelVisible("bluesky", true, true, true, false), true);
 });
@@ -28,22 +30,28 @@ test("the public catalogue agrees with real Basic credit and publication policie
 test("new accounts see only the channels in their plan on pricing, FAQ, home and search metadata", () => {
   const pricing = render("pricing");
   const cards = [...pricing.matchAll(/<div class="inrcy-channel-box"><strong>(\d+) canaux de visibilité accessibles<\/strong>[\s\S]*?<div class="inrcy-channel-list">([\s\S]*?)<\/div>/g)];
-  assert.deepEqual(cards.map(match => Number(match[1])), [12, 12, 15]);
+  assert.deepEqual(cards.map(match => Number(match[1])), [13, 13, 15]);
   for (const [index, match] of cards.entries()) {
     const labels = [...match[2].matchAll(/<span class="inrcy-channel-pill"[^>]*>([^<]+)<\/span>/g)].map(entry => entry[1]);
     assert.equal(new Set(labels).size, Number(match[1]));
-    for (const extra of ["Mails", "X", "Bluesky"]) assert.equal(labels.includes(extra), index === 2, extra);
+    assert.equal(labels.filter(label => label === "Bluesky").length, 1);
+    for (const extra of ["Mails", "X"]) assert.equal(labels.includes(extra), index === 2, extra);
   }
   const home = render("home");
   const faq = render("faq");
-  assert.ok(home.includes("12 canaux avec Basique ou Standard"));
-  assert.ok(faq.includes("12 canaux de visibilité"));
+  assert.ok(home.includes("13 canaux avec Basique ou Standard"));
+  assert.ok(home.includes("<strong>Bluesky</strong>"));
+  assert.ok(home.includes('aria-label="Bluesky"'));
+  assert.ok(faq.includes("13 canaux de visibilité"));
+  assert.ok(faq.includes("11 canaux avec Booster"));
+  assert.ok(faq.includes("<span>Bluesky</span>"));
+  assert.match(pricing, /Canaux de visibilité accessibles<\/div>(?:<div [^>]+>13<\/div>){2}<div [^>]+>15<\/div>/);
   for (const html of [pricing, home, faq]) {
-    assert.ok(html.includes("Premium ajoute X, Bluesky et Mails"));
-    assert.ok(!/\b(?:11|13|14) canaux\b/.test(html));
+    assert.ok(html.includes("Premium ajoute X et Mails"));
+    assert.doesNotMatch(html, /\b(?:10|12|14) canaux\b|Bluesky · Premium|Premium ajoute X, Bluesky/i);
   }
   const schema = phpJson("seo", {}, "home").schema;
-  assert.ok(schema["@graph"].some((item: { featureList?: string[] }) => item.featureList?.includes("Outils de publication sur 10 canaux connectés compatibles")));
+  assert.ok(schema["@graph"].some((item: { featureList?: string[] }) => item.featureList?.includes("Outils de publication sur 11 canaux connectés compatibles")));
 });
 
 test("access renderer retains explicit verified differences only, an exact receipt endpoint and ticket-only body", () => {

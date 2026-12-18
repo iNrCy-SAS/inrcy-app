@@ -35,6 +35,8 @@ export async function hasPremiumSocialAccess(
       .select("auth_user_id,account_id,is_default").eq("account_id", accountId).eq("role", "owner")
       .abortSignal(AbortSignal.timeout(6000)).maybeSingle();
     if (error || !owner?.auth_user_id || owner.account_id !== accountId) return false;
+    // An empty list still checks the Premium plan (also used for X). Mixed selections keep their own restrictions.
+    if (channels.length > 0 && channels.every(channel => channel === "bluesky")) return true;
     const primaryOwner = owner.is_default === true && owner.auth_user_id === accountId;
     if (primaryOwner && (actorAuthUserId === undefined || actorAuthUserId === accountId)
         && await isInrAgentAdminAccount(supabaseAdmin as unknown as InrAgentAdminRoleClient, accountId)) return true;

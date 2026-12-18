@@ -9,8 +9,7 @@ export function withoutThreadsData<T>(value: T, enabled: boolean, premiumSocialE
     ((!snapchat && /^snapchat(?:$|[A-Z_])/.test(key)) ||
       (!dailymotion && /^dailymotion(?:$|[A-Z_])/.test(key)) ||
       (!enabled && /^threads(?:$|[A-Z_])/.test(key)) ||
-      (!xChannelAccess && /^x(?:$|[A-Z_])/.test(key)) ||
-      (!premiumSocialEnabled && /^bluesky(?:$|[A-Z_])/.test(key)));
+      (!xChannelAccess && /^x(?:$|[A-Z_])/.test(key)));
   function strip(input: unknown): unknown {
     if (input === null || typeof input !== "object") return input;
     if (Array.isArray(input)) {

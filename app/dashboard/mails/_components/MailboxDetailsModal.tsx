@@ -1494,10 +1494,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     latestTiktokResult(localPersistedResult, publicationLiveStatus?.publication_id === activePublicationId ? snapshot : null),
     tiktokCheck?.publicationId === activePublicationId ? tiktokCheck.result : null,
   ) : snapshot;
-  const localSocialHistory = premiumSocialAccess ? premiumSocialHistory(
+  const localSocialHistory = premiumSocialHistory(
     localActiveEntry?.key, String(detailsItem?.status || detailsItem?.raw?.status || "").toLowerCase() === "draft",
     localLiveResult || localPersistedResult,
-  ) : null;
+  );
   const premiumHistoryReadOnly = localSocialHistory !== null && !localSocialHistory.canRetry;
   const beginPublicationEdit = () => {
     if (premiumHistoryReadOnly) return;
@@ -1879,7 +1879,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                   const instagramLocalRemovalAllowed = canRemoveInstagramDraftLocally(activePublicationResult, payload?.results_delivery) && canRemoveInstagramDraftLocally(activePublicationResult, publicationLiveStatus?.results_delivery) && canRemoveInstagramDraftLocally(activePublicationResult, publicationLiveStatus?.summary?.entries);
                   const instagramPublishedDeleteUnavailable = activePublicationEntry?.key === "instagram" && !isDraftItem && !INSTAGRAM_PUBLICATION_CAPABILITIES.deletePublished && !instagramLocalRemovalAllowed;
                   const threadsPublishedEditUnavailable = activePublicationEntry?.key === "threads" && !isDraftItem && (!activePublicationFailed || Boolean(activePublicationResult?.external_id || activePublicationResult?.thread_id)) && !THREADS_PUBLICATION_CAPABILITIES.editPublished;
-                  const socialHistory = premiumSocialAccess ? premiumSocialHistory(activePublicationEntry?.key, isDraftItem, activePublicationResult) : null;
+                  const socialHistory = premiumSocialHistory(activePublicationEntry?.key, isDraftItem, activePublicationResult);
                   const publicationPreviewData = (() => {
                     if (detailsItem.source !== "app_events" || !activePublicationEntry) return null;
                     const selectedAssets = detailsEditMode
@@ -2275,7 +2275,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       {activeChannelAccountActionLabel}
                                     </a>
                                   ) : null}
-                                  {premiumSocialAccess && socialHistory?.href ? (
+                                  {socialHistory?.href ? (
                                     <a className={styles.btnPrimary} target="_blank" rel="noopener noreferrer"
                                       href={socialHistory.href} ref={bindNativeHistoryLink("publication", socialHistory.href)}>
                                       {i18nT("voir_la_publication_d6d6819f")}

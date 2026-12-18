@@ -43,5 +43,7 @@ test("historical Booster website events count toward Site Web without doubling e
   assert.equal(result.publish.channels.site_web, 2);
   assert.equal(result.publish.channels.facebook, 1);
   assert.equal(Object.hasOwn(result.publish.channels, "inrcy_site"), false);
-  assert.equal(Object.hasOwn(result.publish.channels, "bluesky"), false);
+  assert.equal(result.publish.channels.bluesky, 0);
+  assert.equal(Object.hasOwn(result.publish.channels, "snapchat"), false);
+  assert.equal(Object.hasOwn(result.publish.channels, "dailymotion"), false);
 });

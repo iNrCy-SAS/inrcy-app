@@ -422,7 +422,7 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
     facebook: Boolean(channelStates.facebook.connected && facebookUrl),
     instagram: Boolean(channelStates.instagram.connected && instagramUrl),
     snapchat: Boolean(channelStates.snapchat?.premiumSocialAccess && channelStates.snapchat.connected && channelStates.snapchat.profile_url),
-    bluesky: Boolean(channelStates.bluesky?.premiumSocialAccess && channelStates.bluesky.connected && channelStates.bluesky.profile_url),
+    bluesky: Boolean(channelStates.bluesky?.connected && channelStates.bluesky.profile_url),
     dailymotion: Boolean(channelStates.dailymotion?.premiumSocialAccess && channelStates.dailymotion.connected && channelStates.dailymotion.profile_url),
     threads: Boolean(channelStates.threads.pilotEnabled && channelStates.threads.connected && channelStates.threads.profile_url),
     linkedin: Boolean(channelStates.linkedin.connected && linkedinUrl),

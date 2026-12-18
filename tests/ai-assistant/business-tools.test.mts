@@ -69,7 +69,7 @@ function harness(options: { instruction?: string; edition?: "basic" | "standard"
     "./aiEnginePreference.ts": { AI_ENGINE_OPTIONS },
     "./aiMemory.ts": { updateAiMemoryRecentNewsItem },
     "./aiInstructionSections.ts": { decodeAiInstructionSections, encodeAiInstructionSections },
-    "./inrAssistantGuidesAccount.ts": { INR_ASSISTANT_ACCOUNT_GUIDES: [{ id: "channel-facebook", content: "Ouvrez Mes canaux puis Facebook et Connecter. Autorisez le parcours officiel." }, { id: "channel-google-business", content: "Choisissez votre fiche Google Business." }] },
+    "./inrAssistantGuidesAccount.ts": { INR_ASSISTANT_ACCOUNT_GUIDES: [{ id: "channel-facebook", content: "Ouvrez Mes canaux puis Facebook et Connecter. Autorisez le parcours officiel." }, { id: "channel-bluesky", content: "Choisissez Bluesky puis Connecter." }, { id: "channel-google-business", content: "Choisissez votre fiche Google Business." }] },
     "../app/dashboard/dashboard.channel-setup.ts": { DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY },
     "@/app/api/ai-memory/route": {
       GET: async () => { calls.push({ stage: "dna-read" }); return Response.json({ ok: true, accountId: options.foreignAccount ? "another-account" : accountId, memory, businessKnowledge: business }); },
@@ -218,6 +218,22 @@ test("adding an AI instruction appends to existing text without replacing the ot
   const decoded = decodeAiInstructionSections(h.profile.ai_custom_instructions);
   assert.equal(decoded.instructions, "Instructions conservées\nAjout précis");
   assert.equal(decoded.forbiddenInstructions, "Interdiction conservée");
+});
+
+test("Bluesky help is available on every plan but still requires the current account and actor", async () => {
+  const instruction = "Comment connecter Bluesky ?";
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    const h = harness({ edition, instruction });
+    const result = await h.tools.guideChannelConnection.execute({ channel: "bluesky" });
+    assert.equal(result.ok, true);
+    assert.equal(result.connectionPerformed, false);
+    assert.match(String(result.instructions), /Bluesky/);
+    assert.equal(h.calls.length, 0);
+  }
+  for (const options of [{ foreignScope: true }, { foreignActor: true }]) {
+    const h = harness({ ...options, instruction });
+    assert.equal((await h.tools.guideChannelConnection.execute({ channel: "bluesky" })).status, "unavailable");
+  }
 });
 
 test("channel guidance returns a named official in-app link and never changes OAuth or connection state", async () => {

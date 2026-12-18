@@ -1215,7 +1215,7 @@
   },
   "app/dashboard/mails/_components/MailboxDetailsModal.tsx": {
     "disposition": "basic",
-    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
+    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. L’accès à une publication Bluesky confirmée passe par son lien natif dans le détail de l’historique.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -1311,23 +1311,6 @@
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
-        ]
-      },
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:5d078d3c62e02eeb:1": {
-        "reason": "Le lien externe exige une publication Bluesky confirmée avec identifiant reconnu et un accès vérifié par le serveur (Premium ou compte principal administrateur). Les canaux non accessibles sont filtrés dans les données et les entrées de secours.",
-        "gateAnchor": "premiumSocialAccess && socialHistory?.href ? (",
-        "gateFiles": [
-          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
-          "app/dashboard/mails/_lib/premiumSocialHistory.ts",
-          "lib/metaChannelUiAccess.ts",
-          "app/dashboard/layout.tsx",
-          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
-          "lib/metaChannelUiAccess.ts",
-          "lib/socialChannelRelease.ts",
-          "lib/premiumSocialAccess.ts",
-          "lib/inrAgentAdminOptionsServer.ts",
-          "lib/roles.ts",
-          "lib/premiumSocialPolicy.ts"
         ]
       },
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx#select:2023536c97c90e88:1": {

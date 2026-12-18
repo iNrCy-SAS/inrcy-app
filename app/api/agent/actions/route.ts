@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { getBoosterLinkCtaChoice } from "@/lib/boosterCtaActions";
 import {
   isSamePublicationMedia, planPublicationMediaApplication, publicationGalleryRemovalPatch,
@@ -766,9 +767,9 @@ async function savePublishActionAsBoosterDraft(args: {
   const candidates = normalizePublishChannels(payload.selectedChannels || payload.channels || action.targetChannels);
   const snapchatAccess = candidates.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(args.userId, args.actorAuthUserId);
   const rawChannels = filterInrAgentPublicationChannels(payload, candidates, snapchatAccess);
-  if (rawChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if (rawChannels.some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(args.userId, rawChannels, args.actorAuthUserId)) {
-    return { response: NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 }) };
+    return { response: NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 }) };
   }
   const media = cleanPublishMedia(
     payload.media ||
@@ -2195,9 +2196,9 @@ export async function PATCH(request: Request) {
     const targetChannels = applyToAllChannels
       ? [channel, ...actionChannels.filter((item) => item !== channel)]
       : [channel];
-    if (targetChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+    if (targetChannels.some(requiresPremiumSocialAccess) &&
         !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, targetChannels, authUserId)) {
-      return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+      return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
     }
     if (targetChannels.includes("dailymotion") && !title) {
       return NextResponse.json({ error: "Indiquez un titre pour Dailymotion.", code: "dailymotion_title_invalid" }, { status: 400 });
@@ -2461,7 +2462,7 @@ export async function PATCH(request: Request) {
     };
 
     const blockedChannels = new Map<PublishChannelKey, PublicationMediaSkipCode>();
-    const protectedChannels = targetChannels.filter(target => target === "snapchat" || target === "bluesky" || target === "dailymotion");
+    const protectedChannels = targetChannels.filter(requiresPremiumSocialAccess);
     if (protectedChannels.length) {
       const { hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
       await Promise.all(protectedChannels.map(async target => {

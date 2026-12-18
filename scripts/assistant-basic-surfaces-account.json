@@ -17631,5 +17631,45 @@
     "uiConditions": [
       "site.siteWebStaticPublicUrl && !site.siteWebSavedUrl?.trim()"
     ]
+  },
+  {
+    "id": "account-bluesky-connection",
+    "label": "Connecter ou reconnecter Bluesky",
+    "domain": "channels",
+    "sourceFiles": [
+      "app/dashboard/_components/DashboardChannelWorkspace.tsx",
+      "app/dashboard/_components/PremiumSocialSettings.tsx",
+      "lib/inrAssistantBusinessTools.ts"
+    ],
+    "sourceAnchor": "case \"bluesky\": return (item.key === \"bluesky\" || premiumSocialAccess) && isChannelReleased(item.key, snapchatAccess) ? <PremiumSocialSettings",
+    "controlIds": [
+      "app/dashboard/_components/DashboardChannelWorkspace.tsx#PremiumSocialSettings:044fb4f519431753:1"
+    ],
+    "capabilityId": "channels.oauth",
+    "toolNames": [
+      "guideChannelConnection",
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/ai-assistant/business-tools.test.mts"
+    ],
+    "testAnchor": "Bluesky help is available on every plan but still requires the current account and actor",
+    "handoffReason": "Le professionnel choisit le compte et autorise personnellement iNrCy chez Bluesky. L’assistant ouvre le panneau et indique les étapes.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "related_domain_contract",
+      "browser": "not_demonstrated_for_this_control",
+      "provider": "not_tested"
+    },
+    "coverageStatus": "human_required",
+    "status": "intentional_handoff",
+    "notes": "La branche Bluesky est accessible dès Basique pour le compte actif. Snapchat et Dailymotion conservent leurs propres conditions d’accès et de diffusion. La navigation interne et le guide sont vérifiés en local. L’autorisation externe reste à effectuer par le titulaire.",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-assistant/gateway.test.mts",
+        "testAnchor": "Basic full statistics page uses the real authenticated native navigation without a provider"
+      }
+    ]
   }
 ]

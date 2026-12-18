@@ -30,7 +30,7 @@ function harness(payload: Row, channels: string[], options: { denied?: string[];
   const ast = ts.createSourceFile("route.ts", source, ts.ScriptTarget.Latest, true);
   const stubs: Row = {};
   for (const declaration of ast.statements) if (ts.isImportDeclaration(declaration)) stubs[(declaration.moduleSpecifier as ts.StringLiteral).text] = {};
-  for (const pure of ["./actionPublishDraft.foundations", "@/lib/mediaRules", "@/lib/publicationMediaApplication", "@/lib/inrAgentPublicationPlacement"]) delete stubs[pure];
+  for (const pure of ["./actionPublishDraft.foundations", "@/lib/mediaRules", "@/lib/publicationMediaApplication", "@/lib/inrAgentPublicationPlacement", "@/lib/premiumSocialTypes"]) delete stubs[pure];
   Object.assign(stubs, {
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/requireUser": { requireUser: async () => ({ authUserId: "ordinary-owner", activeUserId: "establishment" }) },
@@ -106,11 +106,13 @@ test("legacy shared video is materialized for YouTube before an explicit site vi
 });
 
 test("protected destinations keep their access checks without blocking ordinary compatible channels", async () => {
-  const h = harness({ imagesByChannel: { facebook: [a], bluesky: [a] } }, ["facebook", "bluesky"], { denied: ["bluesky"] });
+  const h = harness({ imagesByChannel: { facebook: [a], bluesky: [a], snapchat: [a] } }, ["facebook", "bluesky", "snapchat"], { denied: ["bluesky", "snapchat"] });
   const result = await h.patch(); assert.equal(result.status, 200);
-  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "bluesky", code: "premium_required" }]);
-  assert.deepEqual(h.permissions, [{ accountId: "establishment", target: ["bluesky"], actor: "ordinary-owner" }]);
-  assert.equal(h.saved[0].payload.imagesByChannel.bluesky.length, 1);
+  assert.deepEqual(result.body.mediaApplication?.skippedChannels, [{ channel: "snapchat", code: "premium_required" }]);
+  assert.deepEqual(h.permissions, [{ accountId: "establishment", target: ["snapchat"], actor: "ordinary-owner" }]);
+  assert.deepEqual(result.body.mediaApplication?.appliedChannels, ["facebook", "bluesky"]);
+  assert.equal(h.saved[0].payload.imagesByChannel.bluesky.length, 2);
+  assert.equal(h.saved[0].payload.imagesByChannel.snapchat.length, 1);
 });
 
 test("append never converts an existing video and explicit image replacement preserves its selected video-only format", async () => {
@@ -146,16 +148,16 @@ test("remove everywhere matches the stored image across positions, signatures an
   const kept = { ...a, originalMetadata: { caption: "Preserved" } };
   const h = harness({
     images: [kept, source],
-    imagesByChannel: { site_web: [kept, source], facebook: [copy, kept, copy], instagram: [a, other], gmb: [copy], bluesky: [copy] },
-    mediaModeByChannel: { site_web: "images", facebook: "images", instagram: "images", gmb: "images", youtube_shorts: "video", bluesky: "images" },
+    imagesByChannel: { site_web: [kept, source], facebook: [copy, kept, copy], instagram: [a, other], gmb: [copy], snapchat: [copy] },
+    mediaModeByChannel: { site_web: "images", facebook: "images", instagram: "images", gmb: "images", youtube_shorts: "video", snapchat: "images" },
     videoByChannel: { youtube_shorts: video }, publishPayload: { channels: ["site_web", "facebook"], images: [kept, source] },
-  }, ["site_web", "facebook", "instagram", "gmb", "youtube_shorts", "bluesky"], { denied: ["bluesky"] });
+  }, ["site_web", "facebook", "instagram", "gmb", "youtube_shorts", "snapchat"], { denied: ["snapchat"] });
   const request = { ...removeEverywhere, removalTarget: { ...source, url: "https://fixture.invalid/preview" } };
   const result = await h.patch(request);
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.mediaApplication, {
     appliedChannels: ["site_web", "facebook", "gmb"], unchangedChannels: ["instagram", "youtube_shorts"],
-    skippedChannels: [{ channel: "bluesky", code: "premium_required" }],
+    skippedChannels: [{ channel: "snapchat", code: "premium_required" }],
   });
   assert.deepEqual(h.filters, { id: "action", user_id: "establishment" });
   for (const payload of [h.saved[0].payload, h.saved[0].payload.publishPayload]) {
@@ -164,7 +166,7 @@ test("remove everywhere matches the stored image across positions, signatures an
     assert.deepEqual(payload.imagesByChannel.site_web, [kept]);
     assert.deepEqual(payload.imagesByChannel.facebook, [kept]);
     assert.deepEqual(payload.imagesByChannel.instagram, [a, other]);
-    assert.deepEqual(payload.imagesByChannel.bluesky, [copy]);
+    assert.deepEqual(payload.imagesByChannel.snapchat, [copy]);
     assert.deepEqual(payload.imagesByChannel.gmb, []);
     assert.equal(payload.mediaModeByChannel.gmb, "none");
     assert.deepEqual(payload.videoByChannel.youtube_shorts, video);
@@ -180,7 +182,7 @@ test("remove everywhere rejects unknown sources, missing identities, shifted ind
     assert.equal((await h.patch({ ...removeEverywhere, ...invalid })).status, 409);
   }
   assert.equal(h.saved.length, 0);
-  const denied = harness({ imagesByChannel: { bluesky: [a, b], facebook: [b] } }, ["bluesky", "facebook"], { denied: ["bluesky"] });
+  const denied = harness({ imagesByChannel: { snapchat: [a, b], facebook: [b] } }, ["snapchat", "facebook"], { denied: ["snapchat"] });
   assert.equal((await denied.patch(removeEverywhere)).status, 403);
   assert.equal(denied.saved.length, 0);
   assert.equal((await h.patch({ ...removeEverywhere, removalTarget: undefined, applyToAllChannels: false })).status, 200);

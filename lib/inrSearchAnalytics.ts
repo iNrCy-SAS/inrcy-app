@@ -246,7 +246,7 @@ export async function readInrSearchAnalytics(userIdValue: unknown, actorAuthUser
       import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId, [], actorAuthUserId)).catch(() => false),
       import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false),
     ]);
-    const hidden = ["snapchat", "bluesky", "dailymotion"].filter(channel => !premium || !isChannelReleased(channel, snapchatAccess));
+    const hidden = ["snapchat", "dailymotion"].filter(channel => !premium || !isChannelReleased(channel, snapchatAccess));
     const totalActions = supabaseAdmin.from("app_events")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId).eq("module", "inr_search").eq("type", "action_click");

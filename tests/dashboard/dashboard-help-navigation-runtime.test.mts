@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { isDashboardDestinationAllowedForEdition, type DashboardEdition } from "../../lib/dashboardEdition.ts";
 import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
-import { isPremiumSocialChannel } from "../../lib/premiumSocialTypes.ts";
+import { requiresPremiumSocialAccess } from "../../lib/premiumSocialTypes.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const parse = (file: string) => ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -42,7 +42,7 @@ function harness(options: { edition?: DashboardEdition; query?: string; agent?: 
     URL, URLSearchParams,
     requestNavigation: (action: () => void) => { const navigation = request(action) as Promise<boolean>; pending.push(navigation); return navigation; },
     dashboardEdition: options.edition ?? "premium", accountingAccess: options.accountingAccess ?? false, canAccessInrAgent: options.agent ?? true, metaPilotEnabled: options.meta ?? true,
-    isDashboardDestinationAllowedForEdition, searchParams, isChannelReleased, isPremiumSocialChannel,
+    isDashboardDestinationAllowedForEdition, searchParams, isChannelReleased, requiresPremiumSocialAccess,
     premiumSocialAccess: (options.edition ?? "premium") === "premium", snapchatAccess: false,
     router: { push: (href: string) => history.push({ action: "push", href }), replace: (href: string) => history.push({ action: "replace", href }) },
     setHelpGeneratorOpen: (open: boolean) => { state.help = open; },
@@ -139,8 +139,19 @@ for (const edition of ["basic", "standard", "premium"] as const) {
   });
 }
 
+for (const edition of ["basic", "standard", "premium"] as const) {
+  test(edition + " opens Bluesky from help after the draft guard", async () => {
+    const h = harness({ edition });
+    const href = "/dashboard?panel=bluesky";
+    h.navigate(href);
+    assert.equal(h.prompts.length, 1);
+    await h.decide(true);
+    assert.deepEqual(h.history, [{ action: "push", href }]);
+  });
+}
+
 test("help rejects Premium-only links before asking a Standard viewer to leave a dirty draft", () => {
-  for (const channel of ["bluesky", "snapchat", "dailymotion"]) {
+  for (const channel of ["snapchat", "dailymotion"]) {
     const h = harness({ edition: "standard" });
     h.navigate("/dashboard?panel=" + channel);
     assert.deepEqual(h.history, []);

@@ -27,6 +27,7 @@ export type LoadPublicationDraftContext = {
   setPublishError: Dispatch<SetStateAction<string>>;
   publicationDraftIdParam: string;
   metaPilotEnabled: boolean;
+  premiumSocialAccess: boolean;
   adoptMediaWorkspace: (workspaceId: unknown, clientWorkspaceKey?: unknown) => void;
   CHANNEL_KEYS: ChannelKey[];
   channels: Record<ChannelKey, boolean>;

@@ -229,19 +229,19 @@ test("pilot visibility invalidates only cached CTA data and recalculates its act
   await h.flush(); assert.equal(h.current().ctaScore, 100); assert.equal(h.current().personalizationScore, 100);
   h.switchPilot(true);
   assert.equal(h.current().companyKnown, true); assert.equal(h.current().strategyKnown, true); assert.equal(h.current().ctaKnown, false);
-  await h.flush(); assert.equal(h.current().ctaScore, 90); assert.equal(h.current().personalizationScore, 99);
+  await h.flush(); assert.equal(h.current().ctaScore, 91); assert.equal(h.current().personalizationScore, 99);
 });
 
 test("X access changes invalidate only the saved CTA score and locked X costs no points", async () => {
   const h = harness();
   const withoutX = structuredClone(ctas); delete withoutX.x;
   h.business(async account => ({ data: { user_id: account, ai_channel_ctas: withoutX }, error: null }));
-  await h.flush(); assert.equal(h.current().ctaScore, 90);
+  await h.flush(); assert.equal(h.current().ctaScore, 91);
   h.switchX(false);
   assert.equal(h.current().companyKnown, true); assert.equal(h.current().strategyKnown, true); assert.equal(h.current().ctaKnown, false);
   await h.flush(); assert.equal(h.current().ctaScore, 100); assert.equal(h.current().personalizationScore, 100);
   h.switchX(true); assert.equal(h.current().ctaKnown, false);
-  await h.flush(); assert.equal(h.current().ctaScore, 90);
+  await h.flush(); assert.equal(h.current().ctaScore, 91);
 });
 
 test("Snapchat changes only the verified account’s CTA denominator and invalidates its cached score", async t => {
@@ -264,7 +264,7 @@ test("usable profile destinations matter, while automatic unrecorded CTA choices
   h.destinations(async account => ({ preferredWebsiteUrl: "", siteWebUrl: "", phone: "", accountId: account }));
   await h.current().refreshPreparationScores(); h.render(); assert.equal(h.current().ctaScore, 0);
   h.destinations(async account => ({ ...destinations, accountId: account }));
-  await h.current().refreshPreparationScores(); h.render(); assert.equal(h.current().ctaScore, 10);
+  await h.current().refreshPreparationScores(); h.render(); assert.equal(h.current().ctaScore, 9);
 });
 
 test("cached component fractions survive hydration and the final weighted score rounds only once", async () => {

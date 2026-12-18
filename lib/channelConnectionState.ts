@@ -39,6 +39,7 @@ type IntegrationLite = {
 };
 
 type SocialState = {
+  // Availability of this specific channel, never evidence of a Premium plan.
   premiumSocialAccess: boolean;
   configured: boolean;
   accountConnected: boolean;
@@ -378,8 +379,10 @@ export async function getChannelConnectionStates(
     if (!isChannelReleased(channel, channel === "snapchat")) return empty;
     try {
       if (channel === "snapchat" && !await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(userId, options?.actorAuthUserId)) return empty;
-      socialContract ??= import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId, [], options?.actorAuthUserId));
-      if (!await socialContract) return empty;
+      if (channel !== "bluesky") {
+        socialContract ??= import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId, [], options?.actorAuthUserId));
+        if (!await socialContract) return empty;
+      }
       if (!row.resource_id) return { ...empty, premiumSocialAccess: true };
       const info = channel === "bluesky"
         ? await (await import("@/lib/bluesky")).getBlueskyConnection(userId)

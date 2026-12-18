@@ -210,6 +210,10 @@
     {
       "name": "20261217121500_inr_agent_daily_option.sql",
       "sha256": "a8f902b12747bfedac984471df3fae216f09f091abdb426316a3199dbcd373f4"
+    },
+    {
+      "name": "20261218095723_bluesky_all_plans.sql",
+      "sha256": "be48c7448c9a730f6a2f9079fb4b196d0724c3fd561932b18ffffd21145e2403"
     }
   ],
   "gitAttributesAppend": [
@@ -265,6 +269,7 @@
     "supabase/migrations/20261215133431_commercial_documents_require_grant.sql text eol=lf",
     "supabase/migrations/20261215135805_subscription_verified_net_charge.sql text eol=lf",
     "supabase/migrations/20261215151609_retire_founder_subscription_plan.sql text eol=lf",
-    "supabase/migrations/20261217121500_inr_agent_daily_option.sql text eol=lf"
+    "supabase/migrations/20261217121500_inr_agent_daily_option.sql text eol=lf",
+    "supabase/migrations/20261218095723_bluesky_all_plans.sql text eol=lf"
   ]
 }

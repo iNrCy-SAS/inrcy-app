@@ -112,7 +112,7 @@ export default function DashboardChannelWorkspace(props: Props) {
   switch (item.key) {
     case "snapchat":
     case "dailymotion":
-    case "bluesky": return premiumSocialAccess && isChannelReleased(item.key, snapchatAccess) ? <PremiumSocialSettings channel={item.key} connection={props.socialConnections[item.key]} onChange={props.onPremiumSocialChange} renderBubble={renderBubble} /> : null;
+    case "bluesky": return (item.key === "bluesky" || premiumSocialAccess) && isChannelReleased(item.key, snapchatAccess) ? <PremiumSocialSettings channel={item.key} connection={props.socialConnections[item.key]} onChange={props.onPremiumSocialChange} renderBubble={renderBubble} /> : null;
     case "x": return xChannelAccess ? <XSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} /> : null;
     case "youtube_shorts": return <YoutubeShortsSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;
     case "pinterest": return <PinterestSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;

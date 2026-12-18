@@ -108,7 +108,7 @@ export async function GET(req: Request) {
     month: 0,
     week: 0,
     channels: { site_web: 0, inr_search: 0, gmb: 0, facebook: 0, instagram: 0, threads: 0, linkedin: 0, tiktok: 0, youtube_shorts: 0, pinterest: 0, x: 0,
-      ...(premiumSocialEnabled ? { bluesky: 0, snapchat: 0, dailymotion: 0 } : {}) } as Record<string, number>,
+      bluesky: 0, ...(premiumSocialEnabled ? { snapchat: 0, dailymotion: 0 } : {}) } as Record<string, number>,
     sent: 0,
     last_sent_at: null as string | null,
   });
@@ -129,7 +129,7 @@ export async function GET(req: Request) {
         if (channel !== "snapchat" && channel !== "bluesky" && channel !== "dailymotion") return true;
         const result = asRecord(asRecord(payload.results)[channel]);
         const successes = asRecord(payload.summary).successChannels;
-        return premiumSocialEnabled && result.ok !== false && !result.pending && result.status !== "processing" &&
+        return (channel === "bluesky" || premiumSocialEnabled) && result.ok !== false && !result.pending && result.status !== "processing" &&
           (result.ok === true || (Array.isArray(successes) && successes.includes(channel)));
       });
       if (selected.length > 0 && !ch.length) continue;

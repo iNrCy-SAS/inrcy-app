@@ -23,9 +23,9 @@ for (const snapchat of [false, true]) for (const dailymotion of [false, true]) {
     setSocialFlags(t, snapchat, dailymotion);
     for (const premium of [true, false]) for (const xAccess of [false, true]) {
       const channels = getDashboardChannelSetup(true, premium, xAccess);
-      assert.equal(channels.length, (premium ? count : 14) - Number(!xAccess));
+      assert.equal(channels.length, (premium ? count : 15) - Number(!xAccess));
       assert.equal(new Set(channels.map(c => c.key)).size, channels.length);
-      assert.equal(channels.find(c => c.key === "bluesky")?.weight, premium ? 2 : undefined);
+      assert.equal(channels.find(c => c.key === "bluesky")?.weight, 2);
       assert.equal(channels.find(c => c.key === "snapchat")?.weight, premium && snapchat ? 4 : undefined);
       assert.equal(channels.find(c => c.key === "dailymotion")?.weight, premium && dailymotion ? 4 : undefined);
       assert.equal(channels.find(c => c.key === "x")?.weight, xAccess ? 6 : undefined);
@@ -35,7 +35,7 @@ for (const snapchat of [false, true]) for (const dailymotion of [false, true]) {
       assert.equal(power.filter(c => c.key !== "mails").reduce((sum, c) => sum + c.weight, 0), 96);
       assert.deepEqual(getDashboardChannelSetup(false, premium, xAccess), channels.filter(c => c.key !== "threads"));
     }
-    assert.equal(getDashboardChannelSetup(true)[0].weight, 12);
+    assert.equal(getDashboardChannelSetup(true)[0].weight, 11);
   });
 }
 
@@ -43,9 +43,9 @@ test("a verified admin receives Snapchat without changing the configured Premium
   setSocialFlags(t, false, false);
   for (const pilot of [true, false]) for (const premium of [true, false]) for (const snapGrant of [true, false]) {
     const channels = getDashboardChannelPowerSetup(pilot, premium, true, snapGrant);
-    assert.equal(channels.length, (pilot ? 14 : 13) + Number(premium) + Number(premium && snapGrant));
+    assert.equal(channels.length, (pilot ? 15 : 14) + Number(premium && snapGrant));
     assert.equal(channels.find(c => c.key === "snapchat")?.weight, premium && snapGrant ? 4 : undefined);
-    assert.equal(channels.find(c => c.key === "bluesky")?.weight, premium ? 2 : undefined);
+    assert.equal(channels.find(c => c.key === "bluesky")?.weight, 2);
     assert.equal(channels.reduce((sum, channel) => sum + channel.weight, 0), pilot ? 100 : 94);
     assert.equal(channels.some(c => c.key === "dailymotion"), false);
   }
@@ -74,7 +74,7 @@ test("downgrading hides cached drafts, account references and publication result
     { channels: ["facebook", "bluesky", "snapchat"], postsByChannel: { facebook: "ok", snapchat: "private", bluesky: "private" }, snapchatMode: "spotlight", dailymotionForKids: true },
   ];
   assert.deepEqual(filterMetaPilotItems(snapshot, true, true), snapshot);
-  assert.deepEqual(filterMetaPilotItems(snapshot, true, false), [{ channels: ["facebook"], postsByChannel: { facebook: "ok" } }]);
+  assert.deepEqual(filterMetaPilotItems(snapshot, true, false), [snapshot[2], { channels: ["facebook", "bluesky"], postsByChannel: { facebook: "ok", bluesky: "private" } }]);
   assert.deepEqual(filterMetaPilotPayload({ results: [{ channel: "snapchat" }, { channel: "threads" }, { channel: "x" }] }, false, false, true), { results: [{ channel: "x" }] });
   assert.deepEqual(snapshot[3].channels, ["facebook", "bluesky", "snapchat"]);
 });

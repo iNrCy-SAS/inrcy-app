@@ -29,7 +29,6 @@ export function SubscriptionPlanFeatures({ edition, monthlyCredits, unlimited = 
     ["iNr’Send", t("subscription_history")],
   ];
   const premiumRows = [
-    ...(edition === "premium" ? [["Bluesky", t("subscription_publications_statistics")]] : []),
     ["iNr’Assistant", t("subscription_premium_assistant")],
     ["iNrAgent IA", t("subscription_ai_agents_included", { count: 4 })],
     ["ADS", t("subscription_multichannel_ads")],
