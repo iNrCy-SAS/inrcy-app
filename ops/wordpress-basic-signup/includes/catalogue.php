@@ -11,13 +11,13 @@ function inrcy_basic_site_catalogue() {
         'contact_phone_uri' => '+33631260812',
         'channels' => array(
             'site_web' => 'Site Web', 'gmb' => 'Google Business Profile', 'inr_search' => 'iNrSearch',
-            'facebook' => 'Facebook', 'instagram' => 'Instagram', 'threads' => 'Threads',
+            'facebook' => 'Facebook', 'instagram' => 'Instagram', 'threads' => 'Threads', 'bluesky' => 'Bluesky',
             'linkedin' => 'LinkedIn', 'tiktok' => 'TikTok', 'youtube_shorts' => 'YouTube Shorts',
             'pinterest' => 'Pinterest',
         ),
         'features' => array(
             array('name' => 'iNr’Studio', 'label' => 'Créez vos médias', 'icon' => 'studio', 'text' => 'Préparez vos images et vidéos avec l’IA. Le pack comprend 50 crédits médias par mois, dans un même solde de création.', 'detail' => 'Les crédits servent à vos créations médias. La consommation dépend de la création choisie ; des recharges sont disponibles dans l’application.'),
-            array('name' => 'Booster', 'label' => 'Publiez depuis un même espace', 'icon' => 'publish', 'text' => 'Préparez vos contenus et publiez-les depuis l’application sur vos canaux connectés.', 'detail' => 'Choisissez parmi les 10 canaux de publication disponibles avec Basique et connectez vos comptes.'),
+            array('name' => 'Booster', 'label' => 'Publiez depuis un même espace', 'icon' => 'publish', 'text' => 'Préparez vos contenus et publiez-les depuis l’application sur vos canaux connectés.', 'detail' => 'Choisissez parmi les 11 canaux de publication disponibles avec Basique et connectez vos comptes.'),
             array('name' => 'iNr’Assistant', 'label' => 'Gardez un guide à vos côtés', 'icon' => 'assistant', 'text' => 'Retrouvez l’accompagnement de l’assistant pour vous orienter dans vos outils.', 'detail' => 'Vous gardez la main sur vos actions. Le pack Basique ne comprend pas d’agents de réalisation.'),
             array('name' => 'iNr’ADN · IA', 'label' => 'Présentez votre entreprise', 'icon' => 'profile', 'text' => 'Rassemblez les informations de votre entreprise pour une IA personnalisée.', 'detail' => 'Votre profil d’entreprise donne du contexte à vos outils et à vos créations.'),
             array('name' => 'iNr’Badge · iNr’Stats', 'label' => 'Suivez votre présence', 'icon' => 'stats', 'text' => 'Retrouvez vos outils de réputation et le suivi de vos résultats.', 'detail' => 'Votre présence et vos résultats restent réunis dans votre application, avec les informations disponibles pour vos canaux.'),
@@ -26,7 +26,7 @@ function inrcy_basic_site_catalogue() {
         'faq' => array(
             array('question' => 'Que comprend le pack Basique ?', 'answer' => 'Le pack comprend iNr’Studio avec 50 crédits médias par mois, les outils de publication Booster, l’accompagnement iNr’Assistant, le profil d’entreprise iNr’ADN, les outils de réputation et de suivi, ainsi que l’historique d’activité.'),
             array('question' => 'À quoi correspondent les 50 crédits médias ?', 'answer' => 'Il s’agit du solde mensuel de création dans iNr’Studio, pour les images et les vidéos. Le nombre de créations dépend de leur consommation en crédits. Des recharges sont disponibles dans l’application.'),
-            array('question' => 'Quels canaux puis-je utiliser ?', 'answer' => 'Avec Basique, vous pouvez publier sur 10 canaux. Connectez votre site Web, Google Business Profile, iNrSearch, Facebook, Instagram, Threads, LinkedIn, TikTok, YouTube Shorts et Pinterest selon vos besoins.'),
+            array('question' => 'Quels canaux puis-je utiliser ?', 'answer' => 'Avec Basique, vous pouvez publier sur 11 canaux. Connectez votre site Web, Google Business Profile, iNrSearch, Facebook, Instagram, Threads, Bluesky, LinkedIn, TikTok, YouTube Shorts et Pinterest selon vos besoins.'),
             array('question' => 'Quand mon abonnement est-il activé ?', 'answer' => 'Créez votre compte, retrouvez vos identifiants à l’écran, puis ouvrez l’application. Après l’étape du mot de passe, vous choisissez votre pack et confirmez le paiement sur Stripe. L’accès payant est activé après confirmation du paiement.'),
             array('question' => 'La création du compte déclenche-t-elle un paiement ?', 'answer' => 'Non. La création du compte et l’affichage de vos accès ne créent pas de paiement. Vous confirmez votre choix dans l’application, puis sur la page de paiement Stripe.'),
             array('question' => 'Puis-je choisir un autre pack dans l’application ?', 'answer' => 'Oui. Basique est présélectionné dans le parcours, et l’application vous présente aussi Standard et Premium avant le paiement. Vous pouvez consulter leurs fonctionnalités avant de choisir.'),

@@ -6,4 +6,4 @@
  * historique/dernier bon relevé, mais elles ne peuvent plus être prises pour un
  * calcul courant.
  */
-export const INRCY_STATS_CACHE_SCHEMA_VERSION = "v7-2026-10-30-instagram-window";
+export const INRCY_STATS_CACHE_SCHEMA_VERSION = "v8-2026-12-18-bluesky-all-plans";

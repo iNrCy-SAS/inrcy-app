@@ -62,9 +62,9 @@ test("Mails est visible mais verrouillé uniquement en Standard", () => {
   assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*"mails"/);
   assert.match(dashboardClientSource, /standardMode: isStandardEdition/);
   assert.match(fluxBubblesSource, /const mailPremiumLocked = standardMode && m\.key === "mails";/);
-  assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*"bluesky"/);
-  assert.match(fluxBubblesSource, /const blueskyPremiumLocked = key === "bluesky" && !args\.premiumSocialAccess;/);
-  assert.match(fluxBubblesSource, /const premiumLocked = mailPremiumLocked \|\| blueskyPremiumLocked \|\| \(key === "x" && !args\.xChannelAccess\);/);
+  assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*\.\.\.STANDARD_PUBLICATION_CHANNEL_KEYS/);
+  assert.doesNotMatch(fluxBubblesSource, /blueskyPremiumLocked/);
+  assert.match(fluxBubblesSource, /const premiumLocked = mailPremiumLocked \|\| \(key === "x" && !args\.xChannelAccess\);/);
   assert.match(fluxBubblesSource, /const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;/);
   assert.match(fluxBubblesSource, /mailPremiumLocked[\s\S]*copy\.status\.premiumPlan/);
   assert.match(fluxBubblesSource, /configureDisabled:[\s\S]*!accessEnabled/);
@@ -77,7 +77,7 @@ test("le canal retiré n'ouvre plus de panneau ni d'aide ni de configuration", (
   assert.doesNotMatch(helpModalsSource, /Site iNrCy|siteInrcy|SiteInrcy/);
 });
 
-test("les deux offres montrent treize canaux, ou quatorze avec Threads, Mails restant verrouillé en Standard", () => {
+test("les deux offres montrent quatorze canaux, ou quinze avec Threads, Mails restant verrouillé en Standard", () => {
   assert.match(
     channelsSectionSource,
     /const total = fluxBubbleItems\.filter\(isChannelCounted\)\.length;/,
@@ -108,11 +108,11 @@ test("les deux offres montrent treize canaux, ou quatorze avec Threads, Mails re
   }));
   const standard = collapseDashboardWebsiteChannels(buildItems(true));
   const premium = collapseDashboardWebsiteChannels(buildItems(false));
-  assert.equal(standard.length, 13);
-  assert.equal(premium.length, 13);
-  assert.equal(collapseDashboardWebsiteChannels(buildItems(false, true)).length, 14, "le pilote ADMIN ajoute Threads");
-  assert.equal(standard.filter((item) => getChannelTone(item) === "connected").length, 8);
-  assert.equal(premium.filter((item) => getChannelTone(item) === "connected").length, 9);
+  assert.equal(standard.length, 14);
+  assert.equal(premium.length, 14);
+  assert.equal(collapseDashboardWebsiteChannels(buildItems(false, true)).length, 15, "le pilote ADMIN ajoute Threads");
+  assert.equal(standard.filter((item) => getChannelTone(item) === "connected").length, 9);
+  assert.equal(premium.filter((item) => getChannelTone(item) === "connected").length, 10);
   assert.equal(standard.find((item) => item.key === "site_web")?.bubbleStatus, "available", "le site unique conserve son état canonique");
   assert.equal(standard.find((item) => item.key === "mails")?.bubbleStatus, "coming", "Mails reste visible mais verrouillé");
 });
@@ -137,16 +137,16 @@ test("la présence du site unique conserve ses actions et sa connexion sans dép
   assert.equal(getChannelTone(disabled[0]), "disabled", "une URL enregistrée ne doit pas contourner un accès désactivé");
 });
 
-test("les quatorze canaux contribuent à la puissance sans redistribuer le poids de Threads masqué", () => {
+test("les quinze canaux contribuent à la puissance sans redistribuer le poids de Threads masqué", () => {
   assert.equal(DASHBOARD_CHANNEL_SETUP.length, 14);
-  assert.equal(getDashboardChannelSetup(false).length, 13);
-  assert.equal(getDashboardChannelPowerSetup(true).length, 14);
+  assert.equal(getDashboardChannelSetup(false).length, 14);
+  assert.equal(getDashboardChannelPowerSetup(true).length, 15);
 
-  const channelKeys = DASHBOARD_CHANNEL_SETUP.map((channel) => channel.key);
-  assert.equal(new Set(channelKeys).size, 14, "chaque canal doit apparaître une seule fois");
+  const channelKeys = getDashboardChannelSetup(true).map((channel) => channel.key);
+  assert.equal(new Set(channelKeys).size, 15, "chaque canal doit apparaître une seule fois");
 
   const weightedChannels = getDashboardChannelSetup(false).filter((channel) => channel.weight > 0);
-  assert.equal(weightedChannels.length, 13);
+  assert.equal(weightedChannels.length, 14);
   assert.equal(
     weightedChannels.reduce((sum, channel) => sum + channel.weight, 0),
     94,

@@ -4,6 +4,11 @@ export function isPremiumSocialChannel(value: unknown): value is PremiumSocialCh
   return value === "bluesky" || value === "snapchat" || value === "dailymotion";
 }
 
+/** Provider grouping and plan entitlement are separate. Bluesky is included on every plan. */
+export function requiresPremiumSocialAccess(channel: unknown): channel is "snapchat" | "dailymotion" {
+  return channel === "snapchat" || channel === "dailymotion";
+}
+
 export interface PremiumSocialPublishInput {
   accountId: string;
   text: string;

@@ -149,7 +149,7 @@ export function getInrAssistantKnowledge(prompt: string, premiumSocialAccess = f
   // Actual bubble controls override old GPS commands and old conversation text.
   const channels = INR_ASSISTANT_ACCOUNT_GUIDES.find(guide => guide.id === "channels-overview");
   if (channels) append(channels.content);
-  const channelGuides = INR_ASSISTANT_ACCOUNT_GUIDES.filter(guide => guide.id.startsWith("channel-") && isChannelReleased(guide.id.slice(8), snapchatAccess) && (premiumSocialAccess || !["channel-snapchat", "channel-bluesky", "channel-dailymotion"].includes(guide.id)) && guide.keywords.some(keyword => query.includes(normalizeHelpSearch(keyword))));
+  const channelGuides = INR_ASSISTANT_ACCOUNT_GUIDES.filter(guide => guide.id.startsWith("channel-") && isChannelReleased(guide.id.slice(8), snapchatAccess) && (premiumSocialAccess || !["channel-snapchat", "channel-dailymotion"].includes(guide.id)) && guide.keywords.some(keyword => query.includes(normalizeHelpSearch(keyword))));
   for (const guide of channelGuides.slice(0, reviews ? 0 : 2)) append(guide.content);
   const billing = /abonn|offre|forfait|standard|premium|factur|resili|tarif|paiement|mensuel|annuel|cancel|invoice|subscribe|billing/.test(query);
   if (/facebook|\bfb\b/.test(query)) append(facebookHelp());

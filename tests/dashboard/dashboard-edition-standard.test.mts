@@ -282,9 +282,9 @@ test("l'aperçu local ne peut jamais forcer Standard en production", () => {
   }), "premium");
 });
 
-test("les nouvelles offres Basique et Standard incluent dix destinations avec Threads, hors droits X historiques", () => {
+test("les nouvelles offres Basique et Standard incluent onze destinations avec Threads et Bluesky, hors droits X historiques", () => {
   assert.deepEqual(STANDARD_PUBLICATION_CHANNEL_KEYS, [
-    "site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest",
+    "site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "bluesky", "linkedin", "tiktok", "youtube_shorts", "pinterest",
   ]);
   assert.deepEqual(STANDARD_BONUS_CHANNEL_KEYS, ["inrbadge", "inr_directory"]);
   assert.equal(STANDARD_PUBLICATION_CHANNEL_KEYS.includes("inr_directory" as never), false, "Directory visibility is separate from publication destinations");

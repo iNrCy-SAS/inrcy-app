@@ -18,7 +18,7 @@ export async function activeSocialProfiles(userId: string): Promise<Partial<Reco
     for (const channel of ["snapchat", "bluesky", "dailymotion"] as const) {
       if (!isChannelReleased(channel, snapchatAccess)) continue;
       const state = channels[channel];
-      if (!state?.premiumSocialAccess || !state.connected) continue;
+      if (!state?.connected || (channel !== "bluesky" && !state.premiumSocialAccess)) continue;
       const link = normalizeChannelPublicUrl(channel, state.profile_url);
       if (link.ok) links[channel] = link.url;
     }

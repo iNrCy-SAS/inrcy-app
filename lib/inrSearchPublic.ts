@@ -1206,7 +1206,7 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
     { key: "instagram", label: "Instagram", url: normalizeExternalUrl(channelStates.instagram.profile_url) },
     ...(channelStates.threads.pilotEnabled && channelStates.threads.connected ? [{ key: "threads", label: "Threads", url: normalizeExternalUrl(channelStates.threads.profile_url) }] : []),
     ...(channelStates.snapchat?.premiumSocialAccess && channelStates.snapchat.connected ? [{ key: "snapchat", label: "Snapchat", url: normalizeExternalUrl(channelStates.snapchat.profile_url) }] : []),
-    ...(channelStates.bluesky?.premiumSocialAccess && channelStates.bluesky.connected ? [{ key: "bluesky", label: "Bluesky", url: normalizeExternalUrl(channelStates.bluesky.profile_url) }] : []),
+    ...(channelStates.bluesky?.connected ? [{ key: "bluesky", label: "Bluesky", url: normalizeExternalUrl(channelStates.bluesky.profile_url) }] : []),
     ...(channelStates.dailymotion?.premiumSocialAccess && channelStates.dailymotion.connected ? [{ key: "dailymotion", label: "Dailymotion", url: normalizeExternalUrl(channelStates.dailymotion.profile_url) }] : []),
     { key: "linkedin", label: "LinkedIn", url: normalizeExternalUrl(channelStates.linkedin.organization_url || channelStates.linkedin.profile_url) },
     { key: "x", label: "X", url: normalizeExternalUrl(channelStates.x.profile_url) },

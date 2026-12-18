@@ -148,7 +148,7 @@ export function resolveSiteSocialChannels(
     );
     if (row && !["connected", "account_connected"].includes(text(row.status))) continue;
     if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") &&
-      (!premiumSocialAccess || row?.status !== "connected" || String(row.reconnect) === "true")) continue;
+      ((channel !== "bluesky" && !premiumSocialAccess) || row?.status !== "connected" || String(row.reconnect) === "true")) continue;
     if (channel === "threads" && (!metaPilot || row?.status !== "connected")) continue;
 
     for (const url of profileCandidates(channel, settings, row)) {
@@ -161,7 +161,7 @@ export function resolveSiteSocialChannels(
 export async function readSiteSocialChannels(accountId: string, signal: AbortSignal): Promise<SiteSocialLink[]> {
   const premiumSocialAccess = await hasPremiumSocialAccess(accountId);
   const snapchatAccess = premiumSocialAccess && await hasPremiumSocialAccess(accountId, ["snapchat"]);
-  const products = Object.keys(providers).filter(key => isChannelReleased(key, snapchatAccess)).filter(key => premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion"));
+  const products = Object.keys(providers).filter(key => isChannelReleased(key, snapchatAccess)).filter(key => premiumSocialAccess || (key !== "snapchat" && key !== "dailymotion"));
   const [config, integrations, metaPilot] = await Promise.all([
     supabaseAdmin
       .from("pro_tools_configs")

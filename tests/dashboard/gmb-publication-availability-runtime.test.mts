@@ -23,6 +23,7 @@ function fixture(options: { cached?: string; live?: string; disabled?: boolean; 
     youtube_shorts: { ...connected, title: "Fixture", channel_url: "https://youtube.com/@fixture" },
     pinterest: { ...connected, username: "fixture", default_board_id: "chosen-board", profile_url: "https://pinterest.com/fixture" },
     x: { ...connected, username: "fixture", profile_url: "https://x.com/fixture" },
+    bluesky: { ...connected, premiumSocialAccess: false, username: "fixture.bsky.social" },
     snapchat: { ...connected, premiumSocialAccess: true, username: "fixture_snap" },
   };
   const token = { accessToken: "DUMMY_RAW_ACCESS", row: { id: "integration", user_id: USER, provider: "google", source: "gmb", product: "gmb", status: "connected", resource_id: LOCATION, access_token_enc: "DUMMY_ENCRYPTED_ACCESS", meta: { account: ACCOUNT, connection_version_updated_at: "oauth-revision" }, ...options.tokenPatch } };
@@ -96,6 +97,7 @@ test("Booster requires a trusted Snapchat grant even with a connected stale Prem
   for (const snapchatAccess of [false, true]) {
     const { response, body } = await fixture({ cached: "verified", snapchatAccess }).run();
     assert.equal(response.status, 200);
+    assert.equal(body.channels.bluesky, true);
     assert.equal(body.channels.snapchat, snapchatAccess ? true : undefined);
     assert.equal(body.channelDetails.snapchat?.label, snapchatAccess ? "fixture_snap" : undefined);
     assert.equal(body.channels.x, undefined);

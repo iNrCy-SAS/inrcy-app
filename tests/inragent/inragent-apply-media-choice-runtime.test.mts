@@ -107,7 +107,7 @@ test("removal distinguishes updated channels, a scheduled draft, protected desti
     const h = harness({
       scheduledEditSession: scheduled ? { action: { id: "publication" } } : null,
       savePublishMediaPatch: async () => ({ appliedChannels: ["site_web", "instagram"], unchangedChannels: [],
-        skippedChannels: [{ channel: "bluesky", code: "premium_required" }] }),
+        skippedChannels: [{ channel: "snapchat", code: "premium_required" }] }),
     });
     await h.remove();
     assert.equal(h.feedback.at(-1)?.message, scheduled ? "media_remove_all_pending" : "media_remove_all_success");

@@ -1407,7 +1407,7 @@ export async function collectBusinessDnaChannelSources(args: {
     })] : []),
     ...(["bluesky", "snapchat", "dailymotion"] as const).flatMap(channel => {
       const state = states[channel];
-      if (!state?.premiumSocialAccess) return [];
+      if (!state || (channel !== "bluesky" && !state.premiumSocialAccess)) return [];
       return [executeSelectedSource({
         key: channel,
         label: (channel === "bluesky" ? "Bluesky" : channel === "dailymotion" ? "Dailymotion" : "Snapchat") + " — historique des publications iNrCy",

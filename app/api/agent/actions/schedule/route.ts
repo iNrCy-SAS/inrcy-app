@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { canDeferInrAgentProviderReview, filterInrAgentPublicationChannels, inrAgentManualReviewPublicationChannels, pendingInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { NextResponse } from "next/server";
@@ -102,9 +103,9 @@ async function scheduleAgentActionHandler(request: Request) {
   if (selectedForSchedule.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(activeUserId, isCron ? undefined : context.authUserId)) {
     return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
   }
-  if (selectedForSchedule.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if (selectedForSchedule.some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, selectedForSchedule, isCron ? undefined : context.authUserId)) {
-    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   if (selectedForSchedule.includes("threads") && !(await (isCron ? isMetaChannelPilotEnabledForAccount(supabaseAdmin, activeUserId) : isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId)))) return metaChannelPilotDeniedResponse();
   if (standardMode && !isStandardAgentActionDescriptor(action)) {

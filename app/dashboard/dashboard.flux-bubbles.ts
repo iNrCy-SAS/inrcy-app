@@ -144,13 +144,12 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
     const key = m.key;
     const isPremiumNetwork = key === "snapchat" || key === "bluesky" || key === "dailymotion";
     const comingSoon = key === "snapchat" && !(args.premiumSocialAccess && isChannelReleased(key, args.snapchatAccess));
-    const social = isPremiumNetwork && args.premiumSocialAccess && !comingSoon ? args.socialConnections?.[key] : undefined;
+    const social = isPremiumNetwork && (key === "bluesky" || args.premiumSocialAccess) && !comingSoon ? args.socialConnections?.[key] : undefined;
     const moduleIcon = MODULE_ICONS[m.key] ?? MODULE_ICONS.site_web;
     const bubbleKey = normalizeAppBubbleKey(m.key);
     const storedAccessEnabled = bubbleKey ? isBubbleEnabled(bubbleAccessMap, bubbleKey, args.snapchatAccess) : true;
     const mailPremiumLocked = standardMode && m.key === "mails";
-    const blueskyPremiumLocked = key === "bluesky" && !args.premiumSocialAccess;
-    const premiumLocked = mailPremiumLocked || blueskyPremiumLocked || (key === "x" && !args.xChannelAccess);
+    const premiumLocked = mailPremiumLocked || (key === "x" && !args.xChannelAccess);
     const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;
     const displayAccessEnabled = accessEnabled;
     const channelKey = m.key as DashboardChannelKey;

@@ -16,7 +16,7 @@ TITRE GLOBAL
 Une idée. Vos contenus.
 </span>
 <span class="hs-title-line hs-title-line--shine">
-12 canaux dès Basique.
+13 canaux dès Basique.
 </span>
 </h1>
 </div>
@@ -164,7 +164,7 @@ Automatisations iNr’Agent avec Standard et Premium
 </div>
 </div>
 <!-- =====================================================
-3. DIFFUSION SUR 12 CANAUX
+3. DIFFUSION SUR 13 CANAUX
 ===================================================== -->
 <div class="hs-step hs-channels-wrap" id="hsStep3">
 <div class="hs-step-head">
@@ -176,7 +176,7 @@ Automatisations iNr’Agent avec Standard et Premium
 Jusqu’à 15 canaux de visibilité
 </strong>
 <span class="hs-step-sub">
-12 canaux avec Basique ou Standard. Premium ajoute X, Bluesky et Mails.
+13 canaux avec Basique ou Standard. Premium ajoute X et Mails.
 </span>
 </div>
 </div>
@@ -229,7 +229,7 @@ Jusqu’à 15 canaux de visibilité
 </div>
 </div>
 <div class="hs-channel" data-inrcy-channel-key="threads"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Threads</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">@</div><div class="hs-check">✓</div></div><div class="hs-channel" data-inrcy-channel-key="x"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>X · Premium</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">X</div><div class="hs-check">✓</div></div>
-<div class="hs-channel" data-inrcy-channel-key="bluesky"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Bluesky · Premium</strong><span>Publication en cours</span></div><div class="hs-logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
+<div class="hs-channel" data-inrcy-channel-key="bluesky"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Bluesky</strong><span>Publication en cours</span></div><div class="hs-logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
   <title>Bluesky</title>
   <!-- https://bsky.social/about/brand-assets/butterfly/bluesky_media_kit_logo_transparent_3.svg -->
   <circle cx="400" cy="400" r="400" fill="#0560FF"/>
@@ -1555,7 +1555,7 @@ progressFill.style.width =
 }
 }
 /* =========================================================
-DIFFUSION 12 CANAUX
+DIFFUSION 13 CANAUX
 ========================================================= */
 function publishChannels(
 onDone
@@ -2212,7 +2212,7 @@ mobileHero.innerHTML = `
 </div>
 <p class="hmc-subtitle">
 Générez, adaptez et diffusez vos contenus.
-<strong>12 canaux avec Basique ou Standard. Premium ajoute X, Bluesky et Mails.</strong>
+<strong>13 canaux avec Basique ou Standard. Premium ajoute X et Mails.</strong>
 </p>
 </div>
 <div class="hmc-offer">
@@ -2346,7 +2346,7 @@ Choisissez votre abonnement dans l’application après inscription.
 </svg>
 </span>
 <span class="hmc-channel-logo" aria-label="Threads" style="background:#101827;color:#fff;font-weight:800">@</span><span class="hmc-channel-logo" aria-label="X · Premium" style="background:#101827;color:#fff;font-weight:800">X</span>
-<span class="hmc-channel-logo" aria-label="Bluesky · Premium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
+<span class="hmc-channel-logo" aria-label="Bluesky"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
   <title>Bluesky</title>
   <!-- https://bsky.social/about/brand-assets/butterfly/bluesky_media_kit_logo_transparent_3.svg -->
   <circle cx="400" cy="400" r="400" fill="#0560FF"/>
@@ -3327,7 +3327,7 @@ vos canaux et votre communication.
 <strong>Connectez tous vos canaux</strong>
 <p>
 Facebook, Instagram, LinkedIn, Google Business,
-Threads, TikTok, YouTube, Pinterest, iNr’Search et Site Web. Premium ajoute X, Bluesky et Mails.
+Threads, Bluesky, TikTok, YouTube, Pinterest, iNr’Search et Site Web. Premium ajoute X et Mails.
 </p>
 </div>
 </div>

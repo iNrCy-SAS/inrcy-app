@@ -25,7 +25,7 @@ export default function PremiumSocialSettings({ channel, connection, renderBubbl
   onChange: PremiumSocialChange;
 }) {
   const { activeAccountId, premiumSocialAccess, snapchatAccess } = useDashboardViewerAccess();
-  const available = premiumSocialAccess && isChannelReleased(channel, snapchatAccess);
+  const available = (channel === "bluesky" || premiumSocialAccess) && isChannelReleased(channel, snapchatAccess);
   const t = useTranslations("dashboard.channelBubble");
   const social = useTranslations("dashboard.premiumSocial");
   const callback = useSearchParams().get(channel);

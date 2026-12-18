@@ -90,28 +90,11 @@
   },
   "app/dashboard/_components/DashboardChannelWorkspace.tsx": {
     "disposition": "basic",
-    "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId. Revue Google : compte OAuth, fiche explicite et validation distincts ; Actualiser est une lecture de validation sur la fiche en cours, pas une reconnexion ni une publication.",
+    "reason": "Contenu de domaine monté dans Personnalisation / les bulles canaux non verrouillées / les panneaux compte. Les contrôles payants sont exclus individuellement ; les variantes desktop/mobile ont leur propre controlId. Revue Google : compte OAuth, fiche explicite et validation distincts ; Actualiser est une lecture de validation sur la fiche en cours, pas une reconnexion ni une publication. La connexion Bluesky est accessible dès Basique. Le composant partagé vérifie séparément les droits et la disponibilité de Snapchat et Dailymotion.",
     "gateFiles": [
       "app/dashboard/_components/DashboardChannelWorkspace.tsx"
     ],
-    "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;",
-    "exclusions": {
-      "app/dashboard/_components/DashboardChannelWorkspace.tsx#PremiumSocialSettings:044fb4f519431753:1": {
-        "reason": "Seules les branches Snapchat, Bluesky et Dailymotion montent ces réglages. Le serveur vérifie le contrat Premium actif ou le statut d’administrateur sur son compte principal. Snapchat reste réservé à l’administrateur vérifié sur son compte principal tant que la diffusion publique est suspendue. Le fournisseur de contexte vérifie que le compte n’a pas changé.",
-        "gateAnchor": "case \"bluesky\": return premiumSocialAccess && isChannelReleased(item.key, snapchatAccess) ? <PremiumSocialSettings",
-        "gateFiles": [
-          "app/dashboard/_components/DashboardChannelWorkspace.tsx",
-          "app/dashboard/_components/PremiumSocialSettings.tsx",
-          "lib/socialChannelRelease.ts",
-          "app/dashboard/layout.tsx",
-          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
-          "lib/premiumSocialAccess.ts",
-          "lib/inrAgentAdminOptionsServer.ts",
-          "lib/roles.ts",
-          "lib/premiumSocialPolicy.ts"
-        ]
-      }
-    }
+    "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;"
   },
   "app/dashboard/_components/DashboardChannelsModal.tsx": {
     "disposition": "basic",

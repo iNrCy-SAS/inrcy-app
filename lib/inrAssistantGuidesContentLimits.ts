@@ -10,7 +10,7 @@ const CHANNEL_LABELS: Record<BoosterChannelKey, string> = {
 };
 
 const ranges = (Object.entries(BOOSTER_CHANNEL_CONTENT_RULES) as Array<[BoosterChannelKey, typeof BOOSTER_CHANNEL_CONTENT_RULES[BoosterChannelKey]]>)
-  .filter(([channel]) => channel !== "bluesky" && channel !== "snapchat" && channel !== "dailymotion")
+  .filter(([channel]) => channel !== "snapchat" && channel !== "dailymotion")
   .map(([channel, rule]) => `${CHANNEL_LABELS[channel]} : ${(["adapted", "short", "medium", "long", "deep"] as const).map(mode => `${rule[mode].min}–${rule[mode].max}`).join(" / ")} ; corps max ${rule.max}.`)
   .join("\n");
 

@@ -47,7 +47,7 @@ const TOOL_LABELS: Record<AppBubbleKey, { label: string; group: string; descript
   facebook: { label: "Facebook", group: "Réseaux", description: "Page Facebook.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.facebook },
   instagram: { label: "Instagram", group: "Réseaux", description: "Compte Instagram.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.instagram },
   threads: { label: "Threads", group: "Réseaux", description: "Connexion, publication et statistiques Threads. Réservé aux comptes ADMIN pendant la validation Meta.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.threads },
-  bluesky: { label: "Bluesky", group: "Réseaux", description: "Connexion, publication et statistiques Bluesky pour les abonnements Premium.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.bluesky },
+  bluesky: { label: "Bluesky", group: "Réseaux", description: "Connexion, publication et statistiques Bluesky pour tous les abonnements.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.bluesky },
   dailymotion: { label: "Dailymotion", group: "Réseaux", description: "Connexion, publication et statistiques Dailymotion pour les abonnements Premium.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.dailymotion },
   snapchat: { label: "Snapchat", group: "Réseaux", description: "Profil public, Stories et Spotlight pour les abonnements Premium.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.snapchat },
   linkedin: { label: "LinkedIn", group: "Réseaux", description: "Page ou profil LinkedIn.", default_enabled: APP_BUBBLE_DEFAULT_ACCESS.linkedin },

@@ -36,18 +36,22 @@ test("Prepared channels and stats honor the independent X grant and never imply 
 
 test("Stats and prepared publication edits guard direct premium channel arguments", async () => {
   const h = harness();
-  const message = "Actualise les statistiques de Bluesky";
+  const message = "Actualise les statistiques de Dailymotion";
   for (const edition of ["basic","standard","premium"]) {
     const access = { edition, premiumSocialAccess: edition === "basic" || edition === "standard" };
-    const stats = await h.createStats(message, access).refreshStatsSources.execute({ channel: "bluesky", instructionQuote: message });
+    const stats = await h.createStats(message, access).refreshStatsSources.execute({ channel: "dailymotion", instructionQuote: message });
     assert.equal(stats.status,"blocked");
     const edit = h.edit({ operation:"channels", channels:["snapchat"], text:null, channel:null });
     const output = await h.create("Modifie cette publication", access).editPreparedPublication.execute(edit);
     assert.equal(output.status,"blocked");
   }
   assert.equal(h.calls.length,0);
-  const granted = await h.createStats(message,{ edition: "premium", premiumSocialAccess:true }).refreshStatsSources.execute({ channel:"bluesky",instructionQuote:message });
-  assert.equal(granted.status,"refreshed");
+  const instructionQuote = "Actualise les statistiques de Bluesky";
+  for (const edition of ["basic", "standard", "premium"]) {
+    h.edition(edition);
+    const stats = h.createStats(instructionQuote, { edition, premiumSocialAccess: false });
+    assert.equal((await stats.refreshStatsSources.execute({ channel: "bluesky", instructionQuote })).status, "refreshed");
+  }
 });
 
 function harness() {

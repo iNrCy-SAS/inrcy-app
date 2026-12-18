@@ -24,7 +24,7 @@ export function useDashboardPanelRouting() {
   const searchParams = useSearchParams();
   const { requestNavigation } = useDashboardUnsavedNavigation();
   const rawPanel = searchParams.get("panel");
-  const urlPanel = (rawPanel === "documents" && !accountingAccess) || !isChannelReleased(rawPanel, snapchatAccess) || (!premiumSocialAccess && (rawPanel === "snapchat" || rawPanel === "bluesky" || rawPanel === "dailymotion")) ? null : rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
+  const urlPanel = (rawPanel === "documents" && !accountingAccess) || !isChannelReleased(rawPanel, snapchatAccess) || (!premiumSocialAccess && (rawPanel === "snapchat" || rawPanel === "dailymotion")) ? null : rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
     ? "site_web"
     : rawPanel === "trustpilot"
     ? "inr_search"
@@ -63,7 +63,7 @@ export function useDashboardPanelRouting() {
 
   const openPanel = useCallback(
     (name: DashboardPanelName) => {
-      if (!isChannelReleased(name, snapchatAccess) || (!premiumSocialAccess && (name === "bluesky" || name === "snapchat" || name === "dailymotion"))) return;
+      if (!isChannelReleased(name, snapchatAccess) || (!premiumSocialAccess && (name === "snapchat" || name === "dailymotion"))) return;
       if (name === "threads" && !metaPilotEnabled) return;
       if (name === "documents" && !accountingAccess) return;
       return requestNavigation(() => {
@@ -130,7 +130,7 @@ export function useDashboardPanelRouting() {
     [requestNavigation, router]
   );
 
-  const visiblePanel = (panel === "documents" && !accountingAccess) || !isChannelReleased(panel, snapchatAccess) || (!premiumSocialAccess && (panel === "snapchat" || panel === "bluesky" || panel === "dailymotion")) ? null : panel === "threads" && !metaPilotEnabled ? null : panel;
+  const visiblePanel = (panel === "documents" && !accountingAccess) || !isChannelReleased(panel, snapchatAccess) || (!premiumSocialAccess && (panel === "snapchat" || panel === "dailymotion")) ? null : panel === "threads" && !metaPilotEnabled ? null : panel;
   useInrAssistantScreen(visiblePanel ? { panel: visiblePanel } : null);
   return { panel: visiblePanel, openPanel, closePanel, goToModule };
 }

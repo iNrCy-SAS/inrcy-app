@@ -35,10 +35,11 @@ export async function GET(request: Request) {
     }
 
     const metaPilotEnabled = await (isCronMode ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
-    const requestedChannels = includeRaw.split(",").map(key => key.trim().toLowerCase());
-    const premiumSocialEnabled = await hasPremiumSocialAccess(userId, requestedChannels, actorAuthUserId);
-    const snapchatAccess = premiumSocialEnabled && (requestedChannels.includes("snapchat") || (!includeRaw && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false)));
-    if (requestedChannels.some(key => /^(?:bluesky|snapchat|dailymotion)$/.test(key)) && !premiumSocialEnabled) {
+    const requestedPremiumChannels = includeRaw.split(",").map(key => key.trim().toLowerCase())
+      .filter(key => key === "snapchat" || key === "dailymotion");
+    const premiumSocialEnabled = await hasPremiumSocialAccess(userId, requestedPremiumChannels, actorAuthUserId);
+    const snapchatAccess = premiumSocialEnabled && (requestedPremiumChannels.includes("snapchat") || (!includeRaw && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false)));
+    if (requestedPremiumChannels.length > 0 && !premiumSocialEnabled) {
       return NextResponse.json({ error: "premium_required" }, { status: 403 });
     }
     if (includeRaw === "threads" && !metaPilotEnabled) return metaChannelPilotDeniedResponse();

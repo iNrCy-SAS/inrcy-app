@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { readInrAgentThreadsPublicationSettings } from "@/lib/inrAgentThreadsPublication";
 import { canonicalSiteWebChannel } from "@/lib/siteWebChannel";
 import { createHash } from "node:crypto";
@@ -299,9 +300,9 @@ export async function POST(request: Request) {
     );
   }
   const actionChannels = currentChannelsForAction(action);
-  if ((requestedScope === "publication" ? actionChannels : [channel]).some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if ((requestedScope === "publication" ? actionChannels : [channel]).some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, requestedScope === "publication" ? actionChannels : [channel], authUserId)) {
-    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   if (prepareMissingChannel && actionChannels.includes(channel)) return NextResponse.json({ action, alreadyPrepared: true });
   if (!prepareMissingChannel && !actionChannels.includes(channel)) {

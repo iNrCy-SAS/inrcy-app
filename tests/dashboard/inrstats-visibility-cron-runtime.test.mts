@@ -115,7 +115,7 @@ test("a connected provider failure still prevents a fabricated snapshot and iden
   assert.deepEqual(warning.mock.calls[0].arguments[1], { reason: "visibility_provider_unavailable", channel: "facebook" });
 });
 
-test("official captures follow the account's 14, 15, 16 or 17 visible rows, even before connection", async t => {
+test("official captures follow the account's 15, 16 or 17 visible rows, even before connection", async t => {
   const saved = [process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED, process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED];
   t.after(() => {
     if (saved[0] === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
@@ -142,10 +142,10 @@ test("official captures follow the account's 14, 15, 16 or 17 visible rows, even
     "@/lib/inrstats/visibilityIndexRewards": { reconcileVisibilityRewards: async () => undefined },
   });
   const store = load<{ captureVisibilityIndex: (args: unknown) => Promise<{ recorded: boolean }> }>("lib/inrstats/visibilityIndexStore.ts");
-  for (const [premium, snap, daily, admin] of [[false,false,false,false],[true,false,false,false],[true,false,false,true],[true,true,false,false],[true,false,true,false],[true,true,true,false]] as const) {
+  for (const [premium, snap, daily, admin] of [[false,false,false,false],[false,true,true,false],[true,false,false,false],[true,false,false,true],[true,true,false,false],[true,false,true,false],[true,true,true,false]] as const) {
     process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = String(snap);
     process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = String(daily);
-    const size = 14 + Number(premium) + Number(snap || admin) + Number(daily);
+    const size = 15 + Number(premium && (snap || admin)) + Number(premium && daily);
     const result = await store.captureVisibilityIndex({
       userId: "account-test", snapchatAccess: admin, now: new Date("2026-10-30T12:00:00Z"), activity: {},
       channelStates: {
@@ -160,8 +160,8 @@ test("official captures follow the account's 14, 15, 16 or 17 visible rows, even
     const keys = submitted.at(-1)!;
     assert.equal(new Set(keys).size, size);
     assert.equal(keys.includes("all"), true);
-    assert.equal(keys.includes("snapchat"), snap || admin);
-    assert.equal(keys.includes("bluesky"), premium);
-    assert.equal(keys.includes("dailymotion"), daily);
+    assert.equal(keys.includes("snapchat"), premium && (snap || admin));
+    assert.equal(keys.includes("bluesky"), true);
+    assert.equal(keys.includes("dailymotion"), premium && daily);
   }
 });

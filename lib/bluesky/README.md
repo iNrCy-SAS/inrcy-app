@@ -20,7 +20,7 @@ L’implémentation couvre les profils hébergés par Bluesky, y compris les ide
 2. Générer une clé de signature dédiée sur la courbe P-256 et conserver le secret serveur `BLUESKY_OAUTH_PRIVATE_KEY` au format PEM PKCS#8 complet ou au format compact (champ privé JWK `d`, 32 octets encodés en base64url sans remplissage, 43 caractères). Les deux formats conservent la même identité publique. Une ligne isolée du PEM ne constitue pas un secret compact valide. Le SDK signe en ES256 et expose uniquement la partie publique. Garder la clé privée dans le gestionnaire de secrets, hors du dépôt et des journaux.
 3. Vérifier la clé de chiffrement existante `INRCY_CREDENTIALS_SECRET` et les paramètres de verrouillage partagé `KV_REST_API_URL` et `KV_REST_API_TOKEN`. La rotation des jetons est sérialisée par établissement.
 4. Vérifier que les métadonnées répondent directement en JSON avec le statut 200, sans connexion ni redirection. Le champ `client_id` doit correspondre exactement à l’URL consultée. Vérifier le retour HTTPS et la seule présence de clés publiques dans `jwks`.
-5. Contrôler la connexion sur un établissement Premium et sur le compte principal de l’administrateur vérifié. Un établissement secondaire conserve son propre contrat. Pour les autres professionnels, la fin de l’accès Premium bloque l’utilisation et laisse la déconnexion possible.
+5. Contrôler la connexion et la publication Bluesky en Basique, Standard et Premium, y compris dans un établissement secondaire. Le passage à une offre inférieure conserve Bluesky. Vérifier que la désactivation du canal bloque toujours la publication.
 
 ## Vérifier en local
 

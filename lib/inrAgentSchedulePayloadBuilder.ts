@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import "server-only";
 
@@ -453,9 +454,9 @@ export async function buildScheduledPayload(
     if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, actorAuthUserId)) {
       throw new Error("X nécessite le pack Premium pour les nouveaux inscrits.");
     }
-    if (selectedChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+    if (selectedChannels.some(requiresPremiumSocialAccess) &&
         !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, selectedChannels, actorAuthUserId)) {
-      throw new Error("Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.");
+      throw new Error("Snapchat et Dailymotion nécessitent un abonnement Premium actif.");
     }
     if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId))) throw new Error("Threads est réservé aux comptes ADMIN.");
     const imagePayloads = await buildImagePayloadsFromAgentAction(

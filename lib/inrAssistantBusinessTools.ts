@@ -247,8 +247,11 @@ export function createInrAssistantBusinessTools(options: { request: Request; acc
         const row = record(input);
         const guideId: Record<string, string> = { facebook: "channel-facebook", instagram: "channel-instagram", linkedin: "channel-linkedin", gmb: "channel-google-business", tiktok: "channel-tiktok-youtube-x", youtube_shorts: "channel-tiktok-youtube-x", x: "channel-tiktok-youtube-x", pinterest: "channel-pinterest", site_web: "channel-site-web", mails: "channel-mails", inr_search: "channel-inrsearch-badge-threads", inr_directory: "channel-inrsearch-badge-threads", inrbadge: "channel-inrsearch-badge-threads", threads: "channel-inrsearch-badge-threads", snapchat: "channel-snapchat", bluesky: "channel-bluesky", dailymotion: "channel-dailymotion" };
         if (Object.keys(row).length !== 1 || typeof row.channel !== "string" || !Object.hasOwn(guideId, row.channel)) throw new Error("Canal invalide.");
-        if (["snapchat", "bluesky", "dailymotion", "x"].includes(row.channel) && (!assistantChannelAllowed(options, row.channel) || !await scope())) {
+        if (!assistantChannelAllowed(options, row.channel)) {
           return { ok: false, status: "not_included", message: "Ce canal nécessite un abonnement Premium actif." };
+        }
+        if (["snapchat", "bluesky", "dailymotion", "x"].includes(row.channel) && !await scope()) {
+          return { ok: false, status: "unavailable", message: "Impossible de vérifier l’établissement actif." };
         }
         const guide = INR_ASSISTANT_ACCOUNT_GUIDES.find(item => item.id === guideId[row.channel as string]);
         const createHref = DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY[row.channel as keyof typeof DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY];

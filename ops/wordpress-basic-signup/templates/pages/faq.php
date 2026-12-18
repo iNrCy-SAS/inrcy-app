@@ -693,7 +693,7 @@ STATS / REPÈRES
 <span>réponses détaillées</span>
 </div>
 <div class="ifaq-stat">
-<strong>12</strong>
+<strong>13</strong>
 <span>canaux avec Basique</span>
 </div>
 <div class="ifaq-stat">
@@ -879,9 +879,9 @@ Selon les fonctionnalités utilisées, vous pouvez retrouver
 vos différents supports de communication depuis une même logique
 de travail.
 </p>
-<div class="ifaq-channel-grid"><span>iNr’Annuaire</span><span>iNr’Badge</span><span>Site Web</span><span>Google Business Profile</span><span>iNr’Search</span><span>Facebook</span><span>Instagram</span><span>Threads</span><span>LinkedIn</span><span>TikTok</span><span>YouTube</span><span>Pinterest</span><span>X · Premium</span><span>Bluesky · Premium</span><span>Mails · Premium</span></div>
+<div class="ifaq-channel-grid"><span>iNr’Annuaire</span><span>iNr’Badge</span><span>Site Web</span><span>Google Business Profile</span><span>iNr’Search</span><span>Facebook</span><span>Instagram</span><span>Threads</span><span>LinkedIn</span><span>TikTok</span><span>YouTube</span><span>Pinterest</span><span>Bluesky</span><span>X · Premium</span><span>Mails · Premium</span></div>
 <p>
-Pour les nouveaux comptes, Basique et Standard incluent 12 canaux de visibilité. Vous publiez sur 10 canaux avec Booster. iNr’Badge et iNr’Annuaire complètent votre visibilité. Premium ajoute X, Bluesky et Mails, soit 15 canaux au total. Les comptes qui disposaient déjà de X conservent leur accès.
+Pour les nouveaux comptes, Basique et Standard incluent 13 canaux de visibilité. Vous publiez sur 11 canaux avec Booster. iNr’Badge et iNr’Annuaire complètent votre visibilité. Premium ajoute X et Mails, soit 15 canaux au total. Les comptes qui disposaient déjà de X conservent leur accès.
 </p>
 </div>
 </div>

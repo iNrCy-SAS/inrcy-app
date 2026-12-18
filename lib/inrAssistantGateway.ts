@@ -150,7 +150,6 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   const socialRequest = inrAssistantRoutingText(latestRequest);
   const requestedSocialChannels = [
     ...(/\bsnapchat\b/.test(socialRequest) ? ["snapchat"] : []),
-    ...(/\b(?:blue\s?sky|bsky)\b/.test(socialRequest) ? ["bluesky"] : []),
     ...(/\bdaily\s?motion\b/.test(socialRequest) ? ["dailymotion"] : []),
   ];
   const xChannelAccess = !!args.actorUserId && await import("@/lib/xChannelAccess")
@@ -188,7 +187,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     return { outcome: "blocked", message: "Snapchat est à venir. La connexion et la publication ne sont pas encore disponibles." };
   }
   if (!premiumSocialAccess && !draftOnly && inrAssistantRequestClauses(latestRequest).some(clause =>
-    /\b(?:snapchat|blue\s?sky|bsky|daily\s?motion)\b/.test(clause) &&
+    /\b(?:snapchat|daily\s?motion)\b/.test(clause) &&
     /\b(?:deconnect|reconnect|connect|canal|canaux|publi|planifi|program|post|stat|compte|ouvr|affich|diffus|supprim|envo[iy]|open|show|disconnect|schedule|publish|share|cta|profil|parametr|modifi|lien|url|remplac)/.test(inrAssistantRoutingText(clause)))) {
     return { outcome: "blocked", message: "Ce canal nécessite un abonnement Premium actif." };
   }

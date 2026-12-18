@@ -257,7 +257,7 @@ export default function DashboardHelpModals({
                     premiumOnly: true,
                   },
                 ].map((channel) => {
-                  const premiumLocked = (channel.key === "x" && !xChannelAccess) || (channel.key === "bluesky" && !premiumSocialAccess) || (standardMode && channel.premiumOnly);
+                  const premiumLocked = (channel.key === "x" && !xChannelAccess) || (standardMode && channel.premiumOnly);
                   const channelDisabled = Boolean(premiumLocked) || (channel.key === "snapchat" && !snapAvailable);
 
                   return (

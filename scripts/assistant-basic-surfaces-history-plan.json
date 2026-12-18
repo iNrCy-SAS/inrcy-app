@@ -3736,5 +3736,37 @@
       "app/dashboard/mails/_components/MailboxToolbar.tsx#button:1de41a1c7588f448:1"
     ],
     "notes": "Port send_history : ouverture/fermeture recherche, rafraîchissement et vue Brouillons/Envoyés via les callbacks natifs. Relecture API+commit pour données, scope exact, édition ouverte bloque le port. Contrôle natif MailboxToolbar ; restrictions du compte et de l’offre conservées."
+  },
+  {
+    "id": "history-plan-bluesky-publication-link",
+    "label": "Voir la publication Bluesky",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+      "app/dashboard/mails/_lib/premiumSocialHistory.ts",
+      "lib/metaChannelUiAccess.ts"
+    ],
+    "sourceAnchor": "href={socialHistory.href} ref={bindNativeHistoryLink(\"publication\", socialHistory.href)}",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "implemented",
+    "testFiles": [
+      "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts"
+    ],
+    "testAnchor": "Basic Send native links click only an exact rendered owned-detail target and expose no URL in hints",
+    "controlIds": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:5d078d3c62e02eeb:1"
+    ],
+    "notes": "Depuis le détail d’une publication du compte actif, le lien Bluesky exige une publication confirmée et un identifiant AT reconnu. Le navigateur reçoit l’adresse fournie par le lien natif. Un brouillon, une publication en attente, supprimée ou au résultat incertain ne fournit aucun lien. Les restrictions des autres canaux restent en vigueur.",
+    "handoffReason": "L’assistant peut activer le lien affiché. Le chargement de la publication et une éventuelle identification sur Bluesky relèvent du navigateur et du titulaire.",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/premium-social-runtime.test.mts",
+        "testAnchor": "publication history allows deletion of confirmed Dailymotion, Bluesky and Spotlight posts and blocks retry on unknown status"
+      }
+    ]
   }
 ]

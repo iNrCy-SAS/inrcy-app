@@ -187,7 +187,7 @@ function mapChannelConnection(channel: DashboardChannelKey, states: ChannelState
     case 'dailymotion':
     case 'snapchat':
     case 'instagram': {
-      if ((channel === 'snapchat' || channel === 'bluesky' || channel === 'dailymotion') && !states[channel]?.premiumSocialAccess) {
+      if (!states[channel] || ((channel === 'snapchat' || channel === 'dailymotion') && !states[channel].premiumSocialAccess)) {
         return createEmptyChannelConnection();
       }
       const state = states[channel];

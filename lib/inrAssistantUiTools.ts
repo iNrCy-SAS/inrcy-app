@@ -177,7 +177,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
         if (["snapchat","bluesky","dailymotion"].includes(input.destination) && (!assistantChannelAllowed(options, input.destination)
           || typeof input.instructionQuote !== "string" || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination
           || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination)) {
-          return { ok: false, status: "blocked", message: "Ce canal requiert une demande explicite et un abonnement Premium actif." };
+          return { ok: false, status: "blocked", message: input.destination === "bluesky" ? "L’ouverture de Bluesky nécessite une demande explicite." : "Ce canal requiert une demande explicite et un abonnement Premium actif." };
         }
         if (!target || ['publication_agent_settings', 'stats_agent_settings'].includes(input.destination) && (options.edition === 'basic' || typeof input.instructionQuote !== 'string' || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination) || !isDashboardDestinationAllowedForEdition(target.href, options.edition, options.accountingAccess) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() ||
           !options.currentUserMessage.includes(input.instructionQuote) || !isInrAssistantNavigationRequest(input.instructionQuote) ||

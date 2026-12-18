@@ -119,13 +119,13 @@ test("the global factory exposes usable social bubbles only with the account gra
     const sky = account.find(item => item.key === "bluesky")!;
     const mail = account.find(item => item.key === "mails")!;
     assert.equal(mail.premiumLocked, standardMode);
-    assert.equal(sky.premiumLocked, !premiumSocialAccess);
-    assert.equal(sky.configureDisabled, !premiumSocialAccess);
-    assert.equal(isChannelConnectionEstablished(sky), premiumSocialAccess);
-    assert.equal(sky.specialViewHref, premiumSocialAccess ? options.socialConnections.bluesky.url : undefined);
-    assert.deepEqual(sky.configureDestination, { kind: "panel", value: premiumSocialAccess ? "bluesky" : "abonnement" });
+    assert.equal(sky.premiumLocked, false);
+    assert.equal(sky.configureDisabled, false);
+    assert.equal(isChannelConnectionEstablished(sky), true);
+    assert.equal(sky.specialViewHref, options.socialConnections.bluesky.url);
+    assert.deepEqual(sky.configureDestination, { kind: "panel", value: "bluesky" });
     sky.onConfigure();
-    assert.equal(opened.pop(), premiumSocialAccess ? "bluesky" : "abonnement");
+    assert.equal(opened.pop(), "bluesky");
     assert.equal(account.some(item => item.key === "dailymotion"), false);
     assert.equal(isChannelComingSoon(account.find(item => item.key === "snapchat")!), true);
   }

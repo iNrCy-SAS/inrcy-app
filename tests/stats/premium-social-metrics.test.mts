@@ -10,7 +10,7 @@ const base = {
   start: new Date(90), end: new Date(110), posts: [post("1"), post("2"), post("1"), post("3", 110), post("4", 89)],
 };
 
-test("Metrics deduplicate overlapping periods without sharing accounts, leaking counters after downgrade or inventing views", async () => {
+test("Bluesky metrics remain available after downgrade without sharing accounts or inventing views", async () => {
   let calls = 0;
   const read = async () => { calls++; return { likes: 1, quotes: 0, shares: 2, replies: -1 }; };
   const [a, b] = await Promise.all([collectPremiumSocialMetrics({ ...base, read }), collectPremiumSocialMetrics({ ...base, read })]);
@@ -18,7 +18,7 @@ test("Metrics deduplicate overlapping periods without sharing accounts, leaking 
   assert.deepEqual(a, { scope: "post_lifetime", totals: { likes: 2, shares: 4, quotes: 0, total_interactions: 6 },
     postsMeasured: 2, postsPublished: 2, partial: false });
   assert.equal(calls, 2);
-  assert.equal(await collectPremiumSocialMetrics({ ...base, read, premiumSocialAccess: false }), null);
+  assert.deepEqual(await collectPremiumSocialMetrics({ ...base, read, premiumSocialAccess: false }), a);
   assert.equal(await collectPremiumSocialMetrics({ ...base, read, connected: false }), null);
   assert.equal(calls, 2);
   await collectPremiumSocialMetrics({ ...base, accountId: "other", read });
@@ -37,6 +37,9 @@ test("Snapchat skips Story receipts and mismatched profiles, never multiplying p
   const privileged = await collectPremiumSocialMetrics({ ...base, profile: "right", accountId: "admin", channel: "snapchat", snapchatAccess:true,
     posts: [{externalId:"snapchat:right:spotlight:c", createdAtMs:100}], read: async () => ({views: 17}) });
   assert.deepEqual(privileged?.totals, {views: 17});
+  assert.equal(await collectPremiumSocialMetrics({ ...base, profile: "right", accountId: "admin", channel: "snapchat",
+    snapchatAccess: true, premiumSocialAccess: false, posts: [{externalId:"snapchat:right:spotlight:c", createdAtMs:100}],
+    read: async () => assert.fail("Premium required") }), null);
   process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   const seen: string[] = [];
   const metrics = await collectPremiumSocialMetrics({ ...base, profile: "right", channel: "snapchat",
@@ -68,8 +71,8 @@ test("Provider work is bounded and pauses after a refusal", async () => {
 test("Premium and Threads gates are independent even on earlier cached data", () => {
   const cache = { sources: { bluesky: {}, snapchat: {}, threads: {}, x: {} },
     identities: { snapchatUrl: "private" }, rows: ["bluesky", { channel_key: "snapchat" }, { key: "x" }] };
-  assert.deepEqual(withoutThreadsData(cache, true, false), { sources: { threads: {}, x: {} },
-    identities: {}, rows: [{ key: "x" }] });
+  assert.deepEqual(withoutThreadsData(cache, true, false), { sources: { bluesky: {}, threads: {}, x: {} },
+    identities: {}, rows: ["bluesky", { key: "x" }] });
   assert.ok(withoutThreadsData(cache, false, true, true, true).sources.snapchat);
   assert.equal(withoutThreadsData(cache, false, false, true, true).sources.snapchat, undefined);
   assert.deepEqual(withoutThreadsData(cache, false, true), { sources: { bluesky: {}, x: {} }, identities: {}, rows: ["bluesky", { key: "x" }] });

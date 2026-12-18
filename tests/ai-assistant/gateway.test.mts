@@ -2071,7 +2071,7 @@ test("a pure natural-language navigation executes its authenticated tool once wi
 test("Premium channel navigation is denied before tool and model selection without the active contract", async () => {
   for (const edition of ["basic", "standard", "premium"] as const) {
     const h = harness({ premiumSocialAccess: edition === "basic" || edition === "standard", noCredential: true });
-    for (const message of ["Ouvre Snapchat","Publie sur Bluesky","Reconnecte mon compte Bsky","Connecte Dailymotion","Statistiques Daily Motion","Remplace mon lien Dailymotion"]) {
+    for (const message of ["Ouvre Snapchat","Publie sur Bluesky et Snapchat","Reconnecte mon compte Dailymotion","Connecte Dailymotion","Statistiques Daily Motion","Remplace mon lien Dailymotion"]) {
       const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId:basic.accountId, edition, messages: [{ role: "user", content: message }] });
       assert.equal(reply.outcome, "blocked");
       assert.match(reply.message, message.includes("Snapchat") && !isChannelReleased("snapchat") ? /Snapchat est à venir/ : /Premium actif/);
@@ -2085,7 +2085,7 @@ test("Premium channel navigation is denied before tool and model selection witho
 test("A Premium account does not grant admin access to a missing actor or another member", async () => {
   const h = harness({ premiumSocialAccess: true, noCredential: true });
   for (const actorUserId of [undefined, "another-member"]) {
-    const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId, edition: "premium", messages: [{ role: "user", content: "Connecte mon compte Bluesky" }] });
+    const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId, edition: "premium", messages: [{ role: "user", content: "Connecte mon compte Dailymotion" }] });
     assert.equal(reply.outcome, "blocked");
     assert.equal(reply.navigation, undefined);
   }
@@ -2127,6 +2127,16 @@ test("Basic full statistics page uses the real authenticated native navigation w
     assert.equal(result.navigation?.href, xChannelAccess ? "/dashboard?panel=x" : undefined);
     assert.equal(standard.generations.length, 0);
     assert.equal(standard.reservations.length, 0);
+  }
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    for (const content of ["Connecte mon compte Bluesky", "Reconnecte mon compte Bsky"]) {
+      const tools = nativeUi.createInrAssistantUiTools({ accountId: basic.accountId, edition, premiumSocialAccess: false, currentUserMessage: content });
+      const h = harness({ premiumSocialAccess: false, noCredential: true, extraTools: tools });
+      const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId: basic.accountId, edition, messages: [{ role: "user", content }] });
+      assert.equal(reply.navigation?.href, "/dashboard?panel=bluesky");
+      assert.equal(h.generations.length, 0);
+      assert.equal(h.reservations.length, 0);
+    }
   }
   for (const edition of ["premium"] as const) for (const destination of ["snapchat","bluesky","dailymotion"] as const) {
     const content = "Connecte mon compte " + destination;

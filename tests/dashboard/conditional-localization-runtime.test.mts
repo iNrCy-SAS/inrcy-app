@@ -117,7 +117,7 @@ test("the actual CTA settings panel renders nine languages, ICU progress and use
     const escaped = (value: string) => renderToStaticMarkup(React.createElement(React.Fragment, null, value));
     assert.ok(markup.includes(escaped(translate(locale, "settings", "cta_title"))), locale);
     assert.ok(markup.includes(escaped(translate(locale, "settings", "cta_settings"))), locale);
-    assert.ok(markup.includes(escaped(translate(locale, "settings", "cta_configured_count", { configured: configured ? 1 : 0, total: 10 }))), locale);
+    assert.ok(markup.includes(escaped(translate(locale, "settings", "cta_configured_count", { configured: configured ? 1 : 0, total: 11 }))), locale);
     assert.ok(markup.includes(escaped(translate(locale, "dashboard", "canal_precedent_e644dfdf"))), locale);
     if (configured) { assert.ok(markup.includes(custom)); assert.ok(markup.includes("https://example.test/custom")); }
     if (locale !== "fr-FR") assert.doesNotMatch(markup, /Un CTA adapté|Aucun CTA|RÉGLAGES DU CTA|canaux configurés|Canal précédent/);

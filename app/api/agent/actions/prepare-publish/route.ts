@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { normalizeThreadsPublicationPreferences } from "@/lib/threadsPublicationPreferences";
 import { MEDIA_FIRST_PUBLICATION_IDEA, type AiMediaSubjectSource } from "@/lib/aiMediaSubject";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
@@ -191,9 +192,9 @@ export async function POST(request: Request) {
     instantMediaMixPromise,
     supabaseAdmin.from("pro_tools_configs").select("settings").eq("user_id", userId).maybeSingle(),
   ]);
-  if (availableChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+  if (availableChannels.some(requiresPremiumSocialAccess) &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, availableChannels, isCron ? undefined : authUserId)) {
-    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    return NextResponse.json({ error: "Snapchat et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   if (availableChannels.includes("threads") && threadsConfig.error) return NextResponse.json({ error: "Impossible de vérifier le format Threads." }, { status: 503 });
   if (availableChannels.includes("threads") && !(await (isCron ? isMetaChannelPilotEnabledForAccount(supabaseAdmin, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, userId)))) return metaChannelPilotDeniedResponse();

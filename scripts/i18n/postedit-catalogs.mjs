@@ -16,13 +16,13 @@ const leakedLanguageLabelSuffix = /\s*(?:Italiano|Español|Deutsch|Nederlands|Po
 
 // Les identifiants historiques restent stables pour ne casser aucune référence
 // applicative, mais leur texte doit suivre le contrat commercial courant :
-// 10 destinations en Basique et Standard. Les droits X historiques restent distincts.
+// 11 destinations en Basique et Standard. Les droits X historiques restent distincts.
 const currentChannelCountReplacements = new Map([
-  ["booster_sur_10_canaux_inr_apos_38a43414", ["11", "10"]],
-  ["choisir_parmi_les_10_destinations_standard_b90526d3", ["11", "10"]],
+  ["booster_sur_10_canaux_inr_apos_38a43414", ["10", "11"]],
+  ["choisir_parmi_les_10_destinations_standard_b90526d3", ["10", "11"]],
   ["comprendre_les_12_canaux_inrcy_qui_0734ffce", ["12", "13"]],
-  ["l_edition_standard_reunit_10_destinations_fc40dfbd", ["11", "10"]],
-  ["relier_les_10_destinations_de_publication_e63b94e4", ["11", "10"]],
+  ["l_edition_standard_reunit_10_destinations_fc40dfbd", ["10", "11"]],
+  ["relier_les_10_destinations_de_publication_e63b94e4", ["10", "11"]],
 ]);
 
 const brandReplacements = [
@@ -585,12 +585,12 @@ const validationOverrides = new Map([
   ["pt-PT:public.vous_etes_a_value_presentez_votre_30978146", "Est\u00e1 em {value0}? Envie o seu pedido para {value1} para verificar a disponibilidade e organizar os pr\u00f3ximos passos."],
   ["en-GB:settings.a_quoi_sert_inr_apos_search_c32318a6", "What is iNr&apos;Search used for?"],
   ["en-GB:settings.aucun_tableau_disponible_creez_votre_premier_36cf04bd", "No board available. Create your first Pinterest board."],
-  ["en-GB:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster on 10 channels, iNr&apos;Agent Posts + Statistics, iNr&apos;Badge included, iNr&apos;Stats, iNr&apos;Send history, and Reputation."],
+  ["en-GB:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster on 11 channels, iNr&apos;Agent Posts + Statistics, iNr&apos;Badge included, iNr&apos;Stats, iNr&apos;Send history, and Reputation."],
   ["en-GB:settings.deconnecter_votre_page_inr_apos_search_c5a16ef8", "Disconnect your iNr&apos;Search page?"],
   ["en-GB:settings.inr_apos_search_transforme_automatiquement_les_99deb0af", "iNr&apos;Search automatically transforms the information already saved in iNrCy into a public professional page designed for internet users, Google, Bing, and AI answer engines."],
   ["en-GB:settings.page_publique_inr_apos_search_31dc348f", "iNr&apos;Search public page"],
   ["es-ES:settings.booster_est_votre_mission_active_les_93914a0a", "Booster es tu misi\u00f3n activa. Las dem\u00e1s misiones se muestran como una vista previa Premium."],
-  ["es-ES:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster en 10 canales, publicaciones y estad\u00edsticas de iNr&apos;Agent, iNr&apos;Badge incluido, iNr&apos;Stats, historial de iNr&apos;Send y Reputaci\u00f3n."],
+  ["es-ES:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster en 11 canales, publicaciones y estad\u00edsticas de iNr&apos;Agent, iNr&apos;Badge incluido, iNr&apos;Stats, historial de iNr&apos;Send y Reputaci\u00f3n."],
   ["it-IT:settings.boosts_a_faire_cette_semaine_a0a21688", "Attivit\u00e0 da completare questa settimana"],
   ["pt-PT:settings.angle_prefere_082c1a4d", "Orienta\u00e7\u00e3o preferida"],
   ["pt-PT:settings.notifications_inrcy_d6daa4eb", "Notifica\u00e7\u00f5es iNrCy"],
@@ -726,10 +726,10 @@ const validationOverrides = new Map([
   ["de-DE:settings.page_publique_inr_apos_search_31dc348f", "Öffentliche iNr’Search-Seite"],
   ["nl-NL:settings.page_publique_inr_apos_search_31dc348f", "Openbare iNr’Search-pagina"],
   ["pt-PT:settings.page_publique_inr_apos_search_31dc348f", "Página pública do iNr’Search"],
-  ["it-IT:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster su 10 canali, pubblicazioni e statistiche di iNr’Agent, iNr’Badge incluso, iNr’Stats, cronologia iNr’Send e Reputazione."],
-  ["de-DE:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster über 10 Kanäle, iNr’Agent-Veröffentlichungen + Statistiken, iNr’Badge inklusive, iNr’Stats, iNr’Send-Verlauf und Reputation."],
-  ["nl-NL:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster op 10 kanalen, iNr’Agent-publicaties + statistieken, iNr’Badge inbegrepen, iNr’Stats, iNr’Send-geschiedenis en Reputatie."],
-  ["pt-PT:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster em 10 canais, publicações e estatísticas do iNr’Agent, iNr’Badge incluído, iNr’Stats, histórico do iNr’Send e Reputação."],
+  ["it-IT:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster su 11 canali, pubblicazioni e statistiche di iNr’Agent, iNr’Badge incluso, iNr’Stats, cronologia iNr’Send e Reputazione."],
+  ["de-DE:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster über 11 Kanäle, iNr’Agent-Veröffentlichungen + Statistiken, iNr’Badge inklusive, iNr’Stats, iNr’Send-Verlauf und Reputation."],
+  ["nl-NL:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster op 11 kanalen, iNr’Agent-publicaties + statistieken, iNr’Badge inbegrepen, iNr’Stats, iNr’Send-geschiedenis en Reputatie."],
+  ["pt-PT:settings.booster_sur_10_canaux_inr_apos_38a43414", "Booster em 11 canais, publicações e estatísticas do iNr’Agent, iNr’Badge incluído, iNr’Stats, histórico do iNr’Send e Reputação."],
 ]);
 
 const ptReplacements = [

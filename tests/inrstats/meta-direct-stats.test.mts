@@ -227,6 +227,12 @@ test("USER requests never fetch a Threads cube; ADMIN-to-USER does not reuse the
   assert.ok(admin.threads); assert.ok(calls.includes("threads")); calls.length = 0; enabled = false;
   const user = await metrics.fetchCubeOverviews({ supabase: {}, userId: "same-account", days: 30 });
   assert.equal(user.threads, undefined); assert.equal(calls.includes("threads"), false);
+  assert.ok(calls.includes("bluesky"));
+  assert.equal(user.bluesky.sources.bluesky.connected, true);
+  for (const channel of ["snapchat", "dailymotion"]) {
+    assert.equal(calls.includes(channel), false);
+    assert.equal(user[channel], undefined);
+  }
   assert.equal(JSON.stringify(user).includes("threads"), false);
   assert.equal(metrics.computeCapturedForCube("threads", { days: 30, sources: { threads: { connected: true, metrics: { audience: { followers_count: 1000000 }, media: { totals: { views: 1000000 } } } } } }), 0);
 });

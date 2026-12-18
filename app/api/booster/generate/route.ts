@@ -1,3 +1,4 @@
+import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
 import { isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { normalizeSiteWebPublicationPayload } from "@/lib/siteWebChannel";
 import { after, NextResponse } from "next/server";
@@ -596,7 +597,7 @@ const handler = async (req: Request) => {
     const requestParseStartedAt = Date.now();
     const parsedRequest = await readBoosterGenerationRequest(req);
     const body = normalizeSiteWebPublicationPayload(parsedRequest.body) as Payload;
-    if (Array.isArray(body.channels) && body.channels.some(c => c === "snapchat" || c === "bluesky" || c === "dailymotion") &&
+    if (Array.isArray(body.channels) && body.channels.some(requiresPremiumSocialAccess) &&
         !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, body.channels, authUserId)) {
       return NextResponse.json({ error: "Ce canal nécessite un abonnement Premium actif.", code: "premium_social_required" }, { status: 403 });
     }

@@ -153,8 +153,8 @@ export function createInrAssistantInsightsTools(options: { edition?: import("./d
               [channel.key,channel.channel,channel.label,channel.name].every(value => {
                 const label = String(value);
                 return (!/daily\s?motion/i.test(label) || assistantChannelAllowed(options, "dailymotion")) &&
-                  (premium || !/snapchat|blue\s?sky|bsky/i.test(label));
-              })).slice(0, premium ? 16 : 13).map(channel => ({
+                  (premium || !/snapchat/i.test(label));
+              })).slice(0, premium ? 16 : 14).map(channel => ({
               label: prose(channel.label ?? channel.name ?? channel.channel, 60), ...numeric(channel),
             })) : [];
             const expires = iso(item.expires_at);

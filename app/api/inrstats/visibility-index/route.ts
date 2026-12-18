@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const channel = new URL(req.url).searchParams.get("channel") || "all";
   if (channel !== "all" && !VISIBILITY_INDEX_CHANNELS.includes(channel as typeof VISIBILITY_INDEX_CHANNELS[number])) return NextResponse.json({ error: "invalid_channel" }, { status: 400, headers });
   try {
-    if (["snapchat", "bluesky", "dailymotion"].includes(channel)) {
+    if (["snapchat", "dailymotion"].includes(channel)) {
       const { hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
       if (!authUserId || !await hasPremiumSocialAccess(activeUserId, [channel], authUserId)) {
         return NextResponse.json({ error: "premium_required" }, { status: 403, headers });
