@@ -1076,5 +1076,18 @@
   "editor_shrink": "Küçült",
   "editor_shrink_label": "Düzenleyiciyi küçült",
   "social_history_no_edit": "Bu gönderi artık düzenlenemez.",
-  "social_history_readonly": "Yalnızca görüntüleme. Bu gönderi düzenlenemez veya silinemez."
+  "social_history_readonly": "Yalnızca görüntüleme. Bu gönderi düzenlenemez veya silinemez.",
+  "editor_link_button": "Bağlantı ekle veya düzenle",
+  "editor_link_add": "Bağlantı ekle",
+  "editor_link_edit": "Bağlantıyı düzenle",
+  "editor_link_url": "Bağlantı adresi",
+  "editor_link_label": "Görüntülenecek metin",
+  "editor_link_invalid": "https://, http:// veya mailto: ile başlayan geçerli bir adres girin.",
+  "editor_link_remove": "Bağlantıyı kaldır",
+  "editor_link_save": "Kaydet",
+  "editor_link_cancel": "İptal",
+  "editor_font_button": "Yazı tipi ve boyutu",
+  "editor_font_family": "Yazı tipi",
+  "editor_font_size": "Metin boyutu",
+  "editor_font_default": "Varsayılan"
 }

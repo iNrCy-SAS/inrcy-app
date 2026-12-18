@@ -1,4 +1,7 @@
-import { useEffect, useRef, type CSSProperties, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { useTranslations } from "next-intl";
+import EditorFontControls from "@/app/dashboard/_components/EditorFontControls";
+import styles from "@/app/dashboard/_components/EditorLinkDialog.module.css";
 import {
   readSanitizedElementHtml,
   syncSanitizedElementHtml,
@@ -18,6 +21,7 @@ type RichSiteContentEditorProps = {
   ariaLabel?: string;
   multiline?: boolean;
   readOnly?: boolean;
+  allowTypography?: boolean;
 };
 
 export default function RichSiteContentEditor({
@@ -30,7 +34,10 @@ export default function RichSiteContentEditor({
   ariaLabel,
   multiline = true,
   readOnly = false,
+  allowTypography = false,
 }: RichSiteContentEditorProps) {
+  const t = useTranslations("mails");
+  const [showFonts, setShowFonts] = useState(false);
   const localRef = useRef<HTMLDivElement | null>(null);
   const lastSyncedValueRef = useRef<string>("");
 
@@ -67,7 +74,7 @@ export default function RichSiteContentEditor({
     onChange(nextValue);
   };
 
-  return (
+  const editor = (
     <div
       ref={localRef}
       contentEditable={!readOnly}
@@ -76,7 +83,7 @@ export default function RichSiteContentEditor({
       aria-label={ariaLabel}
       aria-multiline={multiline}
       aria-readonly={readOnly}
-      className={className}
+      className={allowTypography ? [className, styles.linkEditor].filter(Boolean).join(" ") : className}
       onInput={sync}
       onBlur={sync}
       onKeyDown={(event) => {
@@ -99,5 +106,18 @@ export default function RichSiteContentEditor({
         outline: "none",
       }}
     />
+  );
+
+  return (
+    <>
+      {allowTypography && !readOnly && (
+        <div className={styles.linkEditorSiteTools}>
+          <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setShowFonts(open => !open)}
+            aria-label={t("editor_font_button")} title={t("editor_font_button")} aria-expanded={showFonts}>Aa</button>
+          {showFonts && <EditorFontControls editorRef={localRef} onChange={sync} />}
+        </div>
+      )}
+      {editor}
+    </>
   );
 }

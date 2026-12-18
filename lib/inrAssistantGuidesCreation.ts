@@ -120,11 +120,12 @@ Une erreur temporaire prévoit une reprise bornée ; un blocage de réglage, de 
     keywords: ["booster", "publier", "publication", "programmer", "réseaux", "contenus", "brouillon", "tiktok", "musique", "stories", "reel"],
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("publish", false)} Préparation → Idée → Contenus → Médias → Validation → Bilan ; sans Idée en Manuel.
 1. Préparation : canaux, Automatique/Manuel, Continuer. Indisponible : lire Mes canaux. Google Business doit être validé ; reconnecter seulement si l’accès le demande.
-2. Auto : sujet/références dans Idée puis « ✨ Générer avec iNrCy ». Manuel : rédiger dans Contenus (titre, texte, hashtags, CTA). « Ajuster la génération » reprend sujet/consigne ; sélectionner les canaux puis « Adapter les contenus ». Autres canaux/médias conservés ; Annuler ne change rien.
+2. Auto : Idée → sujet/références → « ✨ Générer avec iNrCy ». Manuel → Contenus (titre, texte, hashtags, CTA). « Ajuster la génération » → sujet/consigne → canaux → « Adapter les contenus ». Autres canaux/médias conservés. Annuler ne change rien.
+Dans Contenu, « Insérer un lien » ajoute l’URL visible. Lien cliquable selon le réseau. Aa règle la police et la taille du corps Site web.
 3. Médias : importer, Médiathèque ou générer dans iNrStudio. « Modifier » : IA image ; « Retoucher » : manuel. Stories : 4 s/image ; Reel : 3 s/image (5 = 15 s). Reprise : musique/Stories validées conservées.
-4. Validation : canal à gauche, statut centré Prêt vert (+ alerte orange) ou Refus rouge (détails au clic), œil d’aperçu à droite. Puis Contenu, Mode ou Tableau si disponible, Musique Meta, Médias et miniatures. Par canal, format Facebook/Instagram, Story associée, tableau Pinterest, mode Threads. Stories et Reels Meta dans Publier et iNrAgent — Aucune par défaut, Auto ou 30 pistes avec préécoute. Les vidéos importées gardent leur son. TikTok gère la musique de ses photos. « Publier » → « Confirmer la publication ? » → « Publier ». « 🕒 Programmer » : date/heure. Validez TikTok si demandé. Vidéo par lien temporaire, fichier en secours. YouTube exige une vidéo.
-5. Bilan par canal/type : publié/échec/attente. Facebook + Story = 2 blocs, avec Instagram + Story = 4. « J’ai résolu le problème, réessayer » : échecs confirmés, succès conservés. Facebook : vérifier l’identité du gestionnaire dans l’app. Instagram : activation/restriction dans Statut du compte. Reconnecter ne suffit pas. Brouillons : rouvrir ; « Enregistrer le brouillon publication » : sauvegarder.
-Programmation : dates par canal dans le fuseau affiché ; heure locale ambiguë/inexistante refusée. Reprise partielle : mêmes choix vérifiés, seuls groupes restants ; sinon modifier dans Planning, sans doublon. Après confirmation, adaptations même écran fermé ; média en échec sans garantie d’envoi.
+4. Validation : canal à gauche, Prêt vert (+ alerte orange) ou Refus rouge au centre (clic pour détails), aperçu à droite. Puis Contenu, Mode ou Tableau si disponible, Musique Meta, Médias et miniatures. Par canal, format Facebook/Instagram, Story associée, tableau Pinterest, mode Threads. Stories/Reels Meta (Publier et iNrAgent) : Aucune par défaut, Auto ou 30 pistes avec préécoute. Son des vidéos importées conservé. TikTok gère la musique des photos. « Publier » → « Confirmer la publication ? » → « Publier ». « 🕒 Programmer » : date/heure. Validez TikTok si demandé. Vidéo par lien temporaire, fichier en secours. YouTube exige une vidéo.
+5. Bilan (publié/échec/attente) par canal/type. Facebook + Story = 2 blocs, avec Instagram + Story = 4. « J’ai résolu le problème, réessayer » : échecs confirmés, succès conservés. Facebook : vérifier l’identité du gestionnaire dans l’app. Instagram : activation/restriction dans Statut du compte. Reconnecter ne suffit pas. « Enregistrer le brouillon publication » puis rouvrir via Brouillons.
+Dates par canal, fuseau affiché, heure ambiguë/inexistante refusée. Reprise partielle des groupes restants à choix identiques vérifiés, sinon modifier dans Planning sans doublon. Après confirmation, adaptations même écran fermé ; média en échec sans garantie d’envoi.
 Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publier maintenant ; automatisation IA exclue. Studio : devis IA, ouverture gratuite. Import, retouche manuelle et texte sans crédits IA.`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/boosterScheduleClient.ts", "app/dashboard/_components/PublishScheduleModal.tsx", "app/dashboard/booster/publier/publicationSubmission.ts", "lib/scheduledPublicationMediaRevision.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "lib/inrAssistantPublicationTools.ts", "lib/inrAssistantScheduledPublicationTools.ts", "lib/inrAssistantScheduledPublicationEdit.ts", "lib/productNavigation.ts", "app/api/booster/connected-channels/route.ts", "lib/googleBusinessPublicationGate.ts",
       "app/dashboard/_components/dashboardMobileMenuModel.ts",
@@ -136,6 +137,7 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
       "app/dashboard/booster/publier/components/PublishFinalReviewModal.tsx",
       "app/dashboard/booster/publier/components/PublishFooterActions.tsx",
       "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx",
+      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx", "app/dashboard/_components/EditorFontControls.tsx", "app/dashboard/_components/EditorLinkDialog.tsx", "lib/boosterContentLinks.ts", "lib/boosterFormatting.ts",
       "app/dashboard/booster/publier/components/PublishMediaPoolPanel.tsx",
       "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx",
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx",
@@ -304,7 +306,7 @@ Accès : Basique, Standard (essai inclus) et Premium ; fichiers privés du compt
 Choisir le canal et utiliser ses réglages de connexion/compte publicitaire. « Lancer une campagne » ouvre le studio : « Créer manuellement » puis « Commencer → », ou « Créer avec iNrCy » puis « Préparer l’analyse → » et « Lancer l’analyse iNrCy ».
 En mode assisté, « Mode d’analyse » propose « Analyse libre iNrADN » (iNrCy choisit le cap) ou « Analyse par objectif précis » ; ce dernier demande « Résultat recherché » avant l’analyse.
 Les étapes varient avec la plateforme et le format. Google : Votre projet → (Analyse iNrCy en mode assisté) → Campagne → Enchères → Zones géographiques → Paramètres → Mots-clés → Annonce → Destination et suivi → Budget et calendrier → Vérifier et lancer. Google Search n’a pas d’étape média dédiée. LinkedIn a Audience, Format, Annonce, Média, Diffusion et suivi. Meta/Pinterest/ChatGPT ont leurs propres étapes : suivre les noms et avertissements affichés, pas un parcours générique inventé.
-Compléter objectif, zone/audience, création, destination/suivi, budget/calendrier et les ressources du compte demandées. Ajouter un média par « Générer » ou « Médiathèque » lorsque le format en exige un. « Enregistrer en brouillon » conserve la préparation ; ce n’est pas un lancement. Si le dossier reste trop volumineux après réduction des historiques, raccourcir les consignes ou les documents de référence ; ne pas relancer la même analyse en boucle.
+Compléter objectif, zone/audience, création, destination/suivi, budget/calendrier et ressources requises. Dans la création, « Lien de destination » règle l’URL HTTPS du bouton si disponible. La plateforme choisit la police et la taille. Si nécessaire, ajouter un média via « Générer » ou « Médiathèque ». « Enregistrer en brouillon » conserve la préparation ; ce n’est pas un lancement. Dossier trop lourd après réduction des historiques ? Raccourcir les consignes ou documents de référence. Éviter les analyses en boucle.
 La dernière action dépend de la connexion, du canal, du format et de l’activation effective de la publication : « Lancer la campagne », « VALIDER », « VALIDER LE BROUILLON », ou création native en pause. Il faut revoir et autoriser le budget/diffusion, puis attendre la confirmation réelle. Ne pas promettre une diffusion si le résultat est un brouillon ou une campagne en pause.
 Le raccourci « Voir les campagnes dans iNr’Send » ouvre [Campagnes ADS](/dashboard/mails?folder=campagnes-ads). Les restrictions live, comptes/pixels/identités et activations serveur ne sont pas déductibles du forfait seul : se fier au contrôle courant, sans demander de jeton ou secret au professionnel.`,
     sourceFiles: ["lib/productNavigation.ts",
@@ -312,6 +314,7 @@ Le raccourci « Voir les campagnes dans iNr’Send » ouvre [Campagnes ADS](/das
       "lib/adsPlanPromptBudget.ts",
       "app/dashboard/ads/page.tsx",
       "app/dashboard/ads/AdsClient.tsx",
+      "app/dashboard/_components/AdDestinationLinkControl.tsx", "app/dashboard/_components/EditorLinkDialog.tsx", "messages/fr-FR/booster.json",
       "app/dashboard/ads/AdsCampaignAnalysisChoice.tsx",
       "app/dashboard/ads/AdsCampaignDemoDialog.tsx",
       "lib/adsAccessPolicy.ts",
@@ -343,15 +346,16 @@ Les boutons de validation restent soumis à la disponibilité réelle des connec
   {
     id: "emailing",
     title: "Campagnes mails : Propulser, Fidéliser et finalisation dans iNr’Send",
-    keywords: ["emailing", "mail", "campagne", "propulser", "fidéliser", "valoriser", "récolter", "offrir", "informer", "suivre", "enquêter", "newsletter", "destinataires"],
+    keywords: ["emailing", "mail", "campagne", "propulser", "fidéliser", "valoriser", "récolter", "offrir", "informer", "suivre", "enquêter", "newsletter", "destinataires", "lien cliquable", "police", "taille du texte"],
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("campaigns", false)} Choisir ensuite le parcours ; accès Premium, pas Basique ni Standard/essai.
 [Propulser](/dashboard/propulser) : Valoriser, Récolter ou Offrir, bouton « Lancer ». Accès directs : /dashboard/propulser?action=valorize ; /dashboard/propulser?action=reviews ; /dashboard/propulser?action=promo.
 [Fidéliser](/dashboard/fideliser) : Informer, Suivre ou Enquêter, bouton « Envoyer » de la carte (il ouvre d’abord le modèle). Accès directs : /dashboard/fideliser?action=inform ; /dashboard/fideliser?action=thanks ; /dashboard/fideliser?action=satisfaction.
-Dans « Modèle dédié », choisir un modèle puis modifier Objet et Message. Avec « Sujet libre », remplir « Consigne » puis cliquer sur « ✨ Générer avec iNrCy ». L’IA rédige l’objet et le message selon le thème. Les deux restent modifiables. Vérifier le texte et les informations à compléter. Joindre les pièces utiles. En haut, « Enregistrer le brouillon » permet de reprendre via « Brouillons ».
-« Suivant » transmet la préparation à iNr’Send, sans envoyer immédiatement le mail. Choisir une boîte d’envoi connectée, renseigner/vérifier les destinataires, objet, message et pièces jointes. Selon l’action, des contacts ou destinataires peuvent être préparés : contrôler la liste finale et éviter les doublons.
+« Modèle dédié » → choisir un modèle. Pour « Sujet libre », remplir « Consigne » → « ✨ Générer avec iNrCy ». Relire et compléter Objet et Message. Joindre les pièces. « Enregistrer le brouillon » pour reprendre via « Brouillons ».
+Le collage HTML conserve les liens HTTP, HTTPS et mailto valides. Dans Message, sélectionner le texte puis 🔗 ou Ctrl/Cmd+K. Vérifier « Adresse du lien » et « Texte à afficher » puis « Enregistrer ». Pour modifier ou supprimer le lien, placer le curseur dedans puis 🔗. Aa règle police et taille sur la sélection ou tout le message.
+« Suivant » ouvre iNr’Send sans envoi. Choisir une boîte connectée. Vérifier les destinataires, y compris ceux préremplis, les doublons, l’objet, le message et les pièces.
 Finalisation : « Envoyer » envoie réellement ; « Programmer » confie la date/heure à iNr’Agent. Respecter le fuseau affiché ; heure ambiguë/inexistante refusée. Faire confirmer puis annoncer le résultat vérifié. Brouillon/mise en file ne prouve pas la livraison.
 Historique : [Propulsions dans iNr’Send](/dashboard/mails?folder=propulsions) et [Fidélisations dans iNr’Send](/dashboard/mails?folder=fidelisations). Les finalisations Informer/Suivre/Enquêter utilisent respectivement les dossiers informations/suivis/enquetes. Le header permet de passer de Propulser à Fidéliser et inversement.
-Pour les campagnes récurrentes, ouvrir [Agent Emailings](/dashboard/agent/campagnes-mails), modes Prospection / Fidélisation. Préparer un modèle manuellement et activer une automatisation sont deux opérations différentes.
+Récurrence via [Agent Emailings](/dashboard/agent/campagnes-mails), Prospection / Fidélisation. Préparer un modèle n’active aucune automatisation.
 Campagne en pause : lire le motif et le délai dans ses détails avant « Reprendre ». Reconnecter la boîte n’efface pas un délai fournisseur. Une reprise conserve les destinataires déjà acceptés.`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "app/dashboard/_components/CampaignScheduleModal.tsx", "app/api/agent/scheduled-actions/[id]/route.ts", "lib/productNavigation.ts",
       "app/dashboard/_components/DashboardModulesCard.tsx",
@@ -364,6 +368,7 @@ Campagne en pause : lire le motif et le délai dans ses détails avant « Repren
       "app/dashboard/fideliser/components/suivre/SuivreModal.tsx",
       "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx",
       "app/dashboard/_components/CampaignInstruction.tsx",
+      "app/dashboard/_components/RichMailEditor.tsx", "app/dashboard/_components/EditorLinkDialog.tsx", "app/dashboard/_components/EditorFontControls.tsx", "lib/mailRichText.ts", "lib/mailBody.ts",
       "app/dashboard/_hooks/useCampaignTemplateChoice.ts",
       "app/dashboard/mails/_components/MailboxComposeModal.tsx",
       "app/dashboard/mails/MailboxClient.tsx",
@@ -391,15 +396,16 @@ L’activation ne sélectionne pas trois, n’enregistre pas les réglages et ne
     title: "Agents IA : Publications, Emailings et Stats",
     keywords: ["agent", "agents", "automatisation", "automatique", "planning", "réglages", "contenu privilégié", "répartition", "pourcentages", "formats", "idées", "publications", "emailings", "stats", "bilan", "premium", "standard"],
     content: `[Publications](/dashboard/agent/publications), [Emailings](/dashboard/agent/campagnes-mails), [Stats](/dashboard/agent/stats). Standard et essai incluent Publications et Stats. Premium ajoute Emailings et Stats mails. Le chat ne lance aucune automatisation.
-En Basique, Planning de Booster → « Publications programmées » permet de modifier, annuler ou publier les programmations manuelles admissibles. Idées, Générer, Réglages et activation Agent sont exclus.
-Idées et Réglages s’ouvrent en lecture seule pendant la synchronisation. L’éclair vérifie les crédits puis prépare sans diffuser. Calendrier → crayon ou Planning → Agir. Vérifiez dates, canaux et fuseau. Heures ambiguës ou absentes refusées en manuel, sautées en récurrence.
-Modifier contenu recharge textes et médias. Vérifiez-les en cas d’erreur ; quitter sans enregistrer les conserve. Texte, médiathèque et retouche manuelle sans crédits IA ; Studio affiche le devis.
-« Ajouter » conserve l’existant. « Remplacer » cible une position ou change une vidéo en photo. « Supprimer de ce canal » ou « Supprimer partout » retire ce média de la publication uniquement. La médiathèque reste intacte. Vérifiez les canaux ignorés puis enregistrez.
-Modifier un contenu validé retire les envois prévus et impose une revalidation, dates par canal conservées. « À reprogrammer » exige de nouvelles dates. Diffusion commencée protégée ; conflit : actualisez. Reprenez seulement les groupes restants à choix identiques. Après réabonnement, reprogrammez.
+Basique → Planning de Booster → « Publications programmées » pour modifier, annuler ou publier un envoi manuel admissible. Idées, Générer, Réglages et activation Agent sont exclus.
+Idées et Réglages en lecture seule pendant la synchronisation. L’éclair vérifie les crédits et prépare sans diffuser. Calendrier → crayon ou Planning → Agir. Vérifiez dates, canaux et fuseau. Heures ambiguës ou absentes refusées en manuel, sautées en récurrence.
+Modifier contenu recharge textes et médias. En cas d’erreur, vérifiez-les ou quittez sans enregistrer. Texte, médiathèque et retouche manuelle sans crédits IA. Devis Studio.
+🔗 insère une URL visible en publication ou un lien nommé par mail. Aa règle police et taille des mails et du corps Site web.
+« Ajouter » garde l’existant. « Remplacer » cible une position ou remplace une vidéo par une photo. « Supprimer de ce canal » ou « Supprimer partout » retire le média de cette publication, médiathèque intacte. Vérifiez les canaux ignorés puis enregistrez.
+Modifier après validation annule les envois prévus. Revalidez aux dates conservées par canal. « À reprogrammer » exige de nouvelles dates. Diffusion en cours protégée. Conflit → actualiser. Reprendre les groupes restants à choix identiques. Reprogrammer après réabonnement.
 Contenu privilégié répartit IA, Banque iNrCy et Médiathèque (imports seuls). Sans média compatible des sources cochées, un secours IA utilise vos crédits même si les formats IA sont décochés ; jamais en texte seul explicite. Références obligatoires et autorisations conservées. Pour une personne avec produit, « 1 image IA » et deux références obligatoires autorisées. Vérifiez rendu et canaux ; Google Business : 30 s max.
-Tout réglage modifié, même un créneau ou délai (7, 15 jours ou 1 mois), propose maintenant ou au prochain cycle pour conserver les contenus. Sans cycle, le report attend le lancement automatique. La carte indique attente, reprise réellement prévue ou « Bloquée » avec motif.
+Appliquez tout réglage, même créneau ou délai (7, 15 jours ou 1 mois), maintenant ou au prochain cycle pour garder les contenus. Sans cycle, report au lancement automatique. Carte en attente, reprise réellement prévue ou « Bloquée » avec motif.
 Validation manuelle par défaut. Dès Standard, confirmez « Publier sans validation préalable » selon quotas et crédits. TikTok peut exiger une validation. Premium : 5 fois/semaine ou quotidien.
-Emailings exige boîte et destinataires. Stats → Envoyer un bilan peut envoyer un PDF.`,
+Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possible).`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/inrAgentMonthSchedule.ts", "lib/inrAgentPublicationRevision.ts", "lib/inrAgentPublicationRevisionServer.ts", "lib/inrAgentRevisionExpiryServer.ts", "lib/inrAgentScheduleMutationServer.ts", "lib/inrAgentPublicationHistory.ts", "app/api/agent/actions/route.ts", "app/api/agent/actions/schedule/route.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "app/api/cron/inr-agent-scheduled-actions/route.ts", "app/dashboard/agent/_lib/agent.schedule-items.ts", "lib/productNavigation.ts",
       "lib/inrAgentWorkspaces.ts",
       "lib/inrAgentDailySchedule.ts",
@@ -440,6 +446,7 @@ Emailings exige boîte et destinataires. Stats → Envoyer un bilan peut envoyer
       "app/dashboard/agent/_hooks/useAgentAutomationController.ts",
       "app/dashboard/agent/_hooks/useAgentManualCredits.ts",
       "app/dashboard/agent/_components/AgentCampaignAccess.tsx",
+      "app/dashboard/agent/_components/AgentCampaignEditors.tsx", "app/dashboard/_components/RichMailEditor.tsx", "app/dashboard/_components/VisiblePublicationLinkButton.tsx", "app/dashboard/_components/EditorFontControls.tsx",
       "lib/inrAgentPublicationMediaMix.ts", "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx",
       "lib/inrAgentLibraryImages.ts", "lib/inrAgentLibraryResolution.ts", "lib/inrAgentExistingMediaResolution.ts", "lib/inrAgentLibraryVideo.ts", "lib/inrAgentLibraryVideoCapabilities.ts",
       "lib/inrAgentPublicationMediaSelection.ts", "lib/inrAgentPublicationMediaAnalysis.ts",

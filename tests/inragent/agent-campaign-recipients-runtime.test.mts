@@ -14,6 +14,9 @@ const compile = (relative: string) => ts.transpileModule(readFileSync(new URL(re
 const utilsCode = compile("_lib/agent.utils.ts");
 const previewCode = compile("_lib/agent.campaign-preview.ts");
 const hookCode = compile("_hooks/useAgentCampaignRecipients.ts");
+const richTextCode = ts.transpileModule(readFileSync(new URL("../../lib/mailRichText.ts", import.meta.url), "utf8"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText;
 
 function fixture(settings: { key?: "grow" | "loyalty"; failLoad?: boolean; failSave?: boolean; failCreate?: boolean } = {}) {
   // The hook has only state and derived values. These slots let the actual hook
@@ -46,7 +49,7 @@ function fixture(settings: { key?: "grow" | "loyalty"; failLoad?: boolean; failS
     return mod.exports;
   };
   const utils = execute(utilsCode, {});
-  const preview = execute(previewCode, { "./agent.utils": utils, "./agent.config": new Proxy({}, { get() { throw new Error("Recipient editing must not read publication channel configuration"); } }) });
+  const preview = execute(previewCode, { "./agent.utils": utils, "@/lib/mailRichText": execute(richTextCode, {}), "./agent.config": new Proxy({}, { get() { throw new Error("Recipient editing must not read publication channel configuration"); } }) });
   const fetcher = async (url: string, init?: RequestInit) => {
     requests.push({ url, init });
     events.push(init?.method === "POST" ? "create-contact" : "load-contacts");

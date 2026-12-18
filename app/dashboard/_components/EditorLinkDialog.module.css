@@ -1,0 +1,91 @@
+.linkEditorShell { container-type: inline-size; min-width: 0; }
+.linkEditorSiteTools { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.linkEditorSiteTools > button {
+  min-width: 38px;
+  min-height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(125, 211, 252, .4);
+  color: #eef5ff;
+  background: #193958;
+  cursor: pointer;
+  font-weight: 700;
+}
+.linkEditorSiteTools > button[aria-expanded="true"] { border-color: #7dd3fc; background: #24567e; }
+.linkEditorSiteTools .linkEditorFonts { flex: 1 1 225px; }
+.linkEditorFonts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: end;
+  gap: 8px;
+  flex: none;
+  max-width: 460px;
+}
+.linkEditorFonts label { display: grid; min-width: 0; gap: 4px; font-size: 13px; font-weight: 600; color: #d7edff; }
+.linkEditorFonts select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(125, 211, 252, .4);
+  background: #10233d;
+  color: #fff;
+  font-size: 16px;
+}
+@container (max-width: 303px) {
+  .linkEditorToolbar { flex-wrap: wrap !important; grid-template-columns: 1fr auto !important; }
+  .linkEditorToolbar > :first-child { grid-column: 1 / -1; }
+  .linkEditorToolbar > :last-child { margin-left: auto; }
+}
+.linkEditor font[size="2"] { font-size: 14px; }
+.linkEditor font[size="3"] { font-size: 16px; }
+.linkEditor font[size="4"] { font-size: 18px; }
+.linkEditor font[size="5"] { font-size: 22px; }
+.linkEditor font[size="6"] { font-size: 26px; }
+.linkEditor a[href] {
+  color: #7dd3fc;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linkDialog {
+  width: min(460px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  box-sizing: border-box;
+  padding: clamp(16px, 4vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border: 1px solid rgba(135, 184, 255, .34);
+  border-radius: 20px;
+  background: linear-gradient(145deg, #102a46, #10152d 70%);
+  color: #eef5ff;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .55);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.linkDialog::backdrop { background: rgba(2, 7, 21, .75); backdrop-filter: blur(5px); }
+.linkDialog form { display: grid; gap: 16px; }
+.linkDialog h2 { margin: 0; font-size: 20px; font-weight: 750; }
+.linkDialog p { margin: 0; color: #c2d6eb; }
+.linkDialog p[role="alert"] { color: #fecaca; }
+.linkDialog label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
+.linkDialog input, .linkDialog button {
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgba(169, 198, 255, .35);
+  background: rgba(4, 8, 20, .58);
+  color: inherit;
+}
+.linkDialog input { width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px; font-weight: 400; }
+.linkDialog input[aria-invalid="true"] { border-color: #fda4af; }
+.linkDialog input:focus, .linkDialog button:focus-visible { outline: 2px solid #70ddff; outline-offset: 2px; }
+.linkDialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.linkDialog button { cursor: pointer; font-weight: 700; }
+.linkDialog .linkDialogRemove { margin-right: auto; color: #fecaca; }
+.linkDialog button[type="submit"] { background: #7dd3fc; color: #0b172b; }
+.linkDialog button:hover { border-color: #7dd3fc; }
+@media (max-width: 440px) {
+  .linkDialog .linkDialogRemove { flex-basis: 100%; }
+}

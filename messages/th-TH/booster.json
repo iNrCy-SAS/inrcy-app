@@ -3208,5 +3208,12 @@
   "dailymotion_audience_required": "โปรดระบุว่าวิดีโอนี้สร้างขึ้นสำหรับเด็กหรือไม่",
   "dailymotion_title_required": "เพิ่มชื่อเรื่องสำหรับ Dailymotion",
   "dailymotion_for_kids": "ใช่ สำหรับเด็ก",
-  "dailymotion_not_for_kids": "ไม่ใช่"
+  "dailymotion_not_for_kids": "ไม่ใช่",
+  "editor_link_insert": "แทรกลิงก์",
+  "editor_link_plain_hint": "ที่อยู่ลิงก์จะปรากฏในโพสต์ ลิงก์จะคลิกได้หรือไม่ขึ้นอยู่กับเครือข่าย",
+  "editor_link_invalid": "ป้อนที่อยู่ HTTP หรือ HTTPS ที่ถูกต้อง",
+  "editor_native_format_hint": "แบบอักษรและขนาดข้อความกำหนดโดยเครือข่ายที่เผยแพร่",
+  "editor_ads_destination_link": "ลิงก์ปลายทาง",
+  "editor_ads_destination_hint": "ลิงก์นี้คือปลายทางของโฆษณา แบบอักษรและขนาดข้อความกำหนดโดยแพลตฟอร์มโฆษณา",
+  "editor_ads_destination_invalid": "ป้อนที่อยู่ HTTPS ที่ถูกต้อง"
 }

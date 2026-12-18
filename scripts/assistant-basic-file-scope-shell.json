@@ -1347,5 +1347,22 @@
       "lib/sites/adminPilotAccess.ts"
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/_components/AdDestinationLinkControl.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Contrôle de la destination canonique des annonces, monté uniquement par AdsClient. Le parcours /dashboard/ads reste hors offre Basique et vérifié par la gate centralisée. Ce composant n’ouvre aucun droit supplémentaire.",
+    "gateFiles": [
+      "lib/dashboardEdition.ts",
+      "app/dashboard/ads/AdsClient.tsx"
+    ],
+    "gateAnchor": "\"/dashboard/ads\","
+  },
+  "app/dashboard/_components/EditorLinkDialog.tsx": {
+    "disposition": "infrastructure",
+    "reason": "Dialogue générique de saisie et validation d’une adresse et, si demandé, de son libellé. Comme le provider de dialogue, il résout uniquement la réponse demandée par son appelant via onSave/onCancel/onRemove. Aucune cible métier, compte, réseau, écriture serveur ou autorisation autonome. Les boutons appelants Basic sont inventoriés dans Booster et son planning. Le libellé HTML et la suppression d’ancre ne sont demandés que par les éditeurs mail soumis à leurs propres gates.",
+    "gateFiles": [
+      "app/dashboard/_components/EditorLinkDialog.tsx"
+    ],
+    "gateAnchor": "onSave: (url: string, label: string) => void;"
   }
 }

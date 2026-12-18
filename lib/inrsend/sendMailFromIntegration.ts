@@ -12,6 +12,7 @@ import { normalizeMailSubject } from "@/lib/mailEncoding";
 import { getConnectionDisplayStatus, mailConnectionKind } from "@/lib/connectionVersions";
 import { stripTemplateSignatureBlock } from "@/lib/mailTemplateCleanup";
 import { sanitizeRichMailHtml } from "@/lib/mailRichText";
+import { stripRichMailTemplateSignature } from "@/lib/mailBody";
 import { appendUnsubscribeFooterToHtml, appendUnsubscribeFooterToText } from "@/lib/mailSuppression";
 import { createMailProviderSendError } from "@/lib/mailDeliveryErrors";
 import { isMailAuthenticationFailure, markMailAccountReconnectRequired } from "@/lib/mailAccountReconnect";
@@ -478,7 +479,8 @@ export async function sendMailFromIntegration(params: {
   const baseText = includeAutoSignature ? stripTemplateSignatureBlock(params.text || "") : params.text || "";
   const rawHtml = params.html || "";
   const cleanedHtml = params.preserveHtml ? rawHtml : sanitizeRichMailHtml(rawHtml);
-  const baseHtml = cleanedHtml.trim() ? cleanedHtml : textToSimpleHtml(baseText);
+  const bodyHtml = includeAutoSignature && !params.preserveHtml ? stripRichMailTemplateSignature(cleanedHtml) : cleanedHtml;
+  const baseHtml = bodyHtml.trim() ? bodyHtml : textToSimpleHtml(baseText);
   const attachments = Array.isArray(params.attachments) ? params.attachments : [];
 
   let finalText = baseText;

@@ -201,7 +201,7 @@ export function buildAdaptiveMailboxConfig(args: {
       sendDelayMs: 12_000,
       batchPauseMs: 90_000,
       hourlyLimit: 100,
-      dailyLimit: 250,
+      dailyLimit: base.dailyLimit,
     });
   }
 

@@ -12,6 +12,7 @@ import type {
   CrmContactForAgent,
 } from "./agent.types";
 import { asRecord, firstSafeString } from "./agent.utils";
+import { normalizeRichMailHtmlForSend, richMailHtmlToText } from "@/lib/mailRichText";
 
 export function previewParagraphs(text: string): string[] {
   return text
@@ -356,7 +357,7 @@ export function extractCampaignMailPreview(
     payload.campaignBody,
     payload.bodyText,
     payload.text,
-    campaign.html,
+    richMailHtmlToText(firstSafeString(campaign.html, payload.bodyHtml, payload.html)),
     action.previewText,
     action.summary,
   );
@@ -386,6 +387,7 @@ export function extractCampaignMailPreview(
   return {
     subject,
     body,
+    html: normalizeRichMailHtmlForSend(body, firstSafeString(campaign.html, payload.bodyHtml, payload.html)),
     paragraphs: mailParagraphs(body),
     mission,
     recipientsCount: recipientsCountForAction(action),

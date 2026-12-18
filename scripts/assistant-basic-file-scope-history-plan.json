@@ -10,12 +10,18 @@
       "app/dashboard/agent/AgentClient.tsx#AgentDailyOption:c6df1dae96ebb588:1": {
         "reason": "Nombre de publications par jour dans les réglages automatiques uniquement. Le mode manuel Basique ne peut ouvrir ces réglages, y compris depuis l’assistant. Ce choix ne souscrit aucune option payante.",
         "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
-        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
+        ]
       },
       "app/dashboard/agent/AgentClient.tsx#AgentPremiumFrequencySelect:64223dadfa9fbf77:1": {
         "reason": "Fréquence des jours du planning automatique Standard/Premium ; l’accès aux réglages est masqué et refusé en Basique. Les créneaux manuels Booster restent dans leur propre parcours.",
         "gateAnchor": "if (manualPlanningOnly || (workspace !== 'publications' && workspace !== 'stats')",
-        "gateFiles": ["app/dashboard/agent/AgentClient.tsx", "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"]
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
+        ]
       },
       "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1": {
         "reason": "Branche bilan automatisé/campagne ou action explicitement réservée hors manualPlanningOnly ; le Basic ne possède que le planning manuel.",
@@ -988,9 +994,10 @@
   },
   "app/dashboard/agent/_components/AgentCampaignEditors.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Réglages/idées/références des automatisations, dont le point d’entrée est absent du planning manuel Basique. Les callbacks et composants ne constituent pas de droits Basic.",
-    "gateAnchor": "!props.manualPlanningOnly",
+    "reason": "Éditeurs de campagnes e-mail et de destinataires, sans point d’entrée dans le planning manuel Basique. Les campagnes grow/loyalty sont réservées aux offres avec automatisations et messagerie. Le composant RichMailEditor partagé n’ajoute aucun droit au Basique.",
+    "gateAnchor": "manualPlanningOnly={edition === \"basic\"}",
     "gateFiles": [
+      "app/dashboard/agent/AgentClient.tsx",
       "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
     ]
   },

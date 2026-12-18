@@ -1076,5 +1076,18 @@
   "editor_shrink": "Verkleinen",
   "editor_shrink_label": "Editor verkleinen",
   "social_history_no_edit": "Dit bericht kan niet meer worden bewerkt.",
-  "social_history_readonly": "Alleen lezen. Je kunt dit bericht niet bewerken of verwijderen."
+  "social_history_readonly": "Alleen lezen. Je kunt dit bericht niet bewerken of verwijderen.",
+  "editor_link_button": "Een link invoegen of bewerken",
+  "editor_link_add": "Een link invoegen",
+  "editor_link_edit": "Link bewerken",
+  "editor_link_url": "Linkadres",
+  "editor_link_label": "Weer te geven tekst",
+  "editor_link_invalid": "Voer een geldig adres in dat begint met https://, http:// of mailto:",
+  "editor_link_remove": "Link verwijderen",
+  "editor_link_save": "Opslaan",
+  "editor_link_cancel": "Annuleren",
+  "editor_font_button": "Lettertype en grootte",
+  "editor_font_family": "Lettertype",
+  "editor_font_size": "Tekstgrootte",
+  "editor_font_default": "Standaard"
 }

@@ -24,12 +24,11 @@ function isCompanyIdentityLine(line: string): boolean {
   return false;
 }
 
-export function stripTemplateSignatureBlock(body: string): string {
-  const lines = normalizeLines(body);
+function findTemplateSignatureLine(lines: string[]): number | null {
   let end = lines.length - 1;
 
   while (end >= 0 && !lines[end].trim()) end -= 1;
-  if (end < 0) return "";
+  if (end < 0) return null;
 
   let start = end;
   let hasIdentity = false;
@@ -56,9 +55,19 @@ export function stripTemplateSignatureBlock(body: string): string {
     start -= 1;
   }
 
-  if (!hasIdentity && !hasSignoff) {
-    return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  }
+  return hasIdentity || hasSignoff ? start + 1 : null;
+}
 
-  return lines.slice(0, start + 1).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+/** Offset in the text with CRLF normalized to LF, before the detected signature. */
+export function findTemplateSignatureOffset(body: string): number | null {
+  const source = String(body || "").replace(/\r\n/g, "\n");
+  const line = findTemplateSignatureLine(normalizeLines(source));
+  if (line === null) return null;
+  return source.split("\n").slice(0, line).join("\n").trimEnd().length;
+}
+
+export function stripTemplateSignatureBlock(body: string): string {
+  const lines = normalizeLines(body);
+  const line = findTemplateSignatureLine(lines);
+  return (line === null ? lines : lines.slice(0, line)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -7,6 +7,7 @@ import {
   publicationGalleryRemovalPatch, publicationRemovalSource,
 } from "@/lib/publicationMediaApplication";
 import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import {
   inrAgentMonthlyDateCount,
@@ -1088,12 +1089,15 @@ export function updateScheduledEditCampaign(
   if (editType === "campaign_text") {
     const subject = firstSafeString(patch.subject);
     const bodyText = firstSafeString(patch.bodyText);
+    const bodyHtml = normalizeRichMailHtmlForSend(bodyText, firstSafeString(patch.bodyHtml));
     campaign.subject = subject;
     campaign.text = bodyText;
+    campaign.html = bodyHtml;
     payload.campaignSubject = subject;
     payload.subject = subject;
     payload.campaignBody = bodyText;
     payload.bodyText = bodyText;
+    payload.bodyHtml = bodyHtml;
   }
 
   if (editType === "campaign_recipients" && Array.isArray(patch.recipients)) {

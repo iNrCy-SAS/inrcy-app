@@ -21,6 +21,8 @@ import {
 import { editableHtmlToSiteText, stripSiteTextFormatting } from "@/lib/boosterFormatting";
 import { readSanitizedElementHtml } from "@/lib/sanitizeHtml";
 import EmojiPickerButton from "@/app/dashboard/_components/EmojiPickerButton";
+import EditorLinkDialog from "@/app/dashboard/_components/EditorLinkDialog";
+import { buildBoosterContentLinkInsertion, getBoosterContentLinkUrl } from "@/lib/boosterContentLinks";
 import AiContentReportButton from "@/app/dashboard/_components/AiContentReportButton";
 import MediaSubjectVoiceButton from "@/app/dashboard/_components/MediaSubjectVoiceButton";
 import {
@@ -152,6 +154,7 @@ export default function PublishContentEditorPanel({
   const siteEmojiSelectionRef = useRef<Range | null>(null);
   const plainEmojiSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [activeTextField, setActiveTextField] = useState<"title" | "content">("content");
+  const [linkEditor, setLinkEditor] = useState<{ channel: DisplayKey; initialUrl: string } | null>(null);
   const [activeVoiceTarget, setActiveVoiceTarget] =
     useState<ManualVoiceTarget | null>(null);
   const voiceBusy = activeVoiceTarget !== null;
@@ -162,6 +165,7 @@ export default function PublishContentEditorPanel({
     titleEmojiSelectionRef.current = null;
     siteEmojiSelectionRef.current = null;
     plainEmojiSelectionRef.current = null;
+    setLinkEditor(null);
   }, [activeCard]);
 
   useEffect(() => {
@@ -350,6 +354,15 @@ export default function PublishContentEditorPanel({
           {label}
         </button>
       ))}
+      {field === "content" ? <button type="button"
+        title={i18nT("editor_link_insert")}
+        aria-label={i18nT("editor_link_insert")}
+        disabled={voiceBusy || activeStoryOnly}
+        onPointerDown={saveEmojiSelection}
+        onMouseDown={(event) => { if (event.cancelable) event.preventDefault(); }}
+        onClick={openContentLinkEditor}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m10 13 4-4M8 16l-1 1a3.54 3.54 0 0 1-5-5l4-4a3.54 3.54 0 0 1 5 0M16 8l1-1a3.54 3.54 0 0 1 5 5l-4 4a3.54 3.54 0 0 1-5 0" transform="translate(0 1)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button> : null}
       <EmojiPickerButton onBeforeOpen={field === "title" ? saveTitleEmojiSelection : saveEmojiSelection}
         onSelect={field === "title" ? insertTitleEmoji : insertEmoji} disabled={voiceBusy || activeStoryOnly}
         buttonStyle={{ minWidth: 32, height: 30, borderRadius: 9, border: "1px solid rgba(76,195,255,0.35)", background: "rgba(76,195,255,0.12)", color: "#eaf7ff", fontSize: 16, cursor: voiceBusy ? "not-allowed" : "pointer" }} />
@@ -411,6 +424,83 @@ export default function PublishContentEditorPanel({
     activeTextGuidelines.content + contentFormattingLength,
   );
 
+  function focusContentSelection() {
+    if (isSiteDisplayKey(activeCard)) {
+      const editor = siteContentEditorRef.current;
+      const range = siteEmojiSelectionRef.current;
+      if (!editor) return;
+      editor.focus({ preventScroll: true });
+      if (range && editor.contains(range.commonAncestorContainer)) {
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    } else {
+      const textarea = contentTextAreaRef.current;
+      const range = plainEmojiSelectionRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      if (range) textarea.setSelectionRange(range.start, range.end);
+    }
+  }
+
+  function openContentLinkEditor() {
+    if (voiceBusy || activeStoryOnly) return;
+    saveEmojiSelection();
+    const range = plainEmojiSelectionRef.current;
+    const selected = isSiteDisplayKey(activeCard)
+      ? siteEmojiSelectionRef.current?.toString() || ""
+      : range ? getDisplayPost(activeCard).content.slice(range.start, range.end) : "";
+    setLinkEditor({ channel: activeCard, initialUrl: getBoosterContentLinkUrl(selected) });
+  }
+
+  function insertContentLink(url: string) {
+    if (!linkEditor || linkEditor.channel !== activeCard || voiceBusy || activeStoryOnly) return;
+    if (isSiteDisplayKey(activeCard)) {
+      const editor = siteContentEditorRef.current;
+      if (!editor) return;
+      const range = siteEmojiSelectionRef.current;
+      const target = range && editor.contains(range.commonAncestorContainer) ? range.cloneRange() : document.createRange();
+      if (!range || !editor.contains(range.commonAncestorContainer)) {
+        target.selectNodeContents(editor);
+        target.collapse(false);
+      }
+      const before = document.createRange();
+      before.selectNodeContents(editor);
+      before.setEnd(target.startContainer, target.startOffset);
+      const after = document.createRange();
+      after.selectNodeContents(editor);
+      after.setStart(target.endContainer, target.endOffset);
+      const selectedText = target.toString();
+      const beforeText = before.toString();
+      const insertion = buildBoosterContentLinkInsertion(beforeText + selectedText + after.toString(), {
+        start: beforeText.length,
+        end: beforeText.length + selectedText.length,
+      }, url);
+      if (!insertion) return;
+      if (!insertion.replaceSelection) target.collapse(false);
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(target);
+      document.execCommand("insertText", false, insertion.replacement);
+      updatePost(activeCard, { content: editableHtmlToSiteText(readSanitizedElementHtml(editor)) });
+      saveEmojiSelection();
+    } else {
+      const textarea = contentTextAreaRef.current;
+      const content = getDisplayPost(activeCard).content;
+      const insertion = buildBoosterContentLinkInsertion(content, plainEmojiSelectionRef.current || {
+        start: textarea?.selectionStart ?? content.length,
+        end: textarea?.selectionEnd ?? content.length,
+      }, url);
+      if (!insertion) return;
+      updatePost(activeCard, { content: insertion.content }, { sanitize: false });
+      plainEmojiSelectionRef.current = { start: insertion.cursor, end: insertion.cursor };
+    }
+    setLinkEditor(null);
+    window.requestAnimationFrame(focusContentSelection);
+  }
+
   const duplicateAction = (
     <button
       type="button"
@@ -460,6 +550,13 @@ export default function PublishContentEditorPanel({
           ? i18nT("textes_par_canal_bf3c7397")
           : i18nT("contenus_generes_par_canal_5197ef4e")}
       </PublishStepTitle>
+      {linkEditor ? <EditorLinkDialog
+        initialUrl={linkEditor.initialUrl}
+        hint={i18nT("editor_link_plain_hint")}
+        invalidUrl={i18nT("editor_link_invalid")}
+        onCancel={() => { setLinkEditor(null); window.requestAnimationFrame(focusContentSelection); }}
+        onSave={insertContentLink}
+      /> : null}
       {displayCards.length ? (
         <>
           <div className={css.rail}>
@@ -614,6 +711,7 @@ export default function PublishContentEditorPanel({
                 ) : null}
               </div>
             </div>
+            {!isSiteDisplayKey(activeCard) && <p role="note" style={{ margin: 0, color: "#b9c9df", fontSize: 12, lineHeight: 1.45 }}>{i18nT("editor_native_format_hint")}</p>}
             <fieldset
               className={css.fields}
               disabled={activeStoryOnly}
@@ -707,6 +805,7 @@ export default function PublishContentEditorPanel({
                 {isSiteDisplayKey(activeCard) ? (
                   <RichSiteContentEditor
                     value={activePost.content}
+                    allowTypography={activeCard === "site_web"}
                     ariaLabel={i18nT("contenu_f3cb82af")}
                     onChange={(content) => updatePost(activeCard, { content })}
                     minHeight={280}

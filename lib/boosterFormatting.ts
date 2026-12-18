@@ -1,3 +1,5 @@
+import { fontStyleFromAttributes } from "./mailRichText.ts";
+
 const ALLOWED_INLINE_TAGS = "strong|b|em|i|u";
 
 export function escapeHtml(input: unknown) {
@@ -32,6 +34,16 @@ function normalizeGeneratedInlineTags(input: string) {
     .replace(/<\s*\/\s*u\s*>/gi, "</u>");
 }
 
+// Convert only the editor's approved fonts and sizes. Keeping empty spans until
+// the balancing pass stops a discarded nested style closing its parent early.
+function normalizeSiteFonts(input: string) {
+  return input.replace(/<\s*(\/?)\s*(span|font)\b([^>]*)>/gi, (_match, closing, tag, attrs) => {
+    if (closing) return "</span>";
+    const style = fontStyleFromAttributes(tag.toLowerCase(), attrs);
+    return style ? `<span style="${style}">` : "<span>";
+  });
+}
+
 function applyInlineSiteFormattingToEscaped(input: string) {
   let out = String(input || "");
   const allowedTagRegex = new RegExp(`&lt;(${ALLOWED_INLINE_TAGS})&gt;([\\s\\S]*?)&lt;\\/\\1&gt;`, "gi");
@@ -52,7 +64,10 @@ function applyInlineSiteFormattingToEscaped(input: string) {
   out = out.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+?)\*/g, "$1<em>$2</em>");
 
-  return stripEscapedInlineTagArtifacts(out);
+  return stripEscapedInlineTagArtifacts(out)
+    .replace(/&lt;span style=&quot;([a-z0-9;: -]+)&quot;&gt;/gi, (_match, css) =>
+      normalizeSiteFonts(`<span style="${css}">`))
+    .replace(/&lt;\/span&gt;/gi, "</span>");
 }
 
 function decodeBasicHtmlEntities(input: string) {
@@ -71,11 +86,11 @@ export function sanitizeBoosterSiteText(input: unknown) {
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
 
-  text = normalizeGeneratedInlineTags(text)
+  text = normalizeSiteFonts(normalizeGeneratedInlineTags(text))
     .replace(/<\s*br\s*\/?\s*>/gi, "\n")
     .replace(/<\s*\/\s*(div|p|li|h[1-6])\s*>/gi, "\n")
     .replace(/<\s*(div|p|li|h[1-6])\b[^>]*>/gi, "")
-    .replace(new RegExp(`<\\s*\\/?\\s*(?!strong\\b|em\\b|u\\b)[a-z][^>]*>`, "gi"), "")
+    .replace(/<\s*\/?\s*(?!strong\b|em\b|u\b|span\b)[a-z][^>]*>/gi, "")
     .replace(new RegExp(`<\\s*\\/?\\s*(${ALLOWED_INLINE_TAGS})(?:\\s+[^>]*?)?\\s*\\/?\\s*>`, "gi"), (tag) => {
       const match = String(tag).match(/^<\s*(\/?)\s*(strong|b|em|i|u)\b/i);
       if (!match) return "";
@@ -90,19 +105,19 @@ export function sanitizeBoosterSiteText(input: unknown) {
   // Remove orphan allowed tags by simulating a very small inline-tag stack.
   const tokens: string[] = [];
   const stack: Array<{ tag: string; index: number }> = [];
-  const parts = text.split(/(<\/?(?:strong|em|u)>)/gi);
+  const parts = text.split(/(<\/?(?:strong|em|u|span)(?: style="[^"]+")?>)/gi);
   for (const part of parts) {
-    const open = part.match(/^<(strong|em|u)>$/i);
-    const close = part.match(/^<\/(strong|em|u)>$/i);
+    const open = part.match(/^<(strong|em|u|span)(?: style="[^"]+")?>$/i);
+    const close = part.match(/^<\/(strong|em|u|span)>$/i);
     if (open) {
       stack.push({ tag: open[1].toLowerCase(), index: tokens.length });
-      tokens.push(`<${open[1].toLowerCase()}>`);
+      tokens.push(part === "<span>" ? "" : part);
     } else if (close) {
       const tag = close[1].toLowerCase();
       const last = stack[stack.length - 1];
       if (last?.tag === tag) {
         stack.pop();
-        tokens.push(`</${tag}>`);
+        if (tokens[last.index]) tokens.push(`</${tag}>`);
       }
       // Mismatched/extra closing tag is dropped.
     } else {
@@ -124,7 +139,7 @@ export function siteTextToEditableHtml(input: unknown) {
 }
 
 export function editableHtmlToSiteText(input: unknown) {
-  let html = String(input ?? "")
+  let html = normalizeSiteFonts(String(input ?? ""))
     .replace(/\r\n/g, "\n")
     .replace(/<\s*(strong|b)\b[^>]*>/gi, "%%INRCY_STRONG_OPEN%%")
     .replace(/<\s*\/\s*(strong|b)\s*>/gi, "%%INRCY_STRONG_CLOSE%%")
@@ -135,7 +150,7 @@ export function editableHtmlToSiteText(input: unknown) {
     .replace(/<\s*br\s*\/?\s*>/gi, "\n")
     .replace(/<\s*\/\s*(div|p|li|h[1-6])\s*>/gi, "\n")
     .replace(/<\s*(div|p|li|h[1-6])[^>]*>/gi, "")
-    .replace(/<[^>]*>/g, "");
+    .replace(/<(?!\/?span\b)[^>]*>/gi, "");
 
   html = decodeBasicHtmlEntities(html)
     .replace(/%%INRCY_STRONG_OPEN%%/g, "<strong>")

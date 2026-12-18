@@ -1076,5 +1076,18 @@
   "editor_shrink": "Verkleinern",
   "editor_shrink_label": "Editor verkleinern",
   "social_history_no_edit": "Dieser Beitrag lässt sich nicht mehr bearbeiten.",
-  "social_history_readonly": "Nur Lesezugriff. Dieser Beitrag kann weder bearbeitet noch gelöscht werden."
+  "social_history_readonly": "Nur Lesezugriff. Dieser Beitrag kann weder bearbeitet noch gelöscht werden.",
+  "editor_link_button": "Link einfügen oder bearbeiten",
+  "editor_link_add": "Link einfügen",
+  "editor_link_edit": "Link bearbeiten",
+  "editor_link_url": "Linkadresse",
+  "editor_link_label": "Anzuzeigender Text",
+  "editor_link_invalid": "Gib eine gültige Adresse ein, die mit https://, http:// oder mailto: beginnt.",
+  "editor_link_remove": "Link entfernen",
+  "editor_link_save": "Speichern",
+  "editor_link_cancel": "Abbrechen",
+  "editor_font_button": "Schrift und Größe",
+  "editor_font_family": "Schriftart",
+  "editor_font_size": "Textgröße",
+  "editor_font_default": "Standard"
 }

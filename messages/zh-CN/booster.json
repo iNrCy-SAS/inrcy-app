@@ -3208,5 +3208,12 @@
   "dailymotion_audience_required": "请说明此视频是否专为儿童制作。",
   "dailymotion_title_required": "请为 Dailymotion 添加标题。",
   "dailymotion_for_kids": "是，专为儿童制作",
-  "dailymotion_not_for_kids": "否"
+  "dailymotion_not_for_kids": "否",
+  "editor_link_insert": "插入链接",
+  "editor_link_plain_hint": "链接地址将显示在帖子中。能否点击取决于社交平台。",
+  "editor_link_invalid": "请输入有效的 HTTP 或 HTTPS 地址。",
+  "editor_native_format_hint": "字体和文字大小由发布平台决定。",
+  "editor_ads_destination_link": "目标链接",
+  "editor_ads_destination_hint": "此链接是广告的目标地址。字体和文字大小由广告平台决定。",
+  "editor_ads_destination_invalid": "请输入有效的 HTTPS 地址。"
 }

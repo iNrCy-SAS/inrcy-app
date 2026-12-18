@@ -313,6 +313,7 @@ export type AgentMailAccount = {
 export type CampaignMailPreview = {
   subject: string;
   body: string;
+  html?: string;
   paragraphs: string[];
   mission: string;
   recipientsCount: number;

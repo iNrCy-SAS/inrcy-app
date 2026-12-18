@@ -35,7 +35,7 @@ import { buildStorageContentUrl } from "@/lib/storageContentUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { toExactStorageArrayBuffer } from "@/lib/supabaseStorageBinary";
 import { normalizeMailSubject } from "@/lib/mailEncoding";
-import { textToRichMailHtml } from "@/lib/mailRichText";
+import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
 import { randomUUID } from "crypto";
 import {
@@ -656,9 +656,10 @@ function buildDraftPayloadFromAgentAction(args: {
       action.previewText,
     6000,
   );
-  const bodyHtml =
-    cleanText(payload.bodyHtml || payload.html, 10000) ||
-    textToRichMailHtml(bodyText);
+  const bodyHtml = normalizeRichMailHtmlForSend(
+    bodyText,
+    typeof payload.bodyHtml === "string" ? payload.bodyHtml : typeof payload.html === "string" ? payload.html : "",
+  );
   const folder =
     cleanText(payload.folder, 80) ||
     (automationKey === "loyalty" ? "fidelisations" : "propulsions");
@@ -1238,6 +1239,7 @@ export async function PATCH(request: Request) {
     editType?: unknown;
     subject?: unknown;
     bodyText?: unknown;
+    bodyHtml?: unknown;
     recipients?: unknown;
     accountId?: unknown;
     attachments?: unknown;
@@ -2981,7 +2983,7 @@ export async function PATCH(request: Request) {
 
     const currentAction = rowToInrAgentAction(currentRow as any);
     const currentPayload = currentAction.payload || {};
-    const bodyHtml = textToRichMailHtml(bodyText);
+    const bodyHtml = normalizeRichMailHtmlForSend(bodyText, typeof requestBody?.bodyHtml === "string" ? requestBody.bodyHtml : "");
     const nextPayload = {
       ...currentPayload,
       subject,
@@ -2989,6 +2991,9 @@ export async function PATCH(request: Request) {
       bodyText,
       campaignBody: bodyText,
       bodyHtml,
+      ...(currentPayload.campaign && typeof currentPayload.campaign === "object" ? {
+        campaign: { ...currentPayload.campaign, subject, text: bodyText, html: bodyHtml },
+      } : {}),
     };
     const nextPreviewText = [
       `Objet : ${subject}`,

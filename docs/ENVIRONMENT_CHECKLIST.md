@@ -288,7 +288,9 @@ Le dossier de contrôle, le scénario vidéo OAuth et la description d’applica
 - [ ] `NEXT_PUBLIC_INRBADGE_BASE_URL`
 - [ ] `NEXT_PUBLIC_COMMIT_SHA`
 - [ ] `VERCEL_GIT_COMMIT_SHA`
-- [ ] `CRM_CAMPAIGN_MAX_RECIPIENTS` (optionnel, plafond dur : 300)
+- `CRM_CAMPAIGN_MAX_RECIPIENTS` est obsolète et ignorée. La taille d’une campagne n’est plus plafonnée à 300 destinataires.
+- [ ] `INRSEND_CAMPAIGN_DAILY_LIMIT` vaut 400 par défaut et ne peut pas dépasser 400 envois par boîte sur 24 heures glissantes. Une valeur configurée plus basse reste respectée. Les politiques de démarrage, de surveillance ou de réputation peuvent réduire ce plafond.
+- [ ] Vérifier séparément les paramètres de cadence `INRSEND_CAMPAIGN_*` par boîte et la politique de réputation. Ils continuent de réguler les lots, les pauses et les quotas d’envoi. Voir [la note sur les destinataires de campagne](INRSEND_CAMPAIGN_RECIPIENTS_2026-12-18.md).
 
 ## Pipeline média universel — activation progressive
 

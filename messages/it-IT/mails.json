@@ -1076,5 +1076,18 @@
   "editor_shrink": "Riduci",
   "editor_shrink_label": "Riduci l’editor",
   "social_history_no_edit": "Non è più possibile modificare questa pubblicazione.",
-  "social_history_readonly": "Sola lettura. Non è possibile modificare o eliminare questa pubblicazione."
+  "social_history_readonly": "Sola lettura. Non è possibile modificare o eliminare questa pubblicazione.",
+  "editor_link_button": "Inserisci o modifica un link",
+  "editor_link_add": "Inserisci un link",
+  "editor_link_edit": "Modifica il link",
+  "editor_link_url": "Indirizzo del link",
+  "editor_link_label": "Testo da visualizzare",
+  "editor_link_invalid": "Inserisci un indirizzo valido che inizi con https://, http:// o mailto:",
+  "editor_link_remove": "Rimuovi il link",
+  "editor_link_save": "Salva",
+  "editor_link_cancel": "Annulla",
+  "editor_font_button": "Carattere e dimensione",
+  "editor_font_family": "Tipo di carattere",
+  "editor_font_size": "Dimensione del testo",
+  "editor_font_default": "Predefinito"
 }
