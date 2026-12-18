@@ -1,8 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-
-
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -11,12 +9,28 @@ import {
   stripTemplatePlaceholderHighlights, textToRichMailHtml,
 } from "@/lib/mailRichText";
 import EditorLinkDialog from "./EditorLinkDialog";
-import EditorFontControls from "./EditorFontControls";
+import RichTextToolbar, { EditorLinkButton, toolbarButtonStyle, type ToolbarCommand } from "./RichTextToolbar";
 import styles from "./EditorLinkDialog.module.css";
 import EmojiPickerButton from "./EmojiPickerButton";
 
-type ToolbarCommand = "bold" | "italic" | "underline";
 type LinkEdit = { range: Range; anchor: HTMLAnchorElement | null; label: string; url: string };
+type EditorPosition = { path: number[]; offset: number };
+
+// A live range loses its endpoints when a portal or a rejected edit replaces nodes.
+function editorPosition(editor: Node, child: Node, offset: number): EditorPosition {
+  const path: number[] = [];
+  while (child !== editor && child.parentNode) {
+    path.unshift(Array.prototype.indexOf.call(child.parentNode.childNodes, child));
+    child = child.parentNode;
+  }
+  return { path, offset };
+}
+
+function resolvePosition(editor: Node, position: EditorPosition): [Node, number] {
+  const target = position.path.reduce<Node | undefined>((part, index) => part?.childNodes[index], editor);
+  if (!target) return [editor, editor.childNodes.length];
+  return [target, Math.min(position.offset, target instanceof Text ? target.length : target.childNodes.length)];
+}
 
 type RichMailEditorProps = {
   text: string;
@@ -64,14 +78,15 @@ export default function RichMailEditor({
   } | null>(null);
   const composingRef = useRef(false);
   const acceptedRef = useRef({ text: "", html: "" });
-  const caretRef = useRef<{ path: number[]; offset: number } | null>(null);
+  const caretRef = useRef<EditorPosition | null>(null);
+  const fullscreenSelection = useRef<{ start: EditorPosition; end: EditorPosition } | null>(null);
   const lastTouchYRef = useRef<number | null>(null);
   const savedSelectionRef = useRef<Range | null>(null);
   const skipNextToolbarClickRef = useRef(false);
   const [isEmpty, setIsEmpty] = useState(() => !String(text || "").trim());
   const [isExpanded, setIsExpanded] = useState(false);
   const [linkEdit, setLinkEdit] = useState<LinkEdit | null>(null);
-  const [showFonts, setShowFonts] = useState(false);
+
   const [limitExceeded, setLimitExceeded] = useState(false);
 
   const saveSelection = () => {
@@ -83,15 +98,19 @@ export default function RichMailEditor({
     if (!node.contains(range.commonAncestorContainer)) return;
     savedSelectionRef.current = range.cloneRange();
     if (maxLength !== undefined && !composingRef.current) {
-      // Unlike a live Range, this position survives a rejected edit replacing DOM nodes.
-      const path: number[] = [];
-      let child = range.endContainer;
-      while (child !== node && child.parentNode) {
-        path.unshift(Array.prototype.indexOf.call(child.parentNode.childNodes, child));
-        child = child.parentNode;
-      }
-      caretRef.current = { path, offset: range.endOffset };
+      caretRef.current = editorPosition(node, range.endContainer, range.endOffset);
     }
+  };
+
+  const toggleFullscreen = () => {
+    saveSelection();
+    const node = editorRef.current;
+    const range = savedSelectionRef.current;
+    fullscreenSelection.current = node && range && node.contains(range.commonAncestorContainer) ? {
+      start: editorPosition(node, range.startContainer, range.startOffset),
+      end: editorPosition(node, range.endContainer, range.endOffset),
+    } : null;
+    setIsExpanded(value => !value);
   };
 
   const restoreSelection = () => {
@@ -128,6 +147,16 @@ export default function RichMailEditor({
     if (node.innerHTML !== nextHtml) node.innerHTML = nextHtml;
     acceptedRef.current = { text, html: nextHtml };
     caretRef.current = null;
+    const positions = fullscreenSelection.current;
+    fullscreenSelection.current = null;
+    if (positions) {
+      const range = document.createRange();
+      range.setStart(...resolvePosition(node, positions.start));
+      range.setEnd(...resolvePosition(node, positions.end));
+      savedSelectionRef.current = range;
+      focusEditableWithoutScroll(node);
+      restoreSelection();
+    }
     setLimitExceeded(false);
     setIsEmpty(!String(text || "").trim());
   }, [highlightTemplatePlaceholders, html, isExpanded, text]);
@@ -143,12 +172,9 @@ export default function RichMailEditor({
       if (cleanText.length > maxLength) {
         node.innerHTML = acceptedRef.current.html;
         const caret = caretRef.current;
-        const target = caret?.path.reduce<Node | undefined>((part, index) => part?.childNodes[index], node);
         const range = document.createRange();
-        if (target && caret) {
-          const length = target instanceof Text ? target.length : target.childNodes.length;
-          range.setEnd(target, Math.min(caret.offset, length));
-        } else range.selectNodeContents(node);
+        if (caret) range.setEnd(...resolvePosition(node, caret));
+        else range.selectNodeContents(node);
         range.collapse(false);
         savedSelectionRef.current = range;
         restoreSelection();
@@ -350,37 +376,33 @@ export default function RichMailEditor({
 
   const fillAvailable = isExpanded || minHeight === 0 || minHeight === "0" || minHeight === "0px";
   const buttonStyle = compactToolbar ? compactToolbarButtonStyle : toolbarButtonStyle;
-  const toolbar = (
-    <div style={{ display: "flex", gap: compactToolbar ? 5 : 6, alignItems: "center", flex: "0 0 auto" }}>
-      <button type="button" onMouseDown={keepEditorSelection} onTouchStart={(event) => applyToolbarCommandFromTouch(event, "bold")} onClick={() => applyToolbarCommandFromClick("bold")} aria-label={i18nT("gras_bd63d1e9")} title={i18nT("gras_bd63d1e9")} style={buttonStyle}>
-        <strong>B</strong>
-      </button>
-      <button type="button" onMouseDown={keepEditorSelection} onTouchStart={(event) => applyToolbarCommandFromTouch(event, "italic")} onClick={() => applyToolbarCommandFromClick("italic")} aria-label={i18nT("italique_023eb97e")} title={i18nT("italique_023eb97e")} style={buttonStyle}>
-        <em>I</em>
-      </button>
-      <button type="button" onMouseDown={keepEditorSelection} onTouchStart={(event) => applyToolbarCommandFromTouch(event, "underline")} onClick={() => applyToolbarCommandFromClick("underline")} aria-label={i18nT("souligne_591b8563")} title={i18nT("souligne_591b8563")} style={buttonStyle}>
-        <span style={{ textDecoration: "underline" }}>U</span>
-      </button>
-      <button type="button" onMouseDown={keepEditorSelection} onTouchStart={saveSelection}
-        onClick={() => setShowFonts(open => !open)}
-        aria-label={i18nT("editor_font_button")} title={i18nT("editor_font_button")} aria-expanded={showFonts} style={buttonStyle}>
-        Aa
-      </button>
-      <button type="button" onMouseDown={keepEditorSelection} onTouchStart={saveSelection}
-        onClick={openLink} aria-label={i18nT("editor_link_button")} title={i18nT("editor_link_button")}
-        aria-haspopup="dialog" aria-expanded={!!linkEdit} aria-keyshortcuts="Control+k Meta+k" style={buttonStyle}>
-        🔗
-      </button>
-      <EmojiPickerButton onBeforeOpen={saveSelection} onSelect={insertEmoji} buttonStyle={buttonStyle} />
-    </div>
-  );
-
   const showExpandControl = mobileFullscreen || allowFullscreen;
+  const toolbar = (
+    <RichTextToolbar
+      style={{ display: "flex", gap: compactToolbar ? 5 : 6, alignItems: "center", flex: "0 0 auto", justifySelf: showExpandControl ? "end" : undefined }}
+      buttonStyle={buttonStyle}
+      onRememberSelection={saveSelection}
+      onFormat={applyToolbarCommandFromClick}
+      onFormatTouch={applyToolbarCommandFromTouch}
+      fonts={{ editorRef, onChange: emitChange }}
+      link={<EditorLinkButton onMouseDown={keepEditorSelection} onTouchStart={saveSelection} onClick={openLink}
+        aria-label={i18nT("editor_link_button")} title={i18nT("editor_link_button")} aria-expanded={!!linkEdit}
+        aria-keyshortcuts="Control+k Meta+k" style={buttonStyle} />}
+      emoji={<EmojiPickerButton onBeforeOpen={saveSelection} onSelect={insertEmoji} buttonStyle={buttonStyle} />}
+    />
+  );
 
   const editor = (
     <div
       className={styles.linkEditorShell}
       role={isExpanded ? "dialog" : undefined}
+      onKeyDown={event => {
+        if (isExpanded && event.key === "Escape" && !event.defaultPrevented && !linkEdit) {
+          event.preventDefault();
+          event.stopPropagation();
+          toggleFullscreen();
+        }
+      }}
       aria-modal={isExpanded ? true : undefined}
       aria-label={isExpanded ? i18nT("editor_fullscreen_label") : undefined}
       style={{
@@ -414,7 +436,7 @@ export default function RichMailEditor({
           alignItems: "center",
           justifyContent: showExpandControl ? undefined : "space-between",
           gap: 8,
-          flexWrap: "nowrap",
+          flexWrap: "wrap",
           minWidth: 0,
           flex: "0 0 auto",
         }}
@@ -429,7 +451,9 @@ export default function RichMailEditor({
         {showExpandControl ? (
           <button
             type="button"
-            onClick={() => setIsExpanded((value) => !value)}
+            onMouseDown={keepEditorSelection}
+            onTouchStart={saveSelection}
+            onClick={toggleFullscreen}
             aria-label={isExpanded ? i18nT("editor_shrink_label") : i18nT("editor_expand_label")}
             title={isExpanded ? i18nT("editor_shrink") : i18nT("editor_expand")}
             style={expandButtonStyle}
@@ -437,10 +461,8 @@ export default function RichMailEditor({
             {isExpanded ? <CollapseIcon /> : <ExpandIcon />}
           </button>
         ) : null}
-        <div style={{ justifySelf: showExpandControl ? "end" : undefined }}>{toolbar}</div>
+        {toolbar}
       </div>
-
-      {showFonts && <EditorFontControls editorRef={editorRef} onChange={emitChange} />}
       {limitExceeded && maxLength !== undefined && (
         <div role="alert" style={{ fontSize: 13, color: "#fca5a5" }}>{i18nT("editor_text_limit", { limit: maxLength })}</div>
       )}
@@ -698,18 +720,6 @@ const expandButtonStyle: CSSProperties = {
   boxShadow: "0 6px 14px rgba(0,0,0,0.14)",
 };
 
-const toolbarButtonStyle: CSSProperties = {
-  minWidth: 32,
-  height: 30,
-  borderRadius: 10,
-  border: "1px solid rgba(56,189,248,0.36)",
-  background: "linear-gradient(135deg, rgba(56,189,248,0.25), rgba(167,139,250,0.18))",
-  color: "#ffffff",
-  fontSize: 14,
-  fontWeight: 900,
-  cursor: "pointer",
-  boxShadow: "0 8px 18px rgba(0,0,0,0.16)",
-};
 
 const compactToolbarButtonStyle: CSSProperties = {
   ...toolbarButtonStyle,

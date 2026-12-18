@@ -701,7 +701,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"bold\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"gras_bd63d1e9\")}\n                >\n                  <strong>B</strong>\n                </button>",
+    "sourceAnchor": "<RichTextToolbar\n                key={publishTextDraft.channel}\n                className={styles.richTextToolbar}\n                label={i18nT(\"mise_en_forme_du_contenu_78829a8e\")}\n                formatDisabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                onFormat={applyPublishTextFormat}\n                onRememberSelection={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                fonts={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\" ? {\n                  editorRef: publishBodyEditorRef,\n                  onChange: () => syncSiteText(publishBodyEditorRef.current, body => setPublishTextDraft(current => ({ ...current, body: body.slice(0, 6000) }))),\n                } : undefined}\n                link={<VisiblePublicationLinkButton value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />}\n                emoji={(publishTextDraft.channel !== \"snapchat\" || activeSnapchatMode !== \"story\") && <EmojiPickerButton\n                  onBeforeOpen={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                  onSelect={insertPublishEmoji}\n                />}\n              />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -713,10 +713,7 @@
       "tests/ai-assistant/scheduled-editor-native-controls.test.mts"
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
-    "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:3c59a317ae9da67a:1"
-    ],
-    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
+    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées. Commande désormais déléguée à RichTextToolbar ; le contrôle commun B/I/U est lié une seule fois dans basic.media.0385. Cette ligne conserve la preuve de sauvegarde du contexte programmation et ne certifie aucun clic du composeur."
   },
   {
     "id": "history-plan-5071523d4cc25c3e",
@@ -725,7 +722,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"italic\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"italique_023eb97e\")}\n                >\n                  <em>I</em>\n                </button>",
+    "sourceAnchor": "<RichTextToolbar\n                key={publishTextDraft.channel}\n                className={styles.richTextToolbar}\n                label={i18nT(\"mise_en_forme_du_contenu_78829a8e\")}\n                formatDisabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                onFormat={applyPublishTextFormat}\n                onRememberSelection={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                fonts={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\" ? {\n                  editorRef: publishBodyEditorRef,\n                  onChange: () => syncSiteText(publishBodyEditorRef.current, body => setPublishTextDraft(current => ({ ...current, body: body.slice(0, 6000) }))),\n                } : undefined}\n                link={<VisiblePublicationLinkButton value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />}\n                emoji={(publishTextDraft.channel !== \"snapchat\" || activeSnapchatMode !== \"story\") && <EmojiPickerButton\n                  onBeforeOpen={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                  onSelect={insertPublishEmoji}\n                />}\n              />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -737,10 +734,7 @@
       "tests/ai-assistant/scheduled-editor-native-controls.test.mts"
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
-    "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:1a48beca253c2b12:1"
-    ],
-    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
+    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées. Commande désormais déléguée à RichTextToolbar ; le contrôle commun B/I/U est lié une seule fois dans basic.media.0385. Cette ligne conserve la preuve de sauvegarde du contexte programmation et ne certifie aucun clic du composeur."
   },
   {
     "id": "history-plan-c9b9cbc4e70ca865",
@@ -749,7 +743,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<button\n                  type=\"button\"\n                  onMouseDown={(event) => event.preventDefault()}\n                  onClick={() => applyPublishTextFormat(\"underline\")}\n                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                  title={i18nT(\"souligne_591b8563\")}\n                >\n                  <span className={styles.underlineToolbarLabel}>U</span>\n                </button>",
+    "sourceAnchor": "<RichTextToolbar\n                key={publishTextDraft.channel}\n                className={styles.richTextToolbar}\n                label={i18nT(\"mise_en_forme_du_contenu_78829a8e\")}\n                formatDisabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== \"site_web\"}\n                onFormat={applyPublishTextFormat}\n                onRememberSelection={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                fonts={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\" ? {\n                  editorRef: publishBodyEditorRef,\n                  onChange: () => syncSiteText(publishBodyEditorRef.current, body => setPublishTextDraft(current => ({ ...current, body: body.slice(0, 6000) }))),\n                } : undefined}\n                link={<VisiblePublicationLinkButton value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />}\n                emoji={(publishTextDraft.channel !== \"snapchat\" || activeSnapchatMode !== \"story\") && <EmojiPickerButton\n                  onBeforeOpen={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                  onSelect={insertPublishEmoji}\n                />}\n              />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -761,10 +755,7 @@
       "tests/ai-assistant/scheduled-editor-native-controls.test.mts"
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
-    "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:c88f5e7698c4007b:1"
-    ],
-    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
+    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées. Commande désormais déléguée à RichTextToolbar ; le contrôle commun B/I/U est lié une seule fois dans basic.media.0385. Cette ligne conserve la preuve de sauvegarde du contexte programmation et ne certifie aucun clic du composeur."
   },
   {
     "id": "history-plan-7c1f6db6d452b37b",
@@ -773,7 +764,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<EmojiPickerButton\n                  onBeforeOpen={() =>\n                    saveRichEditorSelection(\n                      publishBodyEditorRef.current,\n                      publishEmojiSelectionRef\n                    )\n                 ",
+    "sourceAnchor": "<EmojiPickerButton\n                  onBeforeOpen={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}\n                  onSelect={insertPublishEmoji}\n                />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -786,7 +777,7 @@
     ],
     "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#EmojiPickerButton:65f9a9fa62f703cd:1"
+      "app/dashboard/agent/AgentClient.tsx#EmojiPickerButton:6e4ce314f74bbdfa:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le contenu final avec balises natives <strong>/<em>/<u> ou emoji suit le même updateScheduledEditPublishText et le patch signé serveur exact, préserve autres canaux/médias/date/clés. Équivalent de contenu complet ; ne prétend pas manipuler un Range du contentEditable ni cliquer la toolbar. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -797,7 +788,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<RichSiteContentEditor\n                value={publishTextDraft.body}\n                allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\"}\n                onChange={(value) =>\n                  setPublishTextDraft((current) => ({\n                    ...current,\n                    body: value.slice(0, 6000),\n                  }))\n                }\n                minHeight={260}\n                editorRef={publishBodyEditorRef}\n                className={styles.richTextEditorSurface}\n                style={AGENT_RICH_TEXT_EDITOR_STYLE}\n              />",
+    "sourceAnchor": "<RichSiteContentEditor\n                ariaLabel={i18nT(\"contenu_f3cb82af\")}\n                value={publishTextDraft.body}\n                allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === \"site_web\"}\n                onChange={(value) =>\n                  setPublishTextDraft((current) => ({\n                    ...current,\n                    body: value.slice(0, 6000),\n                  }))\n                }\n                minHeight={260}\n                editorRef={publishBodyEditorRef}\n                className={styles.richTextEditorSurface}\n                style={AGENT_RICH_TEXT_EDITOR_STYLE}\n              />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationAction",
@@ -811,7 +802,7 @@
     ],
     "testAnchor": "Basic manual schedule text/media edits use signed previews, native CAS and owned assets without publishing",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:eca230b9ff7ad5dd:1"
+      "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:e436ef2760e8554d:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Texte ou médias du canal manuel exact via aperçu signé, snapshot CAS et relecture native ; champs omis préservés, aucun envoi. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -2727,12 +2718,12 @@
   },
   {
     "id": "history-plan-9b805fe4052d06a4",
-    "label": "Historique Publications — button (2499)",
+    "label": "Mettre en forme le contenu de la publication existante",
     "domain": "publication",
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<button\n                                                    key={kind}\n                                                    type=\"button\"\n                                                    title={title}\n                                     ",
+    "sourceAnchor": "<RichTextToolbar\n                                              onFormat={applyPublicationSiteContentFormat}\n                                              formatDisabled={detailsActionBusy || !isSitePublication}\n                                              formatHint={!isSitePublication ? boosterT(\"editor_native_format_hint\") : undefined}\n                                              onRememberSelection={rememberPublicationContentSelection}\n                                              fonts={isSitePublication ? { editorRef: publicationSiteContentEditorRef, onChange: syncPublicationSiteContent } : undefined}\n                                              link={<VisiblePublicationLinkButton key={`history-link:${activePublicationEntry.key}`} value={publicationEditForm.content}\n                                                editorRef={isSitePublication ? publicationSiteContentEditorRef : undefined}\n                                                inputRef={!isSitePublication ? publicationContentInputRef : undefined}\n                                                style={toolbarButtonStyle}\n                                                disabled={detailsActionBusy} onChange={content => updatePublicationEdit({ content })} />}\n                                              emoji={<EmojiPickerButton onBeforeOpen={rememberPublicationContentSelection}\n                                                onSelect={insertPublicationContentEmoji} disabled={detailsActionBusy} buttonStyle={toolbarButtonStyle} />}\n                                            />",
     "capabilityId": "publication.published-edit",
     "toolNames": [
       "readPublishedPublicationForEdit",
@@ -2745,10 +2736,7 @@
       "tests/ai-assistant/published-publication-tools.test.mts"
     ],
     "testAnchor": "Basic published SiteWeb formatting uses the exact signed native content patch and readback without a DOM or provider certification claim",
-    "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:517b8ae49fc6d0e6:1"
-    ],
-    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le même markup SiteWeb natif strong/em/u peut être fourni par content dans l’aperçu signé puis appliqué et relu. Ne prétend pas manipuler le Range du contentEditable ni certifier le fournisseur. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées."
+    "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le même markup SiteWeb natif strong/em/u peut être fourni par content dans l’aperçu signé puis appliqué et relu. Ne prétend pas manipuler le Range du contentEditable ni certifier le fournisseur. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées. La barre commune B/I/U/Aa est liée une seule fois dans le fragment media ; cet appelant ne monte les polices que pour Site Web et conserve les verrous de modification. La preuve reste celle de l’aperçu signé, application native et relecture du contenu publié."
   },
   {
     "id": "history-plan-635652a5f2f14717",
@@ -2757,7 +2745,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<RichSiteContentEditor\n                                              value={publicationEditForm.content}\n                                              onChange={(content) => updatePublicationEdit({ content })}\n                              ",
+    "sourceAnchor": "<RichSiteContentEditor\n                                              value={publicationEditForm.content}\n                                              onChange={(content) => updatePublicationEdit({ content })}\n                                              minHeight={180}\n                                              editorRef={publicationSiteContentEditorRef}\n                                              ariaLabel={i18nT(\"contenu_f3cb82af\")}\n                                              allowTypography={isSitePublication}\n                                              readOnly={detailsActionBusy}\n                                              style={{ ...textAreaStyle, minHeight: 180 }}\n                                            />",
     "capabilityId": "publication.published-edit",
     "toolNames": [
       "readPublishedPublicationForEdit",
@@ -2771,7 +2759,7 @@
     ],
     "testAnchor": "Basic published edits read an owned delivered channel and require the exact signed CTA/media preview before any external work",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#RichSiteContentEditor:80a8938aa42e6262:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#RichSiteContentEditor:0f52ab7c3a465753:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Texte publié modifiable via lecture owned et aperçu signé scellé sur le canal exact ; champs omis préservés. Le formulaire local reste distinct ; les refus natifs ne deviennent jamais une nouvelle publication. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées."
   },
@@ -2782,7 +2770,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<textarea\n                                              value={publicationEditForm.content}\n                                              onChange={(e) => updatePublicationEdit({ content: e.target.value })}\n                                              className={styles.publicationFieldTextarea}\n                                              placeholder={i18nT(\"contenu_f3cb82af\")}\n                                              rows={8}\n                                              disabled={detailsActionBusy}\n                                              aria-describedby={pinterestPublicationText ? pinterestDescriptionCounterId : instagramPublicationText ? instagramCaptionCounterId : undefined}\n                                              aria-invalid={Boolean(pinterestDescriptionIssue || instagramPublicationText?.issue) || undefined}\n                                            />",
+    "sourceAnchor": "<textarea\n                                              ref={publicationContentInputRef}\n                                              aria-label={i18nT(\"contenu_f3cb82af\")}\n                                              value={publicationEditForm.content}\n                                              onChange={(e) => updatePublicationEdit({ content: e.target.value })}\n                                              className={styles.publicationFieldTextarea}\n                                              placeholder={i18nT(\"contenu_f3cb82af\")}\n                                              rows={8}\n                                              disabled={detailsActionBusy}\n                                              aria-describedby={pinterestPublicationText ? pinterestDescriptionCounterId : instagramPublicationText ? instagramCaptionCounterId : undefined}\n                                              aria-invalid={Boolean(pinterestDescriptionIssue || instagramPublicationText?.issue) || undefined}\n                                            />",
     "capabilityId": "publication.published-edit",
     "toolNames": [
       "readPublishedPublicationForEdit",
@@ -2796,7 +2784,7 @@
     ],
     "testAnchor": "Basic published edits read an owned delivered channel and require the exact signed CTA/media preview before any external work",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#textarea:ab5003f670e1e733:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#textarea:fd9c9d5904281d0e:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Texte publié modifiable via lecture owned et aperçu signé scellé sur le canal exact ; champs omis préservés. Le formulaire local reste distinct ; les refus natifs ne deviennent jamais une nouvelle publication. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées. Revue corrective Pinterest : même contrôle et même prise en charge serveur, limites partagées de 100 caractères pour le titre et de 800 pour la description, compteur accessible incluant CTA/hashtags et contrôle du callback avant tout upload/PATCH. Aucun nouveau contrôle ni droit autonome ajouté. Revue corrective Instagram : même contrôle et même parcours serveur, décompte de la légende finale incluant titre, corps, CTA, liens et hashtags, plafond partagé de 2 200 et texte manuel conservé. Refus avant confirmation, upload ou PATCH ; une correction peut reprendre la même version. Aucun contrôle, droit ou périmètre autonome ajouté.",
     "additionalProofs": [
@@ -3776,7 +3764,7 @@
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<VisiblePublicationLinkButton key={`link:${publishTextDraft.channel}`} value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />",
+    "sourceAnchor": "<VisiblePublicationLinkButton value={publishTextDraft.body}\n                  editorRef={publishBodyEditorRef} disabled={publishSaveState === \"saving\" || publishMediaOnly || publishTextDraft.channel === \"snapchat\" && activeSnapchatMode === \"story\"}\n                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />",
     "capabilityId": "schedule.change",
     "toolNames": [
       "previewScheduledPublicationEdit",
@@ -3795,8 +3783,64 @@
       }
     ],
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#VisiblePublicationLinkButton:e38d70193a2a1814:1"
+      "app/dashboard/agent/AgentClient.tsx#VisiblePublicationLinkButton:e5f2c03dc531e1ea:1"
     ],
     "notes": "Le planning manuel Basique conserve l’édition de texte de son canal exact via aperçu signé et mise à jour native CAS. Le bouton de lien est désactivé pendant la sauvegarde et pour une publication sans légende, notamment publishMediaOnly. L’adresse est visible dans le texte social. L’équivalent serveur porte sur le contenu final, sans prétendre piloter la sélection du composeur ni envoyer la publication."
+  },
+  {
+    "id": "history-plan-editor-published-link",
+    "label": "Insérer une adresse visible dans une publication existante",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
+    ],
+    "sourceAnchor": "<VisiblePublicationLinkButton key={`history-link:${activePublicationEntry.key}`} value={publicationEditForm.content}\n                                                editorRef={isSitePublication ? publicationSiteContentEditorRef : undefined}\n                                                inputRef={!isSitePublication ? publicationContentInputRef : undefined}\n                                                style={toolbarButtonStyle}\n                                                disabled={detailsActionBusy} onChange={content => updatePublicationEdit({ content })} />",
+    "capabilityId": "publication.published-edit",
+    "toolNames": [
+      "readPublishedPublicationForEdit",
+      "previewPublishedPublicationEdit",
+      "applyPublishedPublicationEdit"
+    ],
+    "mode": "form",
+    "coverageStatus": "server_equivalent",
+    "testFiles": [
+      "tests/ai-assistant/published-publication-tools.test.mts"
+    ],
+    "testAnchor": "Basic published edits read an owned delivered channel and require the exact signed CTA/media preview before any external work",
+    "controlIds": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#VisiblePublicationLinkButton:32f6401f9d91e7db:1"
+    ],
+    "notes": "Modification locale du contenu du canal de la publication existante, avec sélection conservée par l’UI et états occupés respectés. Les URL restent visibles et les polices sont réservées au Site ; compteurs et validations de canal restent natifs. Équivalent serveur sur le contenu final via lecture owned, aperçu signé exact, application native CAS et relecture. Ne certifie ni clic, ni caret, ni traitement fournisseur ; aucune nouvelle publication ou envoi ajouté.",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-content-links.test.mts",
+        "testAnchor": "a selected social caption label keeps both its wording and the visible destination"
+      }
+    ]
+  },
+  {
+    "id": "history-plan-editor-published-emoji",
+    "label": "Ajouter un emoji au contenu d’une publication existante",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
+    ],
+    "sourceAnchor": "<EmojiPickerButton onBeforeOpen={rememberPublicationContentSelection}\n                                                onSelect={insertPublicationContentEmoji} disabled={detailsActionBusy} buttonStyle={toolbarButtonStyle} />",
+    "capabilityId": "publication.published-edit",
+    "toolNames": [
+      "readPublishedPublicationForEdit",
+      "previewPublishedPublicationEdit",
+      "applyPublishedPublicationEdit"
+    ],
+    "mode": "form",
+    "coverageStatus": "server_equivalent",
+    "testFiles": [
+      "tests/ai-assistant/published-publication-tools.test.mts"
+    ],
+    "testAnchor": "Basic published edits read an owned delivered channel and require the exact signed CTA/media preview before any external work",
+    "controlIds": [
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#EmojiPickerButton:1ff9e8b88db2aa29:1"
+    ],
+    "notes": "Modification locale du contenu du canal de la publication existante, avec sélection conservée par l’UI et états occupés respectés. Les URL restent visibles et les polices sont réservées au Site ; compteurs et validations de canal restent natifs. Équivalent serveur sur le contenu final via lecture owned, aperçu signé exact, application native CAS et relecture. Ne certifie ni clic, ni caret, ni traitement fournisseur ; aucune nouvelle publication ou envoi ajouté."
   }
 ]

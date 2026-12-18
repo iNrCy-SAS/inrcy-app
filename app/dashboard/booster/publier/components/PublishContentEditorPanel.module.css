@@ -15,7 +15,8 @@
 [data-content-state="blocked"] .channelDot { background: #ff859a; }
 .card { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 0 !important; border: 0 !important; background: transparent !important; gap: 12px; }
 .editorTopbar { display: flex !important; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px !important; min-height: 38px; margin-bottom: 0 !important; }
-.sharedTools { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; min-height: 38px; }
+.sharedTools { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; min-height: 38px; max-width: 100%; }
+.sharedTools > [data-font-panel] { display: flex; justify-content: flex-end; order: 1; flex: 0 0 100%; }
 .toolTarget { min-width: 48px; color: #c1d2ed; text-align: right; font-size: 12px; font-weight: 650; }
 .toolTarget::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--editor-accent); box-shadow: 0 0 10px rgba(var(--editor-rgb), .3); }
 .fields { display: grid !important; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(min-content, 1fr) auto; gap: 14px !important; flex: 1; min-height: 0; min-width: 0; }
@@ -26,7 +27,7 @@
 .titleField > input, .titleField > textarea { grid-column: 2; grid-row: 1; height: 46px !important; min-height: 46px !important; padding: 11px 16px !important; font-size: 17px !important; font-weight: 600; }
 .titleRichField { grid-column: 2; grid-row: 1; height: 46px !important; min-height: 46px !important; border: 1px solid #8da5da38; border-radius: 13px; overflow-y: auto; box-sizing: border-box; font-weight: 400; }
 .formatTools { display: flex; align-items: center; gap: 5px; }
-.formatTools > button { min-width: 34px !important; height: 34px !important; border-radius: 9px !important; border: 1px solid #9ab2dd36 !important; background: #8ca7e011 !important; color: #eaf7ff !important; cursor: pointer; transition: border-color .18s, background .18s; }
+.formatTools > button { display: inline-flex; align-items: center; justify-content: center; font-weight: 900; min-width: 34px !important; height: 34px !important; border-radius: 9px !important; border: 1px solid #9ab2dd36 !important; background: #8ca7e011 !important; color: #eaf7ff !important; cursor: pointer; transition: border-color .18s, background .18s; }
 .formatTools > button:hover:not(:disabled) { border-color: rgba(var(--editor-rgb), .7) !important; background: rgba(var(--editor-rgb), .16) !important; }
 .formatTools > button:focus-visible { outline: 2px solid var(--editor-accent); outline-offset: 2px; }
 .formatTools > button:disabled { opacity: .4; cursor: default; }
@@ -85,4 +86,10 @@
  .reportButton > span { font-size: 16px; }
 }
 @media (min-width: 1181px) and (max-width: 1450px) { .channelButton { flex-direction: column; min-height: 60px !important; gap: 5px; } .channelLogo { width: 22px; height: 22px; } }
+@media (max-width: 440px) {
+  .sharedTools { gap: 6px; justify-content: space-between; }
+  .toolTarget { position: absolute; width: 1px; min-width: 0; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .formatTools { gap: 4px; }
+  .formatTools > button { min-width: 32px !important; padding-inline: 5px; }
+}
 @media (prefers-reduced-motion: reduce) { .channelButton, .bodyField, .formatTools > button { transition: none; } }

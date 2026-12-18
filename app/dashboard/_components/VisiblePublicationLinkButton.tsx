@@ -6,6 +6,7 @@ import { buildBoosterContentLinkInsertion, getBoosterContentLinkUrl } from "@/li
 import { editableHtmlToSiteText } from "@/lib/boosterFormatting";
 import { readSanitizedElementHtml } from "@/lib/sanitizeHtml";
 import EditorLinkDialog from "./EditorLinkDialog";
+import { EditorLinkButton } from "./RichTextToolbar";
 
 type Props = {
   value: string;
@@ -99,13 +100,11 @@ export default function VisiblePublicationLinkButton({ value, onChange, inputRef
   };
 
   return <>
-    <button type="button" title={t("editor_link_insert")} aria-label={t("editor_link_insert")}
+    <EditorLinkButton title={t("editor_link_insert")} aria-label={t("editor_link_insert")}
       className={className} style={style} disabled={disabled}
       onPointerDown={rememberSelection}
       onMouseDown={event => { if (event.cancelable) event.preventDefault(); }}
-      onClick={open}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m10 13 4-4M8 16l-1 1a3.54 3.54 0 0 1-5-5l4-4a3.54 3.54 0 0 1 5 0M16 8l1-1a3.54 3.54 0 0 1 5 5l-4 4a3.54 3.54 0 0 1-5 0" transform="translate(0 1)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </button>
+      onClick={open} aria-expanded={!!dialog} />
     {dialog ? <EditorLinkDialog initialUrl={dialog.initialUrl} hint={hint ?? t("editor_link_plain_hint")} invalidUrl={t("editor_link_invalid")}
       onSave={insert} onCancel={() => { setDialog(null); window.requestAnimationFrame(restoreFocus); }} /> : null}
   </>;

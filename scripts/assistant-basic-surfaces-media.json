@@ -9143,26 +9143,32 @@
   },
   {
     "id": "basic.media.0385",
-    "label": "Disponible uniquement pour le site web",
+    "label": "Mettre en forme le contenu de publication",
     "domain": "publication",
     "sourceFiles": [
-      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx"
+      "app/dashboard/_components/RichTextToolbar.tsx"
     ],
-    "sourceAnchor": "<button key={kind} type=\"button\"\n          title={isSiteDisplayKey(activeCard) ? title : i18nT(\"format_site_only\")}\n          aria-label={title}\n          disabled={!isSiteDisplayKey(activeCard) || voiceBusy || activeStoryOnly}\n          onPointerDown={() => rememberTextSelection(field)}\n          onMouseDown={(event) => { if (event.cancelable) event.preventDefault(); }}\n          onClick={() => applyActiveTextFormat(kind)}\n          style={{ fontWeight: 900, fontStyle: kind === \"italic\" ? \"italic\" : \"normal\", textDecoration: kind === \"underline\" ? \"underline\" : \"none\" }}>\n          {label}\n        </button>",
-    "capabilityId": "publication.options",
+    "sourceAnchor": "<button key={kind} type=\"button\" title={formatHint || title} aria-label={title} style={buttonStyle}\n          disabled={formatDisabled} onPointerDown={onRememberSelection}\n          onMouseDown={event => event.preventDefault()} onTouchStart={onFormatTouch && (event => onFormatTouch(event, kind))}\n          onClick={() => onFormat(kind)}>\n          {icon}\n        </button>",
+    "capabilityId": "publication.prepare",
     "toolNames": [
-      "readPublicationOptions",
-      "preparePublication"
+      "preparePublication",
+      "editPublication"
     ],
     "mode": "form",
-    "notes": "Options natives par publication et canal : choix de ressources réellement listées, placements/musique/tableaux et médias compatibles ; garde les autres options. Aucun effet sur les préférences globales. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Commande commune B/I/U des composeurs : les appelants autorisent seulement les formats compatibles et gardent leurs verrous. Le Basic utilise cette commande dans Booster, le planning manuel et les publications de son historique ; aucun droit mail ou automatisation supplémentaire. Équivalent serveur sur le contenu final du brouillon, sans preuve de clic ni de sélection du texte dans le DOM. Les contextes programmation et publication existante gardent leurs aperçus signés et leurs propres preuves.",
     "testFiles": [
       "tests/ai-assistant/publication-tools.test.mts"
     ],
-    "testAnchor": "native Booster options survive draft and actual dispatch, with owned channel-specific images",
+    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:ef412b264cf85728:1"
+      "app/dashboard/_components/RichTextToolbar.tsx#button:df3f406e97fe8f45:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/editor-typography-formatting.test.mts",
+        "testAnchor": "website typography survives the native stored-text round trip and preserves visible destinations"
+      }
     ]
   },
   {
@@ -9412,7 +9418,7 @@
     "sourceFiles": [
       "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx"
     ],
-    "sourceAnchor": "<RichSiteContentEditor\n                    value={activePost.content}\n                    allowTypography={activeCard === \"site_web\"}\n                    ariaLabel={i18nT(\"contenu_f3cb82af\")}\n                    onChange={(content) => updatePost(activeCard, { content })}\n                    minHeight={280}\n                    editorRef={siteContentEditorRef}\n                    style={{\n                      ...textAreaStyle,\n                      pointerEvents: voiceBusy ? \"none\" : \"auto\",\n                      opacity: voiceBusy ? 0.76 : 1,\n                    }}\n                  />",
+    "sourceAnchor": "<RichSiteContentEditor\n                    value={activePost.content}\n                    allowTypography={activeCard === \"site_web\"}\n                    readOnly={voiceBusy}\n                    ariaLabel={i18nT(\"contenu_f3cb82af\")}\n                    onChange={(content) => updatePost(activeCard, { content })}\n                    minHeight={280}\n                    editorRef={siteContentEditorRef}\n                    style={{\n                      ...textAreaStyle,\n                      pointerEvents: voiceBusy ? \"none\" : \"auto\",\n                      opacity: voiceBusy ? 0.76 : 1,\n                    }}\n                  />",
     "capabilityId": "publication.prepare",
     "toolNames": [
       "preparePublication",
@@ -9426,7 +9432,7 @@
     "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#RichSiteContentEditor:170a03b83fd4a3b1:1"
+      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#RichSiteContentEditor:e2e507ce75b99cca:1"
     ]
   },
   {
@@ -11680,26 +11686,32 @@
   },
   {
     "id": "basic.media.0500",
-    "label": "Action Input",
+    "label": "Contenu natif du site",
     "domain": "publication",
     "sourceFiles": [
       "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx"
     ],
     "sourceAnchor": "<div\n      ref={localRef}\n      contentEditable={!readOnly}\n      suppressContentEditableWarning\n      role=\"textbox\"\n      aria-label={ariaLabel}\n      aria-multiline={multiline}\n      aria-readonly={readOnly}\n      className={allowTypography ? [className, styles.linkEditor].filter(Boolean).join(\" \") : className}\n      onInput={sync}\n      onBlur={sync}\n      onKeyDown={(event) => {\n        event.stopPropagation();\n        if (!multiline && event.key === \"Enter\" && !event.nativeEvent.isComposing) event.preventDefault();\n      }}\n      onPaste={(event) => {\n        if (event.cancelable) event.preventDefault();\n        const pastedText = event.clipboardData.getData(\"text/plain\");\n        const text = multiline ? pastedText : pastedText.replace(/[\\r\\n]+/g, \" \");\n        document.execCommand(\"insertText\", false, text);\n        sync();\n      }}\n      style={{\n        ...style,\n        minHeight,\n        height: \"auto\",\n        whiteSpace: \"pre-wrap\",\n        overflowWrap: \"anywhere\",\n        outline: \"none\",\n      }}\n    />",
-    "capabilityId": "publication.options",
+    "capabilityId": "publication.prepare",
     "toolNames": [
-      "readPublicationOptions",
-      "preparePublication"
+      "preparePublication",
+      "editPublication"
     ],
     "mode": "form",
-    "notes": "Options natives par publication et canal : choix de ressources réellement listées, placements/musique/tableaux et médias compatibles ; garde les autres options. Aucun effet sur les préférences globales. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Éditeur natif partagé du contenu Site ; saisie et collage passent par ses convertisseurs sûrs, les champs en lecture seule conservent leur verrou. Équivalent serveur sur le texte complet sauvegardé, ses styles autorisés et ses URL ; ne certifie pas le curseur, le collage DOM, le focus ni un fournisseur.",
     "testFiles": [
       "tests/ai-assistant/publication-tools.test.mts"
     ],
-    "testAnchor": "native Booster options survive draft and actual dispatch, with owned channel-specific images",
+    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
       "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#div:e7ca81380be86a98:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/editor-typography-formatting.test.mts",
+        "testAnchor": "website typography survives the native stored-text round trip and preserves visible destinations"
+      }
     ]
   },
   {
@@ -16668,24 +16680,23 @@
     "label": "Afficher les polices et tailles du site",
     "domain": "publication",
     "sourceFiles": [
-      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx"
+      "app/dashboard/_components/RichTextToolbar.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" onMouseDown={event => event.preventDefault()} onClick={() => setShowFonts(open => !open)}\n            aria-label={t(\"editor_font_button\")} title={t(\"editor_font_button\")} aria-expanded={showFonts}>Aa</button>",
+    "sourceAnchor": "<button type=\"button\" title={t(\"editor_font_button\")} aria-label={t(\"editor_font_button\")} aria-expanded={showFonts}\n          disabled={formatDisabled} onPointerDown={onRememberSelection} onMouseDown={event => event.preventDefault()}\n          onClick={() => setShowFonts(open => !open)} style={buttonStyle}>Aa</button>",
     "capabilityId": "publication.prepare",
     "toolNames": [
       "preparePublication",
       "editPublication"
     ],
     "mode": "form",
-    "notes": "Ouverture locale des deux sélecteurs, uniquement si allowTypography et le champ est modifiable. Le contenu final passe par le convertisseur natif texte/HTML du site. L’équivalent serveur prépare ce contenu complet sans attester l’ouverture visuelle du panneau ni publier.",
+    "notes": "Commande Aa commune de la barre, rendue uniquement lorsque l’appelant fournit un éditeur HTML compatible ; Basic ne la monte que pour Site Web dans Booster, planning manuel et historique publié. Les sélecteurs restent sous la barre et les réseaux gardent leurs polices natives. Équivalent serveur sur le contenu final et ses styles autorisés, sans certifier ouverture du panneau, caret ou clic.",
     "testFiles": [
       "tests/ai-assistant/publication-tools.test.mts"
     ],
     "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#button:bd32d84df8375079:1",
-      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#EditorFontControls:1c8fbaa0637fef1e:1"
+      "app/dashboard/_components/RichTextToolbar.tsx#button:ea351840a8291d57:1"
     ],
     "additionalProofs": [
       {
@@ -16699,23 +16710,25 @@
     "label": "Insérer une adresse visible dans la publication",
     "domain": "publication",
     "sourceFiles": [
-      "app/dashboard/_components/VisiblePublicationLinkButton.tsx"
+      "app/dashboard/_components/VisiblePublicationLinkButton.tsx",
+      "app/dashboard/_components/RichTextToolbar.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" title={t(\"editor_link_insert\")} aria-label={t(\"editor_link_insert\")}\n      className={className} style={style} disabled={disabled}\n      onPointerDown={rememberSelection}\n      onMouseDown={event => { if (event.cancelable) event.preventDefault(); }}\n      onClick={open}>\n      <svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><path d=\"m10 13 4-4M8 16l-1 1a3.54 3.54 0 0 1-5-5l4-4a3.54 3.54 0 0 1 5 0M16 8l1-1a3.54 3.54 0 0 1 5 5l-4 4a3.54 3.54 0 0 1-5 0\" transform=\"translate(0 1)\" stroke=\"currentColor\" strokeWidth=\"1.7\" strokeLinecap=\"round\" strokeLinejoin=\"round\" /></svg>\n    </button>",
+    "sourceAnchor": "<EditorLinkButton title={t(\"editor_link_insert\")} aria-label={t(\"editor_link_insert\")}\n      className={className} style={style} disabled={disabled}\n      onPointerDown={rememberSelection}\n      onMouseDown={event => { if (event.cancelable) event.preventDefault(); }}\n      onClick={open} aria-expanded={!!dialog} />",
     "capabilityId": "publication.prepare",
     "toolNames": [
       "preparePublication",
       "editPublication"
     ],
     "mode": "form",
-    "notes": "Insertion HTTP(S) dans le texte du canal par le callback du composeur, avec sélection conservée et URL visible pour les réseaux. Le site conserve sa typographie. Les formats sans légende gardent leurs boutons désactivés dans les appelants. L’équivalent serveur écrit le contenu final, sans prétendre restaurer un curseur ou déclencher ce dialogue et sans publier.",
+    "notes": "Bouton lien commun et son appelant publication : le callback natif conserve une URL HTTP(S) visible dans le texte social et garde la typographie Site autorisée. Les autres appelants HTML mail ne donnent aucun droit mail au Basic. L’équivalent serveur prépare le contenu final ; il ne certifie ni dialogue, ni Range, ni restauration de focus, ni fournisseur. Les hôtes conservent formats sans légende et états occupés.",
     "testFiles": [
       "tests/ai-assistant/publication-tools.test.mts"
     ],
     "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/VisiblePublicationLinkButton.tsx#button:fa12e33859681bf0:1"
+      "app/dashboard/_components/VisiblePublicationLinkButton.tsx#EditorLinkButton:8b9cd6422cecc3c0:1",
+      "app/dashboard/_components/RichTextToolbar.tsx#button:b68b17bd92ffcb78:1"
     ],
     "additionalProofs": [
       {
@@ -16731,7 +16744,7 @@
     "sourceFiles": [
       "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\"\n        title={i18nT(\"editor_link_insert\")}\n        aria-label={i18nT(\"editor_link_insert\")}\n        disabled={voiceBusy || activeStoryOnly}\n        onPointerDown={saveEmojiSelection}\n        onMouseDown={(event) => { if (event.cancelable) event.preventDefault(); }}\n        onClick={openContentLinkEditor}>\n        <svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><path d=\"m10 13 4-4M8 16l-1 1a3.54 3.54 0 0 1-5-5l4-4a3.54 3.54 0 0 1 5 0M16 8l1-1a3.54 3.54 0 0 1 5 5l-4 4a3.54 3.54 0 0 1-5 0\" transform=\"translate(0 1)\" stroke=\"currentColor\" strokeWidth=\"1.7\" strokeLinecap=\"round\" strokeLinejoin=\"round\" /></svg>\n      </button>",
+    "sourceAnchor": "<EditorLinkButton\n        title={i18nT(\"editor_link_insert\")}\n        aria-label={i18nT(\"editor_link_insert\")}\n        aria-expanded={!!linkEditor}\n        disabled={voiceBusy || activeStoryOnly}\n        onPointerDown={saveEmojiSelection}\n        onMouseDown={event => event.preventDefault()}\n        onClick={openContentLinkEditor} />",
     "capabilityId": "publication.prepare",
     "toolNames": [
       "preparePublication",
@@ -16745,7 +16758,7 @@
     "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:3736d7f370feb13d:1"
+      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#EditorLinkButton:552c497890843953:1"
     ],
     "additionalProofs": [
       {

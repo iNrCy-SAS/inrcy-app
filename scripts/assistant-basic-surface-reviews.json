@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "7064962c3d60509d9f8e37b89dcbcb01280208b61026cdf87f12b7b685f32d58",
+  "fragmentsDigest": "00ce54958dfe8067d131199943a694310d59dc74c6753e9c4130cb3616a17b00",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -247,8 +247,8 @@
     "app/dashboard/_components/DetailSequenceNavigation.tsx": "a4b8682d4b3efcc45d59e65ec014a79344dc9d2072810277723f7006a6c04a96",
     "app/dashboard/_components/EditableChannelUrlField.module.css": "8b659e50b79a4a98ec7d69a645bd251f5bf7d20ab90cce93087bf61bd8bbe97b",
     "app/dashboard/_components/EditableChannelUrlField.tsx": "07a264aed86ed0df953659fc691ea2b67f52885e6f82ef2e551e57c3a783bbb6",
-    "app/dashboard/_components/EditorFontControls.tsx": "b4feb908813f3e264b8ac9e1c64fb5e3cafb6d6ce82d9117ecf75fbb63a17c92",
-    "app/dashboard/_components/EditorLinkDialog.module.css": "2a8e98a64b8b167d9a8a0a445dc2ec3d3caeaf09d7ac0252647b09a6fd550396",
+    "app/dashboard/_components/EditorFontControls.tsx": "3c4f573a59515a3c9c4231464904112746af77ad286546a07c95ef2c3808a67d",
+    "app/dashboard/_components/EditorLinkDialog.module.css": "14dc6dbf7b158a8352ef40745e550f3ea73b551336b7eec59368bb7c5a59263e",
     "app/dashboard/_components/EditorLinkDialog.tsx": "e5c09a48f9e6d85c326fd9b1ba245e1b55f652b41bbae7df7cdfba5929f04b12",
     "app/dashboard/_components/EmojiPickerButton.tsx": "ae35cf8b2c63d87f5d68188fd0f90020377a46f8e3f8ed0450fbfd8e62624d37",
     "app/dashboard/_components/EstablishmentMenu.module.css": "f6856328d7a7fe097a71bbb0c4a3ededafcc50ed719a3bf07dab0f507b1d7cc5",
@@ -324,7 +324,8 @@
     "app/dashboard/_components/ResponsiveActionButton.tsx": "a6bb689a8a64b49750d94e708930b733a34eccc51a28d41dd29e51dadbb54c85",
     "app/dashboard/_components/ResponsiveBottomNav.module.css": "d48bb4361c242898f6279d500f74842a891f99c54b45e12d1799abafd7275b96",
     "app/dashboard/_components/ResponsiveBottomNav.tsx": "c49da17e9295a882223302d6dd0f620014928608530d9f6a126dec306e0eb8a0",
-    "app/dashboard/_components/RichMailEditor.tsx": "eaba28f2495c7b05378fd6a2a6a10a26dac8747040e104f78cb0b23e0be61055",
+    "app/dashboard/_components/RichMailEditor.tsx": "fc587dde28580d6bc28e89322d819585cc2d91077dae6de8f21e59c1760ee63b",
+    "app/dashboard/_components/RichTextToolbar.tsx": "93552c8880382015781a785e51692e9e1de1ba3c49100d0320343b539f067cd1",
     "app/dashboard/_components/SaveIcon.tsx": "f11ff2d7299ef6181ea74fd4f92a68e9b916f868f0219521650daf5c39b07a68",
     "app/dashboard/_components/SchedulePlanningPreview.tsx": "490774584bc8692c743d81b21b4c57dfdb3aee75273b496cb833645e21a502f1",
     "app/dashboard/_components/SentryUserContext.tsx": "318c78554678b6fd15c2f0797985cf8839e617a3532d48578020f06a1df7995b",
@@ -346,7 +347,7 @@
     "app/dashboard/_components/ThreadsPublicationSettings.tsx": "f2c75bc04c0ab4235871de5ed3451d4dc7c560e8b40588f68608ee6323095971",
     "app/dashboard/_components/VideoCreditRecharge.module.css": "d8e1a4c42d589223c64fa20d9d245294c4ee06643660de3f013d390c01db28a0",
     "app/dashboard/_components/VideoCreditRecharge.tsx": "fcaca733ab39ebc054e8ba28d5f04927ad367d4db48f02cf50d47dbe754d4b36",
-    "app/dashboard/_components/VisiblePublicationLinkButton.tsx": "79a75863e773715dd4e64da065b3276eabfc8dc2acdd5b7fb42475bfa9e513f0",
+    "app/dashboard/_components/VisiblePublicationLinkButton.tsx": "1b0592dd5fa74191baf61b4ac4656f4a34daa5e46f2d75008fee4992b4be9351",
     "app/dashboard/_components/WorkflowBaseModal.module.css": "3b889385afdf4a3ed3b48a9389b0300b924324e631d8a21ee329c6c4e705d09e",
     "app/dashboard/_components/WorkflowBaseModal.tsx": "9d85a8b90160b5b02b8526becf67bd097647f282ec229d02056e42df177d5c1a",
     "app/dashboard/_components/aiEnginePresentation.ts": "393c19ac7f6bb0134ab770b60d30e46807d350886f884b3a8fbb698bdfef3572",
@@ -501,7 +502,7 @@
     "app/dashboard/ads/useAdsErrorMessage.ts": "69aaeed2e595a018bb34bb9c7b4e8387281ecca28a7cae11a0cdb311b6b16c93",
     "app/dashboard/ads/useAdsExternalConnections.ts": "ce3fc058844a8dbf8529210b3a51a739a407330b37d8ba07bd5199412049cdd0",
     "app/dashboard/agenda/agenda.shared.ts": "1ec7e04f3bcd33e326a96051664bc2f4d5a58276595e6bb1316f517d0b7d6b79",
-    "app/dashboard/agent/AgentClient.tsx": "130ca462b4c69f0cf4700b73dcd3c99a2942dc055f220976191a717e6d599dd0",
+    "app/dashboard/agent/AgentClient.tsx": "31b14921f31567eaa4e554f338294fd2da3ef3eed2c0f415ef721cfe7321258e",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "72d16ddaaca8c27c762b88c034ba1f10c693926774cee6bcbd3f8c68d9fc2aaf",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
     "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
@@ -526,7 +527,7 @@
     "app/dashboard/agent/_components/AgentSettingsMultiSelect.module.css": "70356181af25b336db4dd4b2b411ee76bac59733e7058b38cbe4aa97ef582fdc",
     "app/dashboard/agent/_components/AgentSettingsMultiSelect.tsx": "2b1dfe28a579c2cb5d24fe3ffdc5d90738f1b525443dddb380fe5cc6b5dd7dac",
     "app/dashboard/agent/_components/AgentSettingsPopover.module.css": "972bd72fb46b39f36906c979bb960ba34e04a205c6eba16975e680f9232804d0",
-    "app/dashboard/agent/_components/AgentSettingsPopover.tsx": "eee48ffedeccadf3b01486391fc340311daad60f9046a44c46a6e05e41791313",
+    "app/dashboard/agent/_components/AgentSettingsPopover.tsx": "bac7e6561a88331d5a4ca5f558a134e5a51afbaa737b60385ab03fb2c4b561b1",
     "app/dashboard/agent/_components/AgentVisuals.tsx": "5a92b727a95420ca7762d3bef28c59460198f51c07af30c1ecd87637621c68d3",
     "app/dashboard/agent/_components/AgentWorkspaceHeader.module.css": "85d95c8fff5e89f7f587299f4cb9b6171c1ee3ea80351fb1b211117b59dcbc46",
     "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx": "288cd809ef1b8802bd50e9115e43924954065fd8215cfb7fe8a16395f999e237",
@@ -557,7 +558,7 @@
     "app/dashboard/agent/_lib/agent.types.ts": "22ad32e2d1c156090a269771a2b2a51be917f3a953299915bdea608de629b5ba",
     "app/dashboard/agent/_lib/agent.utils.ts": "806b2e2ddfe1e1802aad22dc20b705af9e167589f1bc6ecceb33ee15a9a2d87b",
     "app/dashboard/agent/_lib/agent.workspace-messages.ts": "9d3627308c0172d6116c8242a8d1611465e21f7ea66d9e7b91b1d69e966e9ecd",
-    "app/dashboard/agent/agent.module.css": "a95ddb251252d39ebda402453efefa96f9687d09572ece28e9803c3d5a8e2df5",
+    "app/dashboard/agent/agent.module.css": "c7f14f18af13fac46848f40f61412481ca0e1e52857543ec12cad23384f4677f",
     "app/dashboard/booster/booster.module.css": "24fc46135ec97d1aa4f04667ff6440fdb594e758b26c75e4673d38e2a146cc83",
     "app/dashboard/booster/publier/PublishModal.tsx": "e244a90f4651e28f19ea1b4960788853cdcdd0a8b887daf1894dfcc1de79c82b",
     "app/dashboard/booster/publier/boosterGenerationContext.ts": "ebfbad27ed306f6aa1e020fd0be35ea2bb8c90f610b63353af6a741ec0e2be35",
@@ -570,8 +571,8 @@
     "app/dashboard/booster/publier/components/PublishChannelSelector.tsx": "c2f5bd59422a2444b880f689426e2b497fab2c1203d8ca724afb45bc6b4ff46a",
     "app/dashboard/booster/publier/components/PublishContentAdjustmentModal.module.css": "ac426d4bc423ba3f7a0f65108cca71e773fce375f6c55d682c955f24220bd003",
     "app/dashboard/booster/publier/components/PublishContentAdjustmentModal.tsx": "8fefc4931648cb970b25f7e424e117562532aa54bf13817020eb1406931af043",
-    "app/dashboard/booster/publier/components/PublishContentEditorPanel.module.css": "6dfc02f541fc796fc56acdf6a84afec8603449be0ee28d0523c4e25b628ca815",
-    "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx": "aa8cee721b144183a51579fba688f89153e0286c09f8db8154e5a910aad1653e",
+    "app/dashboard/booster/publier/components/PublishContentEditorPanel.module.css": "cb591363922ad0958009817cab89789fc969dbb0b3424a0dc1237c28e258e7c2",
+    "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx": "e8416ca7d853a9a0217e49fae4ebd09713ca2cfb5caf35978ac77484a8b6ccaa",
     "app/dashboard/booster/publier/components/PublishCreationModePanel.module.css": "c23e5873d6447597991347e8d6bc3aa0066348a8b3acd789ecbba04e7dc89f7a",
     "app/dashboard/booster/publier/components/PublishCreationModePanel.tsx": "65d8bff38f722386bad77711881c4ca58c484b8e1fb590a1457217237b986973",
     "app/dashboard/booster/publier/components/PublishDraftHeaderMenu.tsx": "e1c0455a01c616f2dcaa1b2672f94c5797793e4f09d6c8715f2d3572021257c3",
@@ -594,7 +595,7 @@
     "app/dashboard/booster/publier/components/PublishVideoAdapterPanel.tsx": "a04df86374c4bfc488ef3fb9f250ccf486fb255cdebef32f65c79014d1c55b75",
     "app/dashboard/booster/publier/components/PublishWarningModals.tsx": "48eb951bd149601cbf03a885ee36719eb1bdac6bafd844aeaa4e43e68b76606c",
     "app/dashboard/booster/publier/components/PublishWizardFrame.tsx": "01859ed24504a11925f896e795e2a495ac97a3a4051fdf25d88df5355f8150ac",
-    "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": "a8445030d56fabc7b3aac929d247607f3b827d39c9a33f76827830faf0f80238",
+    "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": "1dd47611ed705f1d6460d591f826b070a833a672692abbe115ded84d43e8ee54",
     "app/dashboard/booster/publier/components/ThreadsPublicationModeControls.tsx": "c6fb8f3f6dd7218708dfe349ebbc584cc71b4f9b47d0fd8c789160b47716410d",
     "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.module.css": "44076f21cdbcdfbe927f1742e9803deab887fd8ca5e35a3d33ad4680f78a2bfd",
     "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx": "5600713dda6fc3c75b16c983e3b6290f16081972b42f2da4b5ce68410baa9321",
@@ -669,8 +670,8 @@
     "app/dashboard/mails/_components/AdsCampaignsFolder.module.css": "a3d407efc29c4064a111aa9de4484214232d8b8597442c52c7bf930eb9aed64d",
     "app/dashboard/mails/_components/AdsCampaignsFolder.tsx": "87b93f970bcb3dfbe6ce53fb8f1bb7670e682819362f317994d3ead5e3f719ed",
     "app/dashboard/mails/_components/FolderTabs.tsx": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
-    "app/dashboard/mails/_components/MailboxComposeModal.tsx": "4e9a42f468956478d1201dbbf61627bc55569f2cfd987986f682fb9c701fa5b8",
-    "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "61b0bb49d528405633f79466d8311a1d85e64fe65b53cfad1cd78e2f24da4840",
+    "app/dashboard/mails/_components/MailboxComposeModal.tsx": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
+    "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
     "app/dashboard/mails/_components/MailboxHeader.tsx": "e184e437bfe13d69592c0b27c22fe6fce8178e1d7961dcc995811c267153d18b",
     "app/dashboard/mails/_components/MailboxList.tsx": "0dfacc0218302a8b8fe674a0eb88894bd41a4d0f005e07ae990cc334e6a5bc83",
     "app/dashboard/mails/_components/MailboxSearchPanel.tsx": "9eedceca2294d31463a20cd245288465068fcf9ffe0f8c31d961d0bfe9411613",
@@ -693,7 +694,7 @@
     "app/dashboard/mails/_lib/mailboxStudioSnapshot.ts": "7fa93cce8fe29c8d2b22492b951c4d81779bc3770e44ec9e7b34693837918c22",
     "app/dashboard/mails/_lib/pinterestPublicationEditText.ts": "e208718c6bdb6b880e2ccec5f49c7bcc9f9934ae170f29972dd71b1c82786195",
     "app/dashboard/mails/_lib/premiumSocialHistory.ts": "e34f2971d15eb8238bffb6111573e52b6286c908f6b8ea29690524b75602fc3f",
-    "app/dashboard/mails/mails.module.css": "77256faa8b0e3d01ab04c2590987ba3e7a31ef109fa9a34c94d6e8b0eb970fa2",
+    "app/dashboard/mails/mails.module.css": "eb5cc8ff12927dbee6fc6018ecf05d69df93e2ab642b5fb5fda7a1e503a3777b",
     "app/dashboard/mediatheque/MediaLibraryClient.tsx": "cc684be006710b33a28082bd1e97c3f605ea7807743e66a41770a57da7b1dfc0",
     "app/dashboard/mediatheque/MediaLibraryVideo.tsx": "f89d87eab3a68c61b6b25cfda0281da87a5bacaa24ba85138a7066c2e8e7e85e",
     "app/dashboard/mediatheque/MediaMetadataField.tsx": "3d09247480ca89c36d11774d5aacc6f453fe34299770008298a7bfde78abf9ce",
@@ -1481,7 +1482,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "23ba9d7b3480ab81c333a4a12105ed9f4e112d81e4915cb17566e28ffc30281d",
+    "lib/inrAssistantCodeIndex.generated.ts": "f4f17351407dccd483b065bc7a51e90fb3d69cc5d042282e9700f24acdb53564",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1717,7 +1718,7 @@
     "lib/mailNetworkTarget.ts": "7c60c92be68bbc0cf017f19add275b02e62da8f07c23e753625f23ae23800d9f",
     "lib/mailRichText.ts": "f8d5588abeca5472db1f231e3fad7dc583e626fedc8aff58ae1a94eba62f8fd2",
     "lib/mailSuppression.ts": "f1e74f5498797d1936e57d7155091ac08aac913260476600dfdfcd143f36dae9",
-    "lib/mailTemplateCleanup.ts": "892acf185de56a3ce5b53f7147cc584481d9393c956c9fe731a1be76e4eee003",
+    "lib/mailTemplateCleanup.ts": "b9d3b310b9578e4e50cc527e02c034396e5a150d7412482a1740535eb1947fe6",
     "lib/mailboxReputation.ts": "90c3026493a135571ba7cec6d256bf149c7776475fedc0b4764a257c122e9df5",
     "lib/maintenance.ts": "4c622ccbfa078fdc0d0b0a0e0ef7b9dffb22b5de51b0b2c7c8860b4fc6ea9fc1",
     "lib/mediaClientMetadata.ts": "56bd3eecb2baf5b983baab4cbe2c7022adb151d02965cea421da17cbab1f5332",
@@ -3503,7 +3504,7 @@
         "app/dashboard/_components/EditorFontControls.tsx"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "b4feb908813f3e264b8ac9e1c64fb5e3cafb6d6ce82d9117ecf75fbb63a17c92",
+      "sourceDigest": "3c4f573a59515a3c9c4231464904112746af77ad286546a07c95ef2c3808a67d",
       "controlIds": [
         "app/dashboard/_components/EditorFontControls.tsx#select:83ad860b8231a941:1",
         "app/dashboard/_components/EditorFontControls.tsx#option:8e4cf7ba06fd9291:1",
@@ -4430,17 +4431,29 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "\"/dashboard/propulser\",",
-      "sourceDigest": "eaba28f2495c7b05378fd6a2a6a10a26dac8747040e104f78cb0b23e0be61055",
+      "sourceDigest": "fc587dde28580d6bc28e89322d819585cc2d91077dae6de8f21e59c1760ee63b",
       "controlIds": [
-        "app/dashboard/_components/RichMailEditor.tsx#button:b45c5723418c8bfc:1",
-        "app/dashboard/_components/RichMailEditor.tsx#button:9a696749e1677fc1:1",
-        "app/dashboard/_components/RichMailEditor.tsx#button:723ea402ed57d317:1",
-        "app/dashboard/_components/RichMailEditor.tsx#button:be55c1079741d928:1",
-        "app/dashboard/_components/RichMailEditor.tsx#button:67434718dec4cfd6:1",
+        "app/dashboard/_components/RichMailEditor.tsx#EditorLinkButton:16dbe53de9b5b1f9:1",
         "app/dashboard/_components/RichMailEditor.tsx#EmojiPickerButton:06736023a7ef9752:1",
-        "app/dashboard/_components/RichMailEditor.tsx#button:cba887015087f0d1:1",
-        "app/dashboard/_components/RichMailEditor.tsx#EditorFontControls:2a93e5ac9c517c44:1",
+        "app/dashboard/_components/RichMailEditor.tsx#button:1af11eadd86b04ae:1",
         "app/dashboard/_components/RichMailEditor.tsx#div:00109b9f0275884e:1"
+      ]
+    },
+    "app/dashboard/_components/RichTextToolbar.tsx": {
+      "disposition": "basic",
+      "reason": "Barre de commandes réellement partagée par les composeurs accessibles au Basic : Booster manuel, programmation manuelle et contenu des publications existantes. B/I/U et Aa sont montés selon les capacités de l’appelant ; les réseaux conservent leurs polices natives. Les glyphes lien délèguent aux dialogues et callbacks natifs déjà soumis à leurs gates. Aucun accès mail, automatisation ou fournisseur supplémentaire.",
+      "gateFiles": [
+        "lib/dashboardEdition.ts",
+        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx",
+        "app/dashboard/agent/AgentClient.tsx",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
+      ],
+      "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
+      "sourceDigest": "93552c8880382015781a785e51692e9e1de1ba3c49100d0320343b539f067cd1",
+      "controlIds": [
+        "app/dashboard/_components/RichTextToolbar.tsx#button:b68b17bd92ffcb78:1",
+        "app/dashboard/_components/RichTextToolbar.tsx#button:df3f406e97fe8f45:1",
+        "app/dashboard/_components/RichTextToolbar.tsx#button:ea351840a8291d57:1"
       ]
     },
     "app/dashboard/_components/SiteActusWidgetCode.tsx": {
@@ -4663,9 +4676,9 @@
         "app/dashboard/_components/VisiblePublicationLinkButton.tsx"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "79a75863e773715dd4e64da065b3276eabfc8dc2acdd5b7fb42475bfa9e513f0",
+      "sourceDigest": "1b0592dd5fa74191baf61b4ac4656f4a34daa5e46f2d75008fee4992b4be9351",
       "controlIds": [
-        "app/dashboard/_components/VisiblePublicationLinkButton.tsx#button:fa12e33859681bf0:1"
+        "app/dashboard/_components/VisiblePublicationLinkButton.tsx#EditorLinkButton:8b9cd6422cecc3c0:1"
       ]
     },
     "app/dashboard/_components/WorkflowBaseModal.tsx": {
@@ -6735,7 +6748,7 @@
           ]
         }
       },
-      "sourceDigest": "130ca462b4c69f0cf4700b73dcd3c99a2942dc055f220976191a717e6d599dd0",
+      "sourceDigest": "31b14921f31567eaa4e554f338294fd2da3ef3eed2c0f415ef721cfe7321258e",
       "controlIds": [
         "app/dashboard/agent/AgentClient.tsx#button:380930998349ff4d:1",
         "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1",
@@ -6794,12 +6807,9 @@
         "app/dashboard/agent/AgentClient.tsx#section:11712797b9b0751e:1",
         "app/dashboard/agent/AgentClient.tsx#button:25df429f3748f121:1",
         "app/dashboard/agent/AgentClient.tsx#input:754b0a9583ffc67a:1",
-        "app/dashboard/agent/AgentClient.tsx#button:3c59a317ae9da67a:1",
-        "app/dashboard/agent/AgentClient.tsx#button:1a48beca253c2b12:1",
-        "app/dashboard/agent/AgentClient.tsx#button:c88f5e7698c4007b:1",
-        "app/dashboard/agent/AgentClient.tsx#VisiblePublicationLinkButton:e38d70193a2a1814:1",
-        "app/dashboard/agent/AgentClient.tsx#EmojiPickerButton:65f9a9fa62f703cd:1",
-        "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:eca230b9ff7ad5dd:1",
+        "app/dashboard/agent/AgentClient.tsx#VisiblePublicationLinkButton:e5f2c03dc531e1ea:1",
+        "app/dashboard/agent/AgentClient.tsx#EmojiPickerButton:6e4ce314f74bbdfa:1",
+        "app/dashboard/agent/AgentClient.tsx#RichSiteContentEditor:e436ef2760e8554d:1",
         "app/dashboard/agent/AgentClient.tsx#select:be9253168a56b4dc:1",
         "app/dashboard/agent/AgentClient.tsx#option:cad9517339ceec6a:1",
         "app/dashboard/agent/AgentClient.tsx#input:aeec2b1c4262922f:1",
@@ -7544,7 +7554,7 @@
         "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx",
         "app/dashboard/agent/AgentClient.tsx"
       ],
-      "sourceDigest": "eee48ffedeccadf3b01486391fc340311daad60f9046a44c46a6e05e41791313",
+      "sourceDigest": "bac7e6561a88331d5a4ca5f558a134e5a51afbaa737b60385ab03fb2c4b561b1",
       "controlIds": [
         "app/dashboard/agent/_components/AgentSettingsPopover.tsx#button:f44457d3af909a70:1"
       ]
@@ -7714,10 +7724,9 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "aa8cee721b144183a51579fba688f89153e0286c09f8db8154e5a910aad1653e",
+      "sourceDigest": "e8416ca7d853a9a0217e49fae4ebd09713ca2cfb5caf35978ac77484a8b6ccaa",
       "controlIds": [
-        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:ef412b264cf85728:1",
-        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:3736d7f370feb13d:1",
+        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#EditorLinkButton:552c497890843953:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#EmojiPickerButton:b7dc1a3443e25b44:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:1abf5b9a0025087e:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#AiContentReportButton:379db4ef83a27804:1",
@@ -7727,7 +7736,7 @@
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#MediaSubjectVoiceButton:56d46c8039dc02eb:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#RichSiteContentEditor:d46b99f49546d153:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#TitleControl:479b0c20c3bde09f:1",
-        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#RichSiteContentEditor:170a03b83fd4a3b1:1",
+        "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#RichSiteContentEditor:e2e507ce75b99cca:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#textarea:3aa3be5b8b885e6f:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#button:9361a0cc73ea6b17:1",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx#select:7213e7b49248accd:1",
@@ -7995,16 +8004,14 @@
     },
     "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": {
       "disposition": "basic",
-      "reason": "Éditeur manuel partagé du texte et du contenu site web dans Booster et les programmations manuelles Basique. La typographie n’est exposée que pour site_web avec allowTypography, les réseaux gardent leur police native. Les convertisseurs et validations natives conservent le contenu et les URL.",
+      "reason": "Éditeur manuel partagé du contenu Site dans Booster, sa programmation et la modification des publications existantes Basic. Les commandes de police sont désormais dans RichTextToolbar ; allowTypography ne conserve que les styles autorisés sur Site Web. Les réseaux conservent leurs polices natives. Convertisseurs, validation de canal, URL visibles et verrous de lecture seule restent natifs.",
       "gateFiles": [
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "a8445030d56fabc7b3aac929d247607f3b827d39c9a33f76827830faf0f80238",
+      "sourceDigest": "1dd47611ed705f1d6460d591f826b070a833a672692abbe115ded84d43e8ee54",
       "controlIds": [
-        "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#div:e7ca81380be86a98:1",
-        "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#button:bd32d84df8375079:1",
-        "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#EditorFontControls:1c8fbaa0637fef1e:1"
+        "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#div:e7ca81380be86a98:1"
       ]
     },
     "app/dashboard/booster/publier/components/ThreadsPublicationModeControls.tsx": {
@@ -8830,7 +8837,7 @@
       "gateFiles": [
         "app/dashboard/mails/MailboxClient.tsx"
       ],
-      "sourceDigest": "4e9a42f468956478d1201dbbf61627bc55569f2cfd987986f682fb9c701fa5b8",
+      "sourceDigest": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
       "controlIds": [
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#div:c116dd8e0391d492:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#div:a6b199fc2a160e92:1",
@@ -8869,7 +8876,7 @@
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#select:428151690d55046a:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#option:cad9517339ceec6a:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#button:0b1efee577b6ede0:1",
-        "app/dashboard/mails/_components/MailboxComposeModal.tsx#RichMailEditor:9f09d3cff0e481b6:1",
+        "app/dashboard/mails/_components/MailboxComposeModal.tsx#RichMailEditor:2cdb5a3d3de8dea0:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#AiContentReportButton:f31603dac47ce13b:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#input:f235d2ee7f0c47d5:1",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx#button:321921975857fa03:1",
@@ -8883,7 +8890,7 @@
     },
     "app/dashboard/mails/_components/MailboxDetailsModal.tsx": {
       "disposition": "basic",
-      "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. L’accès à une publication Bluesky confirmée passe par son lien natif dans le détail de l’historique.",
+      "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. L’accès à une publication Bluesky confirmée passe par son lien natif dans le détail de l’historique. La barre de contenu de publication utilise RichTextToolbar commun : polices réservées au Site, URL visibles sur réseaux et emoji insérés localement ; les champs titres, compteurs, confirmation et CAS restent inchangés. Les corps de mails continuent d’utiliser le composeur mail distinct soumis aux gates existantes.",
       "gateFiles": [
         "lib/dashboardEdition.ts"
       ],
@@ -9042,7 +9049,7 @@
           ]
         }
       },
-      "sourceDigest": "61b0bb49d528405633f79466d8311a1d85e64fe65b53cfad1cd78e2f24da4840",
+      "sourceDigest": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
       "controlIds": [
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:16aafe5adee7d673:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#div:27537defa7f82816:1",
@@ -9080,9 +9087,10 @@
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#option:d0433a57fd004fcd:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#textarea:66091992c836b9ef:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#input:40d0f089d75c4940:1",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:517b8ae49fc6d0e6:1",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#RichSiteContentEditor:80a8938aa42e6262:1",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#textarea:ab5003f670e1e733:1",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#VisiblePublicationLinkButton:32f6401f9d91e7db:1",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#EmojiPickerButton:1ff9e8b88db2aa29:1",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#RichSiteContentEditor:0f52ab7c3a465753:1",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#textarea:fd9c9d5904281d0e:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#select:9b12253a9d6e19b2:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#option:20cf44b19a0e233f:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#input:e8f0a7bccbf891af:1",

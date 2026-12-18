@@ -7,6 +7,7 @@ import styles from "./EditorLinkDialog.module.css";
 
 type Props = {
   editorRef: RefObject<HTMLDivElement | null>;
+  savedSelection?: RefObject<Range | null>;
   onChange: () => void;
 };
 
@@ -14,14 +15,31 @@ function legacySize(value: string) {
   return String(MAIL_FONT_SIZES.indexOf(value || "16px") + 2);
 }
 
+function firstSelectedElement(range: Range) {
+  const start = range.startContainer;
+  // WebKit can place the start at the very end of the unselected text before a font tag.
+  // Read the first selected character without moving the live selection.
+  if (!range.collapsed && (!(start instanceof Text) || range.startOffset === start.length)) {
+    const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    walker.currentNode = start;
+    let text: Node | null;
+    while ((text = walker.nextNode())) {
+      if (text === range.endContainer && range.endOffset === 0) break;
+      if (text.textContent && range.intersectsNode(text)) return text.parentElement;
+    }
+  }
+  return start instanceof Element ? start : start.parentElement;
+}
+
 /** Shared by the HTML message and website editors. Native commands retain browser undo. */
-export default function EditorFontControls({ editorRef, onChange }: Props) {
+export default function EditorFontControls({ editorRef, onChange, savedSelection }: Props) {
   const t = useTranslations("mails");
   const selected = useRef<Range | null>(null);
   const [fontName, setFontName] = useState("");
   const [fontSize, setFontSize] = useState("");
 
   useEffect(() => {
+    selected.current = savedSelection?.current?.cloneRange() ?? null;
     function rememberSelection() {
       const selection = window.getSelection();
       const node = editorRef.current;
@@ -30,8 +48,7 @@ export default function EditorFontControls({ editorRef, onChange }: Props) {
       if (!node.contains(range.commonAncestorContainer)) return;
       selected.current = range.cloneRange();
       if (!node.textContent) return;
-      const start = range.startContainer;
-      const element = start instanceof Element ? start : start.parentElement;
+      const element = firstSelectedElement(range);
       if (!element) return;
       const style = window.getComputedStyle(element);
       const face = style.fontFamily.split(",")[0].replace(/["']/g, "").trim();
@@ -41,7 +58,7 @@ export default function EditorFontControls({ editorRef, onChange }: Props) {
     rememberSelection();
     document.addEventListener("selectionchange", rememberSelection);
     return () => document.removeEventListener("selectionchange", rememberSelection);
-  }, [editorRef]);
+  }, [editorRef, savedSelection]);
 
   const apply = (command: "fontName" | "fontSize", value: string) => {
     const node = editorRef.current;

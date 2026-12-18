@@ -36,6 +36,9 @@ import MediaOptimizerModal, {
 } from "@/app/dashboard/_components/MediaOptimizerModal";
 import LocalMediaUploadChoice from "@/app/dashboard/_components/LocalMediaUploadChoice";
 import RichSiteContentEditor from "@/app/dashboard/booster/publier/components/RichSiteContentEditor";
+import RichTextToolbar, { toolbarButtonStyle } from "@/app/dashboard/_components/RichTextToolbar";
+import VisiblePublicationLinkButton from "@/app/dashboard/_components/VisiblePublicationLinkButton";
+import EmojiPickerButton from "@/app/dashboard/_components/EmojiPickerButton";
 import {
   buildPreferredCtaPatch,
   BOOSTER_IMAGE_ACCEPT,
@@ -1137,6 +1140,9 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
   const publicationCtaScope = `${activeAccountId}:${activePublicationId}`;
   const publicationCtaDefaultsReady = publicationCtaDefaultsScope === publicationCtaScope && publicationCtaDefaults !== null;
   const publicationSiteContentEditorRef = React.useRef<HTMLDivElement | null>(null);
+  const publicationContentInputRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const publicationContentSelectionRef = React.useRef<Range | null>(null);
+  const publicationContentInputSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
 
   const publicationDisplayKey = React.useMemo<DisplayKey>(() => {
     const key = String(activePublicationEditChannelKey || "");
@@ -1313,6 +1319,49 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     setPublicationEditForm((prev) => ({ ...prev, ...patch }));
   }, [markPublicationEditDirty, setPublicationEditForm]);
 
+  const rememberPublicationContentSelection = React.useCallback(() => {
+    const editor = publicationSiteContentEditorRef.current;
+    if (editor) {
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      if (range && editor.contains(range.commonAncestorContainer)) publicationContentSelectionRef.current = range.cloneRange();
+    } else {
+      const input = publicationContentInputRef.current;
+      if (input) publicationContentInputSelectionRef.current = { start: input.selectionStart, end: input.selectionEnd };
+    }
+  }, []);
+
+  const syncPublicationSiteContent = React.useCallback(() => {
+    const editor = publicationSiteContentEditorRef.current;
+    if (editor) updatePublicationEdit({ content: editableHtmlToSiteText(readSanitizedElementHtml(editor)) });
+  }, [updatePublicationEdit]);
+
+  const insertPublicationContentEmoji = React.useCallback((emoji: string) => {
+    if (detailsActionBusy) return;
+    const editor = publicationSiteContentEditorRef.current;
+    if (editor) {
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      const saved = publicationContentSelectionRef.current;
+      const range = saved && editor.contains(saved.commonAncestorContainer) ? saved.cloneRange() : document.createRange();
+      if (!saved || !editor.contains(saved.commonAncestorContainer)) { range.selectNodeContents(editor); range.collapse(false); }
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.execCommand("insertText", false, emoji);
+      syncPublicationSiteContent();
+      rememberPublicationContentSelection();
+    } else {
+      const input = publicationContentInputRef.current;
+      const selected = publicationContentInputSelectionRef.current;
+      const start = selected?.start ?? input?.selectionStart ?? publicationEditForm.content.length;
+      const end = selected?.end ?? input?.selectionEnd ?? start;
+      const cursor = start + emoji.length;
+      updatePublicationEdit({ content: publicationEditForm.content.slice(0, start) + emoji + publicationEditForm.content.slice(end) });
+      publicationContentInputSelectionRef.current = { start: cursor, end: cursor };
+      window.requestAnimationFrame(() => { input?.focus({ preventScroll: true }); input?.setSelectionRange(cursor, cursor); });
+    }
+  }, [detailsActionBusy, publicationEditForm.content, rememberPublicationContentSelection, syncPublicationSiteContent, updatePublicationEdit]);
+
   React.useEffect(() => {
     let alive = true;
     if (!open || !detailsEditMode || detailsItem?.source !== "app_events") return () => { alive = false; };
@@ -1356,10 +1405,17 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     } catch {
       editor.focus();
     }
+    const saved = publicationContentSelectionRef.current;
+    if (saved && editor.contains(saved.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(saved);
+    }
     const command = kind === "bold" ? "bold" : kind === "italic" ? "italic" : "underline";
     document.execCommand(command, false);
-    updatePublicationEdit({ content: editableHtmlToSiteText(readSanitizedElementHtml(editor)) });
-  }, [publicationDisplayKey, updatePublicationEdit]);
+    syncPublicationSiteContent();
+    rememberPublicationContentSelection();
+  }, [publicationDisplayKey, rememberPublicationContentSelection, syncPublicationSiteContent]);
 
   const applyPublicationPreferredCtaPrefill = React.useCallback((choice: BoosterPreferredCta) => {
     const current = {
@@ -2642,45 +2698,23 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                             </div>
                                           ) : null}
                                         </div>}
-                                        <div>
-                                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+                                        <div data-mailbox-publication-content>
+                                          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
                                             <div className={styles.publicationLabel} style={{ marginBottom: 0 }}>{i18nT("contenu_f3cb82af")}</div>
-                                            {isSitePublication ? (
-                                              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                                {([
-                                                  ["bold", "B", i18nT("gras_bd63d1e9")],
-                                                  ["italic", "I", i18nT("italique_023eb97e")],
-                                                  ["underline", "U", i18nT("souligne_591b8563")],
-                                                ] as const).map(([kind, label, title]) => (
-                                                  <button
-                                                    key={kind}
-                                                    type="button"
-                                                    title={title}
-                                                    aria-label={title}
-                                                    disabled={detailsActionBusy}
-                                                    onMouseDown={(event) => {
-                                                      if (event.cancelable) event.preventDefault();
-                                                      applyPublicationSiteContentFormat(kind);
-                                                    }}
-                                                    style={{
-                                                      minWidth: 32,
-                                                      height: 30,
-                                                      borderRadius: 9,
-                                                      border: "1px solid rgba(76,195,255,0.35)",
-                                                      background: "rgba(76,195,255,0.12)",
-                                                      color: "#eaf7ff",
-                                                      fontWeight: 900,
-                                                      fontStyle: kind === "italic" ? "italic" : "normal",
-                                                      textDecoration: kind === "underline" ? "underline" : "none",
-                                                      cursor: detailsActionBusy ? "not-allowed" : "pointer",
-                                                      opacity: detailsActionBusy ? 0.55 : 1,
-                                                    }}
-                                                  >
-                                                    {label}
-                                                  </button>
-                                                ))}
-                                              </div>
-                                            ) : null}
+                                            <RichTextToolbar
+                                              onFormat={applyPublicationSiteContentFormat}
+                                              formatDisabled={detailsActionBusy || !isSitePublication}
+                                              formatHint={!isSitePublication ? boosterT("editor_native_format_hint") : undefined}
+                                              onRememberSelection={rememberPublicationContentSelection}
+                                              fonts={isSitePublication ? { editorRef: publicationSiteContentEditorRef, onChange: syncPublicationSiteContent } : undefined}
+                                              link={<VisiblePublicationLinkButton key={`history-link:${activePublicationEntry.key}`} value={publicationEditForm.content}
+                                                editorRef={isSitePublication ? publicationSiteContentEditorRef : undefined}
+                                                inputRef={!isSitePublication ? publicationContentInputRef : undefined}
+                                                style={toolbarButtonStyle}
+                                                disabled={detailsActionBusy} onChange={content => updatePublicationEdit({ content })} />}
+                                              emoji={<EmojiPickerButton onBeforeOpen={rememberPublicationContentSelection}
+                                                onSelect={insertPublicationContentEmoji} disabled={detailsActionBusy} buttonStyle={toolbarButtonStyle} />}
+                                            />
                                           </div>
                                           {isSitePublication ? (
                                             <RichSiteContentEditor
@@ -2688,10 +2722,15 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                               onChange={(content) => updatePublicationEdit({ content })}
                                               minHeight={180}
                                               editorRef={publicationSiteContentEditorRef}
+                                              ariaLabel={i18nT("contenu_f3cb82af")}
+                                              allowTypography={isSitePublication}
+                                              readOnly={detailsActionBusy}
                                               style={{ ...textAreaStyle, minHeight: 180 }}
                                             />
                                           ) : (
                                             <textarea
+                                              ref={publicationContentInputRef}
+                                              aria-label={i18nT("contenu_f3cb82af")}
                                               value={publicationEditForm.content}
                                               onChange={(e) => updatePublicationEdit({ content: e.target.value })}
                                               className={styles.publicationFieldTextarea}
@@ -2702,6 +2741,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                               aria-invalid={Boolean(pinterestDescriptionIssue || instagramPublicationText?.issue) || undefined}
                                             />
                                           )}
+                                          {!isSitePublication && <small role="note" style={{ color: "#b9c9df", fontSize: 12, lineHeight: 1.45 }}>{boosterT("editor_native_format_hint")}</small>}
                                           {pinterestPublicationText ? (
                                             <div id={pinterestDescriptionCounterId} aria-live="polite" style={{ marginTop: 6, fontSize: 12, color: pinterestDescriptionIssue ? "#ff8f8f" : "rgba(255,255,255,0.68)" }}>
                                               {publicationCtaDefaultsReady

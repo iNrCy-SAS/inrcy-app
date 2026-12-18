@@ -399,6 +399,54 @@ for (const engine of [chromium, webkit]) {
       assert.deepEqual({ errors, network }, { errors: [], network: [] });
     } finally { await browser.close(); }
   });
+  test(`${engine.name()} preserves keyboard navigation performed before the opening toggle applies its initial focus`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 760 } });
+      const { errors, network } = await mount(page, { admin: false, edition: "standard", complete: true });
+      const trigger = page.getByRole("button", { name: /^Publications par jour/ });
+      const firstOption = page.getByRole("option", { name: "1 fois", exact: true });
+      const action = page.getByRole("button", { name: t("fr-FR", "daily_option_manage_existing"), exact: true });
+
+      await trigger.click();
+      await expect(firstOption).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+
+      const navigatedBeforeToggle = await trigger.evaluate(async element => {
+        const panel = document.getElementById(element.getAttribute("aria-controls") || "");
+        if (!(element instanceof HTMLButtonElement) || !(panel instanceof HTMLDialogElement)) throw new Error("Actual frequency popover is required");
+        const initial = panel.querySelector<HTMLElement>("[data-popover-initial-focus]");
+        const action = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")).at(-1);
+        if (!initial || !action) throw new Error("Frequency options are required");
+        const toggled = new Promise<void>(resolve => panel.addEventListener("toggle", () => resolve(), { once: true }));
+        element.click();
+        initial.focus();
+        initial.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+        const selected = document.activeElement === action;
+        await toggled;
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        return selected;
+      });
+      assert.equal(navigatedBeforeToggle, true, "End chooses the last enabled action before the queued toggle is delivered");
+      await expect(action).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(firstOption).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(action).toBeFocused();
+      await page.keyboard.press("Home");
+      await expect(firstOption).toBeFocused();
+      await page.keyboard.press("End");
+      await expect(action).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await firstOption.click();
+      await expect(trigger).toBeFocused();
+      assert.deepEqual((await snapshot(page)).writes, []);
+      assert.deepEqual({ errors, network }, { errors: [], network: [] });
+    } finally { await browser.close(); }
+  });
   test(`${engine.name()} displays and saves three independent times on each of seven daily publishing days`, async () => {
     const browser = await engine.launch();
     try {

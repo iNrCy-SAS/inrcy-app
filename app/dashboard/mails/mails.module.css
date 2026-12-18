@@ -3137,6 +3137,17 @@
   line-height: 1.35;
 }
 
+.composeSelect,
+.composeWritingTypeSelect {
+  color-scheme: dark;
+}
+
+@container (max-width: 380px) {
+  .composeMessageHeading .composeSectionIcon {
+    display: none;
+  }
+}
+
 .composeSelect {
   min-width: 0;
   padding-right: 38px !important;
