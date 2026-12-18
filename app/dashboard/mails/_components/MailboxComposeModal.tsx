@@ -1203,7 +1203,7 @@ export default function MailboxComposeModal(props: MailboxComposeModalProps) {
                 }}
                 placeholder={i18nT("votre_message_ffe7b099")}
                 toolbarTitle={
-                  <div>
+                  <div className={styles.composeMessageHeading}>
                     <div className={styles.composeSectionTitle}>
                       <span className={styles.composeSectionIcon}>✍️</span>
                       {i18nT("message_68f4145f")}{" "}</div>
@@ -1215,6 +1215,7 @@ export default function MailboxComposeModal(props: MailboxComposeModalProps) {
                   </div>
                 }
                 compactToolbar
+                allowFullscreen
                 minHeight={"clamp(260px, 38vh, 430px)"}
                 editorStyle={composeEditorStyle}
               />

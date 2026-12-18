@@ -1222,7 +1222,7 @@
   },
   "app/dashboard/mails/_components/MailboxDetailsModal.tsx": {
     "disposition": "basic",
-    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. L’accès à une publication Bluesky confirmée passe par son lien natif dans le détail de l’historique.",
+    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. L’accès à une publication Bluesky confirmée passe par son lien natif dans le détail de l’historique. La barre de contenu de publication utilise RichTextToolbar commun : polices réservées au Site, URL visibles sur réseaux et emoji insérés localement ; les champs titres, compteurs, confirmation et CAS restent inchangés. Les corps de mails continuent d’utiliser le composeur mail distinct soumis aux gates existantes.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

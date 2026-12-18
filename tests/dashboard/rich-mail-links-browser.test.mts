@@ -16,7 +16,7 @@ for (const [name, file] of Object.entries({
   react: "react.production.js", "react/jsx-runtime": "react-jsx-runtime.production.js",
   "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js",
 })) sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
-for (const name of ["RichMailEditor", "EditorLinkDialog", "EditorFontControls", "EmojiPickerButton"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
+for (const name of ["RichMailEditor", "RichTextToolbar", "EditorLinkDialog", "EditorFontControls", "EmojiPickerButton"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
 for (const name of ["mailRichText", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
 sources.workflowCampaignState = compile("app/dashboard/_lib/workflowCampaignState.ts");
 const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
@@ -134,6 +134,17 @@ for (const [contextName, engine, context] of [
     const editor = () => page.locator('[contenteditable="true"][aria-multiline="true"]');
     await editor().filter({ hasText: initialText }).waitFor();
     const touch = contextName.includes("iPad");
+    const toolbar = page.getByRole("toolbar");
+    const buttons = toolbar.getByRole("button");
+    assert.deepEqual((await buttons.allTextContents()).slice(0, 4), ["B", "I", "U", "Aa"]);
+    assert.equal(await buttons.nth(4).getAttribute("aria-label"), messages.editor_link_button);
+    const centered = await buttons.nth(4).evaluate(button => {
+      const icon = button.querySelector("svg")!.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2) < 1;
+    });
+    assert.ok(centered);
+    assert.equal(await buttons.count(), 6);
     const label = "accédez à mon espace iNrCy";
     await selectText(editor(), label);
     let dialog = await openLink(page, touch);
@@ -309,5 +320,105 @@ for (const [contextName, engine, context] of [
     }
     assert.deepEqual(errors, []);
     t.diagnostic("Real rich editor, real link dialog, sanitizer, session-storage draft and send normalization were exercised.");
+  } finally { await browser.close(); }
+});
+
+const composeSources = {
+  MailboxComposeModal: compile("app/dashboard/mails/_components/MailboxComposeModal.tsx"),
+  mailboxInlineStyles: compile("app/dashboard/mails/_components/mailboxInlineStyles.ts"),
+  mailEncoding: compile("lib/mailEncoding.ts"),
+  TemplateSubjectInlineEditor: compile("app/dashboard/_components/TemplateSubjectInlineEditor.tsx"),
+  BusinessDnaIcon: compile("app/dashboard/_components/BusinessDnaIcon.tsx"),
+};
+const composeFixture = `
+Object.assign(sources,${JSON.stringify(composeSources)});
+for (const name of ["MediaLibraryPickerModal","MediaOptimizerModal","AiContentReportButton","CampaignScheduleModal"]) {
+  sources[name] = "module.exports=()=>null";
+}
+for (const name of ["userFacingErrors","mediaLibraryOptimizationPolicy","mediaUploadPolicy","inrcyDialog"]) {
+  sources[name] = "module.exports={}";
+}
+sources.useUnsavedExitGuard="exports.useUnsavedExitGuard=()=>{}";
+sources.mailboxPhase1="exports.pill=()=>({cls:'',label:'IMAP'})";
+sources.mailboxPhase25="exports.normalizeEmails=value=>value.split(',').filter(Boolean)";
+catalogs['fr-FR']['dashboard.personalization']=${JSON.stringify(JSON.parse(read("messages/fr-FR/dashboard.json")).personalization)};
+window.sent=0;
+function Compose({prefix}) {
+  const account={id:'1',provider:'IMAP',email_address:'contact@example.test'};
+  const [subject,setSubject]=React.useState(prefix+'Bluesky dans iNrCy');
+  const [to,setTo]=React.useState('client@example.test');
+  const [html,setHtml]=React.useState('Bonjour,<br><br><a href="https://app.inrcy.com/dashboard">Accéder à mon espace iNrCy</a>');
+  const [text,setText]=React.useState(rich.richMailHtmlToText(html));
+  window.readCompose=()=>({subject,to,text,html,sent:window.sent});
+  return h(load('MailboxComposeModal').default,{
+    open:true,mailAccounts:[account],selectedAccount:account,selectedAccountId:account.id,
+    subject,setSubject,to,setTo,html,setHtml,text,setText,composeRecipientList:[to],composeAttachments:[],
+    crmFilter:'',crmDepartment:'',selectedCrmCount:0,filteredContacts:[],selectedToSet:new Set([to]),
+    signatureEnabled:false,signaturePreview:'',signatureImageUrl:'',fileInputId:'test-files',
+    doSend:()=>{window.sent++},onClose:()=>{throw Error('Compose dialog closed unexpectedly')},
+  });
+}
+window.openCompose=prefix=>load('react-dom').flushSync(()=>root.render(h(Compose,{key:prefix,prefix})));
+`;
+type ComposePage = Window & {
+  openCompose: (prefix: string) => void;
+  readCompose: () => { to: string; subject: string; text: string; html: string; sent: number };
+};
+
+for (const [device, engine, viewport] of [
+  ["desktop", chromium, { width: 1440, height: 900 }],
+  ["ipad", webkit, { width: 1024, height: 768 }],
+  ["mobile", webkit, { width: 390, height: 844 }],
+] as const) test(`iNrSend compose toolbar preserves the selected link, recipients and subject across fullscreen (${device})`, async () => {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({ viewport, hasTouch: device !== "desktop" });
+    page.setDefaultTimeout(5000);
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const css = read("app/globals.css").replace('@import "tailwindcss";', read("node_modules/tailwindcss/preflight.css")) +
+      read("app/dashboard/mails/mails.module.css").replace(/:global\(([^)]+)\)/g, "$1") + read("app/dashboard/_components/EditorLinkDialog.module.css");
+    await page.route("**/*", route => route.request().resourceType() === "image"
+      ? route.fulfill({ contentType: "image/svg+xml", body: read("public/icons/business-dna.svg") })
+      : route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#10182b;color:white;font:16px Arial}*{box-sizing:border-box}${css}</style><main></main></html>` }));
+    await page.goto("https://editor.fixture.invalid/");
+    await page.addScriptTag({ content: fixture + composeFixture });
+    const readState = () => page.evaluate(() => (window as unknown as ComposePage).readCompose());
+    for (const prefix of ["", "Re: ", "Tr: "]) {
+      await page.evaluate(prefix => (window as unknown as ComposePage).openCompose(prefix), prefix);
+      assert.deepEqual(errors, []);
+      const toolbar = page.getByRole("toolbar");
+      const editor = page.locator('[contenteditable="true"][aria-multiline="true"]');
+      await toolbar.evaluate(node => {
+        const body = node.closest(".composeModalBody")!;
+        body.scrollTop += node.getBoundingClientRect().top - body.getBoundingClientRect().top - 100;
+      });
+      const bounds = await toolbar.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);
+      assert.equal(await toolbar.getByRole("button").count(), 6);
+      if (!prefix && process.env.EDITOR_LINK_SCREENSHOTS) await page.screenshot({path: join(process.env.EDITOR_LINK_SCREENSHOTS, "compose-" + device + ".png")});
+      const before = await readState();
+      const label = "Accéder à mon espace iNrCy";
+      await selectText(editor, label);
+      const expand = page.getByRole("button", { name: messages.editor_expand_label });
+      if (device === "desktop") await expand.click(); else await expand.tap();
+      await page.getByRole("dialog", { name: messages.editor_fullscreen_label }).waitFor();
+      assert.equal(await page.evaluate(() => window.getSelection()?.toString()), label);
+      await toolbar.getByRole("button", { name: messages.editor_font_button }).click();
+      await page.getByRole("combobox", { name: messages.editor_font_family }).selectOption("Georgia");
+      await page.getByRole("combobox", { name: messages.editor_font_size }).selectOption("22px");
+      if (!prefix && process.env.EDITOR_LINK_SCREENSHOTS) await page.screenshot({path: join(process.env.EDITOR_LINK_SCREENSHOTS, "compose-expanded-" + device + ".png")});
+      if (prefix === "Re: ") await page.keyboard.press("Escape");
+      else await page.getByRole("button", { name: messages.editor_shrink_label }).click();
+      await expand.waitFor();
+      assert.equal(await editor.locator("a").getAttribute("href"), "https://app.inrcy.com/dashboard");
+      assert.equal(await page.evaluate(() => window.getSelection()?.toString()), label);
+      const after = await readState();
+      assert.deepEqual({ ...after, html: before.html }, before);
+      assert.match(after.html, /font-family:Georgia/);
+      assert.match(after.html, /font-size:22px/);
+      assert.equal(after.sent, 0);
+      assert.deepEqual(errors, []);
+    }
   } finally { await browser.close(); }
 });

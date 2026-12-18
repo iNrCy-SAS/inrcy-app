@@ -487,7 +487,7 @@
   },
   "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": {
     "disposition": "basic",
-    "reason": "Éditeur manuel partagé du texte et du contenu site web dans Booster et les programmations manuelles Basique. La typographie n’est exposée que pour site_web avec allowTypography, les réseaux gardent leur police native. Les convertisseurs et validations natives conservent le contenu et les URL.",
+    "reason": "Éditeur manuel partagé du contenu Site dans Booster, sa programmation et la modification des publications existantes Basic. Les commandes de police sont désormais dans RichTextToolbar ; allowTypography ne conserve que les styles autorisés sur Site Web. Les réseaux conservent leurs polices natives. Convertisseurs, validation de canal, URL visibles et verrous de lecture seule restent natifs.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -728,6 +728,17 @@
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "app/dashboard/_components/VisiblePublicationLinkButton.tsx"
+    ],
+    "gateAnchor": "export function isDashboardRouteAllowedForEdition("
+  },
+  "app/dashboard/_components/RichTextToolbar.tsx": {
+    "disposition": "basic",
+    "reason": "Barre de commandes réellement partagée par les composeurs accessibles au Basic : Booster manuel, programmation manuelle et contenu des publications existantes. B/I/U et Aa sont montés selon les capacités de l’appelant ; les réseaux conservent leurs polices natives. Les glyphes lien délèguent aux dialogues et callbacks natifs déjà soumis à leurs gates. Aucun accès mail, automatisation ou fournisseur supplémentaire.",
+    "gateFiles": [
+      "lib/dashboardEdition.ts",
+      "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx",
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
     "gateAnchor": "export function isDashboardRouteAllowedForEdition("
   }

@@ -6950,7 +6950,7 @@ button.campaignInfoCard:hover {
   margin-top: 16px;
 }
 
-.mailTextField span {
+.mailTextField > span {
   color: rgba(226, 242, 255, 0.8);
   font-size: 13px;
   font-weight: 850;

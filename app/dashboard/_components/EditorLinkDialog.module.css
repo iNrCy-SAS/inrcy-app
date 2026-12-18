@@ -1,17 +1,6 @@
 .linkEditorShell { container-type: inline-size; min-width: 0; }
-.linkEditorSiteTools { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.linkEditorSiteTools > button {
-  min-width: 38px;
-  min-height: 34px;
-  border-radius: 10px;
-  border: 1px solid rgba(125, 211, 252, .4);
-  color: #eef5ff;
-  background: #193958;
-  cursor: pointer;
-  font-weight: 700;
-}
-.linkEditorSiteTools > button[aria-expanded="true"] { border-color: #7dd3fc; background: #24567e; }
-.linkEditorSiteTools .linkEditorFonts { flex: 1 1 225px; }
+.linkEditorFontPanel { grid-column: 1 / -1; min-width: 0; }
+.linkEditorToolbar > .linkEditorFontPanel { flex: 0 0 100%; }
 .linkEditorFonts {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -20,21 +9,38 @@
   flex: none;
   max-width: 460px;
 }
-.linkEditorFonts label { display: grid; min-width: 0; gap: 4px; font-size: 13px; font-weight: 600; color: #d7edff; }
+.linkEditorFonts label { position: relative; display: grid; min-width: 0; gap: 4px; font-size: 13px; font-weight: 600; color: #d7edff; }
+.linkEditorFonts label::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  right: 12px;
+  bottom: 15px;
+  width: 6px;
+  height: 6px;
+  border: solid #d7edff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
 .linkEditorFonts select {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  color-scheme: dark;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px 30px 6px 8px;
   border-radius: 9px;
   border: 1px solid rgba(125, 211, 252, .4);
   background: #10233d;
   color: #fff;
+  -webkit-text-fill-color: #fff;
   font-size: 16px;
 }
 @container (max-width: 303px) {
   .linkEditorToolbar { flex-wrap: wrap !important; grid-template-columns: 1fr auto !important; }
   .linkEditorToolbar > :first-child { grid-column: 1 / -1; }
-  .linkEditorToolbar > :last-child { margin-left: auto; }
+  .linkEditorToolbar > [role="toolbar"] { margin-left: auto; }
 }
 .linkEditor font[size="2"] { font-size: 14px; }
 .linkEditor font[size="3"] { font-size: 16px; }

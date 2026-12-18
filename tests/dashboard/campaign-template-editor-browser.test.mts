@@ -17,7 +17,7 @@ for (const [name, file] of Object.entries({
   react: "react.production.js", "react/jsx-runtime": "react-jsx-runtime.production.js",
   "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js",
 })) sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
-for (const name of ["WorkflowBaseModal", "RichMailEditor", "EditorLinkDialog", "EditorFontControls", "TemplateSubjectInlineEditor", "TemplateAiEngineSelector",
+for (const name of ["WorkflowBaseModal", "RichMailEditor", "RichTextToolbar", "EditorLinkDialog", "EditorFontControls", "TemplateSubjectInlineEditor", "TemplateAiEngineSelector",
   "TemplateAttachmentPicker", "AiContentReportButton", "EmojiPickerButton", "CampaignInstruction", "CampaignFullscreenComposerHeader"]) {
   sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
 }

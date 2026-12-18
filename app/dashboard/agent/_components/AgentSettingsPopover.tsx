@@ -50,6 +50,7 @@ export default function AgentSettingsPopover(props: Props) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const interactedSinceOpen = useRef(false);
 
   useLayoutEffect(() => {
     const menu = panel.current;
@@ -58,7 +59,12 @@ export default function AgentSettingsPopover(props: Props) {
     update();
     const firstControl = menu.querySelector<HTMLElement>("[data-popover-initial-focus]")
       ?? menu.querySelector<HTMLElement>("select:not(:disabled), input:not(:disabled), button:not(:disabled)");
-    (firstControl || menu).focus({ preventScroll: true });
+    const active = menu.ownerDocument.activeElement;
+    // Native toggle delivery can follow a user's first navigation inside the menu.
+    // Keep that choice instead of moving focus back to the initial control.
+    if (!interactedSinceOpen.current || active === menu || !menu.contains(active)) {
+      (firstControl || menu).focus({ preventScroll: true });
+    }
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && menu.contains(event.target)) return;
       const rect = trigger.getBoundingClientRect();
@@ -100,9 +106,14 @@ export default function AgentSettingsPopover(props: Props) {
       <CompatiblePopover id={id} ref={panel} role="dialog" aria-label={props.label} tabIndex={-1}
         className={`${styles.panel} ${props.panelClassName}`}
         onBeforeToggle={event => {
-          if (event.newState === "open" && panel.current) place(trigger, panel.current, props.preferredWidth);
+          if (event.newState === "open") {
+            interactedSinceOpen.current = false;
+            if (panel.current) place(trigger, panel.current, props.preferredWidth);
+          }
         }}
         onToggle={event => setOpen(event.newState === "open")}
+        onKeyDownCapture={() => { interactedSinceOpen.current = true; }}
+        onPointerDownCapture={() => { interactedSinceOpen.current = true; }}
         onKeyDown={event => {
           if (event.key === "Escape") {
             event.preventDefault();

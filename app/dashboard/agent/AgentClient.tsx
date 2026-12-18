@@ -83,7 +83,8 @@ import TiktokPublicationSettingsModal, {
   type TiktokPublicationValidationMeta,
 } from "../booster/publier/components/TiktokPublicationSettingsModal";
 import TiktokReviewCheckbox from "../booster/publier/components/TiktokReviewCheckbox";
-import RichSiteContentEditor from "../booster/publier/components/RichSiteContentEditor";
+import RichSiteContentEditor, { syncSiteText } from "../booster/publier/components/RichSiteContentEditor";
+import RichTextToolbar from "../_components/RichTextToolbar";
 import VisiblePublicationLinkButton from "../_components/VisiblePublicationLinkButton";
 import MediaLibraryPickerModal, {
   type MediaLibraryPickerItem,
@@ -7424,53 +7425,29 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 placeholder={i18nT("titre_de_la_publication_ee8fb585")}
               />
             </label>}
-            <label className={styles.mailTextField}>
+            <div className={styles.mailTextField}>
               <span>{i18nT("contenu_f3cb82af")}</span>
-              <div
+              <RichTextToolbar
+                key={publishTextDraft.channel}
                 className={styles.richTextToolbar}
-                aria-label={i18nT("mise_en_forme_du_contenu_78829a8e")}
-              >
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyPublishTextFormat("bold")}
-                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
-                  title={i18nT("gras_bd63d1e9")}
-                >
-                  <strong>B</strong>
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyPublishTextFormat("italic")}
-                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
-                  title={i18nT("italique_023eb97e")}
-                >
-                  <em>I</em>
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyPublishTextFormat("underline")}
-                  disabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
-                  title={i18nT("souligne_591b8563")}
-                >
-                  <span className={styles.underlineToolbarLabel}>U</span>
-                </button>
-                <VisiblePublicationLinkButton key={`link:${publishTextDraft.channel}`} value={publishTextDraft.body}
+                label={i18nT("mise_en_forme_du_contenu_78829a8e")}
+                formatDisabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
+                onFormat={applyPublishTextFormat}
+                onRememberSelection={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}
+                fonts={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === "site_web" ? {
+                  editorRef: publishBodyEditorRef,
+                  onChange: () => syncSiteText(publishBodyEditorRef.current, body => setPublishTextDraft(current => ({ ...current, body: body.slice(0, 6000) }))),
+                } : undefined}
+                link={<VisiblePublicationLinkButton value={publishTextDraft.body}
                   editorRef={publishBodyEditorRef} disabled={publishSaveState === "saving" || publishMediaOnly || publishTextDraft.channel === "snapchat" && activeSnapchatMode === "story"}
-                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />
-                {(publishTextDraft.channel !== "snapchat" || activeSnapchatMode !== "story") && <EmojiPickerButton
-                  onBeforeOpen={() =>
-                    saveRichEditorSelection(
-                      publishBodyEditorRef.current,
-                      publishEmojiSelectionRef
-                    )
-                  }
+                  onChange={body => setPublishTextDraft(current => ({ ...current, body }))} />}
+                emoji={(publishTextDraft.channel !== "snapchat" || activeSnapchatMode !== "story") && <EmojiPickerButton
+                  onBeforeOpen={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}
                   onSelect={insertPublishEmoji}
                 />}
-              </div>
+              />
               <RichSiteContentEditor
+                ariaLabel={i18nT("contenu_f3cb82af")}
                 value={publishTextDraft.body}
                 allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === "site_web"}
                 onChange={(value) =>
@@ -7485,7 +7462,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 style={AGENT_RICH_TEXT_EDITOR_STYLE}
               />
               {boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web" && <small role="note" style={{ color: "#b9c9df", fontSize: 12, lineHeight: 1.45 }}>{boosterT("editor_native_format_hint")}</small>}
-            </label>
+            </div>
             <div
               className={`${styles.mailTextField} ${styles.publishCtaEditor}`}
             >

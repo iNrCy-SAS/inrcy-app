@@ -54,7 +54,8 @@ import {
   pillBtn,
   textAreaStyle,
 } from "../publishModal.styles";
-import RichSiteContentEditor from "./RichSiteContentEditor";
+import RichSiteContentEditor, { syncSiteText } from "./RichSiteContentEditor";
+import RichTextToolbar, { EditorLinkButton } from "@/app/dashboard/_components/RichTextToolbar";
 import ChannelNavigationRail from "./ChannelNavigationRail";
 import PublishStepTitle from "./PublishStepTitle";
 import css from "./PublishContentEditorPanel.module.css";
@@ -337,36 +338,30 @@ export default function PublishContentEditorPanel({
   };
 
   const renderFormattingTools = (field: "title" | "content") => (
-    <div className={css.formatTools} role="toolbar" aria-label={i18nT(field === "title" ? "titre_eb97899a" : "contenu_f3cb82af")}>
-      {([
-        ["bold", "B", i18nT("format_bold")],
-        ["italic", "I", i18nT("format_italic")],
-        ["underline", "U", i18nT("format_underline")],
-      ] as const).map(([kind, label, title]) => (
-        <button key={kind} type="button"
-          title={isSiteDisplayKey(activeCard) ? title : i18nT("format_site_only")}
-          aria-label={title}
-          disabled={!isSiteDisplayKey(activeCard) || voiceBusy || activeStoryOnly}
-          onPointerDown={() => rememberTextSelection(field)}
-          onMouseDown={(event) => { if (event.cancelable) event.preventDefault(); }}
-          onClick={() => applyActiveTextFormat(kind)}
-          style={{ fontWeight: 900, fontStyle: kind === "italic" ? "italic" : "normal", textDecoration: kind === "underline" ? "underline" : "none" }}>
-          {label}
-        </button>
-      ))}
-      {field === "content" ? <button type="button"
+    <RichTextToolbar
+      key={activeCard + ":" + field}
+      className={css.formatTools}
+      label={i18nT(field === "title" ? "titre_eb97899a" : "contenu_f3cb82af")}
+      formatDisabled={!isSiteDisplayKey(activeCard) || voiceBusy || activeStoryOnly}
+      formatHint={isSiteDisplayKey(activeCard) ? undefined : i18nT("format_site_only")}
+      onRememberSelection={() => rememberTextSelection(field)}
+      onFormat={applyActiveTextFormat}
+      fonts={field === "content" && activeCard === "site_web" ? {
+        editorRef: siteContentEditorRef,
+        onChange: () => syncSiteText(siteContentEditorRef.current, content => updatePost(activeCard, { content })),
+      } : undefined}
+      link={field === "content" && <EditorLinkButton
         title={i18nT("editor_link_insert")}
         aria-label={i18nT("editor_link_insert")}
+        aria-expanded={!!linkEditor}
         disabled={voiceBusy || activeStoryOnly}
         onPointerDown={saveEmojiSelection}
-        onMouseDown={(event) => { if (event.cancelable) event.preventDefault(); }}
-        onClick={openContentLinkEditor}>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m10 13 4-4M8 16l-1 1a3.54 3.54 0 0 1-5-5l4-4a3.54 3.54 0 0 1 5 0M16 8l1-1a3.54 3.54 0 0 1 5 5l-4 4a3.54 3.54 0 0 1-5 0" transform="translate(0 1)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </button> : null}
-      <EmojiPickerButton onBeforeOpen={field === "title" ? saveTitleEmojiSelection : saveEmojiSelection}
+        onMouseDown={event => event.preventDefault()}
+        onClick={openContentLinkEditor} />}
+      emoji={<EmojiPickerButton onBeforeOpen={field === "title" ? saveTitleEmojiSelection : saveEmojiSelection}
         onSelect={field === "title" ? insertTitleEmoji : insertEmoji} disabled={voiceBusy || activeStoryOnly}
-        buttonStyle={{ minWidth: 32, height: 30, borderRadius: 9, border: "1px solid rgba(76,195,255,0.35)", background: "rgba(76,195,255,0.12)", color: "#eaf7ff", fontSize: 16, cursor: voiceBusy ? "not-allowed" : "pointer" }} />
-    </div>
+        buttonStyle={{ minWidth: 32, height: 30, borderRadius: 9, border: "1px solid rgba(76,195,255,0.35)", background: "rgba(76,195,255,0.12)", color: "#eaf7ff", fontSize: 16, cursor: voiceBusy ? "not-allowed" : "pointer" }} />}
+    />
   );
 
   const activePost = getDisplayPost(activeCard);
@@ -806,6 +801,7 @@ export default function PublishContentEditorPanel({
                   <RichSiteContentEditor
                     value={activePost.content}
                     allowTypography={activeCard === "site_web"}
+                    readOnly={voiceBusy}
                     ariaLabel={i18nT("contenu_f3cb82af")}
                     onChange={(content) => updatePost(activeCard, { content })}
                     minHeight={280}

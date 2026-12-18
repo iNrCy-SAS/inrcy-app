@@ -60,6 +60,9 @@ test("final call-to-action links survive cleanup with or without a following sig
     "Prendre rendez-vous", "Contactez-nous", "Connectez-vous à iNrCy", "Inscrivez-vous",
     "24 h pour réserver", "📍 Retrouvez-nous au salon", "📞 Appelez-nous pour réserver", "✉️ Écrivez-nous",
     "Découvrez nos offres sur {{site_url}}", "Réservez votre créneau, {{prenom}}", "📞 Réserver : {{telephone}}",
+    "Site : découvrez notre nouvelle offre", "Email : demandez votre devis",
+    "Adresse : découvrez le plan", "Tél : appelez-nous pour réserver",
+    "L’équipe vous répond sous 24 h", "L’équipe vous attend en boutique",
   ]) {
     const body = "Nos actualités\n" + label;
     const markup = '<div>Nos actualités</div><div><a href="' + url + '">' + label + "</a></div>";
@@ -72,10 +75,69 @@ test("final call-to-action links survive cleanup with or without a following sig
   }
 });
 
+test("a dash in a closing sentence or title never proves it is a signature", () => {
+  const url = "https://app.inrcy.com/avis?client=1&nouveau=oui";
+  for (const label of [
+    "Prendre rendez-vous – découvrez nos créneaux", "Notre offre - valable toute la semaine",
+    "Découvrez nos offres — contactez-nous", "Offre Exclusive — Réservez Maintenant", "Notre Offre - Un Cadeau",
+    "L’équipe revient au salon - venez nous voir",
+    "Contactez-nous - 06 01 02 03 04", "Réserver — +33 (0)6 01 02 03 04",
+  ]) {
+    const body = "Bonjour,\n\n" + label;
+    const markup = '<p>Bonjour,</p><br><span style="font-family:Georgia;font-size:22px"><a href="' +
+      url.replace("&", "&amp;") + '"><strong>' + label + "</strong></a></span>";
+    for (const suffix of ["", "\nCordialement,", "\nCordialement,\nCamille Dupont — Maison Lumière", "\n\nTél : 06 01 02 03 04"]) {
+      const result = prepareRichMailBody(body + suffix, markup + suffix.replaceAll("\n", "<br>"));
+      assert.equal(result.text, body);
+      assert.equal(richMailHtmlToText(result.html), body);
+      assert.deepEqual(hrefs(result.html), [url]);
+      assert.ok(result.html.includes("<strong>" + label + "</strong>"));
+      assert.match(result.html, /font-family:Georgia;font-size:22px/);
+    }
+  }
+});
+
+test("a call to action after a sign-off still keeps its text, link and formatting", () => {
+  for (const [signoff, label] of [
+    ["Cordialement,", "Réservez — nos dernières places"],
+    ["À bientôt,", "Contactez-nous - 06 01 02 03 04"],
+    ["Merci,", "Réservez — Nos Dernières Places"],
+    ["Cordialement,", "Dernières Places — découvrez notre offre"],
+    ["À bientôt,", "L’équipe vous répond sous 24 h"],
+    ["Cordialement,", "Maison - +33 (0)6 01 02 03 04"],
+  ]) {
+    const body = "Bonjour,\n\n" + signoff + "\n" + label;
+    const html = "<p>Bonjour,</p><br>" + signoff + '<br><a href="https://app.inrcy.com/avis">' +
+      '<span style="font-family:Georgia;font-size:22px"><strong>' + label + "</strong></span></a>";
+    const result = prepareRichMailBody(body, html);
+    assert.equal(result.text, body);
+    assert.equal(richMailHtmlToText(result.html), body);
+    assert.deepEqual(hrefs(result.html), ["https://app.inrcy.com/avis"]);
+    assert.ok(result.html.includes("<strong>" + label + "</strong>"));
+    assert.match(result.html, /font-family:Georgia;font-size:22px/);
+  }
+});
+
+test("a structured name with a company or telephone still needs a preceding sign-off", () => {
+  for (const name of [
+    "Jean-Luc Martin - Maison Lumière", "Camille Dupont — Maison Lumière", "L’équipe Maison Lumière",
+    "Camille Dupont — 06 01 02 03 04", "Jean-Luc Martin - +33 (0)6 01 02 03 04",
+    "Maison Lumière — 06 01 02 03 04", "Maison Lumière - +33 (0)6 01 02 03 04",
+  ]) {
+    const standalone = prepareRichMailBody("Bonjour\n" + name, "<div>Bonjour</div><div>" + name + "</div>");
+    assert.equal(standalone.text, "Bonjour\n" + name);
+    assert.equal(richMailHtmlToText(standalone.html), standalone.text);
+    const signed = prepareRichMailBody("Bonjour\nCordialement,\n" + name, "<div>Bonjour</div><div>Cordialement,<br>" + name + "</div>");
+    assert.equal(signed.text, "Bonjour");
+    assert.equal(richMailHtmlToText(signed.html), "Bonjour");
+  }
+});
+
 test("actual contact details and template identities are still removed in both formats", () => {
   for (const signature of [
-    "Jean-Luc Martin - Maison Lumière", "Camille Dupont — Maison Lumière", "{{nom_entreprise}} — {{telephone}}",
+    "{{nom_entreprise}} — {{telephone}}",
     "Tél : 06 01 02 03 04", "Email : contact@example.test", "06.01.02.03.04", "📞 +33 (0)6 01 02 03 04",
+    "Site : https://app.inrcy.com/dashboard", "Site : www.example.test", "Adresse : 12 rue des Lilas, 75000 Paris",
     "✉️ contact@example.test", "📍 12 rue des Lilas, 75000 Paris",
     "{{ prenom }} {{nom}} — {{nom_entreprise}}", "{{adresse}}, {{code_postal}} {{ville}}",
     "📞 {{telephone}}", "Tél : {{telephone}}", "Site : {{site_url}}", "L’équipe {{nom_entreprise}}",
