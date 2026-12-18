@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,7 +77,6 @@ sources["mailRichText.ts"] = sources.mailRichText;
 sources["publishModal.styles"] = compile("app/dashboard/booster/publier/publishModal.styles.ts");
 const messages = Object.fromEntries(["booster", "mails", "agent", "media", "shell"].map(name => [name, JSON.parse(read(`messages/fr-FR/${name}.json`))]));
 const css = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace(/^@import[^;]*;/gm, "") + moduleCss.join("\n");
-const initialFixtureMount = "window.mount('bluesky','Voir nos réalisations. Merci.');";
 const fixture = `
 const sources=${JSON.stringify(sources)},messages=${JSON.stringify(messages)},cssMappings=${JSON.stringify(cssMappings)},dashboardStyles=${JSON.stringify(dashboardStyles)},cache={};
 function load(id){
@@ -118,21 +117,21 @@ function PublicationTools({mode,initial}){
  return React.createElement(load('AgentPublicationEditor').default,{initial,channel:mode==='publication-social'?'bluesky':'siteWeb'});
 }
 window.mountTools=(mode,initial)=>load('react-dom').flushSync(()=>root.render(React.createElement(PublicationTools,{key:++mounted,mode,initial})));
-${initialFixtureMount}
+window.mount('bluesky','Voir nos réalisations. Merci.');
 `;
 type FixtureWindow = Window & { mount: (channel: string, body: string, story?: boolean) => void; mountTools: (mode: string, initial: string) => void; toolValue: string; posts: Record<string, { content: string }> };
 const destination = "https://app.inrcy.com/dashboard?action=channels";
 const body = "Voir nos réalisations. Merci.";
 
-async function open(page: Page, { initialMount = true }: { initialMount?: boolean } = {}) {
+async function open(page: Page) {
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin === "https://publication-editor.test" && /^\/icons\/[\w.-]+\.(?:png|svg|jpg|webp)$/.test(url.pathname)) return route.fulfill({ path: fileURLToPath(new URL(`../../public${url.pathname}`, import.meta.url)) });
     return route.abort();
   });
   await page.setContent(`<!doctype html><html lang="fr"><head><base href="https://publication-editor.test/"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="antialiased"><div class="inrcy-dashboard-shell ${dashboardStyles.shell}"><main class="${dashboardStyles.page}"></main></div></body></html>`);
-  await page.addScriptTag({ content: initialMount ? fixture : fixture.replace(initialFixtureMount, "") });
-  if (initialMount) await page.getByRole("textbox", { name: "Contenu", exact: true }).waitFor();
+  await page.addScriptTag({ content: fixture });
+  await page.getByRole("textbox", { name: "Contenu", exact: true }).waitFor();
 }
 
 async function selectText(editor: Locator, text: string) {
@@ -196,142 +195,13 @@ const toolbarProjects = [
   { name: "ipad", engine: webkit, context: { ...devices["iPad (gen 7) landscape"] } },
   { name: "mobile", engine: webkit, context: { viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true } },
 ];
-
-type ToolbarFrameProbe = {
-  startedAt: number;
-  lastRafAt: number;
-  lastTimerAt: number;
-  rafCount: number;
-  timerCount: number;
-  stopped: boolean;
-  frames: Array<{ at: number; gap: number }>;
-  timers: Array<{ at: number; gap: number }>;
-};
-type ToolbarDiagnosticWindow = Window & { __editorToolbarFrameProbe?: ToolbarFrameProbe };
-
-// Opt-in observation can affect scheduling. Compare with the unchanged test
-// without this flag; no frame is awaited before the original tap.
-function toolbarDiagnostics(page: Page, project: string, log: (message: string) => void) {
-  const directory = process.env.EDITOR_TOOLBAR_DIAGNOSTICS_DIR || "test-results/editor-toolbar-diagnostics";
-  const records: Array<Record<string, unknown>> = [];
-  let phase = "setup";
-  const record = (value: Record<string, unknown>) => {
-    const entry = { project, directMount: process.env.EDITOR_TOOLBAR_DIRECT_MOUNT === "1", phase, hostDate: Date.now(), hostUptime: process.uptime(), hostCpu: process.cpuUsage(), ...value };
-    records.push(entry);
-    log(`EDITOR_TOOLBAR_DIAGNOSTICS ${JSON.stringify(entry)}`);
-  };
-  async function bounded(label: string, action: () => Promise<unknown>, limit = 1200) {
-    const started = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const result = await Promise.race([
-      action().then(value => ({ value }), error => ({ error: String(error) })),
-      new Promise<{ timedOut: true }>(resolve => { timer = setTimeout(() => resolve({ timedOut: true }), limit); }),
-    ]);
-    clearTimeout(timer);
-    record({ label, elapsed: Date.now() - started, ...result });
-  }
-  async function snapshot(label: string, restartProbe = false) {
-    phase = label;
-    await bounded("browser-state", () => page.evaluate(({ restartProbe, fontLabel }) => {
-      const state = window as unknown as ToolbarDiagnosticWindow;
-      if (restartProbe) {
-        if (state.__editorToolbarFrameProbe) state.__editorToolbarFrameProbe.stopped = true;
-        const now = performance.now();
-        const probe: ToolbarFrameProbe = state.__editorToolbarFrameProbe = {
-          startedAt: now, lastRafAt: now, lastTimerAt: now, rafCount: 0, timerCount: 0,
-          stopped: false, frames: [], timers: [],
-        };
-        const frame = (at: number) => {
-          if (probe.stopped || at - probe.startedAt > 10_000) return;
-          probe.rafCount++;
-          const gap = at - probe.lastRafAt;
-          probe.lastRafAt = at;
-          if (probe.rafCount <= 4 || gap > 100 || probe.rafCount % 30 === 0) {
-            probe.frames.push({ at, gap });
-            if (probe.frames.length > 30) probe.frames.shift();
-          }
-          requestAnimationFrame(frame);
-        };
-        const tick = () => {
-          const at = performance.now();
-          if (probe.stopped || at - probe.startedAt > 10_000) return;
-          probe.timerCount++;
-          probe.timers.push({ at, gap: at - probe.lastTimerAt });
-          if (probe.timers.length > 30) probe.timers.shift();
-          probe.lastTimerAt = at;
-          setTimeout(tick, 250);
-        };
-        requestAnimationFrame(frame);
-        setTimeout(tick, 250);
-      }
-      const identify = (node: Element | null) => node ? { tag: node.tagName, id: node.id, class: node.className, role: node.getAttribute("role"), label: node.getAttribute("aria-label") } : null;
-      const rect = (node: Element | null) => node ? (() => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, top: r.top, bottom: r.bottom }; })() : null;
-      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')).find(node => node.getAttribute("aria-label") === fontLabel) || null;
-      const editor = document.querySelector<HTMLElement>('[contenteditable="true"][role="textbox"][aria-multiline="true"]');
-      const ancestors = [];
-      for (let node: Element | null = button; node && ancestors.length < 6; node = node.parentElement) {
-        const css = getComputedStyle(node);
-        ancestors.push({ node: identify(node), rect: rect(node), scrollTop: node.scrollTop, display: css.display, visibility: css.visibility, opacity: css.opacity, overflow: css.overflow, transform: css.transform, animation: css.animation, transition: css.transition, backdropFilter: css.backdropFilter });
-      }
-      const box = button?.getBoundingClientRect();
-      const selection = getSelection();
-      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-      const viewport = visualViewport;
-      return {
-        date: Date.now(), now: performance.now(), timeOrigin: performance.timeOrigin,
-        visibility: document.visibilityState, focused: document.hasFocus(), readyState: document.readyState,
-        devicePixelRatio, userAgent: navigator.userAgent,
-        rootStyles: [document.documentElement, document.body].map(node => { const css = getComputedStyle(node); return { node: identify(node), overflow: css.overflow, touchAction: css.touchAction, overscrollBehavior: css.overscrollBehavior, scrollTop: node.scrollTop }; }),
-        images: { count: document.images.length, pending: Array.from(document.images).filter(image => !image.complete).map(image => image.getAttribute("src")).slice(0, 20) },
-        viewport: { innerWidth, innerHeight, scrollX, scrollY, visual: viewport ? { width: viewport.width, height: viewport.height, offsetLeft: viewport.offsetLeft, offsetTop: viewport.offsetTop, scale: viewport.scale } : null },
-        active: identify(document.activeElement), button: { node: identify(button), rect: rect(button), disabled: button?.disabled, expanded: button?.getAttribute("aria-expanded"), hit: box ? identify(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) : null },
-        editor: { node: identify(editor), rect: rect(editor), scrollTop: editor?.scrollTop }, ancestors,
-        selection: { text: selection?.toString(), collapsed: selection?.isCollapsed, anchorOffset: selection?.anchorOffset, focusOffset: selection?.focusOffset, rect: range ? (() => { const r = range.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })() : null },
-        animations: document.getAnimations().slice(0, 12).map(animation => ({ state: animation.playState, currentTime: String(animation.currentTime), target: identify((animation.effect as KeyframeEffect | null)?.target || null), timing: animation.effect?.getComputedTiming() })),
-        probe: state.__editorToolbarFrameProbe,
-      };
-    }, { restartProbe, fontLabel: messages.mails.editor_font_button }));
-  }
-  return {
-    async start() {
-      try { mkdirSync(directory, { recursive: true }); } catch (error) { record({ label: "artifact-directory", error: String(error) }); }
-      await bounded("trace-start", () => page.context().tracing.start({ screenshots: false, snapshots: true, sources: true }));
-    },
-    snapshot,
-    async failure(error: unknown) {
-      record({ label: "test-error", error: String(error) });
-      await snapshot(`${phase}:error`);
-      await bounded("failure-screenshot", async () => {
-        const path = join(directory, `${project}-failure.png`);
-        await page.screenshot({ path, timeout: 1500, animations: "allow" });
-        return { path };
-      }, 1800);
-    },
-    async finish() {
-      await bounded("probe-stop", () => page.evaluate(() => {
-        const probe = (window as unknown as ToolbarDiagnosticWindow).__editorToolbarFrameProbe;
-        if (probe) probe.stopped = true;
-      }));
-      await bounded("trace-stop", () => page.context().tracing.stop({ path: join(directory, `${project}-trace.zip`) }), 2500);
-      try { writeFileSync(join(directory, `${project}-state.json`), JSON.stringify(records, null, 2)); }
-      catch (error) { record({ label: "state-artifact", error: String(error) }); }
-    },
-  };
-}
-
 for (const project of toolbarProjects) test(`the actual Booster panel and Agent publication modal align Aa with formatting and preserve a partial selection (${project.name})`, { timeout: 60000 }, async t => {
   const browser = await project.engine.launch({ headless: true });
-  let diagnostics: ReturnType<typeof toolbarDiagnostics> | undefined;
   try {
     const page = await browser.newPage(project.context), errors: string[] = [];
     page.setDefaultTimeout(5000);
     page.on("pageerror", error => errors.push(error.message));
-    if (process.env.EDITOR_TOOLBAR_DIAGNOSTICS === "1") {
-      diagnostics = toolbarDiagnostics(page, project.name, message => t.diagnostic(message));
-      await diagnostics.start();
-    }
-    await open(page, { initialMount: process.env.EDITOR_TOOLBAR_DIRECT_MOUNT !== "1" });
-    if (diagnostics) await diagnostics.snapshot("initial-fixture");
+    await open(page);
     const viewportWidth = await page.evaluate(() => innerWidth);
     const content = "Avant sélectionner ce texte après.", selected = "sélectionner ce texte";
     for (const surface of ["agent", "booster"] as const) {
@@ -349,13 +219,9 @@ for (const project of toolbarProjects) test(`the actual Booster panel and Agent 
       if (surface === "booster") await expect(page.locator(`.${panelStyles.bodyField}`).getByRole("button", { name: messages.mails.editor_font_button, exact: true })).toHaveCount(0);
       await assertToolbar(toolbar, surface === "booster", parent, viewportWidth);
       const initial = await characterStyles(editor);
-      if (diagnostics) await diagnostics.snapshot(`${surface}:before-selectText`, true);
       await selectText(editor, selected);
-      if (diagnostics) await diagnostics.snapshot(`${surface}:after-selectText`);
       const fonts = toolbar.getByRole("button", { name: messages.mails.editor_font_button, exact: true });
-      if (diagnostics) await diagnostics.snapshot(`${surface}:before-fonts-tap`);
       if (project.name === "desktop") await fonts.click(); else await fonts.tap();
-      if (diagnostics) await diagnostics.snapshot(`${surface}:after-fonts-tap`);
       assert.equal(await page.evaluate(() => getSelection()?.toString()), selected, "Opening Aa retains the actual partial editor selection");
       await page.getByLabel(messages.mails.editor_font_family, { exact: true }).selectOption("Georgia");
       assert.equal(await page.evaluate(() => getSelection()?.toString()), selected, "Choosing the family retains the selected range for the size control");
@@ -416,13 +282,7 @@ for (const project of toolbarProjects) test(`the actual Booster panel and Agent 
       await expect(page.getByRole("button", { name: messages.mails.editor_font_button, exact: true })).toHaveCount(0);
     }
     assert.deepEqual(errors, []);
-  } catch (error) {
-    if (diagnostics) await diagnostics.failure(error);
-    throw error;
-  } finally {
-    if (diagnostics) await diagnostics.finish();
-    await browser.close();
-  }
+  } finally { await browser.close(); }
 });
 
 for (const engine of [chromium, webkit]) test(`Booster inserts a visible destination and preserves its selected caption (${engine.name()})`, { timeout: 60000 }, async t => {

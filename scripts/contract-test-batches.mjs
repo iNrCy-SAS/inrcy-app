@@ -1,3 +1,5 @@
+export const TOOLBAR_CONTRACT = "tests/dashboard/booster-content-links-browser.test.mts";
+
 // Split the same sorted file list on each runner before any platform-specific batching.
 export function selectContractTestShard(files, shard) {
   if (shard === undefined) return files;
@@ -9,6 +11,29 @@ export function selectContractTestShard(files, shard) {
     throw new Error(`Invalid CONTRACT_TEST_SHARD ${shard} for ${files.length} files. Each shard must contain at least one file.`);
   }
   return files.filter((_, position) => position % count === index - 1);
+}
+
+export function selectContractTests(files, { group = "all", shard } = {}) {
+  if (!["all", "sharded", "toolbar"].includes(group)) {
+    throw new Error("CONTRACT_TEST_GROUP must be all, sharded or toolbar.");
+  }
+  if (group === "toolbar" && shard !== undefined) {
+    throw new Error("The toolbar group must not set CONTRACT_TEST_SHARD.");
+  }
+  if (group === "sharded" && shard === undefined) {
+    throw new Error("The sharded group requires CONTRACT_TEST_SHARD.");
+  }
+  if (group !== "all") {
+    const toolbar = files.filter(file => file === TOOLBAR_CONTRACT);
+    if (toolbar.length !== 1) throw new Error(`Expected exactly one toolbar contract: ${TOOLBAR_CONTRACT}.`);
+    if (group === "toolbar") return toolbar;
+  }
+
+  // Assign positions first so every other file stays on its original runner.
+  const assigned = selectContractTestShard(files, shard);
+  const selected = group === "sharded" ? assigned.filter(file => file !== TOOLBAR_CONTRACT) : assigned;
+  if (!selected.length) throw new Error(`No contracts selected for CONTRACT_TEST_GROUP=${group}.`);
+  return selected;
 }
 
 // Windows caps the full process command line at 32,767 UTF-16 characters.
