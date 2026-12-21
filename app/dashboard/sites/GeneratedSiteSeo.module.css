@@ -45,3 +45,25 @@
 @media(max-width:720px){.content{padding-block:8px}}
 .pagePickerHeading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.compactQuality{display:none;font-size:11px;font-weight:650;color:#d0d9e7}.compactQuality[data-quality=good]{color:#a1e8cd}.compactQuality[data-quality=warning]{color:#ffda99}.compactQuality[data-quality=poor],.compactQuality[data-quality=blocked]{color:#ffb6c4}
 @media(max-width:720px){.root:not([data-seo-tab=audit]) .qualitySummary{display:none}.compactQuality{display:inline;max-width:52%;text-align:end;overflow-wrap:anywhere}}
+.excerpt{display:block;color:#f6d5aa;font-size:11px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.root .findingActions .suggest{color:#a7f2d6;background:#17534345;border-color:#72d9af55}
+.findingActions .findingOptimize{margin-inline-start:auto}
+.scope ul{display:grid;gap:4px;padding-inline-start:18px;margin:6px 0;color:#e0e6f4;overflow-wrap:anywhere}
+.comparison{margin:0 auto 12px;max-width:1160px;border:1px solid #68c9ab55;border-radius:11px;background:#19383978;font-size:12px;color:#ceecdf;overflow-wrap:anywhere}
+.comparison[data-seo-comparison=estimate]{background:#272547;border-color:#b0a1e35e;color:#e0d9fc}
+.comparison summary{cursor:pointer;padding:9px 14px}
+.comparison summary span{font-variant-numeric:tabular-nums;margin-inline-start:10px;white-space:nowrap;font-weight:650}
+.comparison>div{border-top:1px solid #abcbcd36;padding:10px 14px;display:grid;gap:6px 18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.comparison>div>b{grid-column:1/-1}
+.comparison p{color:#f3f6ff;white-space:pre-line}
+.comparison small{display:block;font-weight:600;color:#c3bafa;margin-bottom:3px}
+.comparison p:first-of-type{color:#bdcada}
+.comparison p:first-of-type small{color:#a7bacb}
+.comparison summary:focus-visible{outline:2px solid #c5b2ff;outline-offset:2px}
+@media(max-width:720px){
+ .comparison{font-size:11px;margin-bottom:8px}
+ .comparison>div{grid-template-columns:minmax(0,1fr)}
+ .root .findingActions .suggest{font-size:10px}
+ .findingActions .findingOptimize{flex:1 0 auto;justify-content:center;max-width:100%}
+ .excerpt{font-size:10px}
+}

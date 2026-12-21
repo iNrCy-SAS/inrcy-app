@@ -1,4 +1,10 @@
 .construction{color:#f3f5ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:0;min-width:0;overflow:auto;scrollbar-gutter:stable;flex:1;padding:clamp(16px,2.5vw,36px);background:#10182b;border:1px solid #33425f;border-radius:20px;container-type:inline-size}
+.construction{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1080px,calc(100% - 24px));max-width:100%;max-height:calc(100% - 24px);max-height:min(100% - 24px,100dvh - 24px);overscroll-behavior:contain;box-shadow:0 28px 100px #0206179c;scrollbar-color:#7389b9 #10182b;scrollbar-width:thin}
+.construction::backdrop{background:#040919c9;backdrop-filter:blur(7px)}
+.heading h2:focus,.error:focus{outline:none}
+.construction[data-paused] .checkpoints [data-state="active"] .indicator{background:#ffc7a6;box-shadow:0 0 0 1px #ffc7a6}
+.construction .error{background:#4726387a;padding:12px;border:1px solid #cb889b66;border-radius:10px;overflow-wrap:anywhere;line-height:1.45;scroll-margin-block:14px 90px}
+.actions button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .heading,.content,.meta,.masthead,.modules,.pageRail,.actions,.checkpoints li{display:flex}
 .heading{align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:clamp(16px,2.8vw,32px)}
 .heading p,.readoutLabel{margin:0;color:#a6d9fc;font-size:12px;line-height:1.5;font-weight:650}
@@ -20,6 +26,10 @@
 .copy b{margin-top:1.3cqw;width:49%;height:3.6cqw;border-block-end:2px solid var(--accent)}
 .photo{position:relative;aspect-ratio:1.15;isolation:isolate;overflow:hidden;background:#d6d7f0}
 .photo img{width:100%;height:100%;display:block;object-fit:cover}
+.rendered{width:100%;min-width:0;display:grid;place-items:center}
+.pageRail img{width:min(17%,74px);aspect-ratio:1.55;border:1px solid #b1dbff73;border-radius:6px;object-fit:cover}
+@media(min-width:700px){.sheet,.rendered{max-width:max(320px,calc(100dvh - 260px))}.stage{padding-block:clamp(16px,4vh,36px)}}
+@media(prefers-reduced-motion:no-preference){.pageRail img,.rendered{animation:appear .35s ease-out both}}
 .pictureForm{position:absolute;inset:0;background:linear-gradient(140deg,#d9ebf6,#c6c7f5 70%,#dbd5f3);overflow:hidden}
 .pictureForm i,.pictureForm b,.pictureForm em{position:absolute;display:block}
 .pictureForm i{width:21%;aspect-ratio:1;top:15%;right:15%;border-radius:50%;background:#fff4d8}
@@ -59,3 +69,5 @@
 @container(max-width:610px){.heading{align-items:start;gap:8px;flex-direction:column}.meta{justify-content:flex-start}.content{grid-template-columns:minmax(0,1fr);gap:17px}.stage{padding:16px 3%}.sheet{width:min(89%,370px)}.canvas{padding:11px}.readout{gap:12px}.gauge>div:first-child{flex-direction:row;align-items:baseline;justify-content:space-between}.gauge strong{font-size:38px}.track{margin-top:4px}.checkpoints{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.checkpoints li{align-items:start;font-size:12px}.heading h2{font-size:clamp(26px,6.6vw,36px)}}
 @container(max-width:290px){.checkpoints{grid-template-columns:1fr}.content{gap:12px}.heading h2{font-size:25px}}
 @container(max-width:400px){.copy strong{font-size:clamp(12px,4.7cqw,21px)}}
+@container(max-width:610px){.readout{order:-1}.checkpoints li{overflow-wrap:anywhere}.gauge>div:first-child{gap:10px}.actions button{flex:1 1 auto}}
+@media(max-height:560px){.construction{padding:14px}.heading{margin-bottom:12px}.heading h2{font-size:26px}.stage{padding:14px 2%}.sheet{max-width:390px}.readout{gap:10px}.checkpoints{gap:7px}.gauge strong{font-size:36px}}

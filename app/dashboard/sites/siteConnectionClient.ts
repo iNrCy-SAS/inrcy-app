@@ -1,3 +1,5 @@
+import { siteReadDeadline } from "./siteReadDeadline";
+
 export class SiteConnectionRequestError extends Error {
   readonly code: string;
   constructor(code: string) { super(code); this.name = "SiteConnectionRequestError"; this.code = code; }
@@ -71,9 +73,26 @@ async function readProposalStream(response: Response, notify: (percent: number) 
 }
 
 export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, readHeaders?: Record<string,string>, onProgress?: (percent: number) => void): Promise<T> {
+  // A stalled preparation read must not leave the studio locked. Never time out or
+  // replay a paid operation, a save or a publication through this read policy.
+  if (method === "GET" && ["/api/sites/creation-plan", "/api/sites/generation-journal", "/api/sites/drafts", "/api/sites/direct"].includes(endpoint)) {
+    const deadline = siteReadDeadline(signal, 25000);
+    try {
+      const result = await sendSiteJson<T>(endpoint, accountId, deadline.signal, method, body, readHeaders, onProgress);
+      deadline.signal.throwIfAborted();
+      return result;
+    } catch (issue) {
+      if (!signal.aborted && deadline.didTimeout()) throw new SiteConnectionRequestError("SITE_TIMEOUT");
+      throw issue;
+    } finally { deadline.dispose(); }
+  }
+  return sendSiteJson<T>(endpoint, accountId, signal, method, body, readHeaders, onProgress);
+}
+
+async function sendSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method: string, body?: unknown, readHeaders?: Record<string,string>, onProgress?: (percent: number) => void): Promise<T> {
   // React can immediately unmount the initial read (notably Strict Mode on
   // localhost). Let its cleanup cancel the request before it reaches WordPress.
-  if (method === "GET" && (endpoint === "/api/sites/workspace-path" || endpoint === "/api/sites/creation-access"
+  if (method === "GET" && (endpoint === "/api/sites/workspace-path" || endpoint === "/api/sites/creation-access" || endpoint === "/api/sites/creation-plan"
     || endpoint === "/api/sites/wordpress" || endpoint.startsWith("/api/sites/wordpress/content?"))) {
     await Promise.resolve();
     if (signal.aborted) throw signal.reason;

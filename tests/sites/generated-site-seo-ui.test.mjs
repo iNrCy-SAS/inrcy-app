@@ -52,7 +52,7 @@ test('numeric quality exposes category scores and separates Google instructions 
  assert.ok(nodes.some(node=>node.tagName==='p'&&text(node).includes('pertinence humaine, vitesse, indexation réelle')));
 });
 
-function browserBundle(){
+function browserBundle(example=project({media:true})){
  const ts=require('typescript'),sources={},dependencies={};
  function add(file){
   if(sources[file])return;
@@ -66,12 +66,11 @@ function browserBundle(){
  }
  add('app/dashboard/sites/GeneratedSiteSeo.tsx');
  for(const[id,pkg,name]of[['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js'],['scheduler','scheduler','scheduler.production.js']])sources[id]=fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',name),'utf8');
- const example=project({media:true});
  return `const sources=${JSON.stringify(sources)},deps=${JSON.stringify(dependencies)},cache={};
  function load(id){if(id==='next-intl')return{useLocale:()=> 'fr-FR'};if(id==='server-only')return{};if(id.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process',sources[id])(m,m.exports,x=>load(deps[id]?.[x]??x),{env:{NODE_ENV:'production'}});return m.exports;}
  const React=load('react'),Seo=load('app/dashboard/sites/GeneratedSiteSeo.tsx').default,edit=load('lib/sites/generatedSiteSeo.ts');
  window.saves=[];window.requests=[];window.contentEdits=0;
- function App(){const[project,setProject]=React.useState(${JSON.stringify(example)});window.current=project;return React.createElement(Seo,{project,busy:false,enabled:true,canGenerate:true,topOffset:100,baseUrl:'https://atelier.example.fr/',onClose(){},onEditContent(){window.contentEdits++;},onSave:async(source,next)=>{window.saves.push({source,next});setProject(next);return true;},onRefine:async(instruction,mode,report)=>{window.requests.push({instruction,mode});window.reportSeo=report;report(40);if(window.deferAI)await new Promise(resolve=>window.releaseAI=resolve);if(window.failAI)throw Error('Local AI failure');const field=/\\[GENERATED_SEO:[^:]+:([^\\]]+)\\]/.exec(instruction)?.[1];const next=field==='imageAlt'?edit.withGeneratedImageAlt(project,project.visuals.hero.id,'Notre atelier clair et lumineux'):edit.withGeneratedPageSeo(project,'home',{...(field!=='description'?{title:'Atelier indépendant et créations locales'}:{}),...(field!=='title'?{description:'Découvrez notre atelier indépendant et ses services professionnels. Échangeons sur votre projet et préparons ensemble une réalisation qui vous ressemble.'}:{})});setProject(next);return true;}});}
+ function App(){const[project,setProject]=React.useState(${JSON.stringify(example)});window.current=project;return React.createElement(Seo,{project,busy:false,enabled:true,canGenerate:true,topOffset:100,baseUrl:'https://atelier.example.fr/',onClose(){},onEditContent(index){window.contentEdits++;window.lastSection=index;},onSave:async(source,next)=>{window.saves.push({source,next});setProject(next);return true;},onRefine:async(instruction,mode,report)=>{window.requests.push({instruction,mode});window.reportSeo=report;report(40);if(window.deferAI)await new Promise(resolve=>window.releaseAI=resolve);if(window.failAI)throw Error('Local AI failure');const field=/\\[GENERATED_SEO:[^:]+:([^\\]]+)\\]/.exec(instruction)?.[1];const next=field==='imageAlt'?edit.withGeneratedImageAlt(project,project.visuals.hero.id,'Notre atelier clair et lumineux'):edit.withGeneratedPageSeo(project,'home',{...(field!=='description'?{title:'Atelier indépendant et créations locales'}:{}),...(field!=='title'?{description:'Découvrez notre atelier indépendant et ses services professionnels. Échangeons sur votre projet et préparons ensemble une réalisation qui vous ressemble.'}:{})});setProject(next);return true;}});}
  load('react-dom/client').createRoot(document.querySelector('main')).render(React.createElement(App));`;
 }
 for(const engine of[require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' four SEO tabs fit the viewport and preserve drafts through tabs and item pagination',{timeout:60000},async()=>{
@@ -181,6 +180,11 @@ test('audit AI corrects only the requested draft field once, preserves manual wo
   assert.match(await seo.locator('footer [role=status]').innerText(),/40 %/u);
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');assert.ok((await page.evaluate(()=>window.requests[0].instruction)).startsWith('[GENERATED_SEO:home:description]'));
   await page.evaluate(()=>{window.deferAI=false;window.releaseAI();});await seo.getByText('Brouillon mis à jour. Relisez la correction avant de publier votre site.',{exact:true}).waitFor();
+  const comparison=seo.locator('[data-seo-comparison="saved"]');await comparison.waitFor();
+  await comparison.locator('summary').click();
+  assert.match(await comparison.innerText(),/Avant[\s\S]+Après[\s\S]+Découvrez notre atelier/u);
+  assert.match(await comparison.locator('summary').innerText(),/\d+\/100 → \d+\/100/u);
+  await comparison.locator('summary').click();
   assert.deepEqual(await page.evaluate(()=>window.current.pages),original.pages);assert.deepEqual(await page.evaluate(()=>window.current.visuals),original.visuals);assert.equal(await page.evaluate(()=>window.saves.length),0);
   await seo.getByRole('button',{name:'Relire la correction',exact:true}).click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('input[maxlength="70"]').inputValue(),modules()('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(original).pages[0].title.value);
   await seo.getByRole('tab',{name:'Images',exact:true}).click();const imageAI=seo.getByRole('button',{name:/Optimiser les descriptifs de la page avec l’IA/u});await imageAI.click();await page.waitForFunction(()=>window.requests.length===2);
@@ -219,4 +223,57 @@ test('all generated SEO interface strings are populated in the ten supported loc
  for(const locale of ['fr-FR','en-GB','de-DE','es-ES','it-IT','nl-NL','pt-PT','th-TH','zh-CN','tr-TR']){
   const copy=generatedSiteSeoCopy(locale);assert.deepEqual(Object.keys(copy),expected);for(const [key,value]of Object.entries(copy))assert.ok(typeof value==='string'&&value.trim(),`${locale}.${key}`);
  }
+});
+
+test('a free suggestion previews measured before and after text and scores, requires an explicit save and sends no AI request',async()=>{
+ const browser=await require('@playwright/test').chromium.launch();try{
+  const base=project({count:3}),home=base.pages[0];
+  home.title='Réparation des meubles en bois';
+  home.sections[0].body='Notre atelier assure la réparation des meubles en bois. Nous remplaçons les pièces usées et adaptons les finitions à chaque meuble.';
+  const api=load('lib/sites/generatedSiteSeo.ts');
+  const source=api.withGeneratedPageSeo(base,'home',{title:'Réparation',description:'Mobilier'});
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});
+  await page.addScriptTag({content:browserBundle(source)});
+  const seo=page.locator('[data-generated-site-seo]');await seo.waitFor();
+  await revealFinding(seo,'description');
+  const card=seo.locator('article').filter({has:page.locator('[data-finding="description"]')});
+  await card.getByRole('button',{name:'Suggestion gratuite',exact:true}).click();
+  const estimate=seo.locator('[data-seo-comparison=estimate]');await estimate.waitFor();
+  assert.equal(await seo.locator('textarea[maxlength="170"]').inputValue(),home.sections[0].body);
+  const scores=await estimate.locator('summary').innerText();
+  const [,before,after]=scores.match(/(\d+)\/100 → (\d+)\/100/u);
+  assert.ok(Number(after)>Number(before));
+  assert.deepEqual(await page.evaluate(()=>[window.requests.length,window.saves.length,window.current.seo.pages[0].description]),[0,0,'Mobilier']);
+  await seo.locator('footer').getByRole('button',{name:'Enregistrer dans le brouillon',exact:true}).click();
+  const saved=seo.locator('[data-seo-comparison=saved]');await saved.waitFor();
+  assert.ok((await saved.locator('summary').innerText()).includes(before+'/100 → '+after+'/100'));
+  assert.deepEqual(await page.evaluate(()=>[window.requests.length,window.saves.length,window.current.seo.pages[0].description]),[0,1,home.sections[0].body]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ }finally{await browser.close();}
+});
+
+test('audit actions open the affected heading, image and duplicate paragraph rather than the first section',async()=>{
+ const browser=await require('@playwright/test').chromium.launch();try{
+  const source=project({count:3,media:true});
+  source.pages[0].sections[1].title='Votre titre ici';
+  source.visuals.gallery[0].alt='IMG_1234.jpg';
+  const page=await newOfflineSitePage(browser,{viewport:{width:1280,height:840}});page.setDefaultTimeout(5000);
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});
+  await page.addScriptTag({content:browserBundle(source)});
+  const seo=page.locator('[data-generated-site-seo]');await seo.waitFor();
+  const edit=async code=>{
+    await seo.getByRole('tab',{name:'Audit',exact:true}).click();
+    await revealFinding(seo,code);
+    await seo.locator('article').filter({has:page.locator('[data-finding="'+code+'"]')}).getByRole('button',{name:'Modifier',exact:true}).click();
+  };
+  await edit('headingOrder');
+  assert.equal(await seo.locator('#generated-seo-headings input:visible').inputValue(),'Votre titre ici');
+  await edit('imageAlt');
+  assert.equal(await seo.locator('#generated-seo-photos textarea:visible').inputValue(),'IMG_1234.jpg');
+  await edit('paragraphDuplication');
+  assert.deepEqual(await page.evaluate(()=>[window.contentEdits,window.lastSection,window.requests.length,window.saves.length]),[1,2,0,0]);
+ }finally{await browser.close();}
 });

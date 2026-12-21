@@ -5,6 +5,8 @@ import {createHash} from 'node:crypto';
 import {runtime, STATE, valid, compositionV2} from './generation-pipeline.fixture.mjs';
 import {samplePageCopy} from './long-form-writing.fixture.mjs';
 import {verifyTradeDesignMatrix} from './trade-design-matrix.fixture.mjs';
+import {modules as refinementModules, ACCOUNT} from './static-renderer.fixture.mjs';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const BRAND={version:1,colors:['#006050'],hasLogo:true,logoVersion:'b'.repeat(64)};
 function artifact(ids=['home','services','contact']){
@@ -45,6 +47,138 @@ function harness({ids=['home','services','contact'],http,storeOptions,overrides}
  const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:(value,_editorial,longForm)=>gen.validateSiteGeneratedText(value,state,ids,undefined,true,false,undefined,true,longForm)};
  return{h,s,project,options,multi,get before(){return before;},run:patch=>multi.generateSiteWithModels({...options,...patch})};
 }
+// Real refinement handler, validators, pipeline and credit settlement. The
+// provider, account services, SQL and credit receipts stay entirely local.
+function targetedRefinementHarness(){
+ class SiteApiError extends Error{constructor(code,status){super(code);this.code=code;this.status=status;}}
+ const state=structuredClone(STATE), access={accountId:ACCOUNT,actorId:ACCOUNT};
+ state.questionnaire.fields.publicEmail={value:null};
+ state.questionnaire.fields.publicPhone={value:null};
+ const events=[],calls=[],failures=[],staged=[];
+ let pipeline,reply,options;
+ const execution={
+  identity:{},pipelineIdentity:()=>({}),markExternal:async()=>events.push('external'),markProvider:async()=>events.push('provider'),bindCredit:async()=>{},
+  fail:async value=>failures.push(value),stageResult:async result=>staged.push(result),
+  complete:async()=>({status:'completed',draft:{project:staged.at(-1)},recovery:{dnaRevision:'a'.repeat(64)}}),
+ };
+ const local=refinementModules({
+  './access':{SiteApiError,requireSiteMutation:async()=>null,readSiteBody:r=>r.json()},
+  './creationAccess':{requireSiteCreationAccess:async()=>access},
+  './siteCreationProject':{parseSiteCreationProjectRequest:()=>({revision:'a'.repeat(64),answers:{}}),readSiteCreationGenerationContext:async()=>({state})},
+  './siteAccountBase':{assertSiteBaseProject:async()=>events.push('authorize')},
+  './siteGenerationJournal':{beginSiteGenerationJournal:async()=>({execution,snapshot:{creditState:options.creditState??'not_started'}})},
+  './siteGenerationJournalCredits':{
+   reserveSiteGenerationCredits:async()=>{events.push('reserve');return {receipt:{state:options.noQuota?'not_required':'reserved'}};},
+   operateSiteGenerationCredits:async(_,action)=>{
+    events.push(action);
+    if(options.lostRefund && action==='refund')throw Error('ACK_LOST');
+    return {state:action==='commit'?'committed':'refunded'};
+   },
+  },
+  './siteGenerationPipelineStore':{pipelineHash:hash,createSitePipelineStore:()=>pipeline},
+  './siteBrandIdentity':{loadSiteBrandIdentity:async()=>BRAND},
+  './siteImages':{assertSiteProjectImages:async()=>{}},'./sitePublishedProjectGuard':{requirePublishedFileReference:async()=>null},
+  '@/lib/supabaseAdmin':{supabaseAdmin:{}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({})},
+  '@/lib/aiGatewayClient':{getSiteAiNonDispatchReason:()=>null,aiGenerateJSON:async request=>{calls.push(request);return reply;}},
+ });
+ const {refineSiteProject}=local('lib/sites/siteRefinement.ts');
+ const run=(body,output={},settings={})=>{
+  events.length=calls.length=failures.length=staged.length=0;
+  pipeline={...store(Date.now),deferFinal:()=>{}};
+  reply=output;options=settings;
+  return refineSiteProject(new Request('https://app.example/api/sites/refine',{method:'POST',body:JSON.stringify(body)}));
+ };
+ return {events,calls,failures,staged,run};
+}
+
+test('unchanged targeted edits never stage a draft or retry, and only a confirmed credit release settles the journal',async()=>{
+ const f=targetedRefinementHarness(),project=compositionProject('graphic',true);
+ const page=project.pages[0],block=page.sections[0];
+ block.presentation={headingColor:'#AAbb22'};
+ project.artDirection.headerBackground='#1122aa';
+ const noChange={code:'SITE_NOTHING_TO_APPLY',status:422};
+ const body={project,blockTarget:{pageId:'home',sectionIndex:0,part:'auto'},instruction:'Améliore ce bloc'};
+ for(const changes of [[],[{field:'heroHeading',value:page.title}],[{field:'body',value:block.body.replace(' ','  ')}],
+    [{field:'headingColor',value:'#aabb22'}],[{field:'photos',value:[1]}]]){
+  await assert.rejects(f.run(body,{changes}),noChange);
+  assert.deepEqual(f.events,['authorize','external','reserve','provider','refund']);
+  assert.equal(f.calls.length,1);assert.equal(f.staged.length,0);
+  assert.deepEqual(f.failures,[{errorCode:noChange.code,outcome:'known_failed',definitiveFailure:true}]);
+ }
+ await assert.rejects(f.run({project,instruction:'Mets le header en bleu',refinementMode:'design'},{headerBackground:'#1122AA'}),noChange);
+ assert.equal(f.calls.length,1);assert.equal(f.staged.length,0);assert.equal(f.events.at(-1),'refund');
+ await assert.rejects(f.run(body,{changes:[]},{lostRefund:true}),noChange);
+ assert.equal(f.failures[0].outcome,'unknown');assert.equal(f.staged.length,0);
+ await assert.rejects(f.run(body,{changes:[]},{noQuota:true}),noChange);
+ assert.deepEqual(f.events,['authorize','external','reserve','provider']);assert.equal(f.failures[0].outcome,'known_failed');
+ const result=await f.run(body,{changes:[{field:'heroHeading',value:page.title.toUpperCase()}]});
+ assert.equal(result.project.pages[0].sections[0].presentation.heroHeading,page.title.toUpperCase());
+ assert.deepEqual(f.events,['authorize','external','reserve','provider','commit']);
+ assert.equal(f.calls.length,1);assert.equal(f.staged.length,1);assert.equal(f.failures.length,0);
+});
+
+test('exact repeated colours and shared titles stop after account verification before a new reservation',async()=>{
+ const f=targetedRefinementHarness(), project=compositionProject('graphic',true);
+ project.sharedRegions={news:{title:'Nos actualités',background:'#123AbC'},footer:{background:'#ABC123'}};
+ project.artDirection.headerBackground='#1122aa';
+ for(const [refinementMode,instruction] of [['design','Mets le header en #1122AA'],['footer_surface','#abc123'],['news_surface','#123abc'],['news_title','Nos  actualités']]){
+  await assert.rejects(f.run({project,instruction,refinementMode}),{code:'SITE_NOTHING_TO_APPLY',status:422});
+  assert.deepEqual(f.events,['authorize']);assert.equal(f.calls.length,0);assert.equal(f.staged.length,0);
+  assert.equal(f.failures[0].outcome,'known_failed');
+ }
+ // An earlier attempt may already hold a credit. Settle that attempt normally.
+ await assert.rejects(f.run({project,instruction:'Mets le header en #1122AA',refinementMode:'design'},
+  {headerBackground:'#1122aa'},{creditState:'reserved'}),{code:'SITE_NOTHING_TO_APPLY'});
+ assert.deepEqual(f.events,['authorize','external','reserve','provider','refund']);
+});
+
+test('automatic photo assignments reach block prompts by number only and previous requests replay unchanged',async()=>{
+ for(const [part,sectionIndex,current,next] of [['auto',0,[1],2],['images',1,[2],1],['images',2,[],2]]){
+  const calls=[];
+  const f=harness({overrides:{'lib/aiGatewayClient.ts':{getSiteAiNonDispatchReason:()=>null,
+    aiGenerateJSON:async request=>{calls.push(request);return {changes:[{field:'photos',value:[next]}]};}}}});
+  const source=structuredClone(f.project);
+  source.visuals=compositionProject('graphic',true).visuals;
+  source.artDirection.sections[0].media[1]='feature';
+  const options={source,instruction:'Change la photo',blockTarget:{pageId:'home',sectionIndex,part}};
+  const result=await f.run(options);
+  assert.equal(calls.length,1);
+  const {input,system,responseSchema,model,maxOutputTokens}=calls[0], context=JSON.parse(input);
+  assert.deepEqual(context.block.selectedPhotos,current);
+  assert.equal('appearance' in context,part==='auto');
+  assert.deepEqual(result.pages[0].sections[sectionIndex].presentation.imageIds,[(next===1?source.visuals.hero:source.visuals.gallery[0]).id]);
+  for(const image of [source.visuals.hero,...source.visuals.gallery]){
+    assert.ok(!input.includes(image.id));assert.ok(!input.includes(image.url));
+  }
+  assert.deepEqual(await f.run(options),result);
+  // The earlier prompt lacked selectedPhotos on automatic assignments.
+  delete context.block.selectedPhotos;
+  const {target,block,authoritative,brandHash}=context;
+  assert.equal(f.s.rows.get('direction').contextHash,hash(JSON.stringify({target,block,authoritative,brandHash})));
+  f.s.rows.get('direction').requestHash=hash(JSON.stringify({system,input:JSON.stringify(context),schema:responseSchema.schema,model,maxOutputTokens}));
+  assert.deepEqual(await f.run(options),result);assert.equal(calls.length,1);
+ }
+});
+
+test('automatic photos include the three service cards until the professional clears or replaces them',()=>{
+ const {load}=runtime(),{siteBlockRefinement,siteBlockChanged}=load('lib/sites/siteBlockRefinement.ts');
+ const program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(8,2);
+ const project=artifact(program.pages.map(page=>page.id));
+ project.creationProgram={version:2,id:program.id};project.designIdentity='dynamic';project.coverStyle='immersive';
+ const photos=Array.from({length:4},(_,i)=>({id:'photo-'+i,alt:'Atelier',source:'upload',width:1200,height:800}));
+ project.visuals={hero:photos[0],gallery:photos.slice(1)};
+ project.pages[0].sections[1].type='services';
+ const target={pageId:'home',sectionIndex:1,part:'images'};
+ assert.deepEqual(siteBlockRefinement(project,target).automaticPhotos,[2,3,4]);
+ const local=structuredClone(project);
+ local.pages[0].sections[1].presentation={imageIds:[]};
+ assert.equal(siteBlockChanged(project,local,target),true);
+ assert.deepEqual(siteBlockRefinement(local,target).context.selectedPhotos,[]);
+ assert.equal(siteBlockRefinement(local,target).automaticPhotos,undefined);
+ local.pages[0].sections[1].presentation.imageIds=[photos[1].id,photos[0].id];
+ assert.deepEqual(siteBlockRefinement(local,target).context.selectedPhotos,[2,1]);
+});
+
 function assertStrict(schema){
  if(!schema||typeof schema!=='object')return;
  if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual([...schema.required].sort(),Object.keys(schema.properties).sort());}

@@ -112,6 +112,8 @@ test('the recovered dashboard title and generation feedback stay separate at des
   assert.equal(await ready.getByRole('heading').textContent(),dictionary.quickRecoveredTitle);
   assert.equal(await ready.getByRole('link',{name:dictionary.sitePublishedOpen}).getAttribute('href'),site.publicUrl);
   assert.equal(await ready.getByRole('button',{name:dictionary.siteDraftEdit}).count(),1);
+  assert.ok(await ready.getByRole('button',{name:dictionary.quickFullPreview}).isVisible());
+  assert.match(await ready.locator('[data-site-seo-score]').innerText(),/^(?:100|\d{1,2})\/100$/);
   assert.equal(await ready.locator('a').count(),1);
   assert.equal(await ready.locator('iframe[sandbox=""]').count(),1);
   assert.equal(await ready.locator('iframe').evaluate(el=>el.srcdoc.includes('inrcy-site-header')),true);
@@ -130,10 +132,68 @@ test('the recovered dashboard title and generation feedback stay separate at des
   await page.getByRole('button',{name:dictionary.quickGenerate}).click();
   await page.addStyleTag({content:fs.readFileSync(choose("app/dashboard/sites/SiteConstructionProgress.module.css"),"utf8")});
   const progress=page.locator('[data-site-construction]');await progress.getByRole('progressbar').waitFor();
+  assert.equal(await page.getByRole('dialog',{name:dictionary.quickGenerating}).count(),1);
+  assert.ok(await progress.evaluate(node=>node.matches(':modal') && node.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  assert.ok(await progress.isVisible(),'closing cannot abandon the initial read silently');
   await geometry(progress);finishPlan();
   await progress.getByRole('alert').waitFor();await geometry(progress);
+  assert.ok(await progress.getByRole('alert').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  await progress.waitFor({state:'detached'});
+  await page.getByRole('button',{name:dictionary.quickGenerate}).waitFor();
  }finally{finishPlan?.();await browser.close();}
 });
+for(const engine of ['chromium','webkit'])test(engine+' keeps the same brief through a stalled recovery, creation modal and retry', {timeout:45000},async()=>{
+ const browser=await require('playwright')[engine].launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});page.setDefaultTimeout(7000);
+  let journals=0,plans=0;
+  const operations=[];
+  await page.route('**/*',async route=>{
+   const url=new URL(route.request().url()),path=url.pathname;
+   if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(!path.startsWith('/api/'))return route.abort();
+   operations.push(route.request().method());
+   if(path==='/api/sites/generation-journal' && ++journals===1)return;
+   if(path==='/api/sites/creation-plan'){
+    if(++plans===1)return;
+    return route.fulfill({status:503,json:{ok:false}});
+   }
+   const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},
+    '/api/sites/generation-journal':{journal:null},'/api/sites/drafts':{draft:null},'/api/sites/media':{items:[],nextOffset:null}}[path];
+   return data ? route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}}) : route.abort();
+  });
+  await page.goto('https://studio.example.test/studio');
+  await page.clock.install();
+  for(const name of ['SiteQuickCreate','SiteConstructionProgress'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')});
+  await Promise.all([page.waitForRequest(r=>r.url().endsWith('/generation-journal')),page.addScriptTag({content:workspaceBundle()})]);
+  await page.clock.fastForward(26000);
+  await page.getByText(dictionary.connectionErrorTimeout,{exact:true}).waitFor();
+  await page.getByRole('button',{name:dictionary.connectionRetry}).click();
+  await page.getByRole('button',{name:dictionary.creationNext}).click();
+  assert.equal(journals,2);
+  await page.locator('summary').filter({hasText:dictionary.quickInstructions}).click();
+  const note='Un site pour mon atelier avec les horaires en évidence.';
+  await page.getByLabel(dictionary.quickInstructions,{exact:true}).fill(note);
+  await page.getByRole('button',{name:dictionary.creationNext}).click();
+  assert.equal(await page.getByLabel(dictionary.quickInstructions,{exact:true}).inputValue(),note);
+  const launch=page.getByRole('button',{name:dictionary.quickGenerate});
+  await Promise.all([page.waitForRequest(r=>r.url().endsWith('/creation-plan')),launch.click()]);
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('progressbar').waitFor();
+  assert.ok(await dialog.evaluate(el=>el.matches(':modal') && el.contains(document.activeElement)));
+  await page.clock.fastForward(26000);
+  await dialog.getByText(dictionary.connectionErrorTimeout,{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:dictionary.connectionRetry}).click();
+  await dialog.getByText(dictionary.generationError,{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:dictionary.generationBack}).click();
+  await launch.waitFor();
+  assert.equal(await page.getByLabel(dictionary.quickInstructions,{exact:true}).inputValue(),note);
+  assert.equal(plans,2);assert.ok(operations.every(method=>method==='GET'),'no submission on a failed plan read');
+ }finally{await browser.close();}
+});
+
 test('construction uses only account-bound milestones and confirmed images, with distinct responsive style previews', {timeout:45000}, async()=>{
  const browser=await require('playwright').chromium.launch({headless:true});
  try{
@@ -322,10 +382,12 @@ test('ordering verified media checkpoints the same site, and the next revision s
   });
   const key=drafts.quickDraftKey('studio');await page.goto('https://studio.example.test/studio');
   await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,drafts.encodeSiteQuickDraft(base)]);
-  await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteConstructionProgress.module.css'),'utf8')});
+  for(const name of ['SiteQuickCreate','SiteConstructionProgress'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')});
   await page.addScriptTag({content:workspaceBundle()});await page.getByRole('button',{name:dictionary.siteMediaTitle,exact:true}).click();
   await page.locator('select').nth(2).selectOption('1');await page.getByRole('button',{name:dictionary.siteMediaApply}).click();
   await page.locator('[data-site-construction] [aria-valuenow="83"]').waitFor();
+  await page.locator('dialog[open] [data-site-result-thumbnail] iframe[sandbox=""]').waitFor({state:'attached'});
+  if(process.env.INRCY_SITE_CONSTRUCTION_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_CONSTRUCTION_SCREENSHOTS,'draft-confirmation.png')});
   assert.equal(await page.getByText(dictionary.constructionSaved+' · 100%',{exact:true}).count(),0);
   confirmSave();
   await page.getByRole('button',{name:dictionary.siteMediaTitle,exact:true}).waitFor();
@@ -723,19 +785,24 @@ test('block AI examples adapt to the selected part and rendered buttons, with an
     await expect(action).toBeVisible();
     await expect(action).toBeInViewport({ratio:.99});
    }
+   const domain=toolbar.getByRole('button',{name:dictionary.domainOpen,exact:true});
+   await expect(seo).toBeInViewport({ratio:.99});
+   await expect(seo.locator('[data-site-editor-score=home]')).toHaveText(/^\d+\/100$/u);
    if(mobile){
     await expect(more).toBeInViewport({ratio:.99});
     await expect(more).toHaveAttribute('aria-expanded','false');
-    await expect(seo).toBeHidden();
+    await expect(domain).toBeHidden();
     await more.click();
     await expect(more).toHaveAttribute('aria-expanded','true');
-    await expect(seo).toBeVisible();
+    await expect(domain).toBeInViewport({ratio:.99});
     await expect(seo).toBeInViewport({ratio:.99});
     await more.click();
     await expect(more).toHaveAttribute('aria-expanded','false');
-    await expect(seo).toBeHidden();
+    await expect(domain).toBeHidden();
+    await expect(seo).toBeInViewport({ratio:.99});
    }else{
     await expect(more).toBeHidden();
+    await expect(domain).toBeVisible();
     await expect(seo).toBeVisible();
    }
    const group=preview.getByRole('group',{name:dictionary.siteEditExamples});

@@ -5,12 +5,53 @@ import { SiteApiError } from "./access";
 import { SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
 import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import { editSiteSection } from "./siteSectionEdit";
+import { resolveStaticSiteComposition, resolveStaticSiteOffers } from "./siteStaticPresentation";
 import type { SiteBlockTarget, SiteBlockPresentation, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
 
 type FieldValue = string | string[] | number[];
 const enumeration = (values: readonly string[]) => ({ type: "string", enum: [...values] });
 const textField = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const invalid = (): never => { throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502); };
+
+// A photo can be assigned by the layout even when there is no local imageIds
+// override. Match the preview, including the second plate of a paired cover.
+function blockPhotos(project: SiteGeneratedProject, target: SiteBlockTarget) {
+  const composition = resolveStaticSiteComposition(project, target.pageId);
+  if (composition.heroIndex === target.sectionIndex) {
+    return [composition.heroImage, composition.companion].flatMap(photo => photo ? [photo.id] : []);
+  }
+  const item = composition.sections.find(item => item.index === target.sectionIndex);
+  const photos = item?.images.map(photo => photo.id) ?? [];
+  if (item?.section.type === "services" && target.pageId === "home") {
+    const offers = resolveStaticSiteOffers(project, composition);
+    if (item === offers.offerSection && offers.shown.size) return [...new Set([...offers.shown, ...photos])];
+  }
+  return photos;
+}
+
+/** Compare the selected block after normalisation. A title inherited from
+ * the page and a photo already chosen by the layout are not new content. */
+export function siteBlockChanged(source: SiteGeneratedProject, result: SiteGeneratedProject, target: SiteBlockTarget) {
+  function snapshot(project: SiteGeneratedProject) {
+    const page = project.pages.find(item => item.id === target.pageId), section = page?.sections[target.sectionIndex];
+    if (!page || !section) return invalid();
+    const style = { ...section.presentation };
+    const text = (value: string) => value.normalize("NFC").trim().replace(/[\t\p{Zs}]+/gu, " ");
+    for (const key of [...BLOCK_COLORS, "background"] as const) {
+      if (style[key]) style[key] = style[key].toLowerCase();
+    }
+    if (project.artDirection?.version === 2) {
+      if (section.type === "hero") style.heroHeading = text(style.heroHeading ?? page.title);
+      style.imageIds = blockPhotos(project, target);
+      if (!style.imageIds.length) delete style.mediaSide;
+    }
+    // Both sides are parsed projects, but adding an inherited field above
+    // can put it in a different property order than an explicit override.
+    return [text(section.title), text(section.body), section.items.map(text), section.cta && text(section.cta.label),
+      Object.entries(style).sort(([a],[b]) => a.localeCompare(b))];
+  }
+  return JSON.stringify(snapshot(source)) !== JSON.stringify(snapshot(result));
+}
 
 // Only an explicit request to insert a block changes the page structure.
 // In particular, adding a paragraph, a colour or a photo *to* a block is
@@ -92,11 +133,15 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     visual = {schema:patchSchema(extended), current:readBlockAppearance(presentation ?? {})};
   }
   const { title, body, items, cta } = section;
+  const photoNumbers = (ids: string[]) => ids.flatMap(id => {
+    const index = photos.findIndex(photo => photo.id === id);
+    return index < 0 ? [] : [index + 1];
+  });
   const context = { page: page.title, ...(hero && modern ? { heroHeading: presentation?.heroHeading ?? page.title } : {}), section: { type: section.type, title, body, items, ctaLabel: cta?.label ?? null },
     layout: hero ? presentation?.heroLayout ?? art?.hero : presentation?.layout ?? plan?.layouts[target.sectionIndex],
     density: presentation?.density ?? plan?.density[target.sectionIndex], background: presentation?.background ?? null,
     photos: fields.photos ? photos.map((photo, index) => ({ number: index + 1, alt: photo.alt, source: photo.source, width: photo.width, height: photo.height })) : [],
-    selectedPhotos: presentation?.imageIds?.flatMap(id => { const index = photos.findIndex(photo => photo.id === id); return index < 0 ? [] : [index + 1]; }) };
+    selectedPhotos: presentation?.imageIds && photoNumbers(presentation.imageIds) };
   function apply(value: unknown, validateFragments: (strings: string[]) => void): SiteGeneratedSection {
     try { assertAiJsonMatchesSchema(value, visual?.schema ?? schema); } catch { return invalid(); }
     const changes = (value as { changes: { field: string; value: FieldValue }[] }).changes;
@@ -132,5 +177,7 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     if (Object.keys(style).length) next.presentation = style;
     return next;
   }
-  return { schema, context, visual, apply };
+  const automaticPhotos = modern && fields.photos && !presentation?.imageIds
+    ? photoNumbers(blockPhotos(project, target)) : undefined;
+  return { schema, context, visual, automaticPhotos, apply };
 }

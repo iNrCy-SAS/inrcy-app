@@ -27,7 +27,7 @@ export class SiteGenerationPendingError extends SiteConnectionRequestError {
 function knownFailureCode(current: SiteGenerationJournalSnapshot): string {
   return current.errorCode === "SITE_REBUILD_MODE_REQUIRED" || current.errorCode === "SITE_GENERATION_WINDOW_ACTIVE" || current.errorCode === "SITE_GENERATION_CREDITS_INSUFFICIENT" || current.errorCode === "SITE_AI_EDITS_EXHAUSTED"
     || current.errorCode === "SITE_BASE_ALREADY_EXISTS" || current.errorCode === "SITE_PAGE_OPTION_REQUIRED" || current.errorCode === "SITE_SERVICES_DETAILS_REQUIRED" || current.errorCode === "SITE_REFINEMENT_MODE_REQUIRED" || current.errorCode === "SITE_CREATION_BUDGET_EXCEEDED"
-    ? current.errorCode : "SITE_GENERATION_ATTEMPT_FAILED";
+    || current.errorCode === "SITE_NOTHING_TO_APPLY" ? current.errorCode : "SITE_GENERATION_ATTEMPT_FAILED";
 }
 /** Local state is a resume reference, never proof that another AI call is safe. */
 export function parseSiteGenerationRequestJournal(value: unknown, accountId: string): SiteGenerationRequestJournal | null {

@@ -94,11 +94,24 @@
 .sectionTools button,.sectionEditor button {background:#232f4d;color:#eef2ff;border:1px solid #ffffff33;border-radius:8px;cursor:pointer;font:600 12px/1.2 system-ui;padding:8px 10px}
 .sectionTools button[aria-pressed=true] {background:#5447aa}
 .sectionTools button:disabled {opacity:.45;cursor:default}
-.manualFields[data-unsaved]>.primary:enabled {
-  position:sticky;bottom:0;justify-self:stretch;
-  background:linear-gradient(110deg,#275cb4,#6c48b4);
-  box-shadow:0 0 0 5px #162337,0 -8px 18px #10192b66;
+.manualActions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.manualActions small {flex-basis:100%;font-size:12px;color:#ffbfd1}
+.manualActions button {flex:1}
+.manualFields[data-unsaved] .manualActions:has(.primary) {
+  position:sticky;bottom:0;justify-self:stretch;z-index:2;
+  background:#162337;box-shadow:0 0 0 5px #162337,0 -8px 18px #10192b66;
 }
+.manualFields [aria-invalid=true],.manualFields details:has([aria-invalid=true]) {border-color:#ff8fa8;color:#ffd2dd}
+.shadeField {display:flex;align-items:center;gap:12px;min-width:0}
+.shadeField output {font:600 14px/1.3 ui-monospace,monospace;text-transform:uppercase}
+.toolbar .seoButton strong {font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35;color:#ffe1a0}
+.toolbar .seoButton strong[data-level=good] {color:#81ecc9}
+.toolbar .seoButton strong[data-level=unknown] {color:#bac9ee}
+.screen[data-panel=right] .editPanel {grid-template-columns:minmax(0,1fr)}
+.screen[data-panel=right] .editPanel:has(.comparison) .editMethods {display:none}
+.manualFields,.manualFields label,.sectionEditor {grid-template-columns:minmax(0,1fr)}
+.manualFields .sectionEditor strong,.manualFields summary {overflow-wrap:anywhere}
+.website :global([data-preview-edit][aria-pressed=true]) {background:#4330a8;box-shadow:0 0 0 3px #ab99f4}
 .manualFields[data-unsaved] {scroll-margin-bottom:56px}
 .screen .aiDock .restoreEditor {background:#302e4e;color:#ffe1b9;border-color:#e4b17988;white-space:normal;min-width:0}
 @media(max-width:800px){
@@ -108,9 +121,13 @@
  .screen .aiDock .restoreEditor {padding:6px 10px;font-size:12px}
 }
 @media(max-width:800px) {
-  .screen[data-panel=right] {grid-template-columns:minmax(0,1fr);--manual-width:min(360px,calc(100vw - 42px))}
-  .screen[data-panel=right] .editPanel {position:absolute;inset:auto 0 59px auto;grid-column:auto;grid-row:auto;width:var(--manual-width);height:calc(100% - 170px);max-height:72dvh;z-index:4}
-  .screen[data-panel=right] .foldTab {top:auto;bottom:calc(59px + 20dvh)}
+  .screen[data-panel=right] {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
+  .screen[data-panel=right][data-recovered=true] {grid-template-rows:auto auto minmax(0,1fr) auto auto}
+  .screen[data-panel=right] .editPanel {grid-column:1;grid-row:-3/-2;width:100%;max-height:42dvh;z-index:4}
+  .screen[data-panel=right] .foldTab,.screen[data-panel=folded] .foldTab {
+    grid-row:-2/-1;grid-column:1;position:relative;inset:auto;justify-self:end;align-self:center;
+    margin:0 10px env(safe-area-inset-bottom) 0;border-radius:10px;width:44px;height:44px;transform:rotate(90deg);
+  }
   .screen[data-panel=bottom] .editPanel {grid-template-columns:minmax(0,1fr);padding:14px;max-height:52dvh}
   .screen[data-panel=bottom] .requestField .examples {grid-row:3;grid-column:1/-1}
 }
@@ -171,15 +188,35 @@
   .toolbar .moreList > button:last-of-type {order:0}
   .menuDomain {color:#bcccff}
   .screen .website {scrollbar-gutter:auto}
-  .screen .aiDock {display:grid;grid-template-columns:1fr;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
-  .screen .aiDock span {display:none}
-  .screen .aiDock button {min-height:48px}
-  .screen[data-panel=right] .editPanel {bottom:calc(68px + env(safe-area-inset-bottom));padding:14px}
+  .screen .aiDock {grid-column:1;grid-row:-2/-1;display:grid;grid-template-columns:auto minmax(0,1fr);padding:7px 64px calc(7px + env(safe-area-inset-bottom)) 12px;gap:10px}
+  .screen .aiDock button {min-height:44px;padding-inline:12px;max-width:60vw}
+  .screen[data-panel=right] .editPanel {padding:10px 12px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px 8px}
+  .screen[data-panel=right] .editPanel > :not(.refineMode,.dismiss) {grid-column:1/-1}
+  .screen[data-panel=right] .editMethods {display:none}
+  .screen[data-panel=right] .editPanel .refineMode {gap:0}
+  .screen[data-panel=right] .editPanel .refineMode > span {position:absolute;overflow:hidden;clip-path:inset(50%);white-space:nowrap;width:1px;height:1px}
+  .screen[data-panel=right] .editPanel:not(:has(.comparison)) .refineMode:nth-of-type(2) {margin-inline-end:46px}
+  .screen[data-panel=right] .editPanel .refineMode:nth-of-type(n+3) {grid-column:1/-1}
+  .screen[data-panel=right] .editPanel .comparison {gap:6px;padding-inline-end:44px}
+  .screen[data-panel=right] .editPanel .comparison button {font-size:12px;padding:4px 7px}
+  .screen[data-panel=right] .editPanel .manualFields:not(:has(.sectionEditor)) .sectionTools {order:1}
+  .screen[data-panel=right] .editPanel .manualFields[data-unsaved] .sectionTools {display:none}
+  .screen[data-panel=right] .editPanel .manualFields summary {display:flex;align-items:center;gap:8px}
+  .screen[data-panel=right] .editPanel .manualFields summary::before {content:"▸";color:#afc6ff}
+  .screen[data-panel=right] .editPanel .manualFields details[open] summary::before {transform:rotate(90deg)}
+  .screen[data-panel=right] .editPanel .manualFields :is(input,textarea) {line-height:1.25;font-weight:400}
+  .screen[data-panel=right] .editPanel .dismiss {right:10px}
+  .screen[data-editing=true] .toolbar .modify {min-width:40px;padding-inline:8px}
+  .screen[data-editing=true] .toolbar .shortEdit {font-size:0;gap:0}
+  .screen[data-editing=true] .toolbar .seoButton {display:grid;gap:0;line-height:1;padding:3px 6px;font-size:12px;min-width:54px}
+  .screen[data-editing=true] .toolbar .seoButton span {font-size:0}
+  .screen[data-editing=true] .toolbar .seoButton span::after {content:"SEO";font-size:11px}
+  .screen[data-editing=true] .toolbar .actions {gap:6px}
   .screen[data-panel=right] .manualFields :is(input,textarea,button,summary),.screen[data-panel=right] .editPanel :is(button,select) {min-height:44px}
   .screen[data-panel=right] .sectionTools {gap:8px}
   .screen[data-panel=right] .sectionTools button {min-width:44px}
   .screen[data-panel=right] .editMethods {padding-inline-end:46px}
-  .screen[data-panel=right] .editPanel .dismiss {width:44px;top:14px}
+  .screen[data-panel=right] .editPanel .dismiss {width:44px;top:10px}
   .screen[data-panel=bottom] .editPanel,
   .screen[data-panel=bottom] .editPanel:has(.examples) {
     display:grid;grid-template-columns:minmax(0,1fr); gap:12px; padding:12px 16px calc(14px + env(safe-area-inset-bottom));
@@ -231,7 +268,7 @@
     grid-column:1/-1;align-items:center;align-self:start;gap:8px;max-width:100%;
     border:0;background:transparent;padding:0 2px;color:#91ecd0;
   }
-  .screen[data-panel=bottom] .editPanel > [data-site-edit-status] strong {display:none}
+  .screen[data-panel=bottom] .editPanel > [data-site-edit-status=verified] strong {display:none}
   .screen[data-panel=bottom] .editPanel > [data-site-edit-status] small {font:500 13px/1.4 system-ui}
   .screen[data-panel=bottom] .editPanel > .primary,.screen[data-panel=bottom] .editPanel:has(.examples) > .primary {
     grid-column:1/-1;justify-self:stretch;min-height:48px;

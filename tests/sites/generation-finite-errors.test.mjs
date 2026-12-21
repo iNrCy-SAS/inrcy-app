@@ -13,8 +13,8 @@ function fixture(errorCode,newAttemptAllowed=false){
  return{client:actual('app/dashboard/sites/siteGenerationRecoveryClient.ts'),snapshot,saved,calls,persisted,options:{accountId:ACCOUNT,signal:AbortSignal.timeout(2000),persist:value=>persisted.push(structuredClone(value)),maxPolls:0}};
 }
 
-test('real GET-only terminal resume exposes only the two finite preparation errors and preserves fresh new-attempt permission',async()=>{
- for(const code of['SITE_SERVICES_DETAILS_REQUIRED','SITE_REFINEMENT_MODE_REQUIRED'])for(const allowed of[false,true]){
+test('real GET-only terminal resume exposes preparation and unchanged errors and preserves fresh new-attempt permission',async()=>{
+ for(const code of['SITE_SERVICES_DETAILS_REQUIRED','SITE_REFINEMENT_MODE_REQUIRED','SITE_NOTHING_TO_APPLY'])for(const allowed of[false,true]){
   const f=fixture(code,allowed),before=JSON.stringify(f.snapshot);
   await assert.rejects(f.client.resumeSiteGeneration(f.options,f.saved),error=>error instanceof RequestError&&error.code===code&&!error.message.includes('PRIVATE_PROVIDER_DETAIL'));
   assert.equal(f.calls.length,1);assert.ok(f.calls.every(call=>call.method==='GET'));assert.equal(f.persisted.at(-1).status,'known_failed');assert.equal(f.persisted.at(-1).newAttemptAllowed,allowed);assert.equal(JSON.stringify(f.snapshot),before);
