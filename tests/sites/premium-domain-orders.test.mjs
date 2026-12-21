@@ -87,6 +87,8 @@ test('Premium approval and cron reconcile once after OVH payment with separate o
   assert.equal(paid.order.phase,'ordered');
   assert.equal(paid.billing.status,'pending');
   assert.equal(x.alerts[0].status,'notPaid');
+  // The pending-payment mail already alerted the operator for this order.
+  assert.deepEqual(await f.call('site_domain_order_notice_claim',[randomUUID()]),[]);
   assert.equal((await f.call('site_domain_order_alerts'))[0].domain,domain);
   assert.deepEqual(x.charges,[]);
   await assert.rejects(attach(),/SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE/);
@@ -184,6 +186,46 @@ test('a pending purchase quote cannot hold another owner’s domain or proceed a
   await assert.rejects(x.quote(),/SITE_DOMAIN_REGISTRATION_CONFLICT/);
   assert.equal(x.ovh.events.filter(v=>v==='checkout').length,0);
   assert.equal((await f.db.query("SELECT count(*)::int AS n FROM site_admin_pilot.site_domain_orders WHERE phase<>'cancelled'")).rows[0].n,0);
+ } finally {await f.db.close();}
+});
+
+test('one internal notification after a real checkout, with a durable lease independent of billing',async()=>{
+ const f=await database();
+ try {
+  const x=await example(f);
+  const mail=[];
+  const run=modules({
+    './siteAdminDatabase':{siteAdminDatabase:f.client},
+    './domainOrderAlert':{sendDomainOrderNotification:async data=>{mail.push(data);return mail.length>1;}},
+  })('lib/sites/domainOrderNotices.ts').runDomainOrderNotices;
+  const q=await x.quote();
+  await f.seed(OTHER,'demo.example.org','existing');
+  const empty={sent:0,pending:0};
+  assert.deepEqual(await run(signal()),empty);
+  for(const role of ['anon','authenticated']){
+    await assert.rejects(f.call('site_domain_order_notice_claim',[randomUUID()],role));
+    await assert.rejects(f.call('site_domain_order_notice_sent',[randomUUID(),randomUUID()],role));
+  }
+  x.ovh.orderStatus=async()=>'delivering';
+  const {order}=await x.approve(q);
+  assert.equal(order.phase,'ordered');
+  assert.deepEqual(await run(signal()),{sent:0,pending:1});
+  assert.deepEqual(mail,[{id:order.id,domain,providerOrderId:order.orderId,amountCents:2400,status:'ordered'}]);
+  assert.equal(await f.call('site_domain_order_notice_sent',[order.id,randomUUID()]),false);
+  assert.deepEqual(await run(signal()),empty);
+  assert.equal(x.charges.length,0);
+  x.ovh.orderStatus=async()=>'delivered';
+  assert.equal((await x.mutate('refresh',{orderId:order.id})).order.phase,'registered');
+  await f.db.exec("UPDATE site_admin_pilot.site_domain_order_notices SET claimed_at=now()-interval '11 minutes'");
+  const runs=await Promise.all([run(signal()),run(signal())]);
+  assert.equal(runs.reduce((n,r)=>n+r.sent,0),1);
+  assert.equal(mail[1].status,'registered');
+  await f.db.exec("UPDATE site_admin_pilot.site_domain_order_notices SET claimed_at=now()-interval '1 day'");
+  assert.deepEqual(await run(signal()),empty);
+  assert.equal(mail.length,2);
+  assert.equal(x.alerts.length,0);
+  assert.equal(x.charges.length,1);
+  assert.equal(x.ovh.events.filter(v=>v==='checkout').length,1);
  } finally {await f.db.close();}
 });
 

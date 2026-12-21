@@ -5,10 +5,11 @@ import { ACCOUNT, modules, RequestError } from './page-selection.fixture.mjs';
 
 test('external routing distinguishes an absent AAAA from a failed lookup and accepts equivalent IPv6 notation',async()=>{
   const plan={target:{domain:'www.example.fr'},ipv4:'192.0.2.1',ipv6:'2001:0db8:0:0:0:0:0:1',externalControl:{name:'ovhcontrol.example.fr',value:'dns-proof'}};
-  let answer='ENODATA', proof='dns-proof';
+  let answer='ENODATA', proof='dns-proof',ipv4=[plan.ipv4];
   class Resolver {
-    async resolve4(){return [plan.ipv4];}
-    async resolve6(){
+    async resolve4(name){assert.equal(name,plan.target.domain);return ipv4;}
+    async resolve6(name){
+      assert.equal(name,plan.target.domain);
       if(Array.isArray(answer))return answer;
       throw Object.assign(new Error(),{code:answer});
     }
@@ -17,7 +18,9 @@ test('external routing distinguishes an absent AAAA from a failed lookup and acc
   const {resolveDomainRouting}=modules({'node:dns/promises':{Resolver},'./remoteHttp':{}})('lib/sites/domainLaunchNetwork.ts');
   const check=()=>resolveDomainRouting(plan,new AbortController().signal);
   assert.equal(await check(),true);
-  for(answer of ['ETIMEOUT','ESERVFAIL','ENOTFOUND',['2001:db8::2']])assert.equal(await check(),false);
+  for(ipv4 of [[],['192.0.2.2'],[plan.ipv4,'192.0.2.2']])assert.equal(await check(),false);
+  ipv4=[plan.ipv4];
+  for(answer of ['ETIMEOUT','ESERVFAIL','ENOTFOUND',['2001:db8::2'],[plan.ipv6,'2001:db8::2']])assert.equal(await check(),false);
   answer=['2001:db8::1'];assert.equal(await check(),true);
   proof='wrong';assert.equal(await check(),false);
 });

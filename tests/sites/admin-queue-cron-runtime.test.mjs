@@ -15,12 +15,15 @@ test.after(()=>{for(const k of names)if(saved[k]===undefined)delete process.env[
 
 test('direct scheduled route and historical recovery require their secret and reject request-supplied scope',async()=>{
  process.env.CRON_SECRET='local-test-secret-only';delete process.env.VERCEL_CRON_SECRET;let calls=0;
- const load=modules({'@/lib/env':{optionalEnv:(key,fallback)=>fallback},'@/lib/sites/access':{siteJson:(body,status=200)=>Response.json(body,{status})},'@/lib/sites/adminQueueCron':{runAdminQueueCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}},'@/lib/sites/siteStaticCron':{runStaticSiteCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}}});
+ let notices=0;
+ const load=modules({'@/lib/sites/domainOrderNotices':{runDomainOrderNotices:async signal=>{notices++;assert(!signal.aborted);throw Error('fixture-only outage');}},
+  '@/lib/env':{optionalEnv:(key,fallback)=>fallback},'@/lib/sites/access':{siteJson:(body,status=200)=>Response.json(body,{status})},'@/lib/sites/adminQueueCron':{runAdminQueueCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}},'@/lib/sites/siteStaticCron':{runStaticSiteCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}}});
  for(const route of ['app/api/cron/sites-admin-queue/route.ts','app/api/cron/sites-direct/route.ts']){calls=0;
  const {GET,POST}=load(route);
  assert.equal((await GET(new Request('https://app.example.test/api/cron/sites-admin-queue'))).status,401);
  for(const [suffix,headers]of[['?accountId='+OTHER,{}],['?secret=local-test-secret-only',{}],['',{'X-Inrcy-Account-Id':OTHER}],['',{'x-cron-user-id':OTHER}]])assert.equal((await GET(new Request('https://app.example.test/api/cron/sites-admin-queue'+suffix,{headers:{authorization:'Bearer local-test-secret-only',...headers}}))).status,400);
- assert.equal(calls,0);assert.equal((await (POST??GET)(new Request('https://app.example.test/api/cron/sites-admin-queue',{method:POST?'POST':'GET',headers:{authorization:'Bearer local-test-secret-only'}}))).status,200);assert.equal(calls,1);
+ assert.equal(notices,0);assert.equal(calls,0);assert.equal((await (POST??GET)(new Request('https://app.example.test/api/cron/sites-admin-queue',{method:POST?'POST':'GET',headers:{authorization:'Bearer local-test-secret-only'}}))).status,200);assert.equal(calls,1);
+ assert.equal(notices,route.includes('sites-direct')?1:0);
  }
  const schedules=JSON.parse(fs.readFileSync(path.join(BASE,'vercel.json'),'utf8')).crons;assert.equal(schedules.find(x=>x.path==='/api/cron/sites-direct').schedule,'*/1 * * * *');assert.equal(schedules.some(x=>x.path==='/api/cron/sites-admin-queue'),false);
 });

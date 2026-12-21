@@ -1213,13 +1213,15 @@
       }
     },
     "site-domain-included": {
-      "guideDigest": "216999fa15fe38f49d6e7e3ae717e62ae4ac50f9eec672afda7ff468bb246ac2",
+      "guideDigest": "fa627a8e10c650fdc0e53706694db6cddc6a8cf595737667394baa95428a8b96",
       "sources": {
+        "app/api/cron/sites-direct/route.ts": "a1334c5086c0c338d7688af1c1fe17c4a88219373222297745a2379b5a39e002",
         "app/api/sites/direct/domains/registration/route.ts": "a691d47d1f5d634c3afb0a5213abbec5e8bf9781210828baba389b02a354d1e5",
         "app/dashboard/sites/DomainRegistrationPanel.tsx": "c36e481fd4596febcc34fabf9a450984712967d97febb583059eff18f4b767c8",
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/domainRegistrationClient.ts": "7998009bec3dad04e56c3099ca38f29cd774670f03d03fa90f47a59191d9c0cd",
-        "lib/sites/domainOrderAlert.ts": "091646e0934a5217503495a54142ef30cda8cbcf08dc4cad0cd01ba0fbbbc66b",
+        "lib/sites/domainOrderAlert.ts": "f3eb0e305612bc89f7bde62cedb13e284262f79bea3c5985153a8168442dfe2f",
+        "lib/sites/domainOrderNotices.ts": "85b8ecdd4b0742c1642863a07aa949743bbc2d3c80ff0051aadf55334057e637",
         "lib/sites/domainRegistrationBilling.ts": "e8068d764df1c6825b11c9270e824b01d326645cfd0f8eaabe6f24a3b4512bcd",
         "lib/sites/domainRegistrationOperator.ts": "a8c9fad2ccf654ca04fe44ad4607a1b118367c2fedc888b62290f3828ad6f722",
         "lib/sites/domainRegistrationPolicy.ts": "ec32f3f464feff350430a60b6b574edb4b45f9d7748d930e6377ae8aa1c9083f",

@@ -53,7 +53,7 @@ test('Premium purchase availability checks the registrar credentials and endpoin
 // Keep the real access policy, static store, registrar guard, DTO and SQL.
 // The only DNS answers and provider instructions here come from this fixture.
 function services(f) {
- const flags={txt:null,plans:0,principal:access};
+ const flags={txt:null,plans:0,principal:access,registrarReads:0};
  const from=table=>{
   assert.equal(table,'site_static_domain_launches');
   const filters={},query={
@@ -84,7 +84,7 @@ function services(f) {
   './siteStaticPublishing':{},'./siteStaticAudit':{},'./siteStaticSsl':{},
   './ovhDomainConfiguration':{readOvhDomainConfiguration:()=>({})},
   './ovh':{getOvhConfigurationStatus:()=>({ready:true})},
-  './domainRegistrationService':{readIncludedDomainAttestation:async()=>null},
+  './domainRegistrationService':{readIncludedDomainAttestation:async()=>{flags.registrarReads++;return null;}},
   './ovhDomainRouting':{
    createOvhDomainClient:()=>({mutate:()=>assert.fail('provider mutation')}),
    planDomainRouting:async target=>{
@@ -146,6 +146,27 @@ test('existing domain has a scoped TXT challenge and can be changed only before 
   assert.deepEqual(routed.instructions.map(v=>v.type),['TXT','A','AAAA']);
   assert.equal(flags.plans,1);
   await assert.rejects(api.cancelStaticDomain(request(),{id:next.id}),/SITE_DOMAIN_CONFLICT/);
+  // Enabling purchases while DNS propagates must not convert an external
+  // launch into an order or allow a missing TXT challenge to go unnoticed.
+  const previousRegistration=process.env.INRCY_SITE_PREMIUM_REGISTRATION_ENABLED;
+  try {
+   process.env.INRCY_SITE_PREMIUM_REGISTRATION_ENABLED='true';
+   flags.txt=null;
+   const paused=await api.recoverStaticDomain(ACCOUNT,ACCOUNT,next.id,request().signal);
+   assert.equal(paused.mode,'existing');
+   assert.equal(paused.status,'needs_attention');
+   assert.equal(paused.live,false);
+   assert.deepEqual(paused.verification,next.verification);
+   flags.txt=next.verification;
+   const resumed=(await api.advanceStaticDomain(request(),{id:next.id})).launch;
+   assert.equal(resumed.status,'waiting_dns');
+   assert.deepEqual(resumed.instructions,routed.instructions);
+   assert.equal(flags.plans,1);
+   assert.equal(flags.registrarReads,0);
+  } finally {
+   if(previousRegistration===undefined)delete process.env.INRCY_SITE_PREMIUM_REGISTRATION_ENABLED;
+   else process.env.INRCY_SITE_PREMIUM_REGISTRATION_ENABLED=previousRegistration;
+  }
  } finally {await f.db.close();}
 });
 
