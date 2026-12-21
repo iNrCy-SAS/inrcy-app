@@ -69,13 +69,20 @@ test.describe('authenticated flows', () => {
     // The local CI server has no Sites rollout. A deployed test account
     // with workspace access can explicitly exercise the open action.
     const sitesAllowed = process.env.E2E_EXPECT_SITE_ACCESS === 'true';
-    const sitesAction = sitesAllowed ? 'Ouvrir' : 'À venir';
-    const openSites = sites.getByRole('button', { name: `${sitesAction} — Site Web`, exact: true })
+    const openSites = sites.getByRole('button', { name: 'Ouvrir — Site Web', exact: true })
       .and(page.getByTestId('dashboard-sites-open'));
     await expect(openSites).toBeVisible();
     if (sitesAllowed) await expect(openSites).toBeEnabled();
     else await expect(openSites).toBeDisabled();
-    await expect(sites.getByText('À venir', { exact: true })).toHaveCount(sitesAllowed ? 0 : 1);
+    await expect(sites.getByText('À venir', { exact: true })).toHaveCount(0);
+    await expect(sites.getByText('Nouveau', { exact: true })).toBeVisible();
+    const betaInfo = sites.getByRole('button', { name: 'Nouveau — Version bêta', exact: true });
+    await expect(betaInfo).toBeEnabled();
+    await betaInfo.click();
+    await expect(page.getByRole('tooltip')).toContainText('Version bêta');
+    await expect(page.getByRole('tooltip')).toContainText('Quelques ajustements seront sans doute nécessaires.');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await expect(openSites).not.toHaveAttribute('data-dashboard-prefetch', /.+/);
 
     if (await standardModules.isVisible()) {

@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "View all channels",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Your visibility ecosystem. Select a bubble to explore a channel.",
   "siteWorkspace": {
+    "cardNew": "New",
+    "cardBetaTitle": "Beta version",
+    "cardBetaDescription": "The tool is available and working with Premium. A few adjustments will likely be needed. Your feedback will help us identify them.",
     "siteDeleteOpen": "Delete my website",
     "siteDeleteLive": "Your live website and its drafts will be permanently deleted.",
     "siteDeleteDraft": "Your website and its drafts will be permanently deleted.",

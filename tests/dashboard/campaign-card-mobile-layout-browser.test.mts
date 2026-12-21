@@ -69,13 +69,17 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
      await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR", edition === "standard", allowed, edition === "basic")}`);
      const panel = page.getByRole("region", {name: "Outils Premium"});
      const card = panel.locator("article").filter({has:page.getByTestId("dashboard-sites-open")});
-     const open = card.getByRole("button", {name: allowed ? "Ouvrir — Site Web" : "À venir — Site Web"});
+     const open = card.getByRole("button", {name: "Ouvrir — Site Web", exact:true});
+     const info = card.getByRole("button", {name: "Nouveau — Version bêta", exact:true});
+     assert.ok(await info.isEnabled());
+     assert.equal(await info.getAttribute("data-dashboard-prefetch"), null);
      assert.equal(await open.isEnabled(), allowed);
      assert.equal(await open.getAttribute("data-dashboard-prefetch"), null);
      for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:900});
-       assert.equal(await card.getByText("À venir", {exact:true}).count(), allowed ? 0 : 1);
-       assert.match(await open.innerText(), allowed ? /Ouvrir/ : /À venir/);
+       assert.equal(await card.getByText("À venir", {exact:true}).count(), 0);
+       assert.ok(await info.getByText("Nouveau", {exact:true}).isVisible());
+       assert.match(await open.innerText(), /Ouvrir/);
       const art=await card.locator("svg.pilotArtwork").boundingBox(),button=await card.getByTestId("dashboard-sites-open").boundingBox(),copy=await card.locator(".signatureCopy p").boundingBox();
       if (edition !== "premium") {
         const pilot = page.locator("[data-dashboard-relationship-tools]");
@@ -85,7 +89,8 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
         const unlock = panel.getByTestId("dashboard-premium-unlock");
         assert.ok(await unlock.isVisible() && await unlock.isEnabled(), "the subscription lock remains usable");
         assert.equal(await premium.locator("[data-dashboard-prefetch]").count(), 0);
-        assert.equal(await premium.locator("button:enabled").count(), allowed ? 1 : 0, "Sites opens only when the verified pilot supplies its action");
+        assert.equal(await premium.locator("button:enabled:not([data-inrcy-tooltip-toggle])").count(), allowed ? 1 : 0, "Sites opens only when the server supplies its action");
+        assert.equal(await premium.locator("button:enabled[data-inrcy-tooltip-toggle]").count(), 1);
         const layout = await page.locator(".signatureCard").evaluateAll(cards => cards.map(article => {
           const { x, y, width, height } = article.getBoundingClientRect();
           return { name: article.className, x, y, width, height };
@@ -121,6 +126,14 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
             return { card: { x: b.x, y: b.y, right: b.right, bottom: b.bottom }, manual: rect(".manualToolActions > button"), pilot: rect("[data-agent-workspace=campaigns]"), robot: rect(".compactCampaignAgent img"), art: rect(".pilotArtwork"), description: rect(".signatureCopy"), copy: rect(".signatureCopy p"), heading: rect(".signatureCopy h4"), calendar: rect(".planningButton"), overflow: root.scrollWidth > root.clientWidth + 1 };
           });
           const context = `${locale}, ${edition}, ${width}px`;
+          const site = await page.locator(".siteCard").evaluate(root => {
+            const info = root.querySelector<HTMLButtonElement>("button[data-inrcy-tooltip-toggle]")!;
+            const b = info.getBoundingClientRect(), card = root.getBoundingClientRect();
+            return { label: info.innerText.trim(), title: info.dataset.inrcyTooltipTitle, description: info.dataset.inrcyTooltipDescription,
+              inside: b.width > 0 && b.height > 0 && b.left >= card.left && b.right <= card.right && b.bottom <= root.querySelector(".signatureCopy p")!.getBoundingClientRect().top + 1,
+              clipped: info.scrollWidth > info.clientWidth + 1 || root.scrollWidth > root.clientWidth + 1 };
+          });
+          assert.ok(site.label && site.title && site.description && site.inside && !site.clipped, context + " " + JSON.stringify(site));
           for (const [name, rect] of Object.entries({ manual: bounds.manual, pilot: bounds.pilot, robot: bounds.robot, art: bounds.art })) {
             assert.ok(rect.x >= bounds.card.x && rect.right <= bounds.card.right + 1 && rect.y >= bounds.card.y && rect.bottom <= bounds.card.bottom + 1, `${context}: ${name} stays inside its card`);
           }

@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "Tüm kanalları görüntüle",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Görünürlük ekosisteminiz. Bir kanalı keşfetmek için bir balon seçin.",
   "siteWorkspace": {
+    "cardNew": "Yeni",
+    "cardBetaTitle": "Beta sürümü",
+    "cardBetaDescription": "Araç Premium ile kullanıma hazır ve çalışır durumda. Bazı düzenlemeler gerekebilir. Geri bildirimleriniz hangi düzenlemelerin gerektiğini belirlememize yardımcı olacak.",
     "siteDeleteOpen": "Sitemi sil",
     "siteDeleteLive": "Yayındaki site ve taslakları kalıcı olarak silinecek.",
     "siteDeleteDraft": "Site ve taslakları kalıcı olarak silinecek.",

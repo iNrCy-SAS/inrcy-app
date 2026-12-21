@@ -452,7 +452,7 @@ test("Basic and Standard keep Premium tools locked and open the offer from the s
     const sites = action(premium, "siteCard");
     assert.equal(sites.props.disabled, true);
     assert.equal(sites.props.onClick, undefined);
-    assert.equal(content(sites), dashboardMessages.signatureTools.comingSoon);
+    assert.equal(content(sites), dashboardMessages.siteWorkspace.cardAction + "→");
     assert.equal(elements(premium).includes(unlock), false, "the section lock stays outside the cards");
     click(unlock);
     assert.deepEqual(view.calls.panels, ["abonnement"]);
@@ -463,14 +463,23 @@ test("Basic and Standard keep Premium tools locked and open the offer from the s
   }
 });
 
-test("Sites stays coming soon for every edition until an authorized workspace callback is supplied", () => {
+test("Sites beta information is visible for every edition and only an authorized callback opens the workspace", () => {
   for (const variant of [...basicVariants, ...variants]) {
     const unavailable = harness(variant);
-    const button = action(unavailable.render().tree, "siteCard");
+    const tree = unavailable.render().tree;
+    const button = action(tree, "siteCard");
     assert.equal(button.props.disabled, true);
     assert.equal(button.props.onClick, undefined);
     assert.equal(button.props["data-dashboard-prefetch"], undefined);
-    assert.equal(content(button), dashboardMessages.signatureTools.comingSoon);
+    assert.equal(content(button), dashboardMessages.siteWorkspace.cardAction + "→");
+    const info = find(card(tree, "siteCard"), node => node.props["data-inrcy-tooltip-toggle"] === "");
+    assert.equal(info.type, "button");
+    assert.equal(info.props.type, "button");
+    assert.equal(info.props["data-dashboard-prefetch"], undefined);
+    assert.equal(info.props["data-inrcy-tooltip-description"], dashboardMessages.siteWorkspace.cardBetaDescription);
+    assert.equal(info.props["data-inrcy-tooltip-title"], dashboardMessages.siteWorkspace.cardBetaTitle);
+    assert.equal(content(info), dashboardMessages.siteWorkspace.cardNew + "i");
+    assert.equal(elements(tree).filter(node => node.props["data-inrcy-tooltip-toggle"] === "").length, 1);
     assert.deepEqual(unavailable.calls.routes, []);
     assert.deepEqual(unavailable.calls.panels, []);
     assert.deepEqual(unavailable.calls.warmups, []);
@@ -670,7 +679,7 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
     const sites = action(tree, "siteCard");
     assert.equal(sites.props.disabled, true);
     assert.equal(sites.props.onClick, undefined);
-    assert.equal(content(sites), dashboardMessages.signatureTools.comingSoon);
+    assert.equal(content(sites), dashboardMessages.siteWorkspace.cardAction + "→");
     assert.deepEqual(view.calls.panels, []);
     assert.deepEqual(view.calls.routes, []);
   }

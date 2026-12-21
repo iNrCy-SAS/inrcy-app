@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "Alle kanalen bekijken",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Je zichtbaarheidsecosysteem. Selecteer een bubbel om een kanaal te verkennen.",
   "siteWorkspace": {
+    "cardNew": "Nieuw",
+    "cardBetaTitle": "Bètaversie",
+    "cardBetaDescription": "De tool is beschikbaar en werkt met Premium. Er zijn waarschijnlijk nog enkele aanpassingen nodig. Je feedback helpt ons te bepalen welke.",
     "siteDeleteOpen": "Mijn website verwijderen",
     "siteDeleteLive": "De gepubliceerde website en de concepten worden definitief verwijderd.",
     "siteDeleteDraft": "De website en de concepten worden definitief verwijderd.",

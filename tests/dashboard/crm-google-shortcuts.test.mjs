@@ -67,9 +67,13 @@ for (const edition of ['basic', 'standard', 'premium']) {
   assert.deepEqual(cards.map(v => v.node.key), ['/dashboard/ads', '/dashboard?action=campaigns', '/dashboard/agenda', '/dashboard/sites']);
   const siteCard = nodes(cards.at(-1).node);
   const button = siteCard.find(v => v.node.props['data-testid'] === 'dashboard-sites-open').node;
-  assert.equal(siteCard.some(v => v.node.props.children === dashboard.signatureTools.comingSoon), !allowed);
+  assert.equal(siteCard.some(v => v.node.props.children === dashboard.signatureTools.comingSoon), false);
+  const info = siteCard.find(v => v.node.props['data-inrcy-tooltip-toggle'] === '').node;
+  assert.equal(info.props['data-inrcy-tooltip-title'], dashboard.siteWorkspace.cardBetaTitle);
+  assert.equal(info.props['data-inrcy-tooltip-description'], dashboard.siteWorkspace.cardBetaDescription);
+  assert.equal(info.props['data-dashboard-prefetch'], undefined);
   assert.equal(button.props.disabled, !allowed);
-  assert.equal(button.props['aria-label'], (allowed ? 'Ouvrir' : dashboard.signatureTools.comingSoon) + ' — Site Web');
+  assert.equal(button.props['aria-label'], 'Ouvrir — Site Web');
   assert.equal(button.props['data-dashboard-prefetch'], undefined);
   assert.ok(!premium.node.props.disabled);
   if (allowed) button.props.onClick();

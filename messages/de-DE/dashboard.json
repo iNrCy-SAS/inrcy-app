@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "Alle Kanäle anzeigen",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Ihr Sichtbarkeitsnetzwerk. Wählen Sie eine Blase aus, um einen Kanal zu erkunden.",
   "siteWorkspace": {
+    "cardNew": "Neu",
+    "cardBetaTitle": "Betaversion",
+    "cardBetaDescription": "Das Tool ist mit Premium verfügbar und funktionsfähig. Einige Anpassungen werden vermutlich noch nötig sein. Ihr Feedback hilft uns, sie zu erkennen.",
     "siteDeleteOpen": "Meine Website löschen",
     "siteDeleteLive": "Die veröffentlichte Website und ihre Entwürfe werden endgültig gelöscht.",
     "siteDeleteDraft": "Die Website und ihre Entwürfe werden endgültig gelöscht.",

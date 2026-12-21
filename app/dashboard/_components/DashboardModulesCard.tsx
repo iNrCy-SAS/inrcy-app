@@ -297,7 +297,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     { path: "/dashboard/agenda", title: calendarLabel, description: t.modules.agendaSub, logo: "/mobile-shortcuts/inrcalendar-bubble.png", tone: "calendarCard", glyph: "planning", action: copy.open, panel: "agenda", settingsLabel: t.modules.agendaSettingsAria, premiumOnly: true },
     { path: "/dashboard/ads", title: "iNr’ADS", description: copy.adsDescription, tone: "adsCard", glyph: "ads", action: copy.createCampaign, premiumOnly: true, unavailable: !adsPilotEnabled, testId: adsPilotEnabled ? (standardMode ? "standard-campaign-ads" : "premium-campaign-ads") : "campaign-ads-coming-soon" },
     { path: "/dashboard?action=campaigns", title: copy.mailCampaigns, description: signatureT("mailCampaignDescription"), tone: "campaignCard", glyph: "mail", action: t.modules.campaignsCta, premiumOnly: true, onOpen: openCampaignModal, loading: isVisible("modal:campaigns"), testId: standardMode ? "standard-campaign-mails" : "premium-campaign-open" },
-    { path: "/dashboard/sites", title: siteT("cardTitle"), description: siteT("cardDescription"), tone: "siteCard", glyph: "website", action: onOpenSites ? siteT("cardAction") : copy.comingSoon, onOpen: onOpenSites, unavailable: !onOpenSites, testId: "dashboard-sites-open" },
+    { path: "/dashboard/sites", title: siteT("cardTitle"), description: siteT("cardDescription"), tone: "siteCard", glyph: "website", action: siteT("cardAction"), onOpen: onOpenSites, unavailable: !onOpenSites, testId: "dashboard-sites-open" },
   ];
   const agentControls = (workspace: InrAgentWorkspace, className: string) => {
     const definition = INR_AGENT_WORKSPACES[workspace];
@@ -337,7 +337,14 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
       <span className={signatureStyles.signatureLogo} aria-hidden="true">{tool.logo ? <Image src={tool.logo} alt="" width={52} height={52} /> : <ToolGlyph kind={tool.glyph} />}</span>
       <div className={signatureStyles.signatureCopy}><h4>{tool.title}{tool.tone === "studioCard" ? <span className={signatureStyles.studioEdition} data-studio-edition={studioEdition} role="img" aria-label={studioTitle} title={studioTitle}>
         {studioEdition === "basic" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#b6c5e3" strokeWidth="1.6" /><path d="M8 12h8M12 8v8" stroke="#dce8ff" strokeWidth="1.8" strokeLinecap="round" /></svg> : studioEdition === "standard" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2 9 10-9 10L3 12 12 2Z" fill="#48baff" fillOpacity=".2" stroke="#89e4ff" strokeWidth="1.6" /><path d="m8 12 3 3 5-6" stroke="#cefbff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : <DashboardPremiumCrown />}
-      </span> : null}</h4><p title={tool.description}>{tool.description}</p></div>
+      </span> : null}
+      {tool.glyph === "website" && (
+        <button type="button" className={signatureStyles.siteBeta} data-inrcy-tooltip-toggle=""
+          aria-label={`${siteT("cardNew")} — ${siteT("cardBetaTitle")}`}
+          data-inrcy-tooltip-title={siteT("cardBetaTitle")} data-inrcy-tooltip-description={siteT("cardBetaDescription")}>
+          <span>{siteT("cardNew")}</span><span aria-hidden="true">i</span>
+        </button>
+      )}</h4><p title={tool.description}>{tool.description}</p></div>
       {tool.tone === "studioCard" ? (
         <button type="button" className={`${signatureStyles.settingsButton} ${signatureStyles.studioLibrary}`}
           aria-label={t.userMenu.media} title={t.userMenu.media} data-dashboard-prefetch="/dashboard/mediatheque"
@@ -388,7 +395,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
           disabled={Boolean(standardMode && tool.premiumOnly) || tool.unavailable || tool.loading || isModuleLoadingVisible(tool.path)}
           aria-busy={(standardMode && tool.premiumOnly ? isPanelLoadingVisible("abonnement") : tool.loading || isModuleLoadingVisible(tool.path)) || undefined}
           aria-label={tool.glyph === "website" ? `${tool.action} — ${tool.title}` : tool.title}
-        >{tool.unavailable ? copy.comingSoon : <>{tool.loading || isModuleLoadingVisible(tool.path) ? i18nT("chargement_01cba1df") : tool.action}<ArrowIcon /></>}</button>
+        >{tool.unavailable && tool.glyph !== "website" ? copy.comingSoon : <>{tool.loading || isModuleLoadingVisible(tool.path) ? i18nT("chargement_01cba1df") : tool.action}<ArrowIcon /></>}</button>
         </div>
         {tool.tone === "statsCard" ? agentControls("stats", signatureStyles.statsAgent) : null}
         {tool.tone === "campaignCard" ? agentControls("campaigns", signatureStyles.compactCampaignAgent) : null}

@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "查看所有渠道",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "您的曝光渠道生态。选择一个气泡以探索对应渠道。",
   "siteWorkspace": {
+    "cardNew": "新功能",
+    "cardBetaTitle": "测试版",
+    "cardBetaDescription": "Premium 用户现已可以正常使用此工具。部分细节可能仍需调整，您的反馈将帮助我们确定需要改进的地方。",
     "siteDeleteOpen": "删除我的网站",
     "siteDeleteLive": "已发布的网站及其草稿将被永久删除。",
     "siteDeleteDraft": "网站及其草稿将被永久删除。",

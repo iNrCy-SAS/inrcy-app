@@ -251,3 +251,42 @@ test("pointerdown and click dismiss tooltip without cancelling or stopping appli
   assert.equal(controller.changes.at(-1), null);
   dom.doc.removeEventListener("click", applicationClick); controller.destroy();
 });
+
+test("the Sites information button supports hover, focus, tap, dismissal and another tap without navigation", () => {
+  const dom = localDom(), button = dom.button("", "Nouveau"), other = dom.button("Autre action");
+  button.setAttribute("data-inrcy-tooltip-toggle", "");
+  button.setAttribute("aria-label", "Nouveau — Version bêta");
+  button.setAttribute("data-inrcy-tooltip-title", "Version bêta");
+  button.setAttribute("data-inrcy-tooltip-description", "Disponible avec Premium.");
+  const controller = dom.controller();
+  assert.equal(button.getAttribute("aria-description"), "Disponible avec Premium.");
+  const flush = () => { [...dom.timers.values()].forEach(callback => callback()); dom.timers.clear(); };
+  const open = () => {
+    flush();
+    assert.equal(controller.changes.at(-1)?.label, "Version bêta");
+    assert.equal(controller.changes.at(-1)?.description, "Disponible avec Premium.");
+  };
+  const tap = () => {
+    dom.doc.dispatch("pointerdown", button, {pointerType: "touch"});
+    dom.doc.dispatch("click", button);
+    flush();
+  };
+  dom.hover(button); open();
+  dom.doc.dispatch("pointerdown", button, {pointerType: "mouse"});
+  dom.doc.dispatch("click", button);
+  dom.doc.dispatch("pointerout", button, {pointerType: "mouse"});
+  open();
+  dom.doc.dispatch("keydown", button, {key:"Escape"});
+  assert.equal(controller.changes.at(-1), null);
+  tap(); open();
+  tap(); assert.equal(controller.changes.at(-1), null);
+  tap(); open();
+  dom.doc.dispatch("pointerdown", other, {pointerType:"touch"});
+  assert.equal(controller.changes.at(-1), null);
+  dom.doc.dispatch("keydown", other, {key:"Tab"});
+  dom.doc.dispatch("focusin", button); open();
+  dom.doc.dispatch("focusout", button, {relatedTarget:other});
+  assert.equal(controller.changes.at(-1), null);
+  controller.destroy();
+  assert.equal(dom.doc.countListeners(), 0);
+});
