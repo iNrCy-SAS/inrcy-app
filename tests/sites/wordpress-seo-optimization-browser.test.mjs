@@ -18,6 +18,38 @@ const preview={
 const shortDescription='Questions fréquentes sur la communication avec iNrCy.';
 const shortAudit=load('lib/sites/wordpressSeo.ts').auditWordPressSeo(pageDoc,{...faq.metadata(),description:shortDescription});
 
+for(const engine of [chromium,webkit])test(engine.name()+' explains an off-topic heading and requests a targeted private proposal',async()=>{
+  const browser=await engine.launch();
+  try{
+    const title='Maçon à Bruay-sur-l’Escaut';
+    const wrong='Pourquoi choisir un paysagiste à Bruay-sur-l’Escaut pour votre jardin ?';
+    const raw='<h2>'+wrong+'</h2><h3>Une expertise en maçonnerie</h3><p>Nos maçons interviennent à Bruay-sur-l’Escaut pour vos travaux de maçonnerie, des fondations en béton aux murs de votre maison.</p>';
+    const document={...pageDoc,title:field(title),content:field(raw),editor:{kind:'classic'}};
+    const meta=faq.metadata(raw);
+    const audit=load('lib/sites/wordpressSeo.ts').auditWordPressSeo(document,{...meta,title,
+      headings:meta.headings.map(item=>item.level===1?{...item,text:title}:item),
+      content:{...meta.content,text:meta.content.text.replace(faq.h1,title)}});
+    assert.equal(audit.findings.find(item=>item.code==='SEO_HEADING_RELEVANCE')?.action?.kind,'ai');
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/audit'))return {ok:true,accountId:ACCOUNT,document,audit};
+      if(req.path.endsWith('/proposals'))return {ok:false,code:'SITE_NOTHING_TO_APPLY'};
+    },{wallet:'studio',limit:500,remaining:80,nextEligibleAt:null},true);
+    await page.setViewportSize(engine===webkit?{width:390,height:844}:{width:1400,height:850});
+    await page.getByRole('button',{name:words.wpOptimize,exact:true}).click();
+    const warning=page.getByRole('article').filter({hasText:'Cohérence des intertitres'});
+    await expect(warning).toContainText('H2 · '+wrong);
+    await expect(warning).toContainText('À vérifier · paysagiste, jardin');
+    await expect(warning).toContainText('Activité de la page · Maçon');
+    await warning.getByRole('button',{name:/Corriger les intertitres/}).click();
+    await expect.poll(()=>requests.filter(req=>req.path.endsWith('/proposals')).length).toBe(1);
+    const request=requests.find(req=>req.path.endsWith('/proposals'));
+    assert.match(request.body.instruction,/^\[SEO:content\] SEO_HEADING_RELEVANCE /);
+    assert.equal(request.body.objective,'seo');
+    assertNoPublication(requests);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
 async function optimization(page,state) {
   const screen=page.locator('[data-wp-seo-optimization="'+state+'"]');
   await expect(screen).toBeVisible();

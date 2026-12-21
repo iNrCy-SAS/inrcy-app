@@ -38,8 +38,9 @@ test('all supported languages have named grades, honest limits and explanations 
   for(const locale of ['fr-FR','en-US','de-DE','es-ES','it-IT','nl-NL','pt-PT','tr-TR','zh-CN','th-TH']){
     const copy=wordPressSeoQualityCopy(locale);
     for(const [key,value] of Object.entries(copy)) if(key!=='findings') assert.ok(typeof value==='string'&&value.length>0,`${locale}.${key}`);
-    assert.equal(Object.keys(copy.findings).length,11);
-    for (const code of ['SEO_MOBILE_VIEWPORT','SEO_INSECURE_RESOURCES','SEO_FRAGMENT_TARGETS']) assert.ok(copy.findings[code],code);
+    assert.equal(Object.keys(copy.findings).length,12);
+    for (const code of ['SEO_MOBILE_VIEWPORT','SEO_INSECURE_RESOURCES','SEO_FRAGMENT_TARGETS','SEO_HEADING_RELEVANCE']) assert.ok(copy.findings[code],code);
+    for (const label of [copy.suspect,copy.activity,copy.fixHeadings]) assert.ok(label.trim().length>0,locale);
     for(const [code,item] of Object.entries(copy.findings)) assert.ok(item.title.length>2&&item.advice.length>20,`${locale}.${code}`);
     assert.notEqual(copy.good,copy.blocked);
     assert.notEqual(copy.unknown,copy.good);

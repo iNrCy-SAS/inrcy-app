@@ -218,6 +218,20 @@ test('a selected Elementor leaf sends one plain text to AI and safely merges int
  assert.equal(f.calls[0].feature,'sites.improve');
 });
 
+test('a repeated Elementor label can only be rewritten by its stable row key, never by ordinal or duplicate text',async()=>{
+ const entries=['rowA','rowB'].map((id,index)=>({...item('list:text__'+id+':0','Consulter'),widgetType:'icon-list',row:index+1}));
+ const page=document(entries),replacement=item(entries[1].key,'Consulter nos services');
+ const request='[ELEMENTOR:list:text__rowB:0] Précise le libellé de nos services.';
+ const f=fixture(ready([replacement]));
+ await assert.rejects(f.ai.generateSiteImprovement('account',page,request.replace('rowB','2')),{code:'SITE_WORDPRESS_REQUEST_UNCLEAR'});
+ assert.equal(f.calls.length,0);
+ const result=await f.ai.generateSiteImprovement('account',page,request);
+ assert.deepEqual(JSON.parse(f.calls[0].input).allowedKeys,[entries[1].key]);
+ assert.deepEqual(elementorChanges(entries,result.patch.content),[replacement]);
+ const wrong=fixture(ready([item(entries[0].key,replacement.text)]));
+ await assert.rejects(wrong.ai.generateSiteImprovement('account',page,request),{code:'SITE_AI_INVALID_RESPONSE'});
+});
+
 test('selected edits reject extra keys, duplicate edits, HTML and mixed post fields',async()=>{
  const page=document();
  for(const response of [ready([item('def:editor:0','Un autre texte')]),ready([item('abc:title:0','Un titre'),item('abc:title:0','Un autre')]),

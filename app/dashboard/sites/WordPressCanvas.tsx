@@ -3,6 +3,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useTranslations} from "next-intl";
 import {designOptions} from "@/lib/sites/wordpressDesign";
+import {widgetProfiles} from "@/lib/sites/wordpressWidgetStyle";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {invalidatesWordPressRead,recentWordPressTheme,readWordPressTheme,wordPressThemeUnavailable, type WordPressPreviewQualityHandler, type WordPressTheme as Theme} from "./wordPressReads";
 import {siteRequestErrorCode} from "./siteConnectionClient";
@@ -71,8 +72,18 @@ function connectCanvas(html:string) {
       const sheet=document.createElement("style");
       document.head.append(sheet);
       const fonts=${JSON.stringify(designOptions.font)};
+      const profiles=${JSON.stringify(widgetProfiles)};
+      const classic=["heading","text-editor","icon-box","image-box"];
+      const types=new Map();
       let spacing=null, tracked=[], lastLayout="", tick=0;
-      const widgetId=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+      const widgetId=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) && !Object.hasOwn(Object.prototype,id);
+      const label=(element,last)=>{
+        const profile=profiles[types.get(element.getAttribute("data-id"))];
+        if(!profile)return element.querySelector(".elementor-icon-box-title,.elementor-heading-title,h1,h2,h3,h4,h5,h6,p")||element;
+        const labels=[...element.querySelectorAll(profile.text)].filter(node=>node.closest(".elementor-widget")===element
+          && node.closest("[data-elementor-id]")===element.closest("[data-elementor-id]") && node.getClientRects().length);
+        return last?labels.at(-1):labels[0];
+      };
       const readLayout=()=>{
         tick=0;
         if(!spacing)return;
@@ -80,12 +91,12 @@ function connectCanvas(html:string) {
         const collisions=[];
         for(const [id,element] of tracked){
           const currentWidget=id===spacing.widget;
-          if(!element.getClientRects().length)continue;
+          const title=label(element,true);
+          if(!title||!element.getClientRects().length)continue;
           if(currentWidget)current="ok";
           const next=element.nextElementSibling;
           if(!next?.matches(".elementor-widget:not([data-elementor-id])"))continue;
-          const title=element.querySelector(".elementor-heading-title,h1,h2,h3,h4,h5,h6")||element;
-          const after=next.querySelector(".elementor-icon-box-title,.elementor-heading-title,h1,h2,h3,h4,h5,h6,p")||next;
+          const after=label(next,false)||next;
           const r=title.getBoundingClientRect(),s=after.getBoundingClientRect();
           if(r.width && s.width && r.height && s.height && Math.min(r.right,s.right)>Math.max(r.left,s.left)+2
             && Math.min(r.bottom,s.bottom)>Math.max(r.top,s.top)+2){
@@ -104,15 +115,25 @@ function connectCanvas(html:string) {
       const layout=value=>{
         if(!value||!Number.isSafeInteger(value.page)||value.page<1)return;
         const owner='[data-elementor-id="'+value.page+'"]';
-        const selector=id=>owner+' .elementor-widget[data-id="'+id+'"]:not('+owner+' [data-elementor-id] *)';
-        if(!spacing||spacing.page!==value.page||spacing.keys.join(",")!==value.keys.join(",")){
+        const selector=id=>{
+          const kind=types.get(id),s=owner+' .elementor-widget[data-id="'+id+'"]:not('+owner+' [data-elementor-id] *)';
+          return profiles[kind]?s+".elementor-widget-"+kind+":not([data-elementor-id],"+owner+" .elementor-widget .elementor-widget)":s;
+        };
+        if(!spacing||spacing.page!==value.page||spacing.companion!==value.companion||spacing.keys.join(",")!==value.keys.join(",")){
           const allow=new Set(value.keys.filter(widgetId)), found=new Map();
-          const match=owner+" .elementor-widget:is(.elementor-widget-heading,.elementor-widget-text-editor,.elementor-widget-icon-box,.elementor-widget-image-box):not("+owner+" [data-elementor-id] *)";
+          const extended=typeof value.companion==="string"&&/^1[.](?:[3-9]|[1-9][0-9])[.][0-9]{1,3}$/.test(value.companion);
+          const supported=extended?[...classic,...Object.keys(profiles)]:classic;
+          const match=owner+" .elementor-widget[data-id]:not([data-elementor-id],"+owner+" [data-elementor-id] *,"+owner+" .elementor-widget .elementor-widget)";
+          types.clear();
           for(const node of document.querySelectorAll(match)){
             const id=node.getAttribute("data-id");
-            if(allow.has(id))found.set(id,found.has(id)?null:node);
+            if(!widgetId(id))continue;
+            const kinds=supported.filter(type=>node.classList.contains("elementor-widget-"+type));
+            const valid=!found.has(id)&&kinds.length===1;
+            found.set(id,valid?node:null);
+            if(valid)types.set(id,kinds[0]);else types.delete(id);
           }
-          tracked=[...found].filter(pair=>pair[1]);
+          tracked=[...found].filter(([id,node])=>node&&allow.has(id));
           observer?.disconnect();
           observer?.observe(document.body);
           for(const [,element] of tracked)observer?.observe(element);
@@ -127,7 +148,7 @@ function connectCanvas(html:string) {
         // the verified map also previews reset/undo of a published rule.
         let css="";
         for(const [id,gap] of Object.entries(rules)){
-          if(!widgetId(id)||![8,16,24,32,48,64].includes(gap))continue;
+          if(!types.has(id)||![8,16,24,32,48,64].includes(gap))continue;
           const s=selector(id);
           css+=s+"{margin-bottom:"+gap+"px!important;margin-block-end:"+gap+"px!important;height:auto!important;max-height:none!important}";
           css+=s+">.elementor-widget-container{height:auto!important;max-height:none!important}";
@@ -136,16 +157,32 @@ function connectCanvas(html:string) {
         const styles={...value.styles};
         if(widgetId(value.widget)&&value.style!==undefined)styles[value.widget]=value.style;
         for(const [id,style] of Object.entries(styles)){
-          if(!widgetId(id)||!style)continue;
+          if(!types.has(id)||!style||typeof style!=="object"||Array.isArray(style))continue;
           const s=selector(id),color=/^#[a-fA-F0-9]{6}$/;
-          if(color.test(style.background))css+=s+","+s+">.elementor-widget-container{background-color:"+style.background+"!important}";
+          const profile=profiles[types.get(id)];
+          const background=typeof style.background==="string"&&color.test(style.background);
+          if(!profile&&background)css+=s+","+s+">.elementor-widget-container{background-color:"+style.background+"!important}";
           let text="";
-          if(color.test(style.color))text+="color:"+style.color+"!important;";
+          if(typeof style.color==="string"&&color.test(style.color))text+="color:"+style.color+"!important;";
           if(Number.isInteger(style.fontSize)&&style.fontSize>=12&&style.fontSize<=96)text+="font-size:"+style.fontSize+"px!important;";
           if(["left","center","right"].includes(style.align))text+="text-align:"+style.align+"!important;";
           if(Number.isInteger(style.lineHeight)&&style.lineHeight>=100&&style.lineHeight<=220)text+="line-height:"+style.lineHeight+"%!important;";
           if(typeof style.font==="string"&&Object.hasOwn(fonts,style.font))text+="font-family:"+fonts[style.font]+"!important;";
-          if(text)css+=s+","+s+" :is(.elementor-widget-container,.elementor-heading-title,.elementor-icon-box-title,.elementor-icon-box-description,.elementor-image-box-title,.elementor-image-box-description,p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,span,a,strong,b,em,u,small,mark):not(.elementor-icon-box-icon,.elementor-icon-box-icon *,.elementor-image-box-img,.elementor-image-box-img *):not("+owner+" [data-elementor-id] *){"+text+"}";
+          text=text.slice(0,-1);
+          if(profile){
+            const scope=":not([data-elementor-id],"+owner+" [data-elementor-id] *,"+owner+" .elementor-widget .elementor-widget *)";
+            const child=targets=>s+" :is("+targets+")"+scope;
+            if(background)css+=child(profile.surface)+"{background-color:"+style.background+"!important}";
+            if(text){
+              const labels=child(profile.text+",:is("+profile.text+") :is(a,span,strong,b,em,u,small,mark,p,li)");
+              const skip=":not(.elementor-icon,.elementor-icon *,.elementor-button-icon,.elementor-button-icon *,.elementor-accordion-icon,.elementor-accordion-icon *,.elementor-toggle-icon,.elementor-toggle-icon *,svg,svg *,.elementor-screen-only)";
+              css+=labels+skip+"{"+text+"}";
+            }
+            if(["left","center","right"].includes(style.align)){
+              if(profile.align)css+=child(profile.align)+"{text-align:"+style.align+"!important}";
+              if(profile.justify)css+=child(profile.justify)+"{justify-content:"+({left:"flex-start",center:"center",right:"flex-end"})[style.align]+"!important}";
+            }
+          }else if(text)css+=s+","+s+" :is(.elementor-widget-container,.elementor-heading-title,.elementor-icon-box-title,.elementor-icon-box-description,.elementor-image-box-title,.elementor-image-box-description,p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,span,a,strong,b,em,u,small,mark):not(.elementor-icon-box-icon,.elementor-icon-box-icon *,.elementor-image-box-img,.elementor-image-box-img *):not("+owner+" [data-elementor-id] *){"+text+"}";
         }
         if(sheet.textContent!==css)sheet.textContent=css;
         if(value.widget && value.widget!==spacing?.widget)tracked.find(pair=>pair[0]===value.widget)?.[1].scrollIntoView({block:"center"});

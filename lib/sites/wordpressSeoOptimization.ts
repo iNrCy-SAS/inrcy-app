@@ -10,9 +10,10 @@ import { normalizedText } from "./wordpressPreviewText";
 
 type Body = NonNullable<WordPressPublicSeoSnapshot["content"]>;
 type Snapshot = WordPressPublicSeoSnapshot;
-type Source = { key: string; text: string; index: number; tag: string; start?: number; end?: number; destination?: string; repeated?: boolean; introOnly?: boolean; styled?: boolean };
+type Source = { key: string; text: string; index: number; tag: string; start?: number; end?: number; destination?: string; repeated?: boolean; introOnly?: boolean; styled?: boolean; offTopic?: boolean };
 
 export const contentInstructions = {
+  SEO_HEADING_RELEVANCE: "Corrige le métier erroné dans chaque intertitre de headingTopics. Utilise le métier confirmé par topic, retire tous les termes unsupported et conserve les lieux et les faits. Chaque groupe de clés forme un titre dans cet ordre. Réécris séparément les seuls fragments utiles, sans les fusionner ni les vider. Ne change jamais un paragraphe pour justifier un titre erroné.",
   SEO_TOPIC_ALIGNMENT: "Lis les compteurs title et H1 dans evidence. Précise le sujet dans le premier paragraphe pertinent. Pour chaque intitulé en défaut, reprends naturellement au moins un tiers de ses termes significatifs dans les paragraphes. Ne répète pas la même expression. Ignore les intitulés contraires aux faits.",
   SEO_DESCRIPTION_ALIGNMENT: "Reformule les passages qui répondent au résumé public avec des termes communs précis. Si la description est inexacte, choisis unchanged.",
   SEO_TEXT_REPETITION: "Repère les termes répétés dans repeatedTerms. Allège leurs répétitions dans tous les paragraphes concernés. Conserve leur première mention utile et les noms exacts. Utilise des reprises naturelles, sans multiplier les synonymes artificiels.",
@@ -185,10 +186,12 @@ function styledTextOwners(raw: string) {
 
 /** Match complete visible elements to authorized source leaves. A template or
  * protected block never becomes editable merely because its text is visible. */
-export function wordPressSeoSources(document: WordPressContentDocument, body: Body, headings: Snapshot["headings"], links: Snapshot["links"]): Source[] {
+export function wordPressSeoSources(document: WordPressContentDocument, body: Body, headings: Snapshot["headings"], links: Snapshot["links"],
+  headingRelevance: readonly {index: number}[] = []): Source[] {
   const { raw, rawTruncated, editableRanges } = document.content;
   if (!raw || rawTruncated || body.truncated || !document.editableFields.includes("content")) return [];
   const positions = new Map<string, number[]>();
+  const flagged = new Set(headingRelevance.map(issue => issue.index));
   const record = (tag: string, value: string, index: number) => {
     const text = tag + ":" + normalizedText(value);
     if (!positions.has(text)) positions.set(text, []);
@@ -205,7 +208,7 @@ export function wordPressSeoSources(document: WordPressContentDocument, body: Bo
   headings.forEach(({level,text}, index) => {
     if (level !== 2 && level !== 3) return;
     const tag = "H" + level;
-    if (isPlaceholderSeoHeading(text) || (occurrences.get(tag + ":" + seoHeadingSignature(text)) ?? 0) > 1) record(tag, text, index);
+    if (flagged.has(index) || isPlaceholderSeoHeading(text) || (occurrences.get(tag + ":" + seoHeadingSignature(text)) ?? 0) > 1) record(tag, text, index);
   });
   const ambiguous = ambiguousSeoLinkLabels(links, document.url ?? document.siteUrl);
   links.forEach(({text}, index) => {
@@ -231,11 +234,46 @@ export function wordPressSeoSources(document: WordPressContentDocument, body: Bo
     }
     const index = matches.shift()!;
     const repeated = tag === "P" && (occurrences.get("P:" + seoParagraphSignature(body.paragraphs[index])) ?? 0) > 1;
-    sources.push({ tag, key, text, index, start, end, repeated, styled });
+    const offTopic = (tag === "H2" || tag === "H3") && flagged.has(index);
+    sources.push({ tag, key, text, index, start, end, repeated, styled, offTopic });
   };
   if (document.editor.kind === "elementor") {
     const items = wordPressElementorAiSnapshot(document)?.items ?? [];
+    // One heading can contain several styled text nodes. Only an exact,
+    // uniquely owned field may represent it. Never authorize a substring or
+    // merge nodes across widgets. Keep each real key for review and writeback.
+    const reserved = new Set<string>();
+    if (flagged.size) {
+      const groups = new Map<string, typeof items>();
+      for (const item of items) {
+        const owner = item.key.slice(0, item.key.lastIndexOf(":"));
+        if (!groups.has(owner)) groups.set(owner, []);
+        groups.get(owner)!.push(item);
+      }
+      const owners = new Map<string, (typeof items)[]>();
+      for (const group of groups.values()) {
+        const label = normalizedText(group.map(item => item.text).join(" "));
+        if (!owners.has(label)) owners.set(label, []);
+        owners.get(label)!.push(group);
+      }
+      for (const index of flagged) {
+        const heading = headings[index];
+        if (heading?.level !== 2 && heading?.level !== 3) continue;
+        const tag = "H" + heading.level, label = normalizedText(heading.text);
+        positions.delete(tag + ":" + label);
+        const matches = owners.get(label);
+        if (matches?.length !== 1 || headings.filter(item => normalizedText(item.text) === label).length !== 1) continue;
+        const group = matches[0];
+        if (group.length > 8 || !/:(?:title|title_text|heading):0$/u.test(group[0].key)
+          || group.some((item, i) => !item.key.endsWith(":" + i) || !wordPressElementorAiTextSupported(item.text))) continue;
+        for (const {key, text} of group) {
+          reserved.add(key);
+          sources.push({ tag, index, key, text, offTopic: true });
+        }
+      }
+    }
     for (const { key, text } of items) {
+      if (reserved.has(key)) continue;
       const tags = ["P","H1","H2","H3","H4","H5","H6"].filter(tag => positions.get(tag + ":" + normalizedText(text))?.length);
       if (tags.length === 1) add(tags[0], key, text);
     }
@@ -273,6 +311,7 @@ export function wordPressSeoSources(document: WordPressContentDocument, body: Bo
 }
 
 export function sourceMatchesFinding(source: Source, code: ContentFinding) {
+  if (source.offTopic || code === "SEO_HEADING_RELEVANCE") return Boolean(source.offTopic && code === "SEO_HEADING_RELEVANCE");
   if (source.introOnly) return code === "SEO_TOPIC_ALIGNMENT" || code === "SEO_DESCRIPTION_ALIGNMENT";
   if (code === "SEO_LINK_TEXT") return source.tag === "A";
   if (code === "SEO_HEADING_ORDER") return source.tag === "H2" || source.tag === "H3";
@@ -290,14 +329,16 @@ export function seoContentTargets(sources: Source[], codes: ContentFinding[], te
   const picked = new Set<Source>();
   const add = (source: Source) => {
     if (picked.has(source)) return true;
-    if (picked.size >= 98 || source.text.length > budget) return false;
-    picked.add(source);
-    budget -= source.text.length;
+    const group = source.offTopic ? eligible.filter(item => item.offTopic && item.index === source.index) : [source];
+    const size = group.reduce((sum, item) => sum + item.text.length, 0);
+    if (picked.size + group.length > 98 || size > budget) return false;
+    for (const item of group) picked.add(item);
+    budget -= size;
     return true;
   };
   // Headings and links have no substitute in another paragraph. For a
   // repetition alert, prefer a paragraph containing the actual repeated term.
-  for (const code of new Set<ContentFinding>(["SEO_HEADING_ORDER", "SEO_LINK_TEXT", "SEO_PARAGRAPH_DUPLICATION", ...codes])) {
+  for (const code of new Set<ContentFinding>(["SEO_HEADING_RELEVANCE", "SEO_HEADING_ORDER", "SEO_LINK_TEXT", "SEO_PARAGRAPH_DUPLICATION", ...codes])) {
     if (!codes.includes(code)) continue;
     if (code === "SEO_TEXT_REPETITION" && [...affected].some(add)) continue;
     eligible.some(source => sourceMatchesFinding(source, code) && add(source));
@@ -420,10 +461,21 @@ export function projectWordPressSeo(page: Snapshot | undefined, body: Body, targ
     }
   }
   let result = output + text.slice(cursor);
-  for (const {tag,key,index,text:original} of targets) {
+  const repaired = new Set<number>();
+  for (const {tag,key,index,text:original,offTopic} of targets) {
     const next = edits.get(key);
     if (!projected || !next || next === original || tag === "P") continue;
-    if (tag === "title") projected.title = next + projected.title!.slice(original.length);
+    if (offTopic) {
+      if (repaired.has(index)) continue;
+      const parts = targets.filter(source => source.offTopic && source.index === index);
+      const old = normalizedText(projected.headings[index].text);
+      if (!old || old !== normalizedText(parts.map(part => part.text).join(" "))
+        || !result.includes(old) || result.indexOf(old) !== result.lastIndexOf(old)) return null;
+      const replacement = parts.map(part => edits.get(part.key) ?? part.text).join(" ");
+      projected.headings[index] = { ...projected.headings[index], text: replacement };
+      result = result.replace(old, () => normalizedText(replacement));
+      repaired.add(index);
+    } else if (tag === "title") projected.title = next + projected.title!.slice(original.length);
     else if (tag === "excerpt") projected.description = next;
     else {
       if (tag === "A") projected.links[index] = { ...projected.links[index], text: next };

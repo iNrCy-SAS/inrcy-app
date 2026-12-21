@@ -218,6 +218,57 @@ test('one global SEO request repairs compatible title, excerpt, visible body and
   assert.equal(f.state.remaining,20);
 });
 
+function masonryFixture(elementor=true) {
+  const f=fixture(), title='Maçon à Bruay-sur-l’Escaut';
+  const pieces=['Pourquoi choisir un Paysagiste de confiance','à Bruay-sur-l’Escaut','pour votre jardin ?'];
+  const items=pieces.map((text,index)=>({key:'abc:title:'+index,text}));
+  const paragraph='Nos maçons interviennent à Bruay-sur-l’Escaut. Nous maîtrisons l’ensemble des travaux essentiels de maçonnerie, des fondations en béton aux murs et aux dalles de votre maison.';
+  const body='<h2>'+pieces.join(' ')+'</h2><h3>Une expertise complète en maçonnerie</h3><p>'+paragraph+'</p>';
+  Object.assign(f.stored,{content:field(body),title:field(title),link:faq.url});
+  const publicPage=faq.metadata(body);
+  f.state.publicPage={...publicPage,title,headings:publicPage.headings.map(h=>h.level===1?{...h,text:title}:h),
+    content:{...publicPage.content,text:publicPage.content.text.replace(faq.h1,title)}};
+  if(elementor)f.stored.inrcy_elementor={version:1,revision:'a'.repeat(64),items:[...items,{key:'def:editor:0',text:paragraph}]};
+  return {f,body,pieces,items};
+}
+
+test('SEO repairs a split Elementor heading in place, keeping the town and the adjacent widget, before any write',async t=>{
+  encryption(t);
+  const {f,items}=masonryFixture();
+  const before=await f.content.readWordPressContent({},ref);
+  f.state.answer={outcome:'ready',summary:'Titre adapté au métier de maçon.',edits:[
+    {key:items[0].key,text:'Pourquoi choisir un maçon de confiance'},{key:items[2].key,text:'pour vos travaux de maçonnerie ?'}]};
+  const result=await f.propose({mode:'ai',objective:'seo',instruction:'[SEO:content] SEO_HEADING_RELEVANCE Corrige le titre.'});
+  assert.equal(result.ok,true,JSON.stringify({result,signals:f.state.prompt?.pageSignals}));
+  const {allowedKeys,pageSignals}=f.state.prompt;
+  assert.deepEqual(allowedKeys,items.map(item=>item.key));
+  assert.deepEqual(pageSignals.headingTopics[0].keys,allowedKeys);
+  assert.deepEqual(pageSignals.headingTopics[0].unsupported,['Paysagiste','jardin']);
+  assert.deepEqual(result.change.patch,{content:before.content.raw.replace('Paysagiste','maçon').replace('pour votre jardin','pour vos travaux de maçonnerie')});
+  assert.equal(f.writes.length,0);
+});
+
+test('SEO can repair a native heading, rejects a generic replacement and leaves ambiguous Elementor owners alone',async t=>{
+  encryption(t);
+  const {f,body,pieces}=masonryFixture(false);
+  const request={mode:'ai',objective:'seo',instruction:'[SEO:content] SEO_HEADING_RELEVANCE Corrige le titre.'};
+  const replacement='Pourquoi choisir un maçon de confiance à Bruay-sur-l’Escaut pour vos travaux de maçonnerie ?';
+  f.state.answer={outcome:'ready',summary:'Intertitre précisé.',edits:[{key:'h2'+body.indexOf(pieces[0]),text:replacement}]};
+  const result=await f.propose(request);
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.deepEqual(result.change.patch,{content:body.replace(pieces.join(' '),replacement)});
+  for(const ambiguous of [true,false]){
+    const {f,items}=masonryFixture();
+    if(ambiguous)f.stored.inrcy_elementor.items.push({key:'xyz:title:0',text:pieces.join(' ')});
+    f.state.answer={outcome:'ready',summary:'Titre raccourci.',edits:[{key:items[0].key,text:'En savoir plus'},{key:items[2].key,text:'dès maintenant'}]};
+    const rejected=await f.propose(request);
+    assert.equal(rejected.ok,false);
+    assert.equal(f.state.models,ambiguous?0:1);
+    assert.equal(f.state.remaining,50);
+    assert.equal(f.writes.length,0);
+  }
+});
+
 test('one SEO proposal repairs generic links and duplicate headings alongside a paragraph, preserving the destination and SEO plugin data',async t=>{
   encryption(t);
   const f=fixture(),meta=structuredClone(f.stored.meta);

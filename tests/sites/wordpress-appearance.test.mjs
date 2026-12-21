@@ -11,6 +11,34 @@ const undo={...ref,revision:next,undo:true,confirm:true};
 const {get,post,reset,load}=widgetFixture('appearance',initial,edit);
 const {parseWidgetStyle,supportsWidgetFont,widgetFonts}=load('lib/sites/wordpressWidgetStyle.ts');
 
+test('only authenticated 1.3 widget types authorize appearance changes for additional static fields',async()=>{
+  const {styleWidgetId}=load('lib/sites/wordpressWidgetStyle.ts');
+  for(const [key,type] of [
+    ['button:text:0','icon-list'],['button:text__first:0','button'],['cta:link:0','call-to-action'],
+    ['list:text__first:0','button'],['list:text__first:0',undefined],['test:unsupported:0','unknown'],
+    ['test:text:0','constructor'],['__proto__:text:0','button'],['test:text:0',['button']],
+  ])assert.equal(styleWidgetId(key,'1.3.0',type),undefined);
+  const items=[
+    {key:'button:text:0',text:'Devis',widgetType:'button'},
+    {key:'cta:title:0',text:'Services',widgetType:'call-to-action'},
+    {key:'cta:button:0',text:'Découvrir',widgetType:'call-to-action'},
+    {key:'quote:testimonial_name:0',text:'Jean',widgetType:'testimonial'},
+    {key:'unsupported:title:0',text:'Autre',widgetType:'unknown'},
+  ];
+  const document={...page,inrcy_site:'1.3.0',inrcy_elementor:{...page.inrcy_elementor,items}};
+  for(const widget of ['button','cta','quote']){
+    const state=reset({document});
+    assert.deepEqual((await post({...edit,widget})).appearance.values[widget],style);
+    assert.deepEqual(state.writes,[{path,body:{revision,widget,style,confirm:true}}]);
+    assert.deepEqual((await post(undo)).appearance.values,initial.values);
+  }
+  for(const [version,widget] of [['1.2.0','button'],['1.2.9','cta'],['1.3.0','unsupported']]){
+    const state=reset({document:{...document,inrcy_site:version}});
+    assert.equal((await post({...edit,widget})).code,'SITE_CONTENT_UNSUPPORTED');
+    assert.deepEqual(state.writes,[]);
+  }
+});
+
 test('only an authenticated 1.2+ companion enables the four Design font presets and their undo',async()=>{
   assert.deepEqual(widgetFonts,Object.keys(load('lib/sites/wordpressDesign.ts').designOptions.font));
   for(const bad of ['serif;display:none','url(https://example.invalid)','Arial','Serif','sans-serif','constructor','',null,false,[]]){
@@ -94,6 +122,7 @@ test('invalid styles, arbitrary CSS, scope injection, extra fields and mixed und
     {revision:'stale'},{scope:'site'},{css:'*{display:none}'},{gap:24},{undo:true},{style:undefined},{style:{}},{style:false},
     {style:{color:'#123456',unknown:true}},{style:{color:'#ffffff!important'}},{style:{background:'url(data:image/png;...)'}},
     {style:{align:'start'}},{style:{fontSize:'1rem'}},{style:{lineHeight:'130%'}},{style:{fontSize:11}},{style:{lineHeight:999}},
+    {style:{color:'#777777',background:'#ffffff'}},
   ].map(patch=>({...edit,...patch}))])assert.equal((await post(body)).code,'SITE_INVALID_REQUEST',JSON.stringify(body));
   assert.equal((await post({...edit,confirm:false})).code,'SITE_PUBLISHED_CONFIRMATION_REQUIRED');
   assert.equal((await post(edit,{origin:'https://other.example'})).code,'SITE_ORIGIN_REJECTED');

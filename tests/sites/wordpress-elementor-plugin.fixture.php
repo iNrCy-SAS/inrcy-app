@@ -46,6 +46,7 @@ class FakeRequest implements ArrayAccess {
     function offsetSet(mixed $offset,mixed $value):void{}
     function offsetUnset(mixed $offset):void{}
     function get_param($name){return $name==='context'?$this->context:null;}
+    function get_url_params(){return array('id'=>$this->id);}
     function get_body(){return json_encode($this->input);}
     function get_json_params(){return $this->input;}
 }
@@ -63,6 +64,10 @@ function reset_fixture($input=null){
     $GLOBALS['wpdb']=new FakeDb($input??json_encode(data(),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT));
 }
 function change($key,$text,$revision=null){$state=INRCY_Elementor::read_state(12);return INRCY_Elementor::update(new FakeRequest(array('revision'=>$revision??$state['revision'],'changes'=>array(array('key'=>$key,'text'=>$text)))),'page');}
+function widget($id, $type, $settings, $children = array()) {
+    return (object) array('id' => $id, 'elType' => 'widget', 'widgetType' => $type, 'settings' => (object) $settings, 'elements' => $children);
+}
+function raw_widgets($widgets) { return json_encode($widgets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT); }
 reset_fixture();
 require dirname(__DIR__,2).'/ops/wordpress-elementor/inrcy-elementor/inrcy-elementor.php';
 $scenario=$argv[1]??'';
@@ -105,6 +110,119 @@ try {
         $d=data();$d[0]->elements[4]->settings->title=(object)array('$$type'=>'string','value'=>'Simple atomique','disabled'=>false);reset_fixture(json_encode($d));check(change('atomic1:title:0','Atomique corrigé')===array('id'=>12,'ok'=>true),'typed string');
         $d[0]->elements[4]->settings->title=(object)array('$$type'=>'query','value'=>(object)array('text'=>'Dynamique'));reset_fixture(json_encode($d));$s=INRCY_Elementor::read_state(12);check(!in_array('atomic1:title:0',array_column($s['items'],'key'),true),'query stays protected');
         $d[0]->elements[4]->settings->title=(object)array('$$type'=>'string','value'=>'Désactivé','disabled'=>true);reset_fixture(json_encode($d));$s=INRCY_Elementor::read_state(12);check(!in_array('atomic1:title:0',array_column($s['items'],'key'),true),'disabled typed prop stays protected');
+    } elseif ($scenario === 'repeaters') {
+        $list = widget('list1', 'icon-list', array('icon_list' => array(
+            array('_id' => 'rowA', 'text' => 'Même nom', 'link' => array('url' => '/a')),
+            array('_id' => 'rowB', 'text' => 'Même nom', 'link' => array('url' => 'https://example.test/été?i=1&j=2'), 'selected_icon' => array('value' => 'fas fa-home')),
+        )));
+        $faq = widget('faq', 'accordion', array('tabs' => array(array(
+            '_id' => 'rowA', 'tab_title' => 'Une question ?', 'tab_content' => '<p> &nbsp; Voir <a href="/abc">notre offre</a><!--b--> ! </p>',
+        ))));
+        $raw = raw_widgets(array($list, $faq)); reset_fixture($raw);
+        $state = INRCY_Elementor::read_state(12);
+        check($state['items'][1] === array('key' => 'list1:text__rowB:0', 'text' => 'Même nom', 'widgetType' => 'icon-list', 'row' => 2), 'stable ID and ordinal');
+        check($state['items'][4] === array('key' => 'faq:tab_content__rowA:1', 'text' => 'notre offre', 'widgetType' => 'accordion', 'row' => 1), 'each rich segment has an identity');
+        $changes = array(
+            array('key' => 'list1:text__rowB:0', 'text' => 'Deuxième'),
+            array('key' => 'faq:tab_content__rowA:1', 'text' => 'nos services'),
+            array('key' => 'faq:tab_content__rowA:0', 'text' => 'Explorer'),
+        );
+        $update = new FakeRequest(array('revision' => $state['revision'], 'changes' => $changes));
+        check(INRCY_Elementor::update($update, 'page') === array('id' => 12, 'ok' => true), 'multi-row update');
+        $list->settings->icon_list[1]['text'] = 'Deuxième';
+        $faq->settings->tabs[0]['tab_content'] = '<p> &nbsp; Explorer <a href="/abc">nos services</a><!--b--> ! </p>';
+        check($wpdb->state['meta_value'] === raw_widgets(array($list, $faq)), 'byte-preserving exact row and direct HTML update');
+        code(INRCY_Elementor::update($update, 'page'), 'conflict', 409);
+        check(count($wpdb->writes) === 1, 'stale resubmission refused');
+        $list->settings->icon_list = array_reverse($list->settings->icon_list);
+        reset_fixture(raw_widgets(array($list, $faq)));
+        $state = INRCY_Elementor::read_state(12);
+        check($state['items'][0]['key'] === 'list1:text__rowB:0' && $state['items'][0]['row'] === 1, 'only ordinal changes on reorder');
+        code(INRCY_Elementor::update($update, 'page'), 'conflict', 409);
+        code(change('list1:text__0:0', 'Index'), 'unsupported_change', 422);
+        $wpdb->race = static function ($db) { $db->state['meta_value'] = str_replace('rowB', 'newId', $db->state['meta_value']); };
+        code(change('list1:text__rowB:0', 'Autre nom'), 'conflict', 409);
+        check(count($wpdb->writes) === 0, 'row changes conflict before and during the atomic write');
+    } elseif ($scenario === 'catalogue') {
+        $widgets = array(
+            widget('tabs', 'tabs', array('tabs' => array(array('_id' => 'a', 'tab_title' => 'Titre', 'tab_content' => 'Texte')))),
+            widget('toggle', 'toggle', array('tabs' => array(array('_id' => 'b', 'tab_title' => 'FAQ', 'tab_content' => 'Réponse')))),
+            widget('outer', 'nested-accordion', array('items' => array(array('_id' => 'c', 'item_title' => 'Item', 'element_css_id' => 'keep'))),
+                array(widget('inner', 'nested-tabs', array('tabs' => array(array('_id' => 'd', 'tab_title' => 'Onglet', 'tab_content' => 'Non utilisé'))),
+                    array(widget('txt', 'text-editor', array('editor' => '<p>Contenu enfant</p>')))))),
+            widget('testi', 'testimonial-carousel', array('slides' => array(array('_id' => 'e', 'content' => 'Avis', 'name' => 'Cliente', 'title' => 'Architecte', 'image' => 'private.jpg')))),
+            widget('reviews', 'reviews', array('slides' => array(array('_id' => 'f', 'name' => 'Client', 'rating' => '4.9', 'content' => 'Témoignage')))),
+            widget('slides', 'slides', array('slides' => array(array('_id' => 'g', 'heading' => 'Diapo', 'description' => 'Résumé', 'button_text' => 'Voir', 'link' => array('url' => '/voir'))))),
+            widget('prices', 'price-list', array('price_list' => array(array('_id' => 'i', 'title' => 'Prestation', 'description' => 'Détails', 'price' => '24,90 €', 'link' => '/prix')))),
+            widget('table', 'price-table', array('heading' => 'Formule', 'sub_heading' => 'Professionnelle', 'button_text' => 'Réserver', 'footer_additional_info' => 'Sur demande',
+                'price' => '200', 'period' => 'mois', 'currency_symbol' => 'eur', 'features_list' => array(array('_id' => 'j', 'item_text' => 'Suivi inclus', 'icon' => 'fas fa-check')))),
+            widget('photo', 'image', array('caption_source' => 'custom', 'caption' => 'Légende', 'image' => array('id' => '741', 'url' => '/photo'))),
+            widget('line', 'divider', array('look' => 'line_text', 'text' => 'Rubrique')),
+            widget('progress', 'progress', array('title' => 'Progrès', 'inner_text' => 'En cours', 'percent' => array('size' => 50))),
+            widget('stars', 'star-rating', array('title' => 'Satisfaction', 'rating' => '4.5')),
+        );
+        reset_fixture(raw_widgets($widgets)); $state = INRCY_Elementor::read_state(12);
+        check(array_column($state['items'], 'key') === array(
+            'tabs:tab_title__a:0', 'tabs:tab_content__a:0', 'toggle:tab_title__b:0', 'toggle:tab_content__b:0',
+            'outer:item_title__c:0', 'inner:tab_title__d:0', 'txt:editor:0', 'testi:content__e:0', 'testi:name__e:0', 'testi:title__e:0',
+            'reviews:content__f:0', 'reviews:name__f:0', 'slides:heading__g:0', 'slides:description__g:0', 'slides:button_text__g:0',
+            'prices:title__i:0', 'prices:description__i:0', 'table:heading:0', 'table:sub_heading:0', 'table:button_text:0',
+            'table:footer_additional_info:0', 'table:item_text__j:0', 'photo:caption:0', 'line:text:0', 'progress:title:0', 'progress:inner_text:0', 'stars:title:0',
+        ), 'exact static control list including child content');
+        foreach (array('prices:price__i:0', 'prices:link__i:0', 'prices:_id__i:0', 'table:price:0', 'table:period:0', 'slides:link__g:0',
+            'outer:element_css_id__c:0', 'inner:tab_content__d:0', 'testi:image__e:0', 'reviews:rating__f:0', 'stars:rating:0') as $key) {
+            code(change($key, 'Interdit'), 'unsupported_change', 422);
+        }
+        check(count($wpdb->writes) === 0, 'no partial updates to protected controls');
+        $changes = array(array('key' => 'table:item_text__j:0', 'text' => 'Suivi mensuel'), array('key' => 'prices:title__i:0', 'text' => 'Diagnostic'),
+            array('key' => 'testi:content__e:0', 'text' => 'Précision'), array('key' => 'txt:editor:0', 'text' => 'Contenu corrigé'));
+        check(INRCY_Elementor::update(new FakeRequest(array('revision' => $state['revision'], 'changes' => $changes)), 'page') === array('id' => 12, 'ok' => true), 'different widget types accepted in one write');
+        $widgets[7]->settings->features_list[0]['item_text'] = 'Suivi mensuel';
+        $widgets[6]->settings->price_list[0]['title'] = 'Diagnostic';
+        $widgets[3]->settings->slides[0]['content'] = 'Précision';
+        $widgets[2]->elements[0]->elements[0]->settings->editor = '<p>Contenu corrigé</p>';
+        check($wpdb->state['meta_value'] === raw_widgets($widgets), 'all prices, media, links, IDs and other values unchanged');
+    } elseif ($scenario === 'protected') {
+        $mixed = widget('mixed', 'icon-list', array('icon_list' => array(
+            array('_id' => 'dup', 'text' => 'A'), array('_id' => 'dup', 'text' => 'B'), array('_id' => 'dup', 'text' => 'C'),
+            array('text' => 'Absence'), array('_id' => 'x:y', 'text' => 'Illégal'), array('_id' => 'a', 'text' => 'Dynamique', '__dynamic__' => array('text' => '[tag]')),
+            array('_id' => 'b', 'text' => 'Global', '__globals__' => array('text' => 'globals')), array('_id' => 'c', 'text' => '&#91;shortcode&#93;'),
+            array('_id' => 'd', 'text' => '{{variable}}'), array('_id' => 'e', 'text' => 'Protégé', '_elementor_lock' => true),
+            array('_id' => 'f', 'text' => array('$$type' => 'dynamic', 'value' => 'variable')), array('_id' => 'ok', 'text' => 'Statique'),
+        )));
+        $locked = widget('locked', 'nested-tabs', array('tabs' => array(array('_id' => 'one', 'tab_title' => 'Verrouillé'))),
+            array(widget('child', 'heading', array('title' => 'Verrouillé aussi'))));
+        $locked->isLocked = true;
+        $list = array(array('_id' => 'c', 'tab_title' => 'À conserver', 'tab_content' => 'À conserver'));
+        $widgets = array($mixed, $locked,
+            widget('whole', 'tabs', array('tabs' => $list, '__dynamic__' => array('tabs' => 'repeater'))),
+            widget('inherited', 'tabs', array('tabs' => $list, '__globals__' => array('tabs.0.tab_title' => 'global'))),
+            widget('archive', 'loop-grid', array(), array(widget('child2', 'heading', array('title' => 'Modèle externe')))),
+            widget('hidden', 'divider', array('look' => 'line_icon', 'text' => 'Ignoré')),
+            widget('image', 'image', array('caption_source' => 'attachment', 'caption' => 'Ignoré')),
+            widget('unverified', 'unknown', array('title' => 'Ignoré', 'tabs' => $list)),
+        );
+        reset_fixture(raw_widgets($widgets)); $s = INRCY_Elementor::read_state(12);
+        check($s['items'] === array(array('key' => 'mixed:text__ok:0', 'text' => 'Statique', 'widgetType' => 'icon-list', 'row' => 12)), 'only safe sibling offered');
+        $bad = array(array('key' => 'mixed:text__ok:0', 'text' => 'Ne pas appliquer'), array('key' => 'mixed:text__a:0', 'text' => 'Dynamique'));
+        code(INRCY_Elementor::update(new FakeRequest(array('revision' => $s['revision'], 'changes' => $bad)), 'page'), 'unsupported_change', 422);
+        check(!$wpdb->writes, 'whole batch denied');
+        reset_fixture('[{"id":"one","elType":"widget","widgetType":"icon-list","settings":{"icon_list":[{"_id":"a","text":"old","text":"last"}]}}]');
+        code(change('one:text__a:0', 'Nouveau'), 'ambiguous_data', 422);
+        check(!$wpdb->writes, 'duplicate JSON member refused');
+    } elseif ($scenario === 'inline') {
+        $title = ' Pourquoi choisir un Paysagiste de confiance à <span class="ville">Bruay-sur-l’Escaut</span> pour votre jardin ? ';
+        $head = widget('title', 'heading', array('header_size' => 'h2', 'title' => $title, 'link' => array('url' => '/contact')));
+        reset_fixture(raw_widgets(array($head))); $s = INRCY_Elementor::read_state(12);
+        $keys = array('title:title:0', 'title:title:1', 'title:title:2');
+        check(array_column($s['items'], 'key') === $keys && array_column($s['items'], 'text') === array(
+            'Pourquoi choisir un Paysagiste de confiance à', 'Bruay-sur-l’Escaut', 'pour votre jardin ?'), 'three heading segments');
+        $changes = array(array('key' => $keys[0], 'text' => 'Pourquoi choisir un maçon à'), array('key' => $keys[2], 'text' => 'pour vos travaux ?'));
+        check(INRCY_Elementor::update(new FakeRequest(array('revision' => $s['revision'], 'changes' => $changes)), 'page') === array('id' => 12, 'ok' => true), 'edit around the city');
+        $head->settings->title = ' Pourquoi choisir un maçon à <span class="ville">Bruay-sur-l’Escaut</span> pour vos travaux ? ';
+        $next = INRCY_Elementor::read_state(12);
+        check($wpdb->state['meta_value'] === raw_widgets(array($head)) && array_column($next['items'], 'key') === $keys
+            && $next['items'][1] === $s['items'][1] && $next['revision'] !== $s['revision'], 'city, inline markup and H2 retained after save');
     } else {throw new Exception('Unknown test scenario');}
     echo json_encode(array('ok'=>true,'scenario'=>$scenario));
 }catch(Throwable $error){fwrite(STDERR,$scenario.': '.$error->getMessage()."\n");exit(1);}

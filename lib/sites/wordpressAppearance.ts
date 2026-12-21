@@ -4,6 +4,7 @@ import type { WordPressContentRef } from "./wordpressContent";
 import type { SiteWorkspaceContext } from "./workspaceAccess";
 import { parseWidgetChange, readWidgetSnapshot, writeWidgetSettings, type WidgetSettings, type WidgetWrite } from "./wordpressWidgetSettings";
 import { parseWidgetStyle, supportsWidgetFont, type WidgetStyle, type WordPressAppearance } from "./wordpressWidgetStyle";
+import { contrast } from "./wordpressDesign";
 
 export { parseWidgetStyle, type WidgetStyle, type WordPressAppearance } from "./wordpressWidgetStyle";
 
@@ -22,7 +23,7 @@ export function parseAppearanceChange(body: Record<string, unknown>) {
     // Null is an explicit reset. Never coerce malformed styles into a reset.
     if (body.style === null) return { style: null };
     const style = parseWidgetStyle(body.style);
-    if (!style) throw new SiteApiError("SITE_INVALID_REQUEST");
+    if (!style || style.color && style.background && contrast(style.color, style.background) < 4.5) throw new SiteApiError("SITE_INVALID_REQUEST");
     return { style };
   });
 }

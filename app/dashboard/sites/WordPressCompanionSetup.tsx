@@ -79,7 +79,7 @@ export function WordPressInstallation({accountId,connection,scope,auto,onReady,o
  return <section role="dialog" aria-labelledby="wordpress-companion-title" className={panel.wpSetup+" "+guide.required}
     data-wp-companion-check={checking?"checking":status??"install"} aria-busy={checking}>
    <div className={guide.requiredBody} data-wordpress-download>
-    <div className={guide.step}><b aria-hidden="true">2</b>{copy.title} · 1.2.0</div>
+    <div className={guide.step}><b aria-hidden="true">2</b>{copy.title} · 1.3.0</div>
     <h2 tabIndex={-1} ref={heading} id="wordpress-companion-title">{status==="update"?copy.upgradeLabel:installed?wordPressCompanionCopy(locale).activateAction:setup.install}</h2>
     <p>{setup.purpose}</p>
     {status && <p className={guide.reason} role="status">{status==="update"?copy.update:setup[status]}</p>}
@@ -107,17 +107,19 @@ export default function WordPressCompanionSetup({accountId,connection,design=fal
  const setup=wordPressSetupCopy(locale);
  const [action,setAction]=useState<Action>("manual"),[checking,setChecking]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [status,setStatus]=useState<Status>("unverified");
+ const [widgetUpdate,setWidgetUpdate]=useState(false);
  const alive=useRef(true),controller=useRef<AbortController|null>(null),locked=useRef(false);
  useEffect(()=>{alive.current=true;const request=new AbortController();controller.current=request;setChecking(true);setAction("manual");setStatus("unverified");
   const query=new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)});
   requestWordPressJson<WordPressCompanionStatus>("/api/sites/wordpress/companion?"+query,accountId,request.signal).then(result=>{
    if(!alive.current||request.signal.aborted||!["install","activate","manual","active"].includes(result.action))return;
    setAction(result.action);
+   setWidgetUpdate(result.status==="active" && result.widgetUpdate===true);
    setStatus(["active","detected","inactive","missing","update","unverified"].includes(result.status)?result.status:"unverified");
   }).catch(()=>{}).finally(()=>{if(alive.current&&!request.signal.aborted)setChecking(false);});
   return()=>{alive.current=false;request.abort();controller.current?.abort();};
  },[accountId,connection.id,connection.version]);
- const upgrade=update||status==="update";
+ const upgrade=update||status==="update"||library&&widgetUpdate;
  const ready=!upgrade&&status==="active"&&action==="active";
  useEffect(()=>{onInteractionChange?.({dirty:false,busy});return()=>onInteractionChange?.({dirty:false,busy:false});},[busy,onInteractionChange]);
  const install=async()=>{
@@ -140,9 +142,9 @@ export default function WordPressCompanionSetup({accountId,connection,design=fal
  // The library is a download and help surface only. Never change WordPress here.
  if(library){
   const copy=wordPressLibraryCopy(locale);
-  const state=checking?c.checking:update||status==="update"?copy.upgradeLabel:status==="active"?copy.active:setup[status];
+  const state=checking?c.checking:upgrade?copy.upgradeLabel:status==="active"?copy.active:setup[status];
   return <section className={css.companionGuide} data-wordpress-download>
-   <div className={css.companionIdentity}><strong>iNrCy Site Companion · ZIP 1.2.0</strong>
+   <div className={css.companionIdentity}><strong>iNrCy Site Companion · ZIP 1.3.0</strong>
     <span role="status">{checking?c.checking:ready?state:installer?new URL(installer).hostname:null}</span>
    </div>
    <p>{copy.features}</p>

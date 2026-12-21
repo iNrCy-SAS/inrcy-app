@@ -206,6 +206,12 @@ export default function WordPressSeo({ audit, document, pending = false, writing
               {c.links} · {checks.fragments.checked - checks.fragments.missing}/{checks.fragments.checked}
               {checks.fragments.missing > 0 && <small>{checks.fragments.examples.join(" · ")}</small>}
             </blockquote> : null}
+            {finding.code === "SEO_HEADING_RELEVANCE" && metrics?.headingRelevance?.map(issue => <blockquote key={issue.index}>
+              <strong>H{issue.level} · {issue.text}</strong>
+              <small>{qc.suspect} · {issue.unsupported.join(", ")}</small>
+              <small>{qc.activity} · {issue.topic.join(", ")}</small>
+              {issue.support.length > 0 && <details><summary>{qc.evidence}</summary>{issue.support.map(text => <p key={text}>{text}</p>)}</details>}
+            </blockquote>)}
             {finding.code === "SEO_HEADING_ORDER" && metrics?.repeatedHeadings?.length ? <blockquote>{metrics.repeatedHeadings.map(label => "×2 · " + label).join(" / ")}</blockquote> : null}
             {finding.code === "SEO_HEADING_ORDER" && metrics?.placeholderHeadings?.length ? <blockquote>{metrics.placeholderHeadings.join(" · ")}</blockquote> : null}
             {finding.code === "SEO_HEADING_ORDER" && metrics?.emptyHeadings ? <blockquote>{c.empty} × {metrics.emptyHeadings}</blockquote> : null}
@@ -224,7 +230,7 @@ export default function WordPressSeo({ audit, document, pending = false, writing
             {finding.code === "SEO_HEADING_ORDER" && metrics && metrics.headings.length > 0 && <details><summary>{c.details}</summary><ol className={css.headingList}>{metrics.headings.slice(0, 20).map((heading, index) => <li key={index} style={{ paddingInlineStart: `${Math.min(heading.level - 1, 3) * 10}px` }}><b>H{heading.level}</b>{heading.text}</li>)}</ol></details>}
             {finding.code === "SEO_IMAGE_ALT" && metrics && !!(metrics.images.genericAlt || metrics.images.repeatedAlt) && <div className={css.measure}><span>ALT · {c.priorities}</span><b>{(metrics.images.genericAlt??0)+(metrics.images.repeatedAlt??0)}</b></div>}
             {finding.code === "SEO_IMAGE_ALT" && metrics?.images.examples?.length ? <details><summary>{c.details}</summary>{metrics.images.examples.map((image, index) => <p className={css.source} key={index}>{image.src.split("/").at(-1)?.split("?")[0] || c.images} · alt {image.alt === null ? "—" : image.alt || '""'}</p>)}</details> : null}
-            {(findingCopy(finding.code) || finding.code === "SEO_INDEXABILITY") && Array.isArray(finding.evidence) && finding.evidence.length > 0 && <details><summary>{qc.evidence}</summary><ul className={css.evidenceList}>{finding.evidence.map((evidence, index) => <li key={index}>{evidence}</li>)}</ul></details>}
+            {finding.code !== "SEO_HEADING_RELEVANCE" && (findingCopy(finding.code) || finding.code === "SEO_INDEXABILITY") && Array.isArray(finding.evidence) && finding.evidence.length > 0 && <details><summary>{qc.evidence}</summary><ul className={css.evidenceList}>{finding.evidence.map((evidence, index) => <li key={index}>{evidence}</li>)}</ul></details>}
             {finding.status !== "pass" && <div className={css.action}>
               {onTechnical && ["SEO_HEADING_ORDER","SEO_IMAGE_ALT","SEO_LINK_TARGET","SEO_INSECURE_RESOURCES"].includes(finding.code) &&
                 <button type="button" disabled={pending || !current} onClick={onTechnical}>{t("wpOverviewTechHint")} →</button>}
@@ -233,7 +239,7 @@ export default function WordPressSeo({ audit, document, pending = false, writing
                 : ["SEO_TITLE","SEO_DESCRIPTION"].includes(finding.code) && (rankMath || finding.action?.kind === "ai" && finding.action.automatic === false)
                 ? <button type="button" disabled={pending} onClick={()=>showTab("snippet")}>{rankMath ? rm.title : c.snippet} ↗</button>
                 : finding.action?.kind === "ai" && finding.action.instruction
-                ? <><button type="button" disabled={pending || !canGenerate || !current} onClick={() => optimize(wordPressSeoRequest(finding.action!.instruction!, focus), finding.code)}><span aria-hidden="true">✦</span> {finding.action.fields.includes("title") ? c.aiTitle : finding.action.fields.includes("excerpt") ? c.aiExcerpt : c.ai} {buttonProgress(finding.code)}</button>
+                ? <><button type="button" disabled={pending || !canGenerate || !current} onClick={() => optimize(wordPressSeoRequest(finding.action!.instruction!, focus), finding.code)}><span aria-hidden="true">✦</span> {finding.code === "SEO_HEADING_RELEVANCE" ? qc.fixHeadings : finding.action.fields.includes("title") ? c.aiTitle : finding.action.fields.includes("excerpt") ? c.aiExcerpt : c.ai} {buttonProgress(finding.code)}</button>
                   {aiPrice && <small>{aiPrice}</small>}
                   <small>{finding.action.fields.some(field => field === "title" || field === "excerpt") ? c.editorialHint : c.preview}</small>
                   {onOpenWordPress && finding.action.fields.some(field => field === "title" || field === "excerpt") && <button type="button" className={css.native} disabled={pending} onClick={onOpenWordPress}>{c.wordpress} <span aria-hidden="true">↗</span></button>}</>

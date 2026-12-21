@@ -115,12 +115,63 @@ $nodes=[
     widget('global1','image-box',['title_text'=>'Variable','description_text'=>'Statique','__globals__'=>['title_text'=>'shared']]),
     widget('shortcode','image-box',['title_text'=>'Statique','description_text'=>'[variable]']),
     widget('empty1','icon-box',['title_text'=>'','description_text'=>'<br>']),
-    widget('button1','button',['text'=>'Nous contacter']),
+    widget('button1','button',['text'=>'Nous contacter','link'=>['url'=>'javascript:alert(1)']]),
 ];
 $wpdb->rows=[['meta_id'=>'10','meta_key'=>'_elementor_edit_mode','meta_value'=>'builder'],
     ['meta_id'=>'11','meta_key'=>'_elementor_data','meta_value'=>wp_json_encode($nodes)]];
 $original=$wpdb->rows;$post=$wpdb->post;$initial=route();$output=['ok'=>true,'scenario'=>$scenario];
 check($initial['version']===1&&preg_match('/^[a-f0-9]{64}$/D',$initial['revision'])&&!$initial['canUndo']&&wp_json_encode($initial['values'])==='{}','empty state');
+if ($scenario==='extended') {
+    $item=['_id'=>'first','text'=>'Accès','link'=>['url'=>'/contact/?lang=fr']];
+    $tab=['tabs'=>[['_id'=>'tabA','tab_title'=>'Livraison','tab_content'=>'<p>48 heures.</p>']]];
+    $review=['slides'=>[['_id'=>'reviewA','content'=>'Très bien','name'=>'Jane','title'=>'Cliente']]];
+    $widgets=[
+        'button'=>['text'=>'Devis','link'=>['url'=>'https://example.test/devis','is_external'=>'on']],
+        'icon-list'=>['icon_list'=>[$item,['_id'=>'second','text'=>'Appeler','link'=>['url'=>'tel:+33123']]]],
+        'testimonial'=>['testimonial_name'=>'Jane','testimonial_content'=>'Très bien'],
+        'call-to-action'=>['title'=>'Atelier','button'=>'Visiter','link'=>['url'=>'#plan']],
+        'alert'=>['alert_title'=>'Info'], 'counter'=>['title'=>'Clients','ending_number'=>12],
+        'flip-box'=>['title_text_a'=>'Face A','description_text_b'=>'Face B'],
+        'tabs'=>$tab,'accordion'=>$tab,'toggle'=>$tab,'testimonial-carousel'=>$review,'reviews'=>$review,
+        'price-list'=>['price_list'=>[['_id'=>'priceA','title'=>'Menu','price'=>'55€']]],
+        'slides'=>['slides'=>[['_id'=>'slideA','heading'=>'Actualité','button_text'=>'Lire']]],
+        'progress'=>['inner_text'=>'Avancement'], 'divider'=>['look'=>'line_text','text'=>'Ou'], 'star-rating'=>['title'=>'Note'],
+    ];
+    $disabled=[
+        widget('bound','button',['text'=>'Texte','__dynamic__'=>['link'=>'tag']]),
+        widget('mixedList','icon-list',['icon_list'=>[$item,['_id'=>'two','text'=>'Deux','__globals__'=>['text'=>'global']]]]),
+        widget('badLink','icon-list',['icon_list'=>[['link'=>['url'=>'data:text/html,test']]+$item]]),
+        widget('badRow','icon-list',['icon_list'=>[['text'=>'Texte']]]),
+        widget('duplicate','icon-list',['icon_list'=>[$item,$item]]),
+        widget('overflow','icon-list',['icon_list'=>array_map(fn($i)=>['_id'=>'row'.$i]+$item,range(1,101))]),
+        widget('hidden','divider',['text'=>'Invisible','look'=>'line']),
+        widget('embedded','testimonial',['testimonial_content'=>'<script>alert(1)</script>']),
+        widget('boundTitle','call-to-action',['title'=>'Static','__globals__'=>['description'=>'external']]),
+        widget('unsupported','price-table',['heading'=>'Offre']),
+    ];
+    foreach($widgets as $kind=>$settings)$nodes[]=widget($kind,$kind,$settings);
+    $nodes=array_merge($nodes,$disabled);
+    $source=$wpdb->rows[1]['meta_value']=wp_json_encode($nodes);
+    $value=$module==='spacing'?24:['color'=>'#112233','background'=>'#abcdea','fontSize'=>24,'align'=>'center','lineHeight'=>140,'font'=>'serif'];
+    $write=static fn($widget,$v)=>route(['revision'=>route()['revision'],'widget'=>$widget,
+        ($GLOBALS['module']==='spacing'?'gap':'style')=>$v,'confirm'=>true]);
+    foreach($disabled as $node)rejected($write($node['id'],$value),'invalid_widget',422);
+    foreach(['__proto__','constructor','toString'] as $id)rejected($write($id,$value),'invalid_request');
+    check(!$wpdb->writes && !$purges,'invalid widgets never cause writes');
+    foreach(array_keys($widgets) as $kind)check($write($kind,$value)['values']->{$kind}===$value,'static '.$kind);
+    $output['values']=(array)route()['values'];
+    $output['css']=render();
+    check($source===$wpdb->rows[1]['meta_value'],'links, icons, settings and text unchanged');
+    check(!str_contains($output['css'],'https:')&&!str_contains($output['css'],'javascript:'),'no links enter CSS');
+    $reset=$write('button',$module==='spacing'?0:null);
+    check(!str_contains(render(),'[data-id="button"]'),'reset one widget');
+    undo_gap($reset);
+    check(render()===$output['css'],'undo restores the exact rules');
+    $wpdb->rows[1]['meta_value']=str_replace('https://example.test/devis','javascript:alert(1)',str_replace('https:\\/\\/example.test\\/devis','javascript:alert(1)',$source));
+    check(!str_contains(render(),'[data-id="button"]') && str_contains(render(),'[data-id="icon-list"]'),'revalidate link at render');
+    echo json_encode($output);
+    exit;
+}
 if (defined('INRCY_APPEARANCE_TEST')) return;
 if($scenario==='permissions'){
     foreach(['logged','edit_post','publish_pages']as$cap){

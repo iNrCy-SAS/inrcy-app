@@ -126,6 +126,8 @@ test('companion inspection separates activation, upgrade and absent states witho
 test('only the private companion proof enables the workspace without requesting plugin administrator privileges',async()=>{
  const load=modules({'./access':{SiteApiError},'./wordpress':{withWordPressRestSession:async(_credentials,_options,fn)=>fn({companionReady:true})}});
  assert.deepEqual(await load('lib/sites/wordpressCompanion.ts').wordPressCompanionStatus({}),{action:'active',status:'active'});
+ const previous=modules({'./access':{SiteApiError},'./wordpress':{withWordPressRestSession:async(_credentials,_options,fn)=>fn({companionReady:true,companionWidgetUpdate:true})}});
+ assert.deepEqual(await previous('lib/sites/wordpressCompanion.ts').wordPressCompanionStatus({}),{action:'active',status:'active',widgetUpdate:true});
 });
 test('an editor can verify the companion REST capability without gaining installation privileges',async()=>{
  const native='/inrcy-elementor/v1/native-seo/(?P<id>[1-9][0-9]{0,14})';

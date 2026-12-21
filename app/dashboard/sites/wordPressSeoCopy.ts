@@ -203,6 +203,19 @@ const publicFindingRows: Record<string, [string,string,string,string,string,stri
   th: ["การแสดงผลบนมือถือ","ตรวจสอบการตั้งค่าความกว้างให้เหมาะกับหน้าจอโทรศัพท์ โดยไม่ได้จำลองอุปกรณ์จริง","ทรัพยากร HTTPS","ใช้ HTTPS กับรูปภาพ สไตล์ และสคริปต์เพื่อป้องกันไฟล์ถูกบล็อก","ลิงก์ในหน้า","ตรวจสอบว่าลิงก์ไปยังส่วนต่าง ๆ มีเป้าหมายอยู่จริงในหน้าเดียวกัน"],
 };
 
+const headingFinding: Record<string, [string,string,string,string,string]> = {
+  fr: ["Cohérence des intertitres", "Vérifiez que le métier cité dans les intertitres correspond au titre de la page et au contenu de la section.", "À vérifier", "Activité de la page", "Corriger les intertitres"],
+  en: ["Section heading relevance", "Check that each heading describes the same trade as the page title and the section below.", "Check", "Page topic", "Fix headings"],
+  es: ["Coherencia de los subtítulos", "Comprueba que la profesión del subtítulo coincide con el título de la página y el texto de la sección.", "Revisar", "Actividad de la página", "Corregir subtítulos"],
+  it: ["Coerenza dei sottotitoli", "Verifica che il mestiere citato corrisponda al titolo della pagina e al testo della sezione.", "Da verificare", "Attività della pagina", "Correggi sottotitoli"],
+  de: ["Passende Zwischenüberschriften", "Prüfe, ob der genannte Beruf zum Seitentitel und zum Abschnitt passt.", "Zu prüfen", "Tätigkeit auf der Seite", "Überschriften korrigieren"],
+  nl: ["Relevantie van tussenkoppen", "Controleer of het beroep in de tussenkop past bij de paginatitel en de tekst van de sectie.", "Controleren", "Activiteit op de pagina", "Tussenkoppen corrigeren"],
+  pt: ["Coerência dos subtítulos", "Verifique se a profissão corresponde ao título da página e ao texto da secção.", "A verificar", "Atividade da página", "Corrigir subtítulos"],
+  tr: ["Ara başlıkların tutarlılığı", "Mesleğin sayfa başlığı ve bölüm metniyle uyumlu olduğunu kontrol edin.", "Kontrol edin", "Sayfanın konusu", "Ara başlıkları düzelt"],
+  zh: ["小标题相关性", "请检查小标题中的职业是否与页面标题和本节正文一致。", "需要检查", "页面业务", "修正小标题"],
+  th: ["ความสอดคล้องของหัวข้อย่อย", "ตรวจสอบว่าอาชีพที่กล่าวถึงสอดคล้องกับชื่อหน้าและเนื้อหาในส่วนนั้น", "ตรวจสอบ", "หัวข้อหน้า", "แก้ไขหัวข้อย่อย"],
+};
+
 export function wordPressSeoQualityCopy(locale: string) {
   const language = locale.split("-")[0], values = qualityRows[language] ?? qualityRows.en, findings = findingRows[language] ?? findingRows.en;
   const policies: Record<string, [string, string, string, string]> = {
@@ -218,9 +231,11 @@ export function wordPressSeoQualityCopy(locale: string) {
     th: ["การตรวจด้านเทคนิค", "การตรวจเนื้อหา", "ไม่ได้ยืนยันความเกี่ยวข้องหรือความเป็นต้นฉบับโดยรวม ความสอดคล้องของหัวข้อเป็นเพียงการเทียบคำ", "ตรวจคำสั่ง robots และสถานะหน้า เก็บ noindex ไว้หากเว็บไซต์อยู่ระหว่างเตรียมหรือไม่ควรปรากฏในเครื่องมือค้นหา ผลว่าถูกบล็อกไม่ได้แนะนำให้ลบการป้องกันนี้อัตโนมัติ"],
   };
   const policy = policies[language] ?? policies.en;
-  const checks = [...findings, ...(publicFindingRows[language] ?? publicFindingRows.en)];
-  const codes = [...findingCodes, ...publicFindingCodes];
+  const [title, advice, suspect, activity, fixHeadings] = headingFinding[language] ?? headingFinding.en;
+  const checks = [...findings, ...(publicFindingRows[language] ?? publicFindingRows.en), title, advice];
+  const codes = [...findingCodes, ...publicFindingCodes, "SEO_HEADING_RELEVANCE"] as const;
   return {
+    suspect, activity, fixHeadings,
     ...Object.fromEntries(qualityKeys.map((key, index) => [key, values[index]])) as Record<(typeof qualityKeys)[number], string>,
     technical: policy[0], content: policy[1], limits: `${values[11]} ${policy[2]}`,
     ...seoAssessmentCopy(locale),

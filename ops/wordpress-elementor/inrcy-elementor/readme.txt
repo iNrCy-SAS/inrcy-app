@@ -3,7 +3,7 @@ Tags: elementor, editor, styles, typography, seo
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ iNrCy Site Companion provides authenticated REST endpoints for use with iNrCy. I
 * If Rank Math SEO is active, review and edit its native per-document SEO title and description, or undo the last companion SEO change. Other Rank Math settings, content, status and templates are preserved.
 * Without a recognized SEO plugin, set a title and description for a public page or post in the companion. An existing theme description detected in wp_head takes precedence.
 * Review individual fixes for heading levels in supported static Elementor and WordPress headings, missing image alternatives from the Media Library and internal links with an exact HTTPS permalink. Existing image alternatives, including intentionally empty alternatives, are preserved.
-* Adjust the space below an individual static Elementor heading, text editor, icon box or image box on a published page or post. The companion stores these overrides separately and leaves Elementor settings, text, SEO metadata and theme styles intact.
+* Adjust the space below supported static Elementor widgets on a published page or post. The companion stores these overrides separately and leaves Elementor settings, text, SEO metadata and theme styles intact.
 * Change the text and background colors, size, alignment or line height of a supported static Elementor widget. Review the result on desktop and mobile, including text contrast and links.
 
 Styles are limited to supported theme and builder selectors. They do not replace templates. Custom themes, caching and dynamic components may affect the final appearance. Test on a staging site first.
@@ -42,6 +42,12 @@ When you open a document in iNrCy, the authenticated client reads WordPress cont
 = Do I need Elementor Pro? =
 
 No. The text editor requires Elementor and a supported static text field. Dynamic fields, template references and unsupported widgets remain in the native editor.
+
+= Can I change a single list item? =
+
+Yes. The companion identifies each supported row by its saved ID. Select a label and review the change before saving. Supported controls include icon list labels, tab and accordion headings and text, nested tab and accordion labels, testimonial and review slides, slideshow text, price list labels and price table features. Only explicitly stored text is available. The companion skips rows without a unique ID and preserves links, image settings, ratings and price controls.
+
+The edit-context field inrcy_elementor includes the widget type and a display position for repeating rows. A POST to /inrcy-elementor/v1/{pages|posts}/{id} accepts a revision and a list of changes with exact keys and replacement text. If a widget or row changed in WordPress, reload the page before reviewing the edit again.
 
 = Who can change the design? =
 
@@ -79,9 +85,14 @@ The generated CSS sets the bottom margin and allows that widget to grow with its
 
 GET /inrcy-site/v1/{pages|posts}/{id}/appearance returns the current overrides, revision and undo availability to an editor with publishing rights. A confirmed POST with the revision and widget ID replaces its complete style. Supply one or more of color and background (six-digit hex), fontSize (12–96 pixels), align (left, center or right) and lineHeight (100–220 percent). Send an explicit null style to remove the override. Arbitrary CSS is rejected.
 
-Style overrides and spacing have separate revision checks and undo histories. The companion generates CSS for the selected widget and its text elements, including links. For an icon box or image box, the same style applies to both the title and description. Both must be static. Disabling the companion stops this output without modifying Elementor content.
+Style overrides and spacing have separate revision checks and undo histories. The companion generates CSS for the selected widget and its text elements, including links. For an icon box or image box, the same style applies to both the title and description. Both must be static. Appearance and spacing changes apply to the whole widget, including supported labels in other rows. A new combination of text and background colors must have a contrast ratio of at least 4.5 to 1. Disabling the companion stops this output without modifying Elementor content.
 
 == Changelog ==
+
+= 1.3.0 =
+* Edit supported static text in repeating Elementor widgets using stable row IDs and revision checks. Preserve surrounding markup and protect locked widgets and inherited fields.
+* Add custom image captions, divider text, progress labels and star rating titles.
+* Extend spacing and appearance controls to more static Elementor widgets. Check contrast when saving both text and background colors.
 
 = 1.2.0 =
 * Verify the companion and page editing access on the signed-in WordPress user's own REST profile before opening the iNrCy workspace.

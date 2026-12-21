@@ -10,6 +10,7 @@ import { resolveWorkspaceConnection, revalidateWorkspaceContext, siteContentId, 
 import { loadWordPressAiProfile } from "./siteImprovementAi";
 import type { WordPressContentDocument, WordPressContentRef } from "./wordpressContent";
 import { wordPressElementorAiSnapshot, wordPressElementorAiTextSupported } from "./wordpressElementorAiCapabilities";
+import { styleWidgetId } from "./wordpressWidgetStyle";
 
 
 type Operation = "spacing" | "appearance";
@@ -44,12 +45,13 @@ function widgetTarget(document: WordPressContentDocument, direction: Direction) 
   if (document.status !== "publish" || !document.url || document.redacted || !document.siteCompanion || !snapshot) {
     throw new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
   }
-  const groups = new Map<string, { fields: Map<string, Map<number, string>>; invalid: boolean }>();
-  for (const { key, text } of snapshot.items) {
+  const groups = new Map<string, { fields: Map<string, Map<number, string>>; invalid: boolean; widgetType?: string }>();
+  for (const { key, text, widgetType } of snapshot.items) {
     const [id, kind, fragment] = key.split(":");
-    if (!widgetId(id) || !["title", "editor", "title_text", "description_text"].includes(kind)) continue;
+    if (!styleWidgetId(key, document.siteCompanion, widgetType)) continue;
     let group = groups.get(id);
-    if (!group) { group = { fields: new Map(), invalid: false }; groups.set(id, group); }
+    if (!group) { group = { fields: new Map(), invalid: false, widgetType }; groups.set(id, group); }
+    if (group.widgetType !== widgetType) group.invalid = true;
     const parts = group.fields.get(kind) ?? new Map<number, string>();
     const index = Number(fragment);
     if (!Number.isSafeInteger(index) || parts.has(index) || !wordPressElementorAiTextSupported(text)) group.invalid = true;
@@ -57,8 +59,8 @@ function widgetTarget(document: WordPressContentDocument, direction: Direction) 
     group.fields.set(kind, parts);
   }
   const widgets = [];
-  for (const [id, { fields, invalid }] of groups) {
-    if (invalid || fields.size > 1 && (fields.has("title") || fields.has("editor"))) continue;
+  for (const [id, { fields, invalid, widgetType }] of groups) {
+    if (invalid || fields.size > 1 && (fields.has("editor") || fields.has("title") && widgetType !== "call-to-action")) continue;
     const labels = [];
     for (const [kind, parts] of fields) {
       const text = [...parts].sort(([a], [b]) => a - b).map(([, part]) => part).join(" ");
@@ -88,7 +90,7 @@ function widgetTarget(document: WordPressContentDocument, direction: Direction) 
     target = overlapping[0];
   } else throw noChange();
   const field = target.labels.find(item => matches(item.label)) ?? target.labels.find(item => item.kind === "title_text") ?? target.labels[0];
-  return { widget: target.id, kind: field.kind, label: field.text.slice(0, 240),
+  return { widget: target.id, kind: field.kind.split("__")[0], label: field.text.slice(0, 240),
     quoted: !!named.length, selected: target === clicked, collision: overlapping.includes(target) };
 }
 
@@ -111,7 +113,7 @@ export async function askWidgetModel<Value>(
     output = await aiGenerateJSON<typeof output>({
       accountId, feature: "sites.improve", engine: preferences.engine, budget: createAiOperationBudget("sites.improve"),
       maxOutputTokens: 260, timeoutMs: 20000, retries: 0, input,
-      system: system + "\nPour un encadré (title_text ou description_text), le réglage s’applique à tout le bloc, pas à un champ isolé.",
+      system: system + "\nLe réglage s’applique au bloc entier, y compris toutes les lignes d’une liste. Les liens, icônes et images restent inchangés.",
       responseSchema: { name: field === "gap" ? "inrcy_wordpress_spacing_v1" : "inrcy_wordpress_appearance_v1", strict: true, schema: {
         type: "object", additionalProperties: false, required: ["widget", field], properties: {
           widget: { type: ["string", "null"], enum: [target.widget, null] },

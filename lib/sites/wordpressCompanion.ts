@@ -11,6 +11,7 @@ type Plugin = { plugin: string; status: "inactive" | "active" | "network-active"
 type Options = { signal?: AbortSignal; beforeWrite?: () => Promise<void> };
 export type WordPressCompanionStatus = {
   action: WordPressCompanionAction;
+  widgetUpdate?:true;
   status: "active" | "detected" | "update" | "inactive" | "missing" | "unverified";
 };
 type Inspection = { action: WordPressCompanionAction; canActivate: boolean; canInstall: boolean; plugin: Plugin | null; absent?: boolean };
@@ -86,7 +87,7 @@ export async function wordPressCompanionStatus(credentials: WordPressCredentials
   return inSession<WordPressCompanionStatus>(credentials, options, async session => {
     // The current plugin confirms its own version and editing rights on users/me.
     // On the normal path no extra request to the plugins directory is needed.
-    if(session.companionReady===true)return {action:"active",status:"active"};
+    if(session.companionReady===true)return {action:"active",status:"active",...(session.companionWidgetUpdate ? {widgetUpdate:true as const} : {})};
     const {action,plugin,canActivate,absent}=await inspection(session);
     if(plugin){
       const version=/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/u.exec(plugin.version);

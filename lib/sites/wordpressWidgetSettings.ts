@@ -3,6 +3,7 @@ import { SiteApiError } from "./access";
 import { withWordPressRestSession, type WordPressRestSession } from "./wordpress";
 import { readWordPressContentInSession, type WordPressContentRef } from "./wordpressContent";
 import { siteRevision, type SiteWorkspaceContext } from "./workspaceAccess";
+import { styleWidgetId } from "./wordpressWidgetStyle";
 
 type WidgetState<Value> = { version: 1; revision: string; values: Record<string, Value>; canUndo: boolean };
 type WidgetChange<Patch extends object> = { revision: string; confirm: true } & (({ widget: string } & Patch) | { undo: true });
@@ -102,12 +103,12 @@ async function readWidgetState<Value, Patch extends object>(session: WordPressRe
     || !document.editableFields.includes("content")) {
     return new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
   }
-  // Restrict selection to editable title and editor leaves in this document.
+  // Restrict selection to supported, editable leaves in this document.
   // The companion also verifies the real widget type and lock under SQL lock.
   const editable = new Set<string>();
-  for (const { key } of document.elementor.items) {
-    const match = /^([a-zA-Z0-9_-]{1,64}):(?:title|editor|title_text|description_text):\d+$/u.exec(key);
-    if (match && widgetId(match[1])) editable.add(match[1]);
+  for (const item of document.elementor.items) {
+    const id = styleWidgetId(item.key, document.siteCompanion, item.widgetType);
+    if (id) editable.add(id);
   }
   if (!editable.size || write && "widget" in write.change && !editable.has(write.change.widget)) {
     return new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);

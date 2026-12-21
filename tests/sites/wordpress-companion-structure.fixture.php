@@ -141,11 +141,11 @@ $state=call_route();$before=$wpdb->post;
 if($scenario==='permissions'){
     check($version_field['schema']['context']===['edit']&&$version_field['schema']['readonly']&&!isset($version_field['update_callback']),'read-only version marker');
     $version=static fn($context)=>$GLOBALS['version_field']['get_callback'](['id'=>12],'inrcy_site',new Req(['context'=>$context]));
-    check($version('edit')==='1.2.0'&&$version('view')===null&&$version('embed')===null,'edit-only version');
+    check($version('edit')==='1.3.0'&&$version('view')===null&&$version('embed')===null,'edit-only version');
     foreach(['logged','edit_post','publish_pages']as$cap){
         $caps[$cap]=false;check($version('edit')===null,'private version');rejected(call_route(),'forbidden',403);rejected(change($state),'forbidden',403);$caps[$cap]=true;
     }
-    $wpdb->post['post_type']='post';check($version('edit')==='1.2.0','version on posts');$wpdb->post['post_type']='page';
+    $wpdb->post['post_type']='post';check($version('edit')==='1.3.0','version on posts');$wpdb->post['post_type']='page';
     $caps['lock']=true;rejected(change($state),'locked',409);
     rejected(call_route(null,'posts'),'not_found',404);
     check($wpdb->writes===0,'no failed writes');

@@ -18,7 +18,7 @@ final class INRCY_Structure {
                 $id = (int) $object['id'];
                 $post = get_post( $id );
                 if ( ! $post || ! in_array( $post->post_type, array( 'page', 'post' ), true ) ) { return null; }
-                return true === self::allowed( $id, $post->post_type, false ) ? '1.2.0' : null;
+                return true === self::allowed( $id, $post->post_type, false ) ? '1.3.0' : null;
             },
             'schema' => array( 'type' => array( 'string', 'null' ), 'context' => array( 'edit' ), 'readonly' => true ),
         ) );

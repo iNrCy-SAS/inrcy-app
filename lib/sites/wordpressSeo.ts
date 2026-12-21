@@ -4,6 +4,7 @@ import type { WordPressContentDocument } from "@/lib/sites/wordpressContent";
 import type { WordPressPublicSeoSnapshot } from "./wordpressPreview";
 import { wordPressElementorAiSnapshot, wordPressElementorAiTextSupported } from "./wordpressElementorAiCapabilities";
 import { extractWordPressSeoContent } from "./wordpressPreviewDocument";
+import { wordPressHeadingRelevance, type WordPressHeadingIssue } from "./wordpressHeadingRelevance";
 import { contentInstructions, editorialSource, sourceMatchesFinding, wordPressSeoSources, type ContentFinding } from "./wordpressSeoOptimization";
 import { assessSeoPageQuality, googleIndexingBlocked, sameSeoCanonical, seoLanguageStatus, seoParagraphDuplication, seoTextRepetition, seoTopicAlignment, seoWords, type SeoPageQuality, type SeoQualityCategory } from "./seoPageQuality";
 
@@ -11,7 +12,7 @@ export type WordPressSeoFindingCode =
   | "SEO_TITLE" | "SEO_DESCRIPTION" | "SEO_H1" | "SEO_HEADING_ORDER" | "SEO_IMAGE_ALT"
   | "SEO_LINK_TARGET" | "SEO_LINK_TEXT" | "SEO_WORD_COUNT" | "SEO_CANONICAL"
   | "SEO_INDEXABILITY" | "SEO_CONTENT_COMPLETE" | "SEO_EDITOR_SUPPORT"
-  | "SEO_LANGUAGE" | "SEO_TOPIC_ALIGNMENT" | "SEO_DESCRIPTION_ALIGNMENT" | "SEO_TEXT_REPETITION"
+  | "SEO_LANGUAGE" | "SEO_TOPIC_ALIGNMENT" | "SEO_HEADING_RELEVANCE" | "SEO_DESCRIPTION_ALIGNMENT" | "SEO_TEXT_REPETITION"
   | "SEO_PARAGRAPH_DUPLICATION" | "SEO_INTERNAL_LINKS" | "SEO_STRUCTURED_DATA" | "SEO_CANONICAL_TARGET"
   | "SEO_MOBILE_VIEWPORT" | "SEO_INSECURE_RESOURCES" | "SEO_FRAGMENT_TARGETS";
 export type WordPressSeoFinding = {
@@ -46,6 +47,7 @@ export type WordPressSeoAudit = {
     title: { value: string | null; length: number | null; source: string; confirmed: boolean };
     description: { value: string | null; length: number | null; source: string; confirmed: boolean };
     headings: { level: number; text: string }[];
+    headingRelevance?: WordPressHeadingIssue[];
     headingCounts: Record<"h1" | "h2" | "h3" | "h4" | "h5" | "h6", number>;
     topicAlignment?: { title: ReturnType<typeof seoTopicAlignment>; h1: ReturnType<typeof seoTopicAlignment> };
     images: { total: number; missingAlt: number; emptyAlt: number; genericAlt?: number; repeatedAlt?: number; examples?: { src: string; alt: string | null }[] };
@@ -201,7 +203,7 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
     SEO_TITLE: ["technical", 6], SEO_DESCRIPTION: ["technical", 4], SEO_H1: ["technical", 6], SEO_HEADING_ORDER: ["technical", 4],
     SEO_IMAGE_ALT: ["technical", 4], SEO_LINK_TARGET: ["technical", 5], SEO_LINK_TEXT: ["content", 3], SEO_WORD_COUNT: ["content", 5],
     SEO_CANONICAL: ["technical", 5], SEO_INDEXABILITY: ["information", 0], SEO_CONTENT_COMPLETE: ["information", 0], SEO_EDITOR_SUPPORT: ["information", 0],
-    SEO_LANGUAGE: ["technical", 3], SEO_TOPIC_ALIGNMENT: ["content", 15], SEO_DESCRIPTION_ALIGNMENT: ["content", 6], SEO_TEXT_REPETITION: ["content", 14],
+    SEO_LANGUAGE: ["technical", 3], SEO_TOPIC_ALIGNMENT: ["content", 15], SEO_HEADING_RELEVANCE: ["content", 0], SEO_DESCRIPTION_ALIGNMENT: ["content", 6], SEO_TEXT_REPETITION: ["content", 14],
     SEO_PARAGRAPH_DUPLICATION: ["content", 10], SEO_INTERNAL_LINKS: ["content", 3], SEO_STRUCTURED_DATA: ["technical", 3], SEO_CANONICAL_TARGET: ["technical", 8],
     SEO_MOBILE_VIEWPORT: ["technical", 3], SEO_INSECURE_RESOURCES: ["technical", 4], SEO_FRAGMENT_TARGETS: ["technical", 3],
   };
@@ -213,6 +215,11 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
   const completeBody = !content.truncated && !(document.content.renderedTruncated && !(publicReadable && publicPage?.content));
   const completeLinks = completeBody && links.total < 1000;
   const completeHeadings = completeBody && foundHeadings.length < 500;
+  const headingRelevance = completeHeadings && (counts?.title ?? 1) === 1 && (document.status !== "publish" || publicReadable && publicPage.content)
+    ? wordPressHeadingRelevance({ title: title.value, headings: foundHeadings, content, lang: publicPage?.lang ?? null }) : undefined;
+  // A contradiction is a penalty only. An ordinary intertitle must neither
+  // inflate a previous score nor turn an inconclusive analysis into a pass.
+  if (headingRelevance?.length) weights.SEO_HEADING_RELEVANCE[1] = 10;
   // No images/links on a fully observed public page means not applicable.
   // Neither award points nor penalize coverage. Incomplete samples stay unknown.
   if (publicReadable && completeBody) {
@@ -232,6 +239,11 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
     [`H1 (${publicReadable ? "public page" : "content fragment"}): ${headingCounts.h1}`, ...headings.filter(heading => heading.level === 1).map(heading => heading.text)], "Check the theme-generated title too. Keep a clear main heading and meaningful sections.");
   add("SEO_HEADING_ORDER", headingSkips || emptyHeadings || repeatedHeadings.size || placeholderHeadings.size ? "warning" : headings.length && completeHeadings ? "pass" : "unknown",
     [`Skipped heading levels: ${headingSkips}; empty: ${emptyHeadings}; duplicate headings: ${repeatedHeadings.size}; placeholders: ${placeholderHeadings.size}`, ...headings.slice(0, 8).map(heading => `H${heading.level}: ${heading.text}`)], "Use a logical heading hierarchy and specific section names.");
+  if (headingRelevance) add("SEO_HEADING_RELEVANCE", headingRelevance.length ? "warning" : "pass",
+    headingRelevance.slice(0, 5).flatMap(item => [
+      `H${item.level} [${item.index}]: ${item.text}`,
+      `Unsupported activity: ${item.unsupported.join(", ")}. Supported topic: ${item.topic.join(", ")}. Section: ${item.support[0]}`,
+    ]), "Check the flagged heading against its section, the page title and H1. Correct only the heading using supported facts. Never add unsupported activities to the surrounding text.");
   add("SEO_IMAGE_ALT", images.missingAlt || images.genericAlt || images.repeatedAlt ? "warning" : images.total && completeBody && images.total < 1000 ? "pass" : "unknown",
     [`Images: ${images.total}; missing alt: ${images.missingAlt}; empty alt: ${images.emptyAlt}; generic: ${images.genericAlt}; repeated: ${images.repeatedAlt}`], "Check filenames and identical descriptions used for several different images. Empty alt text may be appropriate for decorative images.");
   add("SEO_LINK_TARGET", links.invalid ? "warning" : links.total && completeLinks ? "pass" : "unknown", [`Links: ${links.total}; internal: ${links.internal}; external: ${links.external}; invalid or empty target: ${links.invalid}`], "Replace unsafe or empty link targets. Destination availability is not checked by this audit.");
@@ -291,11 +303,12 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
     }
     if (Object.hasOwn(contentInstructions, finding.code) && (finding.status === "warning" || finding.status === "fail")
       && (document.status !== "publish" || publicReadable) && !projectedContent) {
-      sources ??= wordPressSeoSources(document, content, foundHeadings, linkList);
+      sources ??= wordPressSeoSources(document, content, foundHeadings, linkList, headingRelevance);
       const code = finding.code as ContentFinding;
       // Text alone cannot add a missing heading, reorder levels or label a
       // theme-only link. Only offer actions the projected audit can verify.
       const observable = code === "SEO_HEADING_ORDER" ? publicReadable && !headingSkips && !emptyHeadings
+        : code === "SEO_HEADING_RELEVANCE" ? publicReadable
         : code === "SEO_LINK_TEXT" ? publicReadable && !links.emptyText : true;
       if (observable && sources.some(source => sourceMatchesFinding(source, code))) {
         finding.action = { kind: "ai", fields: ["content"], instruction: `[SEO:content] ${code} ${contentInstructions[code]}` };
@@ -329,7 +342,7 @@ export function auditWordPressSeo(document: WordPressContentDocument, publicPage
     publicPage: publicPage ? { url: publicPage.finalUrl, status: publicPage.status, checked: true, language: publicPage.lang } : undefined,
     score: quality.score, quality,
     coverage: { known: quality.known, unknown: quality.total - quality.known, total: quality.total }, findings,
-    metrics: { wordCount, title, description, headings, headingCounts, headCounts: counts, publicChecks, genericLinks: genericLinks.slice(0,10),
+    metrics: { wordCount, title, description, headings, headingCounts, headingRelevance, headCounts: counts, publicChecks, genericLinks: genericLinks.slice(0,10),
       linkLabels: { issues: labelIssues, ambiguous: ambiguous.size, examples: labelExamples },
       placeholderHeadings: [...placeholderHeadings].slice(0, 10),
       repeatedHeadings: [...repeatedHeadings].slice(0,10), emptyHeadings, topicAlignment: { title: topic, h1: headingTopic }, images, links, canonicalUrl, indexability: { indexAllowed, source: "wordpress-status-and-readable-meta", robots: robots.replace(/^,+|,+$/gu, "").trim() || null } },
