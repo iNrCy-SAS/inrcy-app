@@ -802,7 +802,7 @@
     "app/dashboard/sites/SitePageSubscription.module.css": "cf652e7c94361547ed06f2b6a1a75e52780486bf4095400a05814d0aceb79e23",
     "app/dashboard/sites/SitePageSubscription.tsx": "92a022008759e7b74bab042b481fd611511948f86528980fda845f521c8e24b7",
     "app/dashboard/sites/SiteQuickCreate.module.css": "17dee9f0db9741905bb2ac097abd7af84921888edcff98196855b8db81e83f1f",
-    "app/dashboard/sites/SiteQuickCreate.tsx": "e51bb6062c7331f716a8d19264ffefd3dfd400f2422d6d07b78aa4d3c2be49e9",
+    "app/dashboard/sites/SiteQuickCreate.tsx": "fa1e6cf89de174e1bfea7f5213c3a831f37e5e009fa07580ad863571aac0d621",
     "app/dashboard/sites/SiteResultThumbnail.tsx": "0463d6b0b8538c367c0db6a41ceb895a0b5f9b5bddaacd1fca441cd929e1f9b0",
     "app/dashboard/sites/SiteWorkspaceMark.tsx": "cde94f7b63a54ce7576d129e456d80619aedcccb33057ac249ea0a5e6cdb76f6",
     "app/dashboard/sites/SiteWorkspaceOverview.module.css": "9dadabae76970f7669cbcdd5e061d6df1d4491b1640c3d459155f1ba37bcc302",
@@ -1498,7 +1498,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "b0a8c2e9021cbe28ebd56e23c826e8e6ff87949eaa11e746f5920e2ed328893f",
+    "lib/inrAssistantCodeIndex.generated.ts": "b76c41845347c8c3402fd78f3825530118f850c8e383a1875e923fa26c6d197d",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -10917,7 +10917,7 @@
         "lib/sites/commonPoolRefillRuntime.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "e51bb6062c7331f716a8d19264ffefd3dfd400f2422d6d07b78aa4d3c2be49e9",
+      "sourceDigest": "fa1e6cf89de174e1bfea7f5213c3a831f37e5e009fa07580ad863571aac0d621",
       "controlIds": [
         "app/dashboard/sites/SiteQuickCreate.tsx#button:a80d77b4398eb8f4:1",
         "app/dashboard/sites/SiteQuickCreate.tsx#summary:88818bcec05c54d6:1",

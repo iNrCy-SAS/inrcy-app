@@ -18,7 +18,7 @@ for(const name of ['SiteQuickCreate','DomainSelection','DomainRegistrationPanel'
  const css=require('lightningcss').transform({filename:file,code:fs.readFileSync(choose(file)),cssModules:true});
  sheets[file]={text:css.code.toString(),classes:Object.fromEntries(Object.entries(css.exports).map(([k,v])=>[k,v.name]))};
 }
-const compiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require','sheets',harness+';return workspaceBundle(false,false,true);')(
+const compiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require','sheets',harness+';return workspaceBundle(false,true,true);')(
   choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/SiteQuickCreate.tsx',require,sheets);
 const extras=Object.fromEntries(Object.entries(sheets).map(([key,v])=>[key,'module.exports={__esModule:true,default:'+JSON.stringify(v.classes)+'};']));
 extras.tldts=fs.readFileSync(choose('node_modules/tldts/dist/index.cjs.min.js'),'utf8');
@@ -138,6 +138,61 @@ function directRelease({project,idempotencyKey}) {
       pages:project.pages.map(page=>({key:page.id,path:page.id==='home'?'index.html':page.id+'/index.html',url:url+(page.id==='home'?'':page.id+'/')}))},
   };
 }
+
+test('a footer-only refresh of the current technical publication reaches confirmation without publishing',{timeout:45000},async()=>{
+  const saved=JSON.parse(draft());
+  const release=directRelease({project:saved.result.project,idempotencyKey:'50000000-0000-4000-8000-000000000005'});
+  const {site,publication}=release;
+  saved.directIntent=data('app/dashboard/sites/siteDirectClient.ts').directIntentFromPublication(ACCOUNT,publication);
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:1366,height:850},locale:'fr-FR'});
+    const unexpected=[],errors=[];
+    page.setDefaultTimeout(5000);
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/*',route=>{
+      const request=route.request(),url=new URL(request.url()),path=url.pathname;
+      if(url.origin==='https://studio.example.test'&&request.method()==='GET'){
+        if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>'+styles+'</style><main></main>'});
+        const reply={
+          '/api/sites/drafts':{draft:null},'/api/sites/direct':release,
+          '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},
+          '/api/sites/media':{items:[],nextOffset:null},'/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null},
+          '/api/sites/direct/verify':{publicVerified:true,siteId:site.id,publicationId:publication.id,projectHash:publication.projectHash,
+            version:publication.version,manifestHash:publication.manifestHash,baseUrl:publication.baseUrl},
+          '/api/sites/direct/news-widget':url.searchParams.get('profiles')==='compare'?{widget:null,
+            socialLinks:[{channel:'instagram',url:'https://www.instagram.com/atelierlorme'}],refreshPublicationId:publication.id}:null,
+        }[path];
+        if(reply)return route.fulfill({json:{ok:true,accountId:ACCOUNT,...reply}});
+      }
+      unexpected.push([request.method(),path]);return route.abort();
+    });
+    await page.goto('https://studio.example.test/studio');
+    await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[drafts.quickDraftKey('studio'),drafts.encodeSiteQuickDraft(saved)]);
+    await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+    await page.addScriptTag({content:bundle});
+    const matched=page.locator('[data-publication-state="matched"]');
+    assert.equal(await matched.getByRole('link',{name:dictionary.sitePublishedOpen}).getAttribute('href'),site.technicalUrl);
+    const dialog=page.locator('dialog[data-site-domain-workspace][open]');
+    const technical=dialog.getByRole('button',{name:dictionary.domainTechnicalChoice,exact:true});
+    // Same draft and publication, no refresh requested. No redundant publish action.
+    await matched.getByRole('button',{name:dictionary.domainPublishTitle,exact:true}).click();
+    await dialog.locator('[data-domain-selection]').waitFor();
+    assert.equal(await technical.count(),0);
+    await page.keyboard.press('Escape');
+    await matched.getByRole('button',{name:dictionary.quickFullPreview,exact:true}).click();
+    const preview=page.locator('[data-site-full-preview]');
+    await preview.getByRole('button',{name:dictionary.quickPublish+' ↗',exact:true}).click();
+    await technical.click();
+    await dialog.getByRole('heading',{name:dictionary.domainTechnicalChoice,exact:true}).waitFor();
+    assert.equal(await dialog.getByRole('button',{name:dictionary.quickPublish,exact:true}).isEnabled(),true);
+    assert.equal(await dialog.locator('[data-domain-registration]').count(),0);
+    await dialog.getByRole('button',{name:dictionary.generationBack,exact:true}).click();
+    await preview.waitFor();
+    assert.deepEqual(unexpected,[]);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
 
 for (const [engine,width] of [[chromium,1400],[webkit,390]]) {
   test(engine.name()+' creates four pages, rejects a taken domain, recovers one approved order and opens the live site without reloading',{timeout:120000},async()=>{
