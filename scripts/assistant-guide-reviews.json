@@ -207,7 +207,7 @@
         "lib/boosterCta.ts": "5e17e252cb352a8378947270177f02cd58bf143832c4b505060e626474166290",
         "lib/boosterCtaDefaultsServer.ts": "62c42eea39f70b377701d7762a0aa912bc3b00062694dfb46012898d8eedc9d0",
         "lib/personalizationCompletion.ts": "b91b6dfefd1d555e280102e7c17b04b568609f3fd0a1566ac384eb365395676a",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38",
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072",
         "messages/fr-FR/settings.json": "f8db801c55006718e19ce1028c141a989ab9c0e2e9cc39d958fb2e126ca8aa0f"
       }
     },
@@ -342,7 +342,7 @@
         "lib/inrAssistantBusinessRichText.ts": "655d8990f1ca3a8d1662b1237d4f5f08c38f001cc10fb7af5a2046385fd2bc83",
         "lib/inrAssistantBusinessRichTextUiTools.ts": "facfc62f7d6e8ab7a4279f8dbbb375d2a56cad99f6fed39b673119e66a1058e8",
         "lib/inrAssistantDnaAnalysisTools.ts": "1d2df16db15cbecb9219243167956393157b6839f7c30ac5e0e597b826373aa6",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "basic-channel-preferences": {
@@ -618,7 +618,7 @@
         "lib/inrAssistantBusinessIdentityTools.ts": "79fee7801a9cbacc15b1a69dedd578b6eee94d3a6e11af8fb50e4a7e627f1c73",
         "lib/inrAssistantDnaAnalysisTools.ts": "1d2df16db15cbecb9219243167956393157b6839f7c30ac5e0e597b826373aa6",
         "lib/personalizationCompletion.ts": "b91b6dfefd1d555e280102e7c17b04b568609f3fd0a1566ac384eb365395676a",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "calendar": {
@@ -670,7 +670,7 @@
         "app/dashboard/dashboard.channel-setup.ts": "ac93defe9dbe84251878afeaf6a98fbac21d86195d093984d1cb6f644d7c24a4",
         "lib/metaChannelRollout.ts": "566cd8ea2a83d44b0166f86a1db3a4630040ff48a5401176b126c7ec718b2dcf",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-google-business": {
@@ -690,7 +690,7 @@
         "lib/googleBusinessVerification.ts": "09e38ee1d47e28287f071bdfa473f8b63f8c4c6ca3e8442ba5beb416aa0814ce",
         "lib/googleBusinessVerificationStore.ts": "0340ae316c7733a24a27bea0fdca43e49a898215e73c529de536afc965fe5f67",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-inrsearch-badge-threads": {
@@ -711,7 +711,7 @@
         "lib/inrBadgeLinks.ts": "9a9dc602f5a3122fe16cfed70ae177d9cfb528b581e0f3647f7e30951cbbc3d0",
         "lib/inrSearchDisplaySettings.ts": "9bcb0f47a2c84714d3c18e4e91641e195855eb6e8d5058fba650b2224426278a",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-instagram": {
@@ -723,7 +723,7 @@
         "app/dashboard/_hooks/channels/useInstagramChannel.ts": "f2345a6d28180d3ee632f11148302ec72064083b56c5c058e760e0d636654eaf",
         "lib/metaChannelRollout.ts": "566cd8ea2a83d44b0166f86a1db3a4630040ff48a5401176b126c7ec718b2dcf",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-linkedin": {
@@ -734,7 +734,7 @@
         "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
         "app/dashboard/_hooks/channels/useLinkedinChannel.ts": "9343925fa404bca134126fc5ce5f34d5c5562d5637d732ef1fd1e322fc6d44fa",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-mails": {
@@ -751,7 +751,7 @@
         "lib/mailCampaignUiFeedback.ts": "3cf2165cc2eafbf0af38741e244d4cc611f793ad4e10e57474783ab2539c4693",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
         "lib/userFacingErrors.ts": "697a2274aa9ddcaf15245f3fda82a484064b18e1193b4ec4348f6913ec352f7c",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38",
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072",
         "messages/fr-FR/mails.json": "52735df3a3aa260f2bfa499d34b366bb690d5b9cd7f34a605442ede01318bea4"
       }
     },
@@ -766,11 +766,11 @@
         "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
         "app/dashboard/settings/_components/PinterestSettingsContent.tsx": "62df0ba3ac2bd17fe75ec1c3f95eb5cc09947dff10e79352b92126d42e47b5fa",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-site-web": {
-      "guideDigest": "426f59c5f8e5931861dd488c45bc0151a95a514acb94b9913730a724dd0f6c7e",
+      "guideDigest": "49617ec5a8f50b7d39e8bd85dd1a93c3c1ec64b17ee3bda7345f9e70362186ca",
       "sources": {
         "app/dashboard/_components/DashboardChannelWorkspace.tsx": "eba82163e65926fa0f4e76bd0f70714c338a6ca711c24118e7cb3f540d8977fa",
         "app/dashboard/_components/DashboardChannelsModal.tsx": "c698ffbf9676507a2330352f6625f0cdec64a31213729df57e10c46c7999bddf",
@@ -788,7 +788,7 @@
         "lib/sites/siteCreditPricing.ts": "045e84c70b5eb417cec99f2a1fc6357686e6859a053b5c93ac7d8794fdcd738e",
         "lib/sites/siteProfessionalRollout.ts": "a832fd12de6b4d2085138189aaceb1152eb21c65ed16a598ef4e72ea9406ec68",
         "lib/sites/siteSocialChannels.ts": "c20403c7a7eb80e6c17f298b610e6ccf3ef2c77fbbc1760361c0bbe4a561fa7c",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channel-snapchat": {
@@ -815,7 +815,7 @@
         "app/dashboard/settings/_components/YoutubeShortsSettingsContent.tsx": "f894283509e9dfc022fbaf5a463737c63368a08e93839cb56fd930522528c537",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
         "lib/xChannelAccess.ts": "eb856d87ef74096f433bd7286ac34446f163c5679c1feb9db825ed182514d89e",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "channels-overview": {
@@ -831,7 +831,7 @@
         "lib/inrAssistantWebsiteTools.ts": "2923ecf92698586f9e072b104a3b5a130088d4322109058df3b6c47b3460f5a4",
         "lib/inrAssistantWebsiteUiCommands.ts": "4cc2c1ad60407332dea02131ea85660bf22237c51437d542f0959017d1e8c32c",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "connection-self-service": {
@@ -859,7 +859,7 @@
       }
     },
     "dashboard-navigation": {
-      "guideDigest": "50ea60205c32da8f87f89b6d089a1698a15ad8188b8f016c70738693bd429327",
+      "guideDigest": "d857d47de4333dd3a1dd30c4287ea68d8f957494ce2b65115802b15b68091471",
       "sources": {
         "app/activer-mon-compte/DirectSignupPlans.tsx": "46c64e1fd69b5220e966a826ac9574030cbc0ae33de7a7692f3ef6018fd3a7ee",
         "app/api/auth/change-password/route.ts": "90d14826bf2c70d659342468cedfa77ab0816a24f1c3353514343c6e426a5c24",
@@ -895,7 +895,7 @@
         "app/api/crm/campaigns/[id]/retry/route.ts": "85ff0a1bdf3eb79061a7dd2ed56ff1e8bbc7d2fe37a7f4303cc30174f1da4d08",
         "app/dashboard/_components/CampaignInstruction.tsx": "8af29a19534cd1781f00897b755193e41e21588c1619c164c43a14631804e5fd",
         "app/dashboard/_components/CampaignScheduleModal.tsx": "db6ac2242dde35f94c27d4edf5599b3725a63cef904f505d0c24234a2ffdb70d",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "7610df3a434fa890fd828f4711729eb62ce4e002f297f04f1369624855ee78b2",
         "app/dashboard/_components/EditorFontControls.tsx": "3c4f573a59515a3c9c4231464904112746af77ad286546a07c95ef2c3808a67d",
         "app/dashboard/_components/EditorLinkDialog.tsx": "e5c09a48f9e6d85c326fd9b1ba245e1b55f652b41bbae7df7cdfba5929f04b12",
         "app/dashboard/_components/RichMailEditor.tsx": "fc587dde28580d6bc28e89322d819585cc2d91077dae6de8f21e59c1760ee63b",
@@ -952,14 +952,14 @@
       "guideDigest": "f7331c6ebf115236d1a28c5d902d5cb23b08da8e12c90bcec8496e210dc57af9",
       "sources": {
         "app/api/factures/finalize/route.ts": "c7821dcf6e8b98a426273f3b26157fbe51e6bcd70d8f0a7b73e00aac11ab3a99",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "7610df3a434fa890fd828f4711729eb62ce4e002f297f04f1369624855ee78b2",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/factures/ListPage.tsx": "da47cf7fbbf17da3808e3656f16eef6600d745e3f699c68ca074730b9078dca0",
         "app/dashboard/factures/new/page.tsx": "aff59565a969784273060fb7f493387b3d6bfccca0baf0af199ff7d1115d01b1",
         "app/dashboard/factures/page.tsx": "695af14a20753aa32f5cf8a314620db400ce0db73d4622fd989bc2fec1dfdaa0",
         "lib/dashboardEdition.ts": "e9181b5a5b59254a02f2fdb489dc10a88c9f718a555dabd728253bfcf38ab7b9",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38",
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072",
         "messages/fr-FR/documents.json": "fad8fcaa00281cb553b6f1217c4f7296aba00c8035522aabfe5a03154b0034a3"
       }
     },
@@ -1029,7 +1029,7 @@
     "quotes": {
       "guideDigest": "682b36390857e8491f4846cdf3d0bb7b3b287483fac91a8e4a0e70eddaceb74f",
       "sources": {
-        "app/dashboard/_components/DashboardModulesCard.tsx": "3bcafe9af8e5b3eba3b7e4246081bc3f171776cfd27bef3aa668f08b82462598",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "7610df3a434fa890fd828f4711729eb62ce4e002f297f04f1369624855ee78b2",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/crm/crm.client-actions.ts": "9ffd97ee33810d9c3026824a9e45bd2668482381025544f512494fe0fde3527c",
         "app/dashboard/devis/ListPage.tsx": "2270c6609a05b5da709fe04a9a6cb33e53ef43033ca892a3b03a3b3c5fc00384",
@@ -1040,7 +1040,7 @@
         "lib/inrAssistantDocumentUiCommands.ts": "4ebfef09233cb3efa8a2acd7c0d9a0b14a5ac8e26ddf71cdbe728c50d7d29779",
         "lib/inrAssistantUiTools.ts": "7982ccab08695ee98d74ec70f501f2545a18a1e0059907ec499fe15609840668",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38",
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072",
         "messages/fr-FR/documents.json": "fad8fcaa00281cb553b6f1217c4f7296aba00c8035522aabfe5a03154b0034a3"
       }
     },
@@ -1107,7 +1107,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "e5ef15ba61c50d605b0cf84445a7b0b75d217f6ef1d8ee86493cfdc2594d47a0",
+      "guideDigest": "01eb38fa1b5084a9cbad2bd029ced6c9b3e2cac548f4d2d65f247b15dc7314d2",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/delete/route.ts": "7b57febc8fdf3b350af792369657730360b01d1c2aac93e3a45c2a61bb46c242",
@@ -1199,22 +1199,22 @@
         "lib/sites/siteTradeContext.ts": "54788efb0832dc61bba0a9b8944f6023c615682d7e03a0b2413c756ec813dff4",
         "lib/sites/siteWorkspacePath.ts": "2ecff27959b7f5f766e8c69465c10b57b3414b60fe6ef73468d1c768a1bf0eec",
         "lib/sites/siteWritingPreferences.ts": "88b6f468943de4b2bb9d85c6295d6e1f6ac27e9a7ecaa7c5d84841cf0af55963",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-domain-existing": {
-      "guideDigest": "142f3343a932077fd6cba697ab07d1e68600ad2ad234b47d4d01d00a8929883c",
+      "guideDigest": "790f1f8df12457ac65920b32ee3b0840206db1fc6a7050b57381b08ae9eab3f6",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/SiteDomainLaunchStatus.tsx": "2bfc75b14378bb77f398337c890b376949564eeb2d1b9488a9cbaa66d302e0d9",
         "lib/sites/sitePilotDemo.ts": "b8d49631b6a455432e9882c8bd3102643b33953a01b120a74de2b25fa2773b0f",
         "lib/sites/siteProfessionalDomains.ts": "65cb91e41bd50fea273e0a4788d6061631a3ba875a9adf0cb3001cbbd7a30622",
         "lib/sites/siteStaticDomains.ts": "625664515842768d5ee6848a74cf686369288ce9f8fe3f652d6b1fff32d9c1d7",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-domain-included": {
-      "guideDigest": "fa627a8e10c650fdc0e53706694db6cddc6a8cf595737667394baa95428a8b96",
+      "guideDigest": "6207b33029ebed42f6b89f238a2b1d96f6e009f4a34588210bacbf89075ae579",
       "sources": {
         "app/api/cron/sites-direct/route.ts": "a1334c5086c0c338d7688af1c1fe17c4a88219373222297745a2379b5a39e002",
         "app/api/sites/direct/domains/registration/route.ts": "a691d47d1f5d634c3afb0a5213abbec5e8bf9781210828baba389b02a354d1e5",
@@ -1232,19 +1232,19 @@
         "lib/sites/domainSuggestions.ts": "e398ac0f330ae28e493b229c9a9ead39fed3607ded2356da1e3672bc3c6087ba",
         "lib/sites/sitePageSubscription.ts": "878620e40a736363cbe02e3a8a43f5334611b48bc9c3694364d4a32151763bd3",
         "lib/sites/siteProfessionalDomains.ts": "65cb91e41bd50fea273e0a4788d6061631a3ba875a9adf0cb3001cbbd7a30622",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-domain-transfer": {
-      "guideDigest": "d9dabb7618f3d9ec0eb32feabbfccc14d86fef02e8f63ba41262ab7142f22989",
+      "guideDigest": "25da087be59f49286675d2c3a77a74bab5c8f05ce0bc68610255899b9c49a4c5",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/domainTransferGuide.ts": "a946d78b550952bfcf12315ef628cf544802ec39728fa615bf0f48a9669f81a5",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-generated-seo": {
-      "guideDigest": "3cd911badeb736eab03d079f403cd4312173684d623caee8112f7a3455c5f6b9",
+      "guideDigest": "c4e7159a3b79453bd7d2d5c76112d5a5a46cb0e440ded0406a4ce35acd61bf31",
       "sources": {
         "app/dashboard/sites/GeneratedSiteSeo.tsx": "8072bfb1f74cebb9eef28ce4960c99f97b62ffba000b1c7d272087163e20c56f",
         "app/dashboard/sites/SiteFullPreview.tsx": "d91ae9ad6f075926580b4a2589d3c11f865b0137d9a9e351691b181e75de6e7f",
@@ -1260,7 +1260,7 @@
       }
     },
     "site-wordpress-connection": {
-      "guideDigest": "3059417f51c3754ceb52853e17990bb6ce27870f957ff03e0bb03d68bc204dc5",
+      "guideDigest": "5be307f950e0c5fbf587d46d17bdf41b2084369c1f536d7b189ede91c0811a4f",
       "sources": {
         "app/api/sites/wordpress/companion/route.ts": "4c4f6aee07e03fdbfeda6589baca315858d58df87219500bc84f3c6959840481",
         "app/api/sites/wordpress/proposals/route.ts": "c1c14ec223206694bd3aeb139d671f190e83b4b8364bf49c1319f35572f41492",
@@ -1286,7 +1286,7 @@
         "lib/sites/wordpressImprovementCapabilities.ts": "e6bbba7082c869f0367f7d68af5c7f4ab6b7613868d53ec17b323fe87913cdeb",
         "lib/sites/wordpressSeo.ts": "2c8477a6f24ab7f28ca331bbaf9b5b7be225d1d9478ed61930414930661a1984",
         "lib/sites/workspaceAccess.ts": "a811e562ba80276071b53564799301ae34796683383a39edcb50dce1652d1bea",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-wordpress-edit": {
@@ -1323,7 +1323,7 @@
         "lib/sites/wordpressSpacingAi.ts": "a0b32297096cc99ca0cfae17b489ecb47a5dfe7fa893403b70b6eccacdd2f261",
         "lib/sites/wordpressWidgetAi.ts": "774badcffdd63d22aab796ae2c16db50d8aa748a6493c112c5f4d99766a5724f",
         "lib/sites/wordpressWidgetSettings.ts": "78bfb9ea4e96168c2f1739097e70e1cccc58e4fa40c09fbf592f22dcb878f39c",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "site-wordpress-seo": {
@@ -1367,7 +1367,7 @@
         "lib/sites/wordpressSeoOptimization.ts": "60a77cb2c23ac8f79495a35ecaba988fb0ecce53f64f4d4e3f978f6329b84abd",
         "lib/sites/wordpressSiteActions.ts": "4b9fa4fc7397ece825119ea746dd95c8b1db55b89914d7e11e75e4875699f054",
         "lib/sites/wordpressSiteOverview.ts": "e067b1814c1f95f9e5c79ff686c8533a65443af75b243651952f1a59b12b5b56",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     },
     "stats": {
@@ -1557,7 +1557,7 @@
       }
     },
     "site-wordpress-page": {
-      "guideDigest": "f5d7991f860a8ae2ec6ab61ec1ae4962433f540eb17563e19e3b8bef1c028662",
+      "guideDigest": "2908ea8496a341df71cbcc3fbfbd46a0d403170b77068845ac902304fd854661",
       "sources": {
         "app/api/sites/wordpress/content/[kind]/[id]/route.ts": "c4c1b1025cc68f2709cf27ba1d5e694c14ecda7e563dfd19b9da10e2f4224842",
         "app/api/sites/wordpress/pages/route.ts": "2ca0564c0b369d134b739dc77bcf3288936c5b306ce7f1e9316f05667b2a8ae1",
@@ -1570,7 +1570,7 @@
         "lib/sites/wordpressPageAi.ts": "a8a6b196a572072ea75024730afb1b79780231f83a2931eb755b666c3d8215f7",
         "lib/sites/wordpressPageReceipt.ts": "0e79adf84af4a4d55de396089c463bf8e43bbd1ee021f0c0cac23c166524b1a3",
         "lib/sites/wordpressPageTrash.ts": "7f1e87d9d158ccc42159f7ff5ff89744155c295d86610826c3943a9419e41f3d",
-        "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
+        "messages/fr-FR/dashboard.json": "e46047d47e6e717e0c4e99f3957e4b0912b3e1625174a3080c7ef5b896ae5072"
       }
     }
   }

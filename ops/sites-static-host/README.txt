@@ -1,11 +1,12 @@
-STATIC HOST V1 — CANDIDATE, NO REMOTE INSTALLATION PERFORMED
+STATIC HOST V1 — SITE WEB PREMIUM BETA
 
-Site Web is currently reserved for the approved administrator pilot. Other
-accounts must see the tool as coming soon, including Premium accounts.
-Keep INRCY_SITE_RELEASE_AUDIENCE=admin and all INRCY_SITE_PREMIUM_* activation
-flags false. Keep the approved administrator pilot enabled. A general request
-to deploy application updates does not reopen this tool. Reopening requires
-an explicit instruction covering Site Web after its validation.
+Site Web is available to eligible Premium establishments and the approved
+administrator. The New badge and beta information are visible independently
+of access. Both the dashboard and the server check the active establishment.
+Keep INRCY_SITE_ADMIN_PILOT_ENABLED and the administrator identity unchanged.
+To return to admin-only access, set INRCY_SITE_RELEASE_AUDIENCE=admin and
+turn the INRCY_SITE_PREMIUM_*_ENABLED flags and INRCY_SITE_PREMIUM_ENABLED off.
+This also pauses professional recovery. Check outstanding operations first.
 
 Changing these environment settings requires a new production deployment.
 Do not delete sites, drafts, connections, receipts or domain records to close
@@ -135,9 +136,7 @@ migration 20261212170000 in order. The existing WordPress connector uses the
 separate migration 20261212132531. Configure an existing verified static host
 and its signing secret using the procedure above.
 
-During the admin pilot, keep INRCY_SITE_RELEASE_AUDIENCE unset and the three
-Premium flags false. The invitation on the dashboard uses the verified pilot
-identity. A future professional release requires setting INRCY_SITE_RELEASE_AUDIENCE
+The Premium beta requires setting INRCY_SITE_RELEASE_AUDIENCE
 to professional as well as INRCY_SITE_PREMIUM_ENABLED for establishment access
 and the WordPress connector. INRCY_SITE_PREMIUM_CREATION_ENABLED enables
 eligible creation. INRCY_SITE_PREMIUM_PUBLICATION_ENABLED enables publication at the
@@ -150,8 +149,18 @@ The existing authenticated sites-direct cron resumes at most two professional
 publications per pass. It checks the submitting member and establishment
 contract before accessing the host. A receipt must identify the same account,
 site, version, files and operation. The dashboard then checks the public HTML,
-stylesheet and SEO files before offering the verified link. DNS, custom domains
-and registration use the dedicated pilot authorization.
+stylesheet and SEO files before offering the verified link.
+
+INRCY_SITE_PREMIUM_DOMAINS_ENABLED=true enables connecting existing domains.
+INRCY_SITE_PREMIUM_REGISTRATION_ENABLED=true also enables new purchases for
+eligible owners with the reviewed registrar configuration, the v2 policy and
+an eligible billing contract. Verify INRCY_DOMAIN_ORDER_ALERT_EMAIL and the
+order notices migration before enabling purchases. Checking the beta must
+never place a test order on a customer's account.
+
+Keep the three INRCY_SITE_PREMIUM_PILOT_ settings together to protect the
+reviewed demo snapshot and hostname. In professional mode they still restrict
+that one establishment's publications without limiting access for others.
 
 To suspend new professional technical releases and recovery, unset
 INRCY_SITE_PREMIUM_PUBLICATION_ENABLED and redeploy the application. Keep the

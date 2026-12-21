@@ -32,6 +32,14 @@ function load(relativePath: string, parent = root): unknown {
 }
 const runtime = load("./lib/inrAssistantAppGuides.ts") as typeof Guides;
 
+test("Site Web guide explains the Premium beta badge and feedback without promising access on other plans", () => {
+  const dashboard = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "dashboard-navigation")!;
+  assert.match(dashboard.content, /Site Web est disponible avec Premium[\s\S]*« i »[\s\S]*« Nouveau »[\s\S]*bêta[\s\S]*retours/);
+  for (const guide of runtime.INR_ASSISTANT_APP_GUIDES.filter(({ id }) => id === "channel-site-web" || id.startsWith("site-"))) {
+    assert.doesNotMatch(guide.content, /« À venir »|un seul établissement Premium|pilote Site Web/, guide.id);
+  }
+});
+
 test("current guides cover each professional tool and retain real source references", () => {
   const ids = runtime.INR_ASSISTANT_APP_GUIDES.map(({ id }) => id);
   assert.equal(new Set(ids).size, ids.length);

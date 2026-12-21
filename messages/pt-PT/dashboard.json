@@ -1361,6 +1361,9 @@
   "voir_tous_les_canaux_022069d0": "Ver todos os canais",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "O seu ecossistema de visibilidade. Selecione uma bolha para explorar um canal.",
   "siteWorkspace": {
+    "cardNew": "Novo",
+    "cardBetaTitle": "Versão beta",
+    "cardBetaDescription": "A ferramenta está disponível e funcional com o Premium. É provável que sejam necessários alguns ajustes. Os seus comentários vão ajudar-nos a identificá-los.",
     "siteDeleteOpen": "Eliminar o meu site",
     "siteDeleteLive": "O site publicado e os respetivos rascunhos serão eliminados definitivamente.",
     "siteDeleteDraft": "O site e os respetivos rascunhos serão eliminados definitivamente.",

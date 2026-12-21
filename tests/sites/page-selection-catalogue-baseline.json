@@ -5,6 +5,9 @@
     "publisher", "form", "address", "registration", "capital", "vat", "director", "privacyContact", "privacyDetails"
   ],
   "keys": [
+    "cardNew",
+    "cardBetaTitle",
+    "cardBetaDescription",
     "siteDeleteOpen",
     "siteDeleteLive",
     "siteDeleteDraft",

@@ -4,6 +4,7 @@ export type TooltipRectangle = { left: number; top: number; right: number; botto
 
 const SOURCE_SELECTOR = "[title], [data-tooltip], [data-tooltip-title], [data-inrcy-tooltip], [data-inrcy-tooltip-title]";
 const MANAGED_ATTRIBUTE = "data-inrcy-tooltip-managed";
+const TOGGLE_SELECTOR = "button[data-inrcy-tooltip-toggle]:not([disabled])";
 const EXCLUDED_SELECTOR = 'link, style, script, [data-inrcy-tooltip="off"], [data-inrcy-tooltip-disabled]';
 
 /** Fixed coordinates, including the visual viewport when the page is zoomed. */
@@ -111,6 +112,8 @@ export function createInrcyTooltipController({
   let pending: Element | null = null;
   let hovered: Element | null = null;
   let focused: Element | null = null;
+  let pinned: Element | null = null;
+  let pinnedRect: DOMRect | null = null;
   let dismissed: Element | null = null;
   let keyboard = true;
   let showTimer: number | undefined;
@@ -200,6 +203,8 @@ export function createInrcyTooltipController({
 
   function dismiss() {
     cancelTimers();
+    pinned = null;
+    pinnedRect = null;
     if (navigationFrame !== undefined) win!.cancelAnimationFrame(navigationFrame);
     navigationFrame = undefined;
     if (active) {
@@ -249,6 +254,7 @@ export function createInrcyTooltipController({
   }
 
   function hideSoon() {
+    if (pinned) return;
     win!.clearTimeout(showTimer);
     pending = null;
     if (focused && focused === active?.anchor) return;
@@ -283,10 +289,37 @@ export function createInrcyTooltipController({
     } else hideSoon();
   }
 
-  function onPointerDown() { keyboard = false; dismissed = active?.anchor ?? pending; dismiss(); }
+  // Only dedicated information buttons opt into persistent click/tap help.
+  // A click following hover or keyboard focus keeps the explanation open.
+  function onPointerDown(event: PointerEvent) {
+    keyboard = false;
+    if (isElement(event.target) && event.target.closest(TOGGLE_SELECTOR)) return;
+    dismissed = active?.anchor ?? pending;
+    dismiss();
+  }
+  function onClick(event: MouseEvent) {
+    const anchor = isElement(event.target) && event.target.closest(TOGGLE_SELECTOR);
+    if (!anchor || !contentFor(anchor)) { dismiss(); return; }
+    if (pinned === anchor) { dismissed = anchor; dismiss(); return; }
+    if (pending === anchor) cancelTimers();
+    dismissed = null;
+    request(anchor, 0);
+    pinned = anchor;
+    pinnedRect = anchor.getBoundingClientRect();
+  }
+  function onScroll() {
+    // A scroll that brought the button into view can be delivered after the click.
+    if (pinned?.isConnected && pinnedRect) {
+      const rect = pinned.getBoundingClientRect();
+      if (rect.top === pinnedRect.top && rect.left === pinnedRect.left) return;
+    }
+    dismiss();
+  }
   function onFocusIn(event: FocusEvent) {
     focused = findSource(event.target);
-    if (keyboard) request(focused, focusDelay);
+    const toggle = focused?.matches(TOGGLE_SELECTOR);
+    if (toggle) dismissed = null;
+    if (keyboard || toggle) request(focused, focusDelay);
   }
   function onFocusOut(event: FocusEvent) {
     if (focused && isElement(event.relatedTarget) && focused.contains(event.relatedTarget)) return;
@@ -351,18 +384,18 @@ export function createInrcyTooltipController({
   doc.addEventListener("pointerout", onPointerOut, true);
   doc.addEventListener("pointermove", onPointerMove, { passive: true });
   doc.addEventListener("pointerdown", onPointerDown, true);
-  doc.addEventListener("click", dismiss, true);
+  doc.addEventListener("click", onClick, true);
   doc.addEventListener("focusin", onFocusIn, true);
   doc.addEventListener("focusout", onFocusOut, true);
   doc.addEventListener("keydown", onKeyDown, true);
-  doc.addEventListener("scroll", dismiss, { capture: true, passive: true });
+  doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
   doc.addEventListener("visibilitychange", dismiss);
   win.addEventListener("resize", dismiss, { passive: true });
   win.addEventListener("blur", dismiss);
   win.addEventListener("popstate", dismiss);
   win.addEventListener("hashchange", dismiss);
   win.visualViewport?.addEventListener("resize", dismiss, { passive: true });
-  win.visualViewport?.addEventListener("scroll", dismiss, { passive: true });
+  win.visualViewport?.addEventListener("scroll", onScroll, { passive: true });
 
   return {
     dismiss,
@@ -379,18 +412,18 @@ export function createInrcyTooltipController({
       doc.removeEventListener("pointerout", onPointerOut, true);
       doc.removeEventListener("pointermove", onPointerMove);
       doc.removeEventListener("pointerdown", onPointerDown, true);
-      doc.removeEventListener("click", dismiss, true);
+      doc.removeEventListener("click", onClick, true);
       doc.removeEventListener("focusin", onFocusIn, true);
       doc.removeEventListener("focusout", onFocusOut, true);
       doc.removeEventListener("keydown", onKeyDown, true);
-      doc.removeEventListener("scroll", dismiss, true);
+      doc.removeEventListener("scroll", onScroll, true);
       doc.removeEventListener("visibilitychange", dismiss);
       win.removeEventListener("resize", dismiss);
       win.removeEventListener("blur", dismiss);
       win.removeEventListener("popstate", dismiss);
       win.removeEventListener("hashchange", dismiss);
       win.visualViewport?.removeEventListener("resize", dismiss);
-      win.visualViewport?.removeEventListener("scroll", dismiss);
+      win.visualViewport?.removeEventListener("scroll", onScroll);
       doc.querySelectorAll(`[${MANAGED_ATTRIBUTE}]`).forEach((element) => {
         const record = records.get(element);
         if (record?.nativeTitle && element.getAttribute("title") === "") element.setAttribute("title", record.nativeTitle);
