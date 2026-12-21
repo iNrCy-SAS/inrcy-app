@@ -16,6 +16,7 @@ import { auditStaticDomainPublication, verifyStaticDomainIdentity } from "./site
 import { advanceStaticDomainSsl } from "./siteStaticSsl";
 import type { StaticPublicationRow, StaticSiteRow } from "./siteStaticContracts";
 import { readIncludedDomainAttestation } from "./domainRegistrationService";
+import { pilotDemo } from "./sitePilotDemo";
 
 type DomainRow = {
   id: string; account_id: string; actor_id: string; site_id: string; initial_publication_id: string; project_hash: string;
@@ -114,6 +115,8 @@ export async function prepareStaticDomain(request: Request, body: Record<string,
   if (("_inrcy-verification." + domain).length > 253) throw new SiteDomainLaunchError("SITE_DOMAIN_INVALID_REQUEST", 400);
   const publicationId = domainUuid(body.publicationId), state = await readStaticState(access, request.signal, publicationId);
   if (!state.site || !state.publication || state.publication.status !== "applied" || state.site.current_publication_id !== publicationId) conflict();
+  const demo = pilotDemo(access.accountId, state.publication.project_hash);
+  if (demo && (body.mode !== "existing" || domain !== demo.domain)) conflict();
   await revalidate();
   const id = await rpc("site_static_domain_begin", { ...scope(access), p_site_id: state.site.id, p_publication_id: publicationId,
     p_idempotency_key: key, p_domain: domain, p_mode: body.mode, p_challenge_value: createDomainChallenge(access.accountId, key, domain).value }, request.signal);
@@ -150,6 +153,8 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
   if (!initial.site || !initial.publication || initial.site.id !== row.site_id || initial.publication.status !== "applied"
     || initial.publication.project_hash !== row.project_hash) conflict();
   const site: StaticSiteRow = initial.site, publication: StaticPublicationRow = initial.publication;
+  const demo = pilotDemo(access.accountId, publication.project_hash);
+  if (demo && (row.mode !== "existing" || row.domain !== demo.domain)) conflict();
   const host = getStaticHost(site.host_id);
   const target: DomainRouteTarget = { serviceName: host.hostingKey, documentRoot: host.getDocumentRoot(site.id), technicalUrl: new URL(host.endpoint).origin + "/",
     domain: row.domain, staticSite: { id: site.id, platformRoot: host.platformRoot } };

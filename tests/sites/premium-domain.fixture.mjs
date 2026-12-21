@@ -15,6 +15,7 @@ export const migrations=[
   '20261215121541_site_pro_domain_publications',
   '20261215121556_site_premium_domain_orders',
   '20261215121607_site_premium_domain_ssl_scope',
+  '20261221204503_site_domain_order_notices',
 ];
 
 export async function database() {

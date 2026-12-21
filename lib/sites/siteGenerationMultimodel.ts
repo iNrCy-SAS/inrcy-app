@@ -29,7 +29,7 @@ import type { SiteGeneratedProject, SiteGeneratedPageId, SiteRefinementMode, Sit
 
 export type SiteGeneratedText = Pick<SiteGeneratedProject, "title" | "tagline" | "palette" | "pages"> & {
   design: NonNullable<SiteGeneratedProject["design"]>; artDirection: SiteArtDirection; seo: NonNullable<SiteGeneratedProject["seo"]> };
-import { seoCorrectionSpec, selectGeneratedSeoH1, type SeoCorrection, type SeoCorrectionField } from "./generatedSeoCorrections";
+import { seoCorrectionSpec, selectGeneratedSeoH1, selectGeneratedSeoListing, type SeoCorrection, type SeoCorrectionField } from "./generatedSeoCorrections";
 export type SiteModelResult = {correction?:SeoCorrection} & Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle" | "editorialVolume">;
 const objectSchema = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
@@ -456,28 +456,33 @@ export async function generateSiteWithModels(options: {
           const field = selected.field;
           const spec = seoCorrectionSpec(options.source!, page.id, field);
           if (!spec?.current.length || spec.current.some(v => v.length > spec.max && field === "content")) return invalid();
-          // A single accepted H1 also conforms on replay of the saved result.
-          const schema = objectSchema({values: array(text(spec.max),spec.current.length,spec.h1Only ? 3 : spec.current.length)});
+          // A single accepted variant must also conform on replay of the saved result.
+          const variants = spec.h1Only || spec.listingAlignment;
+          const schema = objectSchema({values: array(text(spec.max),spec.current.length,variants ? 3 : spec.current.length)});
           const context = { brief: authoritative.brief, page: redact({id:page.id,title:field==="headings"?spec.current[0]:visibleTitle,
             ...(spec.h1Only ? {seoTitle:spec.seoTitle,alignment:spec.alignment} : {}),
+            ...(spec.listingAlignment ? {alignment:spec.alignment} : {}),
             sections:page.sections.map(section=>({title:section.title,body:clip(section.body,300)}))}),
             field, current:redact(spec.current), avoid:redact(spec.avoid ?? []), instruction:redact(selected.brief) };
           return {stage, context, schema, input: JSON.stringify(context),
             system:providerSystem+guidance+"\nCorrige exclusivement le champ désigné. "+spec.guidance+
-              (spec.h1Only ? " Retourne uniquement values, sans balisage." :
+              (variants ? " Retourne uniquement values, sans balisage." :
               " Respecte la langue du site. Évite les doublons avec les textes de la liste avoid. Retourne uniquement values, une chaîne par entrée de current dans le même ordre, sans balisage."),
             validate(value) {
               schemaAssert(value,schema);
               const {values} = typed<{values:string[]}>(value);
-              if (spec.h1Only) {
+              if (variants) {
                 const safe=values.filter(candidate=>{
+                  if (field==="title" && !distinctFromPageHeading(candidate,visibleTitle)) return false;
                   try { options.validateFragments([candidate]); return true; }
                   catch (error) {
                     if (error instanceof SiteApiError && error.code==="SITE_AI_INVALID_RESPONSE") return false;
                     throw error;
                   }
                 });
-                const best=selectGeneratedSeoH1(options.source!,page.id,safe);
+                const best=spec.listingAlignment && (field==="title" || field==="description")
+                  ? selectGeneratedSeoListing(options.source!,page.id,field,spec.listingAlignment,safe)?.value
+                  : selectGeneratedSeoH1(options.source!,page.id,safe);
                 if (!best) return invalid();
                 correction={field,values:[best]};
                 return {values:correction.values};

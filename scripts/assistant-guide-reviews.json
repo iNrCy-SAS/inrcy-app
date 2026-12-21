@@ -770,7 +770,7 @@
       }
     },
     "channel-site-web": {
-      "guideDigest": "d44b2f571fd688b924257e3ab567c0666e3a42cd616b1ef10f2ebe77cff71dae",
+      "guideDigest": "426f59c5f8e5931861dd488c45bc0151a95a514acb94b9913730a724dd0f6c7e",
       "sources": {
         "app/dashboard/_components/DashboardChannelWorkspace.tsx": "eba82163e65926fa0f4e76bd0f70714c338a6ca711c24118e7cb3f540d8977fa",
         "app/dashboard/_components/DashboardChannelsModal.tsx": "c698ffbf9676507a2330352f6625f0cdec64a31213729df57e10c46c7999bddf",
@@ -784,9 +784,9 @@
         "app/dashboard/sites/page.tsx": "daec751c8a8a6b6c4576ed7c30901751e8dfb46bb8b0779cb702af2176cbd9f7",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
         "lib/sites/creationAccess.ts": "1bda39e532c50b40704f5a31657fe215d5b9ce2a0f6deedb22b9cf3dafb2c1a3",
-        "lib/sites/professionalAccess.ts": "7dec08950267dc1318cf5b174599a9df41f57f3f9b87470dc120fd1692bca1a9",
+        "lib/sites/professionalAccess.ts": "a4e609256fb675faf3ff2703aa87b01e1c9374ece48d715daa2a243ff932f6c5",
         "lib/sites/siteCreditPricing.ts": "045e84c70b5eb417cec99f2a1fc6357686e6859a053b5c93ac7d8794fdcd738e",
-        "lib/sites/siteProfessionalRollout.ts": "e72d5adf330520f5e1cf57a80788e916c460e4469e9268c43986d5192a0a7513",
+        "lib/sites/siteProfessionalRollout.ts": "a832fd12de6b4d2085138189aaceb1152eb21c65ed16a598ef4e72ea9406ec68",
         "lib/sites/siteSocialChannels.ts": "c20403c7a7eb80e6c17f298b610e6ccf3ef2c77fbbc1760361c0bbe4a561fa7c",
         "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
       }
@@ -1107,7 +1107,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "12b7c1a91b882b25dc8f2a2df14161ff56176dd6fd118dffac469e78ac9b35a8",
+      "guideDigest": "e5ef15ba61c50d605b0cf84445a7b0b75d217f6ef1d8ee86493cfdc2594d47a0",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/delete/route.ts": "7b57febc8fdf3b350af792369657730360b01d1c2aac93e3a45c2a61bb46c242",
@@ -1140,10 +1140,10 @@
         "app/entreprises/[slug]/InrSearchContactOrbit.tsx": "9c4acbf2d2dcfbbf427d81317563c69845a1d1bebc386382f8493ff711c326a6",
         "lib/sites/adminPilotAccess.ts": "34282d4adc5a5a8932b476c537dabc1743c530b3ebaaf6c6c667b0c11f0d6663",
         "lib/sites/creationAccess.ts": "1bda39e532c50b40704f5a31657fe215d5b9ce2a0f6deedb22b9cf3dafb2c1a3",
-        "lib/sites/generatedSeoCorrections.ts": "74bcf5c01cbef6553cafdc8c51436ffa9e0e3efdd75ae0870ca19c484d5c2059",
+        "lib/sites/generatedSeoCorrections.ts": "76f87d2cab85184b4e04523eab6bf402ba3d77a5e5d19d7496f6a7579ad48499",
         "lib/sites/generatedSiteSeo.ts": "ab5a4bb082849c79cd75edbcbc09f3e02ed7a9bd3d1510fae3165f4236af2683",
-        "lib/sites/preflightDrafts.ts": "8ee0defebe473677f78dbeadc19168f0089a2a1788f8089307aaf75f1f8a27bf",
-        "lib/sites/professionalAccess.ts": "7dec08950267dc1318cf5b174599a9df41f57f3f9b87470dc120fd1692bca1a9",
+        "lib/sites/preflightDrafts.ts": "a7297a8957828dc6d7b5b9dd5802e5110ee9b70ca852ea78c2681bd96bd50205",
+        "lib/sites/professionalAccess.ts": "a4e609256fb675faf3ff2703aa87b01e1c9374ece48d715daa2a243ff932f6c5",
         "lib/sites/siteAreaPresentation.ts": "be5a15fd902914710b9bb19e009996a63fc6f8001710a18a7a6ca73a5a615f4f",
         "lib/sites/siteAuthentiqueMotion.ts": "a21d0c9cb1cfd5f98c176433ca215d211a8ae16da6795bbb65fd5727df721b1f",
         "lib/sites/siteBlockAppearance.ts": "6211709b8048a509e2751314799f16667923fbe5363442c810e7ed7c1e2d05fc",
@@ -1167,7 +1167,7 @@
         "lib/sites/siteEditorialProgram.ts": "4cba5f0c364a76d28e8d1efb7c4254395fa9feb60370ac08aeb7b0339415e8c0",
         "lib/sites/siteEditorialSpreads.ts": "df7cccd01736c6125300c6c488e435eacb690139653a3945687dc80b301216c8",
         "lib/sites/siteFranceContours.generated.ts": "0f093927ff89f8c2a591a2a2448bcf571ba97f6149c7567e295b48869fbb7ca0",
-        "lib/sites/siteGenerationMultimodel.ts": "974fafadb3274fbe6b5bec0e1880c2693c21a60ab03d39c116b0728ebac46ba8",
+        "lib/sites/siteGenerationMultimodel.ts": "b02da48455475430212a8fb7cf8128adebbddfb7cfabe61c3812c22459244d3c",
         "lib/sites/siteGenerationPipelineContracts.ts": "e1e4423531fc125139d32e488be49f91f3cf9f1cb6f291a2a79939689b69eb0c",
         "lib/sites/siteImageGrant.ts": "d12bbb62a019403d7c78970828b27ff7ae57a57a92fc53107966f24bc174d2d1",
         "lib/sites/siteImages.ts": "9af44bed33bbe732bea0a29952f320a0118bffa139e933a023a3e8c75d7cf826",
@@ -1180,17 +1180,18 @@
         "lib/sites/sitePageSubscription.ts": "878620e40a736363cbe02e3a8a43f5334611b48bc9c3694364d4a32151763bd3",
         "lib/sites/sitePhotoDirection.ts": "4f877f27c1a905cb445478e8f987dbca16bc3e54fdd5184cecc28a435fb32987",
         "lib/sites/sitePhotoGeneration.ts": "588f880d2e71da08dde6b5a401712bf841b96080872b4ba60afb7e4fcf4c953a",
-        "lib/sites/siteProfessionalRollout.ts": "e72d5adf330520f5e1cf57a80788e916c460e4469e9268c43986d5192a0a7513",
+        "lib/sites/siteProfessionalCreation.ts": "055fb7f478f8c78346d0368d4382c2b899a27d4997037fedfeed0816df8b3e5a",
+        "lib/sites/siteProfessionalRollout.ts": "a832fd12de6b4d2085138189aaceb1152eb21c65ed16a598ef4e72ea9406ec68",
         "lib/sites/sitePublishedImport.ts": "a21e4ab6e4bee66ac2d513e56bdc7c2e11347bb2526f0f81f551d34011ab3a79",
         "lib/sites/siteRefinement.ts": "dd382a070620f0b0a5048de94ff1337a05f058a3ad9d2e2c5c392ee548212fb1",
         "lib/sites/siteRelatedPages.ts": "7da4c7721eeb502b8551aca892e978dcaaf472e52236a23bb675f7c67c608b5e",
         "lib/sites/siteRequestedBlockChanges.ts": "f843a800c764842478f781a1a2f640efa59ab99e957f58c6f96e3de721e248e3",
         "lib/sites/siteSocialChannels.ts": "c20403c7a7eb80e6c17f298b610e6ccf3ef2c77fbbc1760361c0bbe4a561fa7c",
         "lib/sites/siteSocialLinks.ts": "2a41e3213e3c308add7f77d6634cc665ad3e787382bf625d67bada397b6ea68e",
-        "lib/sites/siteStaticBundle.ts": "f3e5b63c4cf99e25fccdeb22cbbc0d283712b7a656d9decea13e9ba615236c9f",
+        "lib/sites/siteStaticBundle.ts": "5fdc3f55b62c0dfce6e3df9e3b587949c6467ec29dc4fc0b9a063c38f9c34faf",
         "lib/sites/siteStaticNews.ts": "f5bbf28bb014cb873411e197420a93aa67febd82b2a7969b8754638d2023a82a",
         "lib/sites/siteStaticPublicUrl.ts": "c56407526d5ab8b2c662c3fe6f4e7672610138e74d7fc08fded73069d7451a27",
-        "lib/sites/siteStaticPublishing.ts": "e689cd1a92430d905c71b5ec7eac29a15fea1e0cdd88e6c7120f5013d521e073",
+        "lib/sites/siteStaticPublishing.ts": "6bd35937e96afc809a047dc227a7d8b86b33baa9a5c46b6c6308dcca756762ad",
         "lib/sites/siteStaticRenderer.ts": "2c73c03afcb46687eca6ecb7c388fc03f1105faef5cba80f9f31bf349b503314",
         "lib/sites/siteStaticRendererV2.ts": "da805f286266f3edf8db6801dfd77bd20c7466f1cfee03db0a20d490c0c85e97",
         "lib/sites/siteStaticSeo.ts": "39ae13f624b25a5057f528b5b67373d13998b14b0a52061a7ae88ea7cc45f31d",
@@ -1202,23 +1203,26 @@
       }
     },
     "site-domain-existing": {
-      "guideDigest": "48b5fc391ec1323c63189fc5d87db99872ae50e0231fe31a73a8f05eb3962b04",
+      "guideDigest": "142f3343a932077fd6cba697ab07d1e68600ad2ad234b47d4d01d00a8929883c",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/SiteDomainLaunchStatus.tsx": "2bfc75b14378bb77f398337c890b376949564eeb2d1b9488a9cbaa66d302e0d9",
+        "lib/sites/sitePilotDemo.ts": "b8d49631b6a455432e9882c8bd3102643b33953a01b120a74de2b25fa2773b0f",
         "lib/sites/siteProfessionalDomains.ts": "65cb91e41bd50fea273e0a4788d6061631a3ba875a9adf0cb3001cbbd7a30622",
-        "lib/sites/siteStaticDomains.ts": "9dd2575f9e9cee7e95fd580416bbacd544238bd03db68e649983339996b31edb",
+        "lib/sites/siteStaticDomains.ts": "625664515842768d5ee6848a74cf686369288ce9f8fe3f652d6b1fff32d9c1d7",
         "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
       }
     },
     "site-domain-included": {
-      "guideDigest": "216999fa15fe38f49d6e7e3ae717e62ae4ac50f9eec672afda7ff468bb246ac2",
+      "guideDigest": "fa627a8e10c650fdc0e53706694db6cddc6a8cf595737667394baa95428a8b96",
       "sources": {
+        "app/api/cron/sites-direct/route.ts": "a1334c5086c0c338d7688af1c1fe17c4a88219373222297745a2379b5a39e002",
         "app/api/sites/direct/domains/registration/route.ts": "a691d47d1f5d634c3afb0a5213abbec5e8bf9781210828baba389b02a354d1e5",
         "app/dashboard/sites/DomainRegistrationPanel.tsx": "c36e481fd4596febcc34fabf9a450984712967d97febb583059eff18f4b767c8",
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/domainRegistrationClient.ts": "7998009bec3dad04e56c3099ca38f29cd774670f03d03fa90f47a59191d9c0cd",
-        "lib/sites/domainOrderAlert.ts": "091646e0934a5217503495a54142ef30cda8cbcf08dc4cad0cd01ba0fbbbc66b",
+        "lib/sites/domainOrderAlert.ts": "f3eb0e305612bc89f7bde62cedb13e284262f79bea3c5985153a8168442dfe2f",
+        "lib/sites/domainOrderNotices.ts": "85b8ecdd4b0742c1642863a07aa949743bbc2d3c80ff0051aadf55334057e637",
         "lib/sites/domainRegistrationBilling.ts": "e8068d764df1c6825b11c9270e824b01d326645cfd0f8eaabe6f24a3b4512bcd",
         "lib/sites/domainRegistrationOperator.ts": "a8c9fad2ccf654ca04fe44ad4607a1b118367c2fedc888b62290f3828ad6f722",
         "lib/sites/domainRegistrationPolicy.ts": "ec32f3f464feff350430a60b6b574edb4b45f9d7748d930e6377ae8aa1c9083f",
@@ -1240,17 +1244,17 @@
       }
     },
     "site-generated-seo": {
-      "guideDigest": "bd14032426bf3737a3063e2eb8e7e74cc9ad21306c4ec4176aabff16e2fbd930",
+      "guideDigest": "3cd911badeb736eab03d079f403cd4312173684d623caee8112f7a3455c5f6b9",
       "sources": {
         "app/dashboard/sites/GeneratedSiteSeo.tsx": "8072bfb1f74cebb9eef28ce4960c99f97b62ffba000b1c7d272087163e20c56f",
         "app/dashboard/sites/SiteFullPreview.tsx": "d91ae9ad6f075926580b4a2589d3c11f865b0137d9a9e351691b181e75de6e7f",
         "app/dashboard/sites/SiteQuickCreate.tsx": "fa1e6cf89de174e1bfea7f5213c3a831f37e5e009fa07580ad863571aac0d621",
         "app/dashboard/sites/generatedSiteSeoCopy.ts": "a174d7c69382f69cd0b0d3911f439964938b6a2cf989e4b2b1aef37854b5f1d3",
-        "lib/sites/generatedSeoCorrections.ts": "74bcf5c01cbef6553cafdc8c51436ffa9e0e3efdd75ae0870ca19c484d5c2059",
+        "lib/sites/generatedSeoCorrections.ts": "76f87d2cab85184b4e04523eab6bf402ba3d77a5e5d19d7496f6a7579ad48499",
         "lib/sites/generatedSiteSeo.ts": "ab5a4bb082849c79cd75edbcbc09f3e02ed7a9bd3d1510fae3165f4236af2683",
         "lib/sites/seoPageQuality.ts": "504934deb5d0799b3d270262063a26581081218546deb7347225a9f843793ac9",
         "lib/sites/siteCreditPricing.ts": "045e84c70b5eb417cec99f2a1fc6357686e6859a053b5c93ac7d8794fdcd738e",
-        "lib/sites/siteGenerationMultimodel.ts": "974fafadb3274fbe6b5bec0e1880c2693c21a60ab03d39c116b0728ebac46ba8",
+        "lib/sites/siteGenerationMultimodel.ts": "b02da48455475430212a8fb7cf8128adebbddfb7cfabe61c3812c22459244d3c",
         "lib/sites/siteRefinement.ts": "dd382a070620f0b0a5048de94ff1337a05f058a3ad9d2e2c5c392ee548212fb1",
         "lib/sites/siteStaticRenderer.ts": "2c73c03afcb46687eca6ecb7c388fc03f1105faef5cba80f9f31bf349b503314"
       }

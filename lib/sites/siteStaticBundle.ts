@@ -23,7 +23,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
  * The host retains /direct/assets/{siteId}/{publicationId}/site.css after switching current releases.
  * A deployer must verify the hashes, publish atomically, and set its own HTTP/security headers.
  */
-export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; baseUrl: string; indexable: boolean; siteId: string; publicationId: string; version: number; assetsBaseUrl?: string; newsWidget?: { url: string }; contactAction?: string; socialLinks?: SiteSocialLink[] }): StaticSiteBundle {
+export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; baseUrl: string; indexable: boolean; demo?: boolean; siteId: string; publicationId: string; version: number; assetsBaseUrl?: string; newsWidget?: { url: string }; contactAction?: string; socialLinks?: SiteSocialLink[] }): StaticSiteBundle {
   if (!input || !uuid.test(input.siteId) || !uuid.test(input.publicationId) || typeof input.indexable !== "boolean"
     || !Number.isSafeInteger(input.version) || input.version < 1 || input.version >= 2147483647) throw new Error("SITE_STATIC_INVALID_PUBLICATION");
   const project = staticSiteProject(input.project), baseUrl = staticSiteBaseUrl(input.baseUrl);
@@ -35,10 +35,13 @@ export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; ba
   const assetPath = `/direct/assets/${identity.siteId}/${identity.publicationId}/`;
   const assetsBaseUrl = staticSiteBaseUrl(input.assetsBaseUrl ?? new URL(baseUrl).origin + assetPath);
   if (new URL(assetsBaseUrl).pathname !== assetPath) throw new Error("SITE_STATIC_INVALID_URL");
+  // The host receipt attests the activation phase. A demo keeps a stricter page-level robots policy.
+  const discoverable = input.indexable && !input.demo;
+  if (input.demo && (input.newsWidget || input.contactAction || input.socialLinks?.length)) throw new Error("SITE_STATIC_INVALID_PUBLICATION");
   const socials = siteSocialLinks(input.socialLinks);
   const files: StaticSiteFile[] = pages.map(page => {
     const body = renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget, contactAction: input.contactAction, socialLinks: socials });
-    const head = staticSitePageHead({ project, page, baseUrl, body, socials, indexable: input.indexable });
+    const head = staticSitePageHead({ project, page, baseUrl, body, socials, indexable: discoverable });
     // Keep page-specific edits out of the shared stylesheet (the host caps each file at 256 KiB).
     const localStyle = project.artDirection?.version === 2 ? blockAppearanceStyles(project, generatedAccentText, page.key) : "";
     const tags = { "inrcy-site-id": identity.siteId, "inrcy-publication-id": identity.publicationId, "inrcy-publication-version": String(identity.version), "inrcy-project-hash": projectHash };
@@ -52,9 +55,9 @@ export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; ba
   });
   files.push(...siteStyleAssets(project));
   // Keep the staging pages crawlable so their noindex can be read; never advertise them in sitemap.
-  files.push({ path: "robots.txt", content: `User-agent: *\nAllow: /\n${input.indexable ? `Sitemap: ${baseUrl}sitemap.xml\n` : ""}` });
+  files.push({ path: "robots.txt", content: `User-agent: *\nAllow: /\n${discoverable ? `Sitemap: ${baseUrl}sitemap.xml\n` : ""}` });
   files.push({ path: "sitemap.xml", content: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-    + (input.indexable ? pages.map(page => `<url><loc>${e(page.url)}</loc></url>`).join("") : "") + "</urlset>\n" });
+    + (discoverable ? pages.map(page => `<url><loc>${e(page.url)}</loc></url>`).join("") : "") + "</urlset>\n" });
   const manifest = { format: "inrcy-static-site", formatVersion: 1, rendererVersion: 1, ...identity, baseUrl, assetsBaseUrl, indexable: input.indexable, pages,
     files: files.map(file => ({ path: file.path, sha256: sha(file.content), bytes: Buffer.byteLength(file.content, "utf8") })) };
   const manifestContent = JSON.stringify(manifest) + "\n";
