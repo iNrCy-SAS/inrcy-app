@@ -83,6 +83,29 @@ const documentPath='/wp-json/wp/v2/pages/42';
 const identity={id:1,capabilities:{edit_pages:true,publish_pages:true}};
 const proof={uuid:'10000000-0000-4000-8000-000000000001'};
 
+test('every connected editor session checks the current plugin version and page rights before content access',async()=>{
+ const {SitesRemoteHttpError,validatePublicHttpsUrl}=modules()('lib/sites/remoteHttp.ts');
+ let profile=identity;
+ const calls=[];
+ const requestJson=async input=>{
+   const url=new URL(input),path=url.pathname;calls.push(path);
+   if(path===identityPath)assert.ok(url.searchParams.get('_fields').split(',').includes('inrcy_site_companion'));
+   const data=path==='/wp-json/'?{namespaces:['wp/v2']}:path===identityPath?profile:path===proofPath?proof:[];
+   return {status:200,data,headers:new Headers()};
+ };
+ const remote={SitesRemoteHttpError,validatePublicHttpsUrl,requestPublicHttpsJson:requestJson,createPublicHttpsJsonSession:()=>({requestJson,close(){}})};
+ const api=modules({'@/lib/sites/remoteHttp':remote})('lib/sites/wordpress.ts');
+ const open=()=>api.withWordPressRestSession({...credentials,requireCompanion:true},{},session=>session.companionReady);
+ for(const [version,edit_pages,allowed] of [['1.2.0',true,true],['1.10.0',true,true],['1.1.0',true,false],[null,true,false],['1.2.0',false,false],['1.2.0-beta',true,false]]){
+    profile={...identity,inrcy_site_companion:version,capabilities:{edit_pages}};
+    if(allowed)assert.equal(await open(),true);else await assert.rejects(open(),{code:'WP_PERMISSION_DENIED'});
+ }
+ calls.length=0;profile=identity;
+ const check=await api.inspectWordPressConnection(credentials,{onboarding:true});
+ assert.equal(check.inventory.pages.items.length,0);
+ assert.deepEqual(calls.sort(),['/wp-json/',identityPath,proofPath].sort());
+});
+
 function editorFixture(remote,apiStyle){
   const events=[];
   const load=modules({

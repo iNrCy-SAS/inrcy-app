@@ -18,7 +18,7 @@ final class INRCY_Structure {
                 $id = (int) $object['id'];
                 $post = get_post( $id );
                 if ( ! $post || ! in_array( $post->post_type, array( 'page', 'post' ), true ) ) { return null; }
-                return true === self::allowed( $id, $post->post_type, false ) ? '1.1.0' : null;
+                return true === self::allowed( $id, $post->post_type, false ) ? '1.2.0' : null;
             },
             'schema' => array( 'type' => array( 'string', 'null' ), 'context' => array( 'edit' ), 'readonly' => true ),
         ) );
@@ -287,10 +287,26 @@ final class INRCY_Structure {
 
     /** An exact same-site published permalink is proof. No guessed redirect,
      * query string, fragment, external address or remote HTTP request. */
-    private function links( $html, $offset ) {
+    private function links( $html, $offset, $name = 'core/paragraph' ) {
         $origin = rtrim( home_url( '/' ), '/' ) . '/';
-        if ( ! str_starts_with( $origin, 'https://' ) || ! preg_match( '~^\s*<p(?:\s[^<>]*)?>(?:[^<]|<a href="[^"<>]+">[^<>]*</a>)*</p>\s*$~uD', $html ) ) { return; }
-        preg_match_all( '~<a href="(http://[^"<>?#\s]+)">([^<>]+)</a>~u', $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+        if ( ! str_starts_with( $origin, 'https://' ) ) { return; }
+        if ( 'core/paragraph' === $name ) {
+            if ( ! preg_match( '~^\s*<p(?:\s[^<>]*)?>(?:[^<]|<a href="[^"<>]+">[^<>]*</a>)*</p>\s*$~uD', $html ) ) { return; }
+            preg_match_all( '~<a href="(http://[^"<>?#\s]+)">([^<>]+)</a>~u', $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+        } else {
+            // Only native static text with one literal URL. Never rewrite a
+            // class, button label, list marker or block attribute.
+            if ( ! self::static_label( html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) { return; }
+            $href = 'href="(http://[^"<>?#\s]+)"';
+            if ( 'core/button' === $name ) {
+                $class = 'class="wp-block-button__link(?: wp-element-button)?"';
+                $pattern = '~^\s*<div class="wp-block-button">\s*<a (?|' . $class . ' ' . $href . '|' . $href . ' ' . $class . ')>([^<>]+)</a>\s*</div>\s*$~uD';
+            } elseif ( 'core/list-item' === $name ) {
+                $pattern = '~^\s*<li>[^<>]*<a ' . $href . '>([^<>]+)</a>[^<>]*</li>\s*$~uD';
+            } else { return; }
+            if ( ! preg_match( $pattern, $html, $match, PREG_OFFSET_CAPTURE ) ) { return; }
+            $matches = array( $match );
+        }
         foreach ( $matches as $match ) {
             $before = $match[1][0];
             $after = 'https' . substr( $before, 4 );
@@ -304,9 +320,46 @@ final class INRCY_Structure {
         }
     }
 
+    /** Child offsets are meaningful only inside known, static wrappers.
+     * Leave the cover background, summary, citation and all delimiters alone. */
+    private static function native_container( $block ) {
+        $name = $block['blockName'];
+        if ( ! in_array( $name, array( 'core/list', 'core/buttons', 'core/details', 'core/quote', 'core/cover' ), true ) ) { return false; }
+        if ( isset( $block['attrs']['metadata']['visibility'] ) || isset( $block['attrs']['visibility'] ) ) { return false; }
+        $parts = $block['innerContent'];
+        $first = array_shift( $parts );
+        $last = array_pop( $parts );
+        if ( ! is_string( $first ) || ! is_string( $last ) || strlen( $first ) + strlen( $last ) > 16384 ) { return false; }
+        foreach ( $parts as $part ) {
+            if ( null !== $part && '' !== trim( $part ) ) { return false; }
+        }
+        $open = trim( $first );
+        $close = trim( $last );
+        if ( preg_match( '/[\[\]{}]|\x00/', html_entity_decode( $first . $last, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) { return false; }
+        if ( 'core/list' === $name || 'core/buttons' === $name ) {
+            $required = 'core/list' === $name ? 'core/list-item' : 'core/button';
+            foreach ( $block['innerBlocks'] as $child ) {
+                if ( $required !== $child['blockName'] ) { return false; }
+            }
+            if ( 'core/buttons' === $name ) { return '<div class="wp-block-buttons">' === $open && '</div>' === $close; }
+            return preg_match( '~^<(ul|ol)(?: class="wp-block-list")?>$~D', $open, $match ) && '</' . $match[1] . '>' === $close;
+        }
+        if ( 'core/details' === $name ) {
+            return preg_match( '~^<details class="wp-block-details"(?: open)?>\s*<summary>[^<>]*</summary>$~D', $open ) && '</details>' === $close;
+        }
+        if ( 'core/quote' === $name ) {
+            return '<blockquote class="wp-block-quote">' === $open && preg_match( '~^(?:<cite>[^<>]*</cite>\s*)?</blockquote>$~D', $close );
+        }
+        if ( ! empty( $block['attrs']['useFeaturedImage'] ) || '</div></div>' !== $close ) { return false; }
+        return preg_match( '~^<div class="wp-block-cover(?: is-light| is-dark)?">\s*'
+            . '(?:<span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>\s*)?'
+            . '(?:<img class="wp-block-cover__image-background(?: wp-image-[1-9]\d*)?" alt="[^"<>]*" src="https://[^"<>\s]+" data-object-fit="cover"\s*/>\s*)?'
+            . '<div class="wp-block-cover__inner-container">$~D', $open );
+    }
+
     /** Accept only core blocks that round-trip exactly. The parser supplies
      * structure; all replacements are byte spans in the original document. */
-    private function block( $block, $offset, $depth ) {
+    private function block( $block, $offset, $depth, $parent = null ) {
         if ( ++$this->visited > 5000 || $depth > 40 ) { return false; }
         $name = $block['blockName'];
         $attrs = $block['attrs'] ?? array();
@@ -321,15 +374,19 @@ final class INRCY_Structure {
         }
         $comment = get_comment_delimited_block_content( $name, $attrs, 'x' );
         $start = $offset + strpos( $comment, '-->' ) + 3;
-        if ( in_array( $name, array( 'core/group', 'core/columns', 'core/column', 'core/media-text', 'core/gallery' ), true ) && $block['innerBlocks'] ) {
+        if ( $block['innerBlocks'] && ( in_array( $name, array( 'core/group', 'core/columns', 'core/column', 'core/media-text', 'core/gallery' ), true )
+            || self::native_container( $block ) ) ) {
             $cursor = $start;
             $index = 0;
             foreach ( $block['innerContent'] as $literal ) {
                 if ( is_string( $literal ) ) { $cursor += strlen( $literal ); continue; }
                 $child = $block['innerBlocks'][ $index++ ];
-                if ( ! $this->block( $child, $cursor, $depth + 1 ) ) { return false; }
+                if ( ! $this->block( $child, $cursor, $depth + 1, $name ) ) { return false; }
                 $cursor += strlen( serialize_block( $child ) );
             }
+        } elseif ( ( 'core/buttons' === $parent && 'core/button' === $name ) || ( 'core/list' === $parent && 'core/list-item' === $name ) ) {
+            // A second source for the URL or nested content is ambiguous.
+            if ( ! $block['innerBlocks'] && ! $attrs ) { $this->links( $html, $start, $name ); }
         } elseif ( ! $block['innerBlocks'] && in_array( $name, array( 'core/freeform', 'core/gallery' ), true ) ) {
             if ( ! $this->rich_text( $html, $start ) ) { $this->levels = array(); }
         } elseif ( ! $block['innerBlocks'] && 'core/heading' === $name ) {

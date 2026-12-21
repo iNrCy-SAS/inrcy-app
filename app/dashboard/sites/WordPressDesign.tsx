@@ -48,6 +48,9 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
   const pending=operation!=="apply" || !!draft;
   const effective=operation==="undo" ? target?.previous : operation==="reset" ? null : draft;
   const previewStyle=(pending ? effective ?? (scope==="page" ? active?.site.current : null) : current) ?? null;
+  const previewRenderer=!pending ? (active?.page.current ? active.page : active?.site)?.currentRenderer
+    : !effective ? active?.site.currentRenderer
+    : operation==="undo" ? target?.previousRenderer : active?.renderer;
   const sample=draft ?? current ?? palettes[0];
   const valid=!draft || !!parseDesign(draft);
   const allowed=scope==="site" ? active?.canSite && !active.page.current : active?.canPage;
@@ -85,9 +88,9 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
     // Use the sanitized snapshot, disable every script and replace only our own style.
     // Avoid parsing untrusted markup in the application's live document.
     const clean=theme.replace(/<style\b[^>]*\bid="inrcy-design-inline-css"[^>]*>[\s\S]*?<\/style>/giu,"");
-    const style=previewStyle ? designCss(previewStyle) : "";
+    const style=previewStyle ? designCss(previewStyle,previewRenderer) : "";
     return clean.replace("</head>",()=>"<style>"+style+"</style></head>");
-  },[theme,previewStyle]);
+  },[theme,previewStyle,previewRenderer]);
   const setChoice=(next:Design|null,op:Action="apply")=>{
     setDraft(next);setOperation(op);setAfter(!!next || op!=="apply");setError("");setNotice("");setSummary("");
   };

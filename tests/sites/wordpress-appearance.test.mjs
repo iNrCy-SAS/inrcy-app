@@ -9,7 +9,29 @@ const updated={version:1,revision:next,values:{intro:initial.values.intro,headin
 const edit={...ref,revision,widget:'heading',style:{lineHeight:130,align:'center',fontSize:42,background:'#123456',color:'#ABcdEF'},confirm:true};
 const undo={...ref,revision:next,undo:true,confirm:true};
 const {get,post,reset,load}=widgetFixture('appearance',initial,edit);
-const {parseWidgetStyle}=load('lib/sites/wordpressWidgetStyle.ts');
+const {parseWidgetStyle,supportsWidgetFont,widgetFonts}=load('lib/sites/wordpressWidgetStyle.ts');
+
+test('only an authenticated 1.2+ companion enables the four Design font presets and their undo',async()=>{
+  assert.deepEqual(widgetFonts,Object.keys(load('lib/sites/wordpressDesign.ts').designOptions.font));
+  for(const bad of ['serif;display:none','url(https://example.invalid)','Arial','Serif','sans-serif','constructor','',null,false,[]]){
+    assert.equal(parseWidgetStyle({font:bad}),null);
+  }
+  for(const version of [undefined,'1.1.0','1.1.99','1.2','1.2.0-beta','2.0.0'])assert.equal(supportsWidgetFont(version),false);
+  for(const version of ['1.2.0','1.2.99','1.10.0'])assert.equal(supportsWidgetFont(version),true);
+  const legacy=reset();
+  assert.equal((await post({...edit,style:{font:'serif'}})).code,'SITE_CONTENT_UNSUPPORTED');
+  assert.equal((await post({...edit,siteCompanion:'1.2.0',style:{font:'serif'}})).code,'SITE_INVALID_REQUEST');
+  assert.deepEqual(legacy.writes,[]);assert.deepEqual(legacy.guards,[]);
+  reset({remote:{...initial,values:{heading:{font:'neo'}}}});
+  assert.equal((await get()).code,'SITE_INVALID_RESPONSE');
+  for(const font of widgetFonts){
+    const state=reset({document:{...page,inrcy_site:'1.2.0'}});
+    const changed={...style,font};
+    assert.deepEqual((await post({...edit,style:changed})).appearance.values.heading,changed);
+    assert.deepEqual(state.writes[0].body.style,changed);
+    assert.deepEqual((await post(undo)).appearance.values,initial.values);
+  }
+});
 
 test('client and server share a strict, canonical widget style parser with the companion limits',()=>{
   assert.equal(load('lib/sites/wordpressAppearance.ts').parseWidgetStyle,parseWidgetStyle);

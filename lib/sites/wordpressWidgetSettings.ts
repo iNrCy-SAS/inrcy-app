@@ -9,7 +9,7 @@ type WidgetChange<Patch extends object> = { revision: string; confirm: true } & 
 export type WidgetWrite<Patch extends object> = { change: WidgetChange<Patch>; beforeWrite: () => Promise<void> };
 export type WidgetSettings<Value, Patch extends object> = {
   endpoint: "spacing" | "appearance";
-  parseValue: (input: unknown) => Value | null;
+  parseValue: (input: unknown, companion?: string) => Value | null;
   nextValue: (patch: Patch) => Value | null;
 };
 const maxWidgets = 100;
@@ -112,12 +112,19 @@ async function readWidgetState<Value, Patch extends object>(session: WordPressRe
   if (!editable.size || write && "widget" in write.change && !editable.has(write.change.widget)) {
     return new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
   }
+  // Use only the companion version returned by this authenticated read. The
+  // same per-version parser protects the proposal, write receipt and readback.
+  const parseValue = (value: unknown) => settings.parseValue(value, document.siteCompanion);
+  if (write && "widget" in write.change) {
+    const next = settings.nextValue(write.change);
+    if (next !== null && parseValue(next) === null) return new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
+  }
   const path = "inrcy-site/v1/" + ref.kind + "/" + ref.id + "/" + settings.endpoint;
   const response = await session.get(path);
   if (response.status !== 200) return refusal(response.status) ?? new SiteApiError("SITE_UNAVAILABLE", 503);
-  const before = parseState(response.data, session, settings.parseValue);
+  const before = parseState(response.data, session, parseValue);
   if (!before) return new SiteApiError("SITE_INVALID_RESPONSE", 502);
-  return { document, path, editable, before };
+  return { document, path, editable, before, parseValue };
 }
 
 // The suggestion endpoint needs both revisions, but must never get a write
@@ -147,7 +154,7 @@ export async function writeWidgetSettings<Value, Patch extends object>(context: 
     try { await beforeWrite(); }
     catch (error) { return error instanceof SiteApiError ? error : new SiteApiError("SITE_UNAVAILABLE", 503); }
     signal.throwIfAborted();
-    return applyWidgetChange(session, path, before, change, editable, settings);
+    return applyWidgetChange(session, path, before, change, editable, { ...settings, parseValue: state.parseValue });
   });
   // Keep the fixed API errors outside the connector's provider-error sanitizer.
   if (result instanceof SiteApiError) throw result;

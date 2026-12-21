@@ -54,7 +54,9 @@ function fixture(){
   const access={SiteApiError,requireSiteAccess:async()=>area,requireSiteMutation:async()=>null,readSiteBody:request=>request.json(),siteId:value=>value,siteVersion:value=>value,siteJson:value=>Response.json(value)};
   const workspace={revalidateWorkspaceContext:async()=>{},resolveWorkspaceConnection:async()=>area,workspaceTarget:()=>({}),workspaceQueryTarget:()=>({}),siteContentKind:value=>value,siteContentId:value=>value,siteRevision:value=>value,
     workspaceError:error=>Response.json({ok:false,code:error.code},{status:error.status??422}),workspaceErrorCode:error=>error.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':error.code};
-  const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_options,operation)=>operation(session)};
+  const connector={WordPressConnectorError,verifyWordPressCompanion:async()=>{
+    if(state.deactivated)throw new SiteApiError('SITE_PERMISSION_DENIED',403);
+  },withWordPressRestSession:(_credentials,_options,operation)=>operation(session)};
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
     '@/lib/sites/wordpressPreview':{loadWordPressPublicPage:async()=>({metadata:state.publicPage})},
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/supabaseAdmin':{supabaseAdmin:db},
@@ -95,6 +97,9 @@ test('one global SEO attempt and its refinement charge once on a verified gain, 
       assert.deepEqual(result.seoProjection,{before:80,after:100,corrected:['SEO_TOPIC_ALIGNMENT']});
       assert.deepEqual(result.change.patch,{content:faq.raw.replace(faq.intro,faq.improved)});
       assert.equal((await f.propose(request)).replayed,true);
+      f.state.deactivated=true;
+      assert.equal((await f.propose(request)).code,'SITE_PERMISSION_DENIED');
+      assert.equal((await f.review(result.change.id)).code,'SITE_PERMISSION_DENIED');
       assert.equal(f.state.models,2);assert.equal(f.state.remaining,20);assert.equal(f.rows.size,1);
     }else{
       assert.equal(result.code,'SITE_NOTHING_TO_APPLY');

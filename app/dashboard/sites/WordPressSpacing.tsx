@@ -3,9 +3,9 @@
 import {useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {confirmInrcy} from "@/lib/inrcyDialog";
-import {parseWidgetStyle,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
+import {parseWidgetStyle,supportsWidgetFont,widgetFonts,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
 import {appearanceCommand,appearanceFields} from "@/lib/sites/wordpressAppearanceIntent";
-import {contrast} from "@/lib/sites/wordpressDesign";
+import {contrast,designOptions} from "@/lib/sites/wordpressDesign";
 import {designCopy} from "./wordPressDesignCopy";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {requestWordPressJson} from "./wordPressReads";
@@ -45,7 +45,8 @@ export function visualRequest(instruction:string,selected:boolean){
   const theme=/\b(?:themes?|charte graphique|direction artistique|identite visuelle|ambiance|palette|design|relook\w*|refonte visuelle|look|habillage|style (?:du site|de (?:cette|la) page)|apparence|typographie|polices?|modernis\w*|dark mode|mode (?:clair|sombre)|tema|thema|estilo|farbpalette)\b|主题|ธีม/u.test(command);
   const site=/\b(?:tout (?:mon |le |ce )?site|(?:du|sur le|sur mon|pour le|de mon|de ce|mon|le) site|toutes (?:mes|les) pages|site entier|site[- ]wide|whole site|entire site|all pages|todo el sitio|tutto il sito|ganze website|gesamte website)\b|全站/u.test(command);
   const page=/\b(?:cette page|de la page|la page|this page|page background|toutes les sections|les sections|all sections)\b/u.test(command);
-  const single=/\b(?:ce|cet|un|le|this|the) (?:titre|texte|bloc|paragraphe|heading|paragraph|block)\b/u.test(command);
+  const single=/\b(?:ce|cet|un|le|this|the) (?:titre|texte|bloc|paragraphe|heading|paragraph|block)\b/u.test(command)
+    || (selected || /["“«「]/u.test(instruction)) && /\b(?:police|typographie)\b/u.test(command) && !/\b(?:theme|titres|textes|blocs|paragraphes|boutons|sections)\b/u.test(command);
   const broad=theme || mentionsStyle || /\b(?:espacement|espacer|spacing|aer[er]\w*|espace|rythme)\b/u.test(command);
   const design=!text && broad && (site || (page&&!single) || (theme&&!single) || (!selected && /\b(?:(?:les|des|mes) (?:boutons|titres|sections)|all buttons|all headings)\b/u.test(command)));
   return {design:design?(site?"site" as const:"page" as const):null,appearance:!text && mentionsStyle && !design,text};
@@ -85,10 +86,10 @@ function checked(result:Response,accountId:string,appearance:boolean){
 }
 export function sameWidgetStyle(a:unknown,b:unknown){
   const left=parseWidgetStyle(a),right=parseWidgetStyle(b);
-  return (["color","background","fontSize","align","lineHeight"] as const).every(k=>left?.[k]===right?.[k]);
+  return (["color","background","fontSize","align","lineHeight","font"] as const).every(k=>left?.[k]===right?.[k]);
 }
-function AppearanceControls({style,change,disabled}:{style:WidgetStyle|null;change:(style:WidgetStyle|null)=>void;disabled:boolean}){
-  const t=useTranslations("dashboard.siteWorkspace");
+function AppearanceControls({style,change,disabled,fonts}:{style:WidgetStyle|null;change:(style:WidgetStyle|null)=>void;disabled:boolean;fonts:boolean}){
+  const t=useTranslations("dashboard.siteWorkspace"),copy=designCopy(useLocale());
   const set=(key:keyof WidgetStyle,value?:string|number)=>{
     const next={...style};
     if(value===undefined)delete next[key];
@@ -102,6 +103,12 @@ function AppearanceControls({style,change,disabled}:{style:WidgetStyle|null;chan
       </label>
       <button type="button" disabled={!style?.[key]} onClick={()=>set(key)} title={t("wpSpaceReset")}>{style?.[key]??t("wpSpaceReset")}{style?.[key]&&" ×"}</button>
     </div>)}
+    {fonts && <label>{t("wpLookFont")}
+      <select value={style?.font??""} onChange={event=>set("font",event.currentTarget.value||undefined)}>
+        <option value="">{t("wpSpaceReset")}</option>
+        {widgetFonts.map(font=><option key={font} value={font} style={{fontFamily:designOptions.font[font]}}>{copy[font]}</option>)}
+      </select>
+    </label>}
     {(["fontSize","lineHeight"] as const).map(key=>{
       const size=key==="fontSize",min=size?12:100,max=size?96:220;
       return <label key={key}>{t(size?"wpLookSize":"wpLookLine")}
@@ -131,6 +138,7 @@ export default function SpacingPanel({accountId,context,page,block,label,report,
   const [done,setDone]=useState(false);
   const lock=useRef(false),active=useRef<AbortController|null>(null);
   const {kind,id,siteCompanion,revision}=page;
+  const fonts=supportsWidgetFont(siteCompanion);
   const {widget,appearance=false}=block;
   const endpoint="/api/sites/wordpress/"+(appearance?"appearance":"spacing");
   const original=state?.values[widget];
@@ -163,7 +171,7 @@ export default function SpacingPanel({accountId,context,page,block,label,report,
     onDraft(typeof value==="number"?{widget,gap:value}:{widget,appearance:true,style:value});
   };
   const changed=appearance?!sameWidgetStyle(original,style):gap!==(original??0);
-  const allowed=!!state && !busy && !error && changed && !lowContrast && status!==null && status!=="missing"
+  const allowed=!!state && !busy && !error && changed && !lowContrast && (!style?.font || fonts) && status!==null && status!=="missing"
     && (status!=="overlap"||(appearance?!style:gap===0));
   const save=async(undo=false)=>{
     const request=active.current;
@@ -201,7 +209,7 @@ export default function SpacingPanel({accountId,context,page,block,label,report,
       <button type="button" disabled={busy} aria-pressed={!!block.before} onClick={()=>onDraft({...block,before:true})}>{t("workspaceBefore")}</button>
       <button type="button" disabled={busy} aria-pressed={!block.before} onClick={()=>onDraft({...block,before:false})}>{t("workspaceAfter")}</button>
     </div>}
-    {appearance?<AppearanceControls style={style} change={change} disabled={busy || stale || !!siteCompanion&&!state}/>:
+    {appearance?<AppearanceControls style={style} fonts={fonts} change={change} disabled={busy || stale || !!siteCompanion&&!state}/>:
       <div role="group" aria-label={title}>
         {gaps.map(size=><button type="button" key={size} disabled={busy || !!siteCompanion&&(!state || !!error)} aria-pressed={gap===size} onClick={()=>change(size)}>
           {size?size+" px":t("wpSpaceReset")}
@@ -212,8 +220,11 @@ export default function SpacingPanel({accountId,context,page,block,label,report,
       :status==="overlap"?<><small role="alert">{t("wpSpaceOverlap")}</small>
         {!appearance && gap<64&&<button type="button" disabled={busy || !!siteCompanion&&(!state || !!error)} onClick={()=>change(gaps.find(size=>size>gap && size>=16)??64)}>{t("wpSpaceFix")}</button>}</>
       :done?<small role="status">{t(appearance?"wpLookApplied":"wpSpaceApplied")}</small>:<small role="status">{preview}</small>}
+    {appearance && siteCompanion && !fonts && <button type="button" onClick={onCompanion} aria-haspopup="dialog">
+      {t("wpLookFont")} · iNrCy Site Companion 1.2.0
+    </button>}
     {!siteCompanion?<><small>{t(appearance?"wpLookUpdate":"wpSpaceUpdate")}</small>
-      <button type="button" onClick={onCompanion} aria-haspopup="dialog">iNrCy Site Companion · 1.1.0</button></>
+      <button type="button" onClick={onCompanion} aria-haspopup="dialog">iNrCy Site Companion · 1.2.0</button></>
       :error?<><small role="alert">{t(error==="SITE_RECONCILIATION_REQUIRED"?(appearance?"wpLookVerify":"wpSpaceVerify"):error==="SITE_CONTENT_UNSUPPORTED"?"wpSpaceMissing":siteConnectionErrorKey(error))}</small>
         {!stale&&<button type="button" onClick={()=>setAttempt(value=>value+1)}>{t("connectionRetry")}</button>}</>
       :!state?<small role="status">{t("workspaceLoading")}</small>

@@ -1,24 +1,26 @@
-.setup {
-  display:grid;
-  min-width:0;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);
-  max-width:1100px;
-}
 .setup > form { align-content:center; min-width:0; }
-.install {
+.next {margin:0;color:var(--connection-muted);font-size:13px;line-height:1.4}
+.required.required {max-width:920px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.requiredBody,.verify {
   display:flex;
   flex-direction:column;
   justify-content:center;
   gap:14px;
   min-width:0;
   padding:clamp(22px,3cqi,34px);
-  border-inline-end:1px solid var(--connection-border);
-  border-radius:20px 0 0 20px;
+}
+.verify {
+  border-inline-start:1px solid var(--connection-border);
+  border-radius:0 20px 20px 0;
   background:radial-gradient(ellipse at 10% 0%, #687ee832, transparent 70%);
 }
-.install h3, .install p {margin:0}
-.install h3 {font-size:clamp(19px,2cqi,24px);letter-spacing:-.03em;line-height:1.2}
-.install p,.instructions {font-size:13px;line-height:1.48;color:var(--connection-muted,#c3cbe3)}
+.required h2,.required p,.required ol {margin:0}
+.required h2 {font-size:clamp(19px,2cqi,24px);letter-spacing:-.03em;line-height:1.2}
+.required p,.required ol {font-size:14px;line-height:1.48}
+.required p:not([role]),.required ol {color:var(--connection-muted)}
+.required ol {padding-inline-start:20px}
+.required li+li {margin-top:5px}
+.reason {padding:10px 12px;border:1px solid #abb8ff42;border-radius:12px;background:#9eaff510}
 .step {
   display:flex;align-items:center;gap:8px;
   color:var(--connection-accent,#c8ccff);
@@ -29,7 +31,7 @@
   border-radius:50%;background:#a6adef1f;color:inherit;
 }
 .installActions {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.download,.help,.statusLink {
+.download,.help {
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   min-height:40px;padding:8px 12px;box-sizing:border-box;
   font:inherit;font-weight:650;font-size:13px;line-height:1.25;
@@ -38,45 +40,22 @@
 }
 .download {border-color:#99caff88;color:#fff;background:linear-gradient(115deg,#145eb0,#6051c2)}
 .download svg {flex:none}
-.download:hover,.help:hover,.statusLink:hover {filter:brightness(1.13);border-color:#b3c9ff}
-.download:focus-visible,.help:focus-visible,.statusLink:focus-visible {outline:2px solid #a7bfff;outline-offset:2px}
-.install > .password {
-  border-radius:0;border:0;border-top:1px solid var(--connection-border);background:none;
-  padding:15px 0 0;gap:10px;
-}
-.install > .password h3 {font-size:15px;letter-spacing:normal}
-.install > .password li {font-size:13px;line-height:1.35;gap:10px;--step-gap:8px}
-.install > .password li > span {height:23px;flex-basis:23px;font-size:11px}
-.install > .password li::after {inset-inline-start:11px;top:25px}
-.instructions {display:grid;gap:14px;padding:18px 22px;overflow-wrap:anywhere}
-.instructions p,.instructions ol {margin:0}
-.instructions li+li {margin-top:8px}
-.instructions ol {padding-inline-start:20px}
-.instructions a:not(.download) {color:inherit;text-underline-offset:3px}
-.status {
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-  padding:7px 12px;border:1px solid #abb8ff42;border-radius:12px;
-  color:var(--connection-text);background:#9eaff510;font-size:13px;line-height:1.35;
-}
-.status > span {flex:1 1 190px}
-.statusLink {font-size:12px;padding:5px 10px;min-height:32px}
+.download:hover,.help:hover:hover {filter:brightness(1.13);border-color:#b3c9ff}
+.download:focus-visible,.help:focus-visible:focus-visible {outline:2px solid #a7bfff;outline-offset:2px}
+
 @container (max-width:770px) {
-  .setup {grid-template-columns:minmax(0,1fr);max-width:560px}
-  .install {
-    gap:6px;padding:12px 18px;border-inline-end:none;border-bottom:1px solid var(--connection-border);
-    border-radius:15px 15px 0 0;
+  .required.required {grid-template-columns:minmax(0,1fr);max-width:560px}
+  .requiredBody,.verify {gap:10px;padding:16px 18px}
+  .verify {
+    border-inline-start:none;border-top:1px solid var(--connection-border);
+    border-radius:0 0 15px 15px;
   }
-  .install .desktop {display:none}
-  .install h3 {font-size:17px}
+  .required p,.required ol {font-size:13px;line-height:1.4}
   .installActions {gap:6px}
   .download,.help {font-size:12px;min-height:38px;padding:8px 10px}
   .setup > form {gap:9px;padding-block:12px}
 }
 @container (max-width:365px) {
-  .install {padding:12px}
+  .requiredBody,.verify {padding:12px}
   .installActions > * {flex:1 1 135px}
-}
-@media (max-height:740px) {
-  .install {gap:8px;padding-block:14px}
-  .install > .password {gap:8px;padding-top:10px}
 }

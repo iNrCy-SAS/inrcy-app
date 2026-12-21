@@ -611,21 +611,53 @@ test('preparing a Gutenberg alignment previews left, centre and right in the rea
   } finally { await browser.close(); }
 });
 
+test('page commands ask for confirmation or prefill the new page without writing or charging',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,requests,errors}=await openFixture(browser,site,async req=>req.path.endsWith('/pages/12')?{ok:true,accountId:ACCOUNT,document:{...doc,siteCompanion:'1.2.0'}}:undefined);
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.wordpressEditContent,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Supprime cette page');
+    await page.getByRole('button',{name:words.wpTrashConfirm,exact:true}).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(false));
+    const command='Crée une page « Tarifs » avec nos prestations';
+    await page.getByLabel(words.workspaceInstruction).fill(command);
+    await page.getByRole('button',{name:words.wpPageNew,exact:true}).click();
+    assert.equal(await page.getByLabel(words.wpPageBrief).inputValue(),command);
+    assert.equal(await page.getByLabel(words.workspaceField_title,{exact:true}).inputValue(),'Tarifs');
+    assert.equal(requests.filter(req=>req.method==='POST'||req.method==='DELETE').length,0);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
 test('row trash cancellation sends no write and successful trash verifies the row identity before sending once',async()=>{
   const browser=await chromium.launch();
   try{
     let trashed=false;
     const {page,requests,errors}=await openFixture(browser,site,async req=>{
       if(req.path.endsWith('/content'))return {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:10,totalPages:1,items:trashed?[]:[{id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:null}]};
-      if(req.method==='DELETE'){assert.deepEqual(req.body,{connectionId:site.id,connectionVersion:site.version,expectedRevision:doc.revision});trashed=true;return {ok:true,accountId:ACCOUNT,result:{id:12,kind:'pages',status:'trash',verified:true}};}
+      if(req.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:{...doc,siteCompanion:'1.2.0'}};
+      if(req.path.endsWith('/pages/trash')){
+        const operation=trashed?'restore':'trash';
+        assert.equal(req.method,'POST');
+        assert.deepEqual(req.body,{connectionId:site.id,connectionVersion:site.version,contentId:12,operation,confirm:true,expectedRevision:trashed?'b'.repeat(64):doc.revision});
+        trashed=!trashed;return {ok:true,accountId:ACCOUNT,result:{id:12,kind:'pages',status:trashed?'trash':'draft',revision:'b'.repeat(64),verified:true}};
+      }
     });
     const remove=page.locator('[data-wordpress-list] article').getByRole('button',{name:words.wpDelete,exact:true});
     await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(false));
     await page.waitForFunction(()=>!window.connectionInteraction.busy);assert.equal(requests.filter(req=>req.method==='DELETE').length,0);
     assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/pages/12')).length,0);
+    assert.equal(requests.filter(req=>req.path.endsWith('/pages/trash')).length,0);
     await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
     await page.getByText(words.wpTrashed).waitFor();await page.getByText(words.workspaceNoContent).waitFor();
-    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/pages/12')&&req.method==='GET').length,1);assert.equal(requests.filter(req=>req.method==='DELETE').length,1);assert.deepEqual(errors,[]);
+    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/pages/12')&&req.method==='GET').length,1);
+    assert.equal(requests.filter(req=>req.path.endsWith('/pages/trash')).length,1);
+    await page.getByRole('button',{name:words.wpRestoreDraft}).click();await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(true));await page.getByText(words.wpPageSaved).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/pages/trash')).length,2);
+    assert.equal(requests.filter(req=>req.method==='DELETE').length,0);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 
@@ -635,7 +667,7 @@ test('row trash refuses a page whose identity changed after the list was loaded'
     const {page,requests,errors}=await openFixture(browser,site,async req=>req.path.endsWith('/pages/12')?{ok:true,accountId:ACCOUNT,document:{...doc,title:field('Nouveau titre')}}:undefined);
     await page.locator('[data-wordpress-list] article').getByRole('button',{name:words.wpDelete,exact:true}).click();
     await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
-    await page.getByRole('alert').getByText(words.workspaceErrorChanged).waitFor();assert.equal(requests.filter(req=>req.method==='DELETE').length,0);assert.deepEqual(errors,[]);
+    await page.getByRole('alert').getByText(words.workspaceErrorChanged).waitFor();assert.equal(requests.filter(req=>req.method==='DELETE'||req.path.endsWith('/pages/trash')).length,0);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 

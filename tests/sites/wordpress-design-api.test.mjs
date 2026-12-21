@@ -39,6 +39,11 @@ function fixture(options={}){
   assert.equal(path,'inrcy-elementor/v1/pages/12/design');
   const target=state.design[payload.scope];
   const current=target.current;
+  if(state.design.renderer===2){
+    const renderer=target.currentRenderer;
+    target.currentRenderer=payload.operation==='undo'?target.previousRenderer:payload.renderer??1;
+    target.previousRenderer=renderer;
+  }
   target.current=payload.operation==='apply'?structuredClone(payload.design):payload.operation==='undo'?structuredClone(target.previous):null;
   target.previous=current;target.canUndo=true;target.revision=NEXT;
   if(options.afterWrite)options.afterWrite(state);
@@ -118,6 +123,21 @@ test('page apply writes only validated design tokens, then independently verifie
  assert.deepEqual(result.data.state.page.current,PROPOSED);assert.equal(result.data.state.page.revision,NEXT);assert.equal(result.data.state.site.revision,SITE);
  assert.deepEqual(writes(f).map(e=>e.payload),[{scope:'page',operation:'apply',confirm:true,pageRevision:PAGE,siteRevision:SITE,design:PROPOSED}]);
  const write=f.events.findIndex(e=>e.type==='write');assert.equal(f.events[write-1].type,'guard');assert.ok(f.events.slice(write+1).some(e=>e.type==='read'));assert.deepEqual(f.billing,[]);
+});
+test('the extended stylesheet is opt-in and undo restores the renderer associated with the previous design',async()=>{
+ const doc=page();doc.design.renderer=2;doc.design.page=slot(PAGE,BASE);
+ for(const item of [doc.design.page,doc.design.site])Object.assign(item,{currentRenderer:1,previousRenderer:1});
+ const f=fixture({page:structuredClone(doc)});const result=await f.post(body());
+ assert.equal(result.status,200);assert.equal(writes(f)[0].payload.renderer,2);
+ assert.equal(result.data.state.page.currentRenderer,2);assert.equal(result.data.state.page.previousRenderer,1);
+ const applied=structuredClone(doc);
+ Object.assign(applied.design.page,slot(PAGE,PROPOSED,BASE,true),{currentRenderer:2,previousRenderer:1});
+ const undo=fixture({page:applied}),request=body({operation:'undo'});delete request.design;
+ const restored=await undo.post(request);
+ assert.equal(restored.status,200);assert.ok(sameDesign(restored.data.state.page.current,BASE));
+ assert.equal(restored.data.state.page.currentRenderer,1);assert.equal(restored.data.state.page.previousRenderer,2);
+ const bad=fixture({page:doc,afterWrite:state=>{state.design.page.currentRenderer=1;}});
+ assert.equal((await bad.post(body())).data.code,'SITE_RECONCILIATION_REQUIRED');
 });
 test('site scope requires permission and no active page override; it preserves the page slot',async()=>{
  for(const patch of [{canSite:false},{page:slot(PAGE,BASE)}]){

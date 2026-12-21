@@ -1,9 +1,9 @@
 import "server-only";
 import { createPublicHttpsJsonSession, requestPublicHttpsJson, SitesRemoteHttpError, validatePublicHttpsUrl, type SitesRemoteJsonResponse } from "@/lib/sites/remoteHttp";
 
-export type WordPressCredentials = { siteUrl: string; username: string; applicationPassword: string };
+export type WordPressCredentials = { siteUrl: string; username: string; applicationPassword: string; requireCompanion?:true };
 export type WordPressApiStyle = "pretty" | "query";
-export type WordPressConnectorOptions = { signal?: AbortSignal; page?: number; perPage?: number };
+export type WordPressConnectorOptions = { signal?: AbortSignal; page?: number; perPage?: number; onboarding?:boolean };
 export type WordPressReadOptions = { signal?: AbortSignal; interactiveRead?: boolean; knownApiStyle?: WordPressApiStyle };
 export type WordPressCapabilities = {
   readPages: boolean | null; readPosts: boolean | null; readMedia: boolean | null;
@@ -198,9 +198,9 @@ function mediaSummary(input: unknown, session: Session): WordPressMediaSummary {
     mediaType: publicText(value.media_type, 30, session), sourceUrl: publicUrl(value.source_url, session), altText: publicText(value.alt_text, 500, session) };
 }
 
-function emptyCollection<T>(page: number, perPage: number, error: WordPressConnectorError): WordPressInventoryCollection<T> {
-  return { access: error.code === "WP_PERMISSION_DENIED" ? "forbidden" : "unavailable", items: [], page, perPage,
-    total: null, totalPages: null, nextPage: null, limited: false, errorCode: error.code };
+function emptyCollection<T>(page: number, perPage: number, error?: WordPressConnectorError): WordPressInventoryCollection<T> {
+  return { access: error?.code === "WP_PERMISSION_DENIED" ? "forbidden" : "unavailable", items: [], page, perPage,
+    total: null, totalPages: null, nextPage: null, limited: false, ...(error ? { errorCode: error.code } : {}) };
 }
 
 async function readCollection<T>(session: Session, style: WordPressApiStyle, kind: "pages" | "posts" | "media", page: number, perPage: number, parse: (value: unknown, session: Session) => T): Promise<WordPressInventoryCollection<T>> {
@@ -237,7 +237,7 @@ async function authenticate(session: Session, style: WordPressApiStyle): Promise
   // transport as connection inspection, with the same origin and deadline.
   const proof = session.interactiveRead ? { ...session, readJson: requestPublicHttpsJson } : session;
   const [identityResponse, introspection] = await Promise.all([
-    get(session, style, "wp/v2/users/me", { context: "edit", _fields: "id,name,roles,capabilities" }),
+    get(session, style, "wp/v2/users/me", { context: "edit", _fields: "id,name,roles,capabilities,inrcy_site_companion" }),
     get(proof, style, "wp/v2/users/me/application-passwords/introspect", { _fields: "uuid" }),
   ]);
   if (identityResponse.status < 200 || identityResponse.status >= 300) throw httpFailure(identityResponse.status);
@@ -272,8 +272,18 @@ async function authenticateSession(session: Session, knownApiStyle?: WordPressAp
   return { style, identity:await authenticate(session,style) };
 }
 
+// This private field comes from the authenticated user's REST response.
+// Neither the saved connection snapshot nor a browser flag proves activation.
+export function supportsWordPressCompanion(version:unknown):boolean {
+  return typeof version==="string" && /^1\.(?:[2-9]|[1-9]\d)\.\d{1,3}$/u.test(version);
+}
+function editorReady(identity:Row) {
+  return row(identity.capabilities).edit_pages===true && supportsWordPressCompanion(identity.inrcy_site_companion);
+}
+
 /** Server-only callback scope. Authorization and passwords are never exposed. */
 export type WordPressRestSession = {
+  companionReady?:boolean;
   siteUrl: string;
   apiStyle: WordPressApiStyle;
   capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null; deletePages: boolean | null; deletePosts: boolean | null; unfilteredHtml: boolean | null };
@@ -299,13 +309,15 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
   try {
     signal.throwIfAborted();
     const { style, identity } = await authenticateSession(internal, options.knownApiStyle);
+    const companionReady=editorReady(identity);
+    if(credentials.requireCompanion && !companionReady)throw new WordPressConnectorError("WP_PERMISSION_DENIED");
     const source = identity.capabilities && typeof identity.capabilities === "object" && !Array.isArray(identity.capabilities) ? row(identity.capabilities) : null;
     const capability = (key: string): boolean | null => source === null ? null : typeof source[key] === "boolean" ? source[key] as boolean : Object.hasOwn(source, key) ? null : false;
     const validatePath = (path: string) => {
       if (!/^[a-z0-9_/-]+$/iu.test(path) || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === "..")) throw new WordPressConnectorError("WP_INVALID_RESPONSE");
     };
     const session: WordPressRestSession = {
-      siteUrl: normalized.siteUrl, apiStyle: style,
+      siteUrl: normalized.siteUrl, apiStyle: style, companionReady,
       capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts"), deletePages: capability("delete_pages"), deletePosts: capability("delete_posts"), unfilteredHtml: capability("unfiltered_html") },
       get: (path, params) => { validatePath(path); return get(internal, style, path, params); },
       post: async (path, json, params) => {
@@ -332,6 +344,11 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
   } finally { clearTimeout(timer); deadline.abort(); transport.close(); }
 }
 
+/** Local history and saved proposals don't otherwise open a live content session. */
+export async function verifyWordPressCompanion(credentials: WordPressCredentials, signal: AbortSignal) {
+  await withWordPressRestSession({ ...credentials, requireCompanion: true }, { signal }, async () => undefined);
+}
+
 export async function inspectWordPressConnection(credentials: WordPressCredentials, options: WordPressConnectorOptions = {}): Promise<WordPressConnectionInspection> {
   const normalized = normalizedCredentials(credentials);
   const page = options.page ?? 1;
@@ -346,7 +363,12 @@ export async function inspectWordPressConnection(credentials: WordPressCredentia
     signal.throwIfAborted();
     const { style, index } = await discover(session);
     const identity = await authenticate(session, style);
-    const [pages, posts, media] = await Promise.all([
+    const deferInventory = options.onboarding && !editorReady(identity);
+    const [pages, posts, media] = deferInventory ? [
+      emptyCollection<WordPressContentSummary>(page,perPage),
+      emptyCollection<WordPressContentSummary>(page,perPage),
+      emptyCollection<WordPressMediaSummary>(page,perPage),
+    ] as const : await Promise.all([
       readCollection(session, style, "pages", page, perPage, contentSummary),
       readCollection(session, style, "posts", page, perPage, contentSummary),
       readCollection(session, style, "media", page, perPage, mediaSummary),

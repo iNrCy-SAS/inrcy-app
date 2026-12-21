@@ -10,8 +10,8 @@ import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCod
 import { clearWordPressReads, requestWordPressJson, wordPressReadScope, recentWordPressState, rememberWordPressState } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
-import WordPressCompanionSetup, { CompanionDownload, installerLink } from "./WordPressCompanionSetup";
-import { wordPressElementorCopy, wordPressLibraryCopy, wordPressSetupCopy } from "./wordPressElementorCopy";
+import { WordPressInstallation } from "./WordPressCompanionSetup";
+import { wordPressSetupCopy } from "./wordPressElementorCopy";
 import css from "./SiteConnections.module.css";
 import guide from "./WordPressCompanionSetup.module.css";
 
@@ -73,9 +73,7 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
 }) {
   const t = useTranslations("dashboard.siteWorkspace");
   const [help, setHelp] = useState(false);
-  const locale=useLocale(),setup=wordPressSetupCopy(locale),plugin=wordPressLibraryCopy(locale),ec=wordPressElementorCopy(locale);
-  const [installHelp,setInstallHelp]=useState(false);
-  const [installer,setInstaller]=useState<string|null>(null);
+  const setup=wordPressSetupCopy(useLocale());
   const [visible, setVisible] = useState(false);
   const [invalid, setInvalid] = useState<ReturnType<typeof fieldError>>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -110,30 +108,13 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
     onConnect(values);
   };
   const validation = (key: FormField) => invalidField === key ? { "aria-invalid": true, "aria-errormessage": invalid ? "wordpress-input-error" : "wordpress-request-error" } : {};
-  return <div className={css.wpSetup+" "+guide.setup}>
-    <section className={guide.install} data-wp-companion-start aria-labelledby="wordpress-companion-title">
-      <div className={guide.step}><b aria-hidden="true">1</b>{setup.install} · 1.1.0</div>
-      <h3 id="wordpress-companion-title">iNrCy Site Companion</h3>
-      <p>{setup.purpose}</p>
-      <div className={guide.installActions}>
-        <CompanionDownload compact label={setup.zip}/>
-        <button type="button" className={guide.help} aria-haspopup="dialog" onClick={()=>{
-          setVisible(false);
-          setInstaller(installerLink(form.current?.querySelector<HTMLInputElement>("#"+fields.siteUrl)?.value.trim()??""));
-          setInstallHelp(true);
-        }}>{setup.help}</button>
-      </div>
-      <p className={guide.desktop}>{setup.upload}</p>
-      <aside className={css.wpGuide+" "+guide.password} aria-labelledby="wordpress-guide-title">
-        <h3 id="wordpress-guide-title">{t("workspacePasswordHelp")}</h3>
-        <PasswordInstructions />
-      </aside>
-    </section>
+  return <div role="dialog" aria-labelledby="wordpress-connection-title" className={css.wpSetup+" "+guide.setup} data-wp-connect>
     <form className={css.wpForm} ref={form} onSubmit={submit} onInput={change} autoComplete="off" noValidate aria-busy={checking}>
       <div className={css.wpHeading}>
         <span className={css.wpMark} aria-hidden="true" />
-        <h2 id="wordpress-connection-title">2 · {t("overviewConnectTitle")}</h2>
+        <h2 id="wordpress-connection-title">{t("overviewConnectTitle")}</h2>
       </div>
+      <p className={guide.next}>{setup.next}</p>
       <div className={css.wpField}>
         <label htmlFor={fields.siteUrl}>{t("connectUrl")}</label>
         <input {...validation("siteUrl")} id={fields.siteUrl} type="url" inputMode="url" placeholder="https://"
@@ -163,18 +144,10 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
       </footer>
       <p className={css.wpReadOnly}>{t("connectReadOnlyHint")}</p>
     </form>
-    <HelpModal open={installHelp} onClose={()=>setInstallHelp(false)} title={plugin.title} nativeLayer variant="guide">
-      <div className={guide.instructions}>
-        <strong>iNrCy Site Companion · ZIP 1.1.0</strong>
-        <p>{plugin.features}</p>
-        <ol><li>{ec.step1}</li><li>{setup.upload}</li><li>{setup.back}</li></ol>
-        <div className={guide.installActions}>
-          <CompanionDownload compact label={setup.zip}/>
-          {installer&&<a href={installer} target="_blank" rel="noopener noreferrer">{ec.install} ↗</a>}
-        </div>
-        <p>{plugin.free}</p>
-      </div>
-    </HelpModal>
+    <aside className={css.wpGuide} aria-labelledby="wordpress-guide-title">
+      <h3 id="wordpress-guide-title">{t("workspacePasswordHelp")}</h3>
+      <PasswordInstructions />
+    </aside>
     <HelpModal open={help} onClose={() => setHelp(false)} title={t("workspacePasswordHelp")} nativeLayer variant="guide">
       <div className={css.wpDetails}><PasswordInstructions /></div>
     </HelpModal>
@@ -196,7 +169,9 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<"connectionRemoved" | null>(null);
   const [newConnection,setNewConnection]=useState<string|null>(null);
-  const dismissIntro=useCallback(()=>setNewConnection(null),[]);
+  // This proof belongs to the mounted account and the exact connection only.
+  // Do not recover it from cached connection or list snapshots.
+  const [verified,setVerified]=useState<string|null>(null);
   const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
   const [formDirty, setFormDirty] = useState(false);
   const [managementInteraction, setManagementInteraction] = useState({ dirty: false, busy: false });
@@ -213,6 +188,9 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   }, [notice]);
   const dirty = formDirty || managementInteraction.dirty;
   const connection = snapshot?.connection ?? null;
+  const scope = connection ? JSON.stringify([viewerId, accountId, connection.id, connection.version, connection.siteUrl]) : null;
+  const canVerify = Boolean(scope && !loadError && !unconfirmed && snapshot?.persistence.ready && connection?.status === "connected");
+  const showPages = canVerify && verified === scope;
 
   useEffect(() => { onInteractionChange({ dirty, busy: Boolean(busy) || managementInteraction.busy }); }, [busy, dirty, managementInteraction.busy, onInteractionChange]);
   useEffect(() => () => { onInteractionChange({ dirty: false, busy: false }); }, [onInteractionChange]);
@@ -231,6 +209,10 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
       // A retry is a read. Never resubmit the credentials after an unknown result.
       const needsReview = result.connection?.status === "needs_attention" || !result.persistence.ready;
       if (needsReview || !result.connection) clearWordPressReads();
+      if (needsReview || !result.connection || result.connection.id !== activeSnapshot.current?.connection?.id
+        || result.connection.version !== activeSnapshot.current?.connection?.version || result.connection.siteUrl !== activeSnapshot.current?.connection?.siteUrl) {
+        setVerified(null);setNewConnection(null);
+      }
       setFormDirty(false);
       if (result.connection?.id !== previous.current?.id || result.connection?.version !== previous.current?.version) {
         focusContent.current = !needsReview && Boolean(previous.current && result.connection);
@@ -251,6 +233,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
         setErrorCode(code);setRefreshWarning(true);return;
       }
       clearWordPressReads();
+      setVerified(null);setNewConnection(null);
       setSnapshot(null);
       setLoadError(code);
     } finally { if (alive.current && !request.signal.aborted) setLoading(false); }
@@ -262,11 +245,11 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   }, [refresh]);
 
   useEffect(() => {
-    if (focusContent.current && !busy && !loading && connection?.status === "connected") {
+    if (focusContent.current && showPages && !busy && !loading) {
       window.document.querySelector<HTMLButtonElement>("[data-wordpress-list] button")?.focus({ preventScroll: true });
       focusContent.current = false;
     }
-  }, [busy, connection, loading]);
+  }, [busy, showPages, loading]);
 
   const mutate = async (action: "connect" | "disconnect", credentials?: Credentials) => {
     if (operation.current || managementInteraction.busy || loading || loadError || !snapshot || unconfirmed) return;
@@ -287,7 +270,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
         if (!alive.current || request.signal.aborted) return;
         if (result.disconnected !== true) throw new Error();
         setSnapshot(current => current ? { ...current, connection: null } : current); setNotice("connectionRemoved");
-        previous.current = null;setNewConnection(null);
+        previous.current = null;setNewConnection(null);setVerified(null);
       } else {
         const result = await requestWordPressJson<SiteWordPressMutationResult>("/api/sites/wordpress", accountId, request.signal, "POST", body);
         if (!alive.current || request.signal.aborted) return;
@@ -295,7 +278,8 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
         setSnapshot(current => current ? { ...current, connection: result.connection } : current);
         previous.current = result.connection;
         if (result.connection.status === "connected") {
-          setNewConnection(result.connection.id+":"+result.connection.version);
+          setVerified(null);
+          setNewConnection(JSON.stringify([viewerId,accountId,result.connection.id,result.connection.version,result.connection.siteUrl]));
           focusContent.current = true;
         } else { setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED"); }
       }
@@ -304,17 +288,18 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
       if (!alive.current || request.signal.aborted) return;
       const code = siteRequestErrorCode(error);
       setErrorCode(code);
-      if (["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_CONFLICT", "SITE_CONNECTION_CHANGED", "SITE_ACCOUNT_CHANGED", "SITE_NOT_CONNECTED"].includes(code)) setUnconfirmed(true);
+      if (["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_CONFLICT", "SITE_CONNECTION_CHANGED", "SITE_ACCOUNT_CHANGED", "SITE_NOT_CONNECTED"].includes(code)) {
+        setVerified(null);setUnconfirmed(true);
+      }
     } finally { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(null); }
   };
 
   const ready = !loadError && snapshot !== null;
   const persistenceBlocked = ready && !snapshot.persistence.ready;
   const showForm = ready && !connection;
-  const showPages = ready && connection?.status === "connected" && !persistenceBlocked;
   const displayErrorCode = errorCode || (connection?.status === "needs_attention" ? connection.lastErrorCode || "SITE_VERIFICATION_FAILED" : null);
   const errorKey = unconfirmed ? "wordpressConnectionRecovery" : displayErrorCode ? siteConnectionErrorKey(displayErrorCode) : null;
-  const needsAttention = connection?.status !== "connected" || unconfirmed || persistenceBlocked;
+  const needsAttention = !showPages;
   const locked = loading || Boolean(busy) || persistenceBlocked || unconfirmed;
   const retry = <button type="button" className={css.wpButton} disabled={Boolean(busy)} onClick={() => void refresh()}>
     <SmallIcon kind="refresh" />{t("connectionRetry")}
@@ -341,21 +326,20 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
     </div>
   </header> : null;
 
-  return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : ready && connection ? "error" : "setup"}>
+  return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : canVerify ? "installation" : ready && connection ? "error" : "setup"}>
     {headerHost && actions ? createPortal(actions, headerHost) : actions}
     {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("overviewConnectTitle")}</h2> : null}
     {loading && !snapshot && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
     {loadError && <div className={css.wpEmpty}><p role="alert">{t("connectionLoadError")}</p>{retry}</div>}
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
-    {showPages && <>
+    {showPages && connection && <>
       {feedback}
-      {newConnection===connection.id+":"+connection.version&&<WordPressCompanionSetup key={"companion:"+newConnection} library
-        accountId={accountId} connection={connection} onDismiss={dismissIntro}
-        onRefresh={()=>clearWordPressReads({preserveListSummaries:true,preserveSeoSummaries:true})}/>}
       <WordPressManagement key={connection.id + ":" + connection.version} accountId={accountId} viewerId={viewerId} connection={connection}
         aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setManagementInteraction} />
     </>}
     {ready && connection && !showPages && feedback}
+    {canVerify && !showPages && connection && scope && <WordPressInstallation key={scope} accountId={accountId}
+      connection={connection} scope={scope} auto={newConnection!==scope} onReady={setVerified} onRefresh={refresh} disabled={Boolean(busy)}/>}
     {showForm && <ConnectionForm locked={locked} checking={busy === "connect"}
       errorKey={errorKey} feedback={feedback} onConnect={values => void mutate("connect", values)} onDirty={setFormDirty}
       onChange={() => { setErrorCode(null); setNotice(null); }} />}

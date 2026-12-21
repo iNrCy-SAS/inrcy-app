@@ -53,6 +53,7 @@ export async function writeDesign(credentials:WordPressCredentials, document:Wor
   const slot=state[scope];
   if (operation==="undo" && !slot.canUndo || operation==="apply" && !design) throw new SiteApiError("SITE_INVALID_REQUEST");
   const expected=operation==="apply" ? design : operation==="undo" ? slot.previous : null;
+  const renderer=operation==="apply" ? state.renderer : operation==="undo" ? slot.previousRenderer : 1;
   if (sameDesign(expected,slot.current)) throw new SiteApiError("SITE_NOTHING_TO_APPLY",422);
   const revision=await withWordPressRestSession(credentials,{signal},async session=>{
     try {await guard();} catch {throw new WordPressContentError("WP_CONTENT_WRITE_GUARD_REJECTED");}
@@ -60,7 +61,8 @@ export async function writeDesign(credentials:WordPressCredentials, document:Wor
     let result;
     try {
       result=await session.post(`inrcy-elementor/v1/${document.kind}/${document.id}/design`,
-        {scope,operation,confirm:true,pageRevision:state.page.revision,siteRevision:state.site.revision,...(design?{design}:{})});
+        {scope,operation,confirm:true,pageRevision:state.page.revision,siteRevision:state.site.revision,...(design?{design}:{}),
+          ...(operation==="apply" && renderer===2 ? {renderer:2} : {})});
     } catch {throw new WordPressContentError("WP_CONTENT_WRITE_OUTCOME_UNKNOWN","unknown",document.id);}
     if (result.status===409) throw new WordPressContentError("WP_CONTENT_REVISION_CONFLICT");
     if (result.status===401 || result.status===403) throw new WordPressContentError("WP_CONTENT_WRITE_REJECTED");
@@ -74,6 +76,7 @@ export async function writeDesign(credentials:WordPressCredentials, document:Wor
   const after=verified?.design?.[scope];
   const other=scope==="site" ? "page" : "site";
   if (!after || after.revision!==revision || !after.canUndo || verified?.design?.[other].revision!==state[other].revision
+    || (after.currentRenderer??1)!==(renderer??1) || (after.previousRenderer??1)!==(slot.currentRenderer??1)
     || verified?.revision !== document.revision || !sameDesign(after.current,expected) || !sameDesign(after.previous,slot.current)) {
     throw new WordPressContentError("WP_CONTENT_VERIFICATION_FAILED","applied-unverified",document.id);
   }

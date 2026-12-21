@@ -21,7 +21,35 @@ test('client and server recognise text colour, background, font, line height and
     ['Schriftgröße ändern',['fontSize']],['Alinhe o texto à esquerda',['align']],['Colore del titolo blu',['color']],
     ['Maak de tekst rood',['color']],['Yazı boyutunu değiştir',['fontSize']],['字体大小和行距',['fontSize','lineHeight']],
     ['เปลี่ยนขนาดข้อความ',['fontSize']],
+    ['Change la police de ce titre en serif',['font']],['Mets une police sans empattements',['font']],
+    ['Use a rounded font and center this heading',['align','font']],['Change la couleur de la police en bleu',['color']],
+    ['Change la taille de la police',['fontSize']],['Change the font size',['fontSize']],['Change the font color',['color']],
+    ['Mets la police en bleu',['color']],['Make the font larger',['fontSize']],['Mets la police à 22 px',['fontSize']],
   ])assert.deepEqual(appearanceFields(command),expected,command);
+});
+
+test('font suggestions use preset-only schemas, preserve other styles and never charge on 1.1 or a downgrade',async()=>{
+  const document={siteCompanion:'1.2.0'};
+  const request={instruction:'Utilise une police serif sur « Maçon à Saint-Saulve »'};
+  const suggestion={widget:'above',style:{font:'serif'}};
+  rejected(await appearance(request),'SITE_CONTENT_UNSUPPORTED');
+  for(const [name,font] of [['serif','serif'],['sans serif','sans'],['arrondie','rounded'],['neo','neo']]){
+    const proposal={widget:'above',style:{font}};
+    const payload={instruction:'Utilise une police '+name+' sur « Maçon à Saint-Saulve »'};
+    const result=await appearance(payload,{document,output:proposal});
+    assert.deepEqual(result.events,['reserve','complete']);
+    assert.deepEqual(result.body.style,{...current,font});
+    const schema=result.calls[0].responseSchema.schema;
+    assert.doesNotThrow(()=>assertAiJsonMatchesSchema(proposal,schema));
+    for(const bad of ['Arial','font-family:serif','url(https://example.invalid)',font==='neo'?'sans':'neo']){
+      assert.throws(()=>assertAiJsonMatchesSchema({...proposal,style:{font:bad}},schema));
+    }
+  }
+  const released=['reserve','release'];
+  rejected(await appearance(request,{document,output:{widget:'above',style:{font:'neo'}}}),'SITE_NOTHING_TO_APPLY',released);
+  rejected(await appearance(request,{document,output:{widget:'above',style:{font:'Arial'}}}),'SITE_AI_INVALID_RESPONSE',released);
+  rejected(await appearance(request,{document,output:suggestion,changed:{siteCompanion:'1.1.0'}}),'SITE_CONTENT_CHANGED',released);
+  rejected(await appearance(request,{document,values:{above:{...current,font:'serif'}}}),'SITE_NOTHING_TO_APPLY');
 });
 
 test('one colour suggestion respects the quoted heading, never edits text, preserves the other settings and costs one edit',async()=>{

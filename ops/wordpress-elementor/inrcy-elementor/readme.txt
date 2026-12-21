@@ -3,7 +3,7 @@ Tags: elementor, editor, styles, typography, seo
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,6 +82,12 @@ GET /inrcy-site/v1/{pages|posts}/{id}/appearance returns the current overrides, 
 Style overrides and spacing have separate revision checks and undo histories. The companion generates CSS for the selected widget and its text elements, including links. For an icon box or image box, the same style applies to both the title and description. Both must be static. Disabling the companion stops this output without modifying Elementor content.
 
 == Changelog ==
+
+= 1.2.0 =
+* Verify the companion and page editing access on the signed-in WordPress user's own REST profile before opening the iNrCy workspace.
+* Extend page and site design rules to recognizable layouts in Divi, Beaver Builder, WPBakery, Avada, Bricks, Oxygen, Brizy, Breakdance, Themify and common WordPress themes. This applies presentation styles only. Existing designs keep their original stylesheet until a new design is confirmed.
+* Choose a font family for compatible Elementor widgets. Check links in native buttons and lists, and eligible headings and images in native container blocks.
+* Move eligible pages to the WordPress trash and restore a verified removal as an unpublished draft. No permanent deletion or automatic publication.
 
 = 1.1.0 =
 * Add server-verified heading, image and internal link corrections with revision checks and undo.

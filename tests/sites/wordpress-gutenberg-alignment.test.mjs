@@ -61,7 +61,7 @@ function fixture(raw=before) {
   }};}};
   const workspace={revalidateWorkspaceContext:async()=>{},resolveWorkspaceConnection:async actor=>({...area,actorId:actor.actorId}),siteContentKind:v=>v,siteContentId:v=>v,siteRevision:v=>v,workspaceTarget:()=>({}),workspaceError:e=>Response.json({error:e.code},{status:e.status||422}),workspaceErrorCode:e=>e.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':e.code};
   const access={SiteApiError,requireSiteAccess:async()=>({...area,actorId:state.actor??area.actorId}),requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteId:v=>v,siteVersion:v=>v,siteJson:v=>Response.json(v)};
-  const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_opts,fn)=>fn(session)};
+  const connector={WordPressConnectorError,verifyWordPressCompanion:async()=>{},withWordPressRestSession:(_credentials,_opts,fn)=>fn(session)};
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
     '@/lib/sites/wordpressPreview':{loadWordPressPublicPage:async()=>({metadata:state.publicPage})},
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},

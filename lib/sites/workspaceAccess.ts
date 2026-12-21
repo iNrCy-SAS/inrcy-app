@@ -36,14 +36,15 @@ export function workspacePage(value: unknown, fallback = 1): number {
   if (!Number.isSafeInteger(number) || Number(number) < 1 || Number(number) > 100) throw new SiteApiError("SITE_INVALID_REQUEST");
   return Number(number);
 }
-export async function resolveWorkspaceConnection(access: SiteAccess, target: SiteWorkspaceTarget): Promise<SiteWorkspaceContext> {
+export async function resolveWorkspaceConnection(access: SiteAccess, target: SiteWorkspaceTarget, mode:"workspace"|"setup"="workspace"): Promise<SiteWorkspaceContext> {
   const connection = await readWordPressStoredConnection(access.accountId, true);
   if (!connection) throw new SiteApiError("SITE_NOT_CONNECTED", 404);
   if (connection.id !== target.connectionId || connection.version !== target.connectionVersion) throw new SiteApiError("SITE_CONNECTION_CHANGED", 409);
   if (!connection.credential_enc) throw new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503);
   const credentials = decryptSiteCredentials<WordPressCredentials>({ provider: "wordpress", accountId: access.accountId, connectionId: connection.id }, connection.credential_enc);
   if (credentials.siteUrl !== connection.snapshot.siteUrl) throw new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503);
-  return { ...access, connection, credentials, siteUrl: connection.snapshot.siteUrl };
+  // Only installation and the connection test can run without the companion.
+  return { ...access, connection, credentials: mode==="setup"?credentials:{...credentials,requireCompanion:true}, siteUrl: connection.snapshot.siteUrl };
 }
 export async function revalidateWorkspaceContext(request: Request, context: SiteWorkspaceContext): Promise<void> {
   const access = await requireSiteAccess(request);

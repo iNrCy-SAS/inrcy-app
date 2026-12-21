@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     assertWordPressExpected(current, expectedId, expectedVersion);
     const id = current?.id ?? randomUUID();
     const credentials = { siteUrl, username: body.username, applicationPassword: body.applicationPassword };
-    const inspection = await inspectWordPressConnection(credentials, { signal: request.signal });
+    const inspection = await inspectWordPressConnection(credentials, { signal: request.signal, onboarding:true });
     // Recheck authority after the remote operation; the save also compares the row version atomically.
     await requireSiteAccess(request);
     const encrypted = encryptSiteCredentials({ provider: "wordpress", accountId: access.accountId, connectionId: id }, credentials);

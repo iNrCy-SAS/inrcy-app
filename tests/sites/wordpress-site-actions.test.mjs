@@ -162,7 +162,11 @@ test('inspection uses a private authenticated session, current document and publ
   assert.deepEqual(s.reads.map(r=>r.path),['wp/v2/pages/12',pathFor(ref)]);
   assert.equal(s.reads[0].params.context,'edit');assert.ok(s.reads[0].params._fields.split(',').includes('inrcy_site'));
   assert.deepEqual(s.publicUrls,[s.page.link]);assert.equal(s.accessChecks,2);
-  assert.equal(s.sessions.length,1);assert.equal(s.sessions[0].auth,f.credentials);
+  assert.equal(s.sessions.length,1);
+  assert.notEqual(s.sessions[0].auth,f.credentials);
+  assert.deepEqual(f.credentials,{siteUrl:origin});
+  assert.deepEqual(s.sessions[0].auth,{...f.credentials,requireCompanion:true});
+  assert.ok(!JSON.stringify(result).includes('requireCompanion'));
   assert.equal(s.sessions[0].options.interactiveRead,true);assert.equal(s.sessions[0].options.knownApiStyle,'pretty');
   assert.deepEqual(s.decryptions,[{provider:'wordpress',accountId:ACCOUNT,connectionId}]);
   const {page}=result;

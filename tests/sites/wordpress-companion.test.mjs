@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import { modules } from './page-selection.fixture.mjs';
 
 const SLUG='inrcy-site-companion', ID=`${SLUG}/${SLUG}`;
-const plugin=(status='inactive',extra={})=>({plugin:ID,status,name:'iNrCy Site Companion',author:'iNrCy',textdomain:SLUG,network_only:false,version:'0.1.0',...extra});
+const {supportsWordPressCompanion}=modules({'@/lib/sites/remoteHttp':{}})('lib/sites/wordpress.ts');
+const plugin=(status='inactive',extra={})=>({plugin:ID,status,name:'iNrCy Site Companion',author:'iNrCy',textdomain:SLUG,network_only:false,version:'1.2.0',...extra});
 class SiteApiError extends Error{constructor(code,status=400){super(code);this.code=code;this.status=status;}}
-function fixture({installed=[],caps={activate_plugins:true,install_plugins:true},pluginStatus=200,onPost,onGet}={}){
+function fixture({installed=[],caps={activate_plugins:true,install_plugins:true,edit_pages:true},pluginStatus=200,onPost,onGet,proof}={}){
  const calls=[],records=structuredClone(installed);
  const session={async get(path,params){calls.push(['GET',path,params]);if(onGet){const special=await onGet(path,params,calls);if(special)return special;}
-   if(path==='wp/v2/users/me')return {status:200,data:{id:4,capabilities:caps}};
+   if(path==='wp/v2/users/me')return {status:200,data:{id:4,capabilities:caps,inrcy_site_companion:proof}};
    if(path==='wp/v2/plugins')return {status:pluginStatus,data:structuredClone(records)};
    throw Error('Unexpected read '+path);},
   async post(path,body){calls.push(['POST',path,body]);if(onPost)return onPost(path,body,records);
    if(path==='wp/v2/plugins'){assert.deepEqual(body,{slug:SLUG,status:'inactive'});records.push(plugin());return {status:201,data:plugin()};}
-   assert.equal(path,`wp/v2/plugins/${ID}`);assert.deepEqual(body,{status:'active'});records[0].status='active';return {status:200,data:structuredClone(records[0])};}};
- const load=modules({'./access':{SiteApiError},'./wordpress':{withWordPressRestSession:async(_credentials,_options,fn)=>fn(session)}});
+   assert.equal(path,`wp/v2/plugins/${ID}`);assert.deepEqual(body,{status:'active'});records[0].status='active';proof=records[0].version;return {status:200,data:structuredClone(records[0])};}};
+ const load=modules({'./access':{SiteApiError},'./wordpress':{supportsWordPressCompanion,withWordPressRestSession:async(_credentials,_options,fn)=>fn(session)}});
  return {helper:load('lib/sites/wordpressCompanion.ts'),calls,records};
 }
 async function optIn(value,fn){const previous=process.env.INRCY_WP_ORG_COMPANION_SLUG;try{if(value===undefined)delete process.env.INRCY_WP_ORG_COMPANION_SLUG;else process.env.INRCY_WP_ORG_COMPANION_SLUG=value;return await fn();}finally{if(previous===undefined)delete process.env.INRCY_WP_ORG_COMPANION_SLUG;else process.env.INRCY_WP_ORG_COMPANION_SLUG=previous;}}
@@ -38,7 +39,40 @@ test('activation uses the fixed native path once and verifies through a separate
  assert.equal(await f.helper.enableWordPressCompanion({},'activate',{beforeWrite:async()=>{guards++;}}),'active');
  assert.equal(guards,1);assert.deepEqual(f.calls.filter(c=>c[0]==='POST'),[['POST',`wp/v2/plugins/${ID}`,{status:'active'}]]);
  const write=f.calls.findIndex(c=>c[0]==='POST');assert.ok(f.calls.slice(write+1).some(c=>c[1]==='wp/v2/plugins'));
+ assert.ok(f.calls.slice(write+1).some(([,path,params])=>path==='wp/v2/users/me'&&params.context==='edit'&&params._fields.split(',').includes('inrcy_site_companion')));
  assert.equal(await f.helper.enableWordPressCompanion({},'activate'),'active');assert.equal(f.calls.filter(c=>c[0]==='POST').length,1);
+});
+test('old, malformed or unsupported plugin versions are never activated or reported ready',async()=>{
+ for(const version of ['0.1.0','1.1.0','1.2.0-beta','2.0.0','1.2.0000']){
+  for(const status of ['inactive','active','network-active']){
+   const f=fixture({installed:[plugin(status,{version})],proof:version});
+   assert.equal(await f.helper.inspectWordPressCompanion({}),'manual');
+   assert.deepEqual(await f.helper.wordPressCompanionStatus({}),{action:'manual',status:['0.1.0','1.1.0'].includes(version)?'update':'unverified'});
+   await assert.rejects(f.helper.enableWordPressCompanion({},'activate'),{code:'SITE_CHANGE_STATE_CONFLICT'});
+   assert.ok(f.calls.every(([method])=>method==='GET'));
+  }
+ }
+ await optIn(SLUG,async()=>{
+  const f=fixture({onPost:()=>({status:201,data:plugin('inactive',{version:'1.1.0'})})});
+  await assert.rejects(f.helper.enableWordPressCompanion({},'install'),{code:'SITE_RECONCILIATION_REQUIRED'});
+  assert.deepEqual(f.calls.filter(([method])=>method==='POST'),[['POST','wp/v2/plugins',{slug:SLUG,status:'inactive'}]]);
+ });
+});
+test('a successful plugins POST cannot substitute for the private proof, current rights and matching version',async()=>{
+ for(const failure of ['missing','other-version','rights','unreachable']){
+  const f=fixture({installed:[plugin()],onGet(path,params,calls){
+   if(path!=='wp/v2/users/me'||!calls.some(([method])=>method==='POST'))return;
+   if(failure==='unreachable')throw Error('Lost read after activation');
+   return {status:200,data:{id:4,capabilities:{activate_plugins:true,edit_pages:failure!=='rights'},
+    inrcy_site_companion:failure==='other-version'?'1.3.0':failure==='missing'?undefined:'1.2.0'}};
+  }});
+  await assert.rejects(f.helper.enableWordPressCompanion({},'activate'),{code:'SITE_RECONCILIATION_REQUIRED'});
+  assert.equal(f.records[0].status,'active');
+  assert.equal(f.calls.filter(([method])=>method==='POST').length,1);
+ }
+ const missing=fixture({installed:[plugin('active')]});
+ await assert.rejects(missing.helper.enableWordPressCompanion({},'activate'),{code:'SITE_CHANGE_STATE_CONFLICT'});
+ assert.ok(missing.calls.every(([method])=>method==='GET'));
 });
 test('approved installation stays inactive until identity verification, then activates without overwrite',async()=>{
  await optIn(SLUG,async()=>{
@@ -52,11 +86,11 @@ test('approved installation stays inactive until identity verification, then act
  });
 });
 test('capabilities are checked explicitly and unavailable plugin management remains manual',async()=>{
- for(const caps of [{},{administrator:true},{activate_plugins:false,install_plugins:true},{activate_plugins:'true',install_plugins:true}]){
+ for(const caps of [{},{administrator:true},{activate_plugins:false,install_plugins:true,edit_pages:true},{activate_plugins:'true',install_plugins:true,edit_pages:true},{activate_plugins:true,install_plugins:true,edit_pages:false}]){
   const f=fixture({caps,installed:[plugin()]});assert.equal(await f.helper.inspectWordPressCompanion({}),'manual');
   await assert.rejects(f.helper.enableWordPressCompanion({},'activate'),{code:'SITE_PERMISSION_DENIED'});assert.equal(f.calls.filter(c=>c[0]==='POST').length,0);
  }
- await optIn(SLUG,async()=>{const f=fixture({caps:{activate_plugins:true,install_plugins:false}});assert.equal(await f.helper.inspectWordPressCompanion({}),'manual');await assert.rejects(f.helper.enableWordPressCompanion({},'install'),{code:'SITE_PERMISSION_DENIED'});});
+ await optIn(SLUG,async()=>{const f=fixture({caps:{activate_plugins:true,install_plugins:false,edit_pages:true}});assert.equal(await f.helper.inspectWordPressCompanion({}),'manual');await assert.rejects(f.helper.enableWordPressCompanion({},'install'),{code:'SITE_PERMISSION_DENIED'});});
  for(const pluginStatus of [403,404])assert.equal(await fixture({pluginStatus}).helper.inspectWordPressCompanion({}),'manual');
 });
 test('authority guards run after remote preflight and stop stale-account or connection writes',async()=>{
@@ -76,9 +110,10 @@ test('failed or uncertain writes are never retried and unverified installations 
 
 test('companion inspection separates activation, upgrade and absent states without serializing plugin metadata',async()=>{
  for(const [installed,status] of [
-   [[], 'missing'], [[plugin('inactive',{version:'1.1.0'})],'inactive'],
-   [[plugin('active',{version:'1.0.1'})],'update'], [[plugin('network-active',{version:'1.1.0'})],'active'],
-   [[plugin('active',{version:'1.10.0'})],'active'], [[plugin('active',{version:'untrusted version'})],'unverified'],
+   [[], 'missing'], [[plugin('inactive',{version:'1.2.0'})],'inactive'],
+   [[plugin('active',{version:'1.0.1'})],'update'], [[plugin('network-active',{version:'1.1.0'})],'update'],
+   [[plugin('network-active',{version:'1.2.0'})],'unverified'],
+   [[plugin('active',{version:'1.10.0'})],'unverified'], [[plugin('active',{version:'untrusted version'})],'unverified'],
    [[plugin('active',{author:'Unknown'})],'unverified'],
  ]){
    const f=fixture({installed});
@@ -87,6 +122,10 @@ test('companion inspection separates activation, upgrade and absent states witho
    assert.deepEqual(Object.keys(response).sort(),['action','status']);
    assert.ok(f.calls.every(call=>call[0]==='GET'));
  }
+});
+test('only the private companion proof enables the workspace without requesting plugin administrator privileges',async()=>{
+ const load=modules({'./access':{SiteApiError},'./wordpress':{withWordPressRestSession:async(_credentials,_options,fn)=>fn({companionReady:true})}});
+ assert.deepEqual(await load('lib/sites/wordpressCompanion.ts').wordPressCompanionStatus({}),{action:'active',status:'active'});
 });
 test('an editor can verify the companion REST capability without gaining installation privileges',async()=>{
  const native='/inrcy-elementor/v1/native-seo/(?P<id>[1-9][0-9]{0,14})';

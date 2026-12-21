@@ -52,7 +52,7 @@ $widgets = array(
     array( 'id' => 'c91fffe', 'elType' => 'widget', 'widgetType' => 'icon-box', 'elements' => array(), 'settings' => array( 'title_text' => 'Services', 'description_text' => 'Prestations.' ) ),
     array( 'id' => 'd6d012e', 'elType' => 'widget', 'widgetType' => 'image-box', 'elements' => array(), 'settings' => array( 'description_text' => 'Réalisations' ) ),
 );
-$style = array( 'color' => '#112233', 'background' => '#abcdef', 'fontSize' => 28, 'align' => 'center', 'lineHeight' => 150 );
+$style = array( 'color' => '#112233', 'background' => '#abcdef', 'fontSize' => 28, 'align' => 'center', 'lineHeight' => 150, 'font' => 'serif' );
 $text = array( 'color' => '#ccddee' );
 $results = array();
 foreach ( array( 'page' => 'pages', 'post' => 'posts' ) as $type => $collection ) {
@@ -75,6 +75,7 @@ foreach ( array( 'page' => 'pages', 'post' => 'posts' ) as $type => $collection 
         wp_set_current_user( $editor->ID );
         appearance_rest( $route, $input, 400 );
         appearance_rest( $route, array( 'style' => array( 'css' => 'display:none' ), 'confirm' => true ) + $input, 400 );
+        appearance_rest( $route, array( 'style' => array( 'font' => 'serif;display:none' ), 'confirm' => true ) + $input, 400 );
         appearance_rest( $route, array( 'widget' => 'unknown', 'confirm' => true ) + $input, 422 );
         appearance_check( $state === appearance_rest( $route ), 'Refusals leave data intact' );
         $first = appearance_write( $route, $state, $change, array( 'a17c9bf' => $style ) );
@@ -89,7 +90,7 @@ foreach ( array( 'page' => 'pages', 'post' => 'posts' ) as $type => $collection 
         appearance_check( $gap === appearance_rest( $base . '/spacing' ) && $restored['revision'] !== $both['revision'], 'Undo isolation and stale form' );
         $css = appearance_css( $type, $id );
         foreach ( array( '[data-elementor-id="' . $id . '"] .elementor-widget[data-id="a17c9bf"]', 'background-color:#abcdef!important',
-            'font-size:28px!important', 'text-align:center!important', 'line-height:150%!important', 'color:#ccddee!important' ) as $rule ) {
+            'font-size:28px!important', 'text-align:center!important', 'line-height:150%!important', 'color:#ccddee!important', 'font-family:Georgia,serif!important' ) as $rule ) {
             appearance_check( str_contains( $css, $rule ), 'Scoped CSS: ' . $rule );
         }
         appearance_check( 'publish' === get_post_status( $id ) && 'Corps' === get_post( $id )->post_content

@@ -36,6 +36,7 @@
     "wpSpaceAfter", "wpSpaceFix", "wpSpaceHint", "wpSpaceUpdate", "wpSpaceReset", "wpSpacePreview",
     "wpSpaceLocal", "wpSpaceAi", "wpSpaceAutomatic", "wpSpaceVerify", "wpSpaceConfirm", "wpSpaceApplied",
     "wpSpaceSelect", "wpSpaceUndo", "wpSpaceUndoConfirm", "wpSpaceSave", "wpSpaceMissing", "wpSpaceOverlap",
+    "wpLookFont", "wpRestoreDraft", "wpRestoreDraftMessage", "wpTrashUpdate",
     "wpLook", "wpLookPreview", "wpLookSave", "wpLookUndo", "wpLookAi", "wpLookSize", "wpLookLine",
     "wpLookAlign", "wpLookLeft", "wpLookCenter", "wpLookRight", "wpLookUpdate", "wpLookApplied",
     "wpLookVerify", "wpLookSelect",

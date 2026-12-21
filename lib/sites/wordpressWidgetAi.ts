@@ -94,6 +94,7 @@ function widgetTarget(document: WordPressContentDocument, direction: Direction) 
 
 export type WidgetContext<Value> = {
   accountId: string; direction: Direction; target: ReturnType<typeof widgetTarget>; current: Value | undefined;
+  siteCompanion?: string;
   signal: AbortSignal; beforeProvider: () => Promise<void>;
 };
 
@@ -158,9 +159,9 @@ export async function requestWidgetSuggestion<Value>(
     const readTarget = async () => {
       const { document, state } = await readSnapshot(context, ref, request.signal);
       if (document.revision !== revision || document.id !== ref.id || document.kind !== ref.kind) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
-      return { target: widgetTarget(document, direction), state };
+      return { target: widgetTarget(document, direction), state, siteCompanion: document.siteCompanion };
     };
-    const { target, state } = await readTarget();
+    const { target, state, siteCompanion } = await readTarget();
     const current = state.values[target.widget];
     if (current === undefined && Object.keys(state.values).length >= 100) throw new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
     const identity = ["wp-" + operation + "-v1", access.accountId, access.actorId, context.connection.id, context.connection.version, direction.requestId];
@@ -173,10 +174,10 @@ export async function requestWidgetSuggestion<Value>(
       if (!reservation.claimed || reservation.state !== "reserved") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT", 409);
       release = () => siteEditOperation(access, key, hash, "release", SITE_EDIT_CREDITS);
     };
-    const proposal = await suggest({ accountId: access.accountId, direction, target, current, signal: request.signal, beforeProvider });
+    const proposal = await suggest({ accountId: access.accountId, direction, target, current, siteCompanion, signal: request.signal, beforeProvider });
     await revalidateWorkspaceContext(request, context);
     const refreshed = await readTarget();
-    if (refreshed.target.widget !== proposal.widget || refreshed.state.revision !== state.revision
+    if (refreshed.siteCompanion !== siteCompanion || refreshed.target.widget !== proposal.widget || refreshed.state.revision !== state.revision
       || JSON.stringify(refreshed.state.values[proposal.widget]) !== JSON.stringify(current)) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
     await guard();
     release = undefined;

@@ -1,6 +1,6 @@
 <?php
 /**
- * Optional presentation layer. No remote resources, code, templates or CSS inputs.
+ * Presentation layer. No remote resources, code, templates or CSS inputs.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -39,22 +39,24 @@ final class INRCY_Design {
         return true;
     }
 
-    public static function css( $design ) {
+    public static function css( $design, $renderer = 1 ) {
         if ( ! self::valid( $design ) ) { return ''; }
         $tokens = array();
         foreach ( array( 'paper', 'ink', 'accent' ) as $name ) { $tokens[ '%%' . $name . '%%' ] = $design[ $name ]; }
         foreach ( self::config()['options'] as $name => $map ) { $tokens[ '%%' . $name . '%%' ] = $map[ $design[ $name ] ]; }
         $tokens['%%label%%'] = 'solid' === $design['button'] ? 'var(--inr-paper)' : 'var(--inr-accent)';
-        return strtr( self::config()['css'], $tokens );
+        return strtr( self::config()[2 === $renderer ? 'builderCss' : 'css'], $tokens );
     }
 
     private static function key( $id ) { return 'inrcy_design_v1_' . (int) $id; }
     private static function slot( $id ) {
         $stored = get_option( self::key( $id ), array() );
         return array(
-            'revision' => hash( 'sha256', wp_json_encode( array( $id, $stored ) ) ),
+            'revision' => hash( 'sha256', wp_json_encode( array( $id, $stored, 2 ) ) ),
             'current'  => $stored['current'] ?? null,
             'previous' => $stored['previous'] ?? null,
+            'currentRenderer'  => $stored['currentRenderer'] ?? 1,
+            'previousRenderer' => $stored['previousRenderer'] ?? 1,
             'canUndo'  => ! empty( $stored['canUndo'] ),
         );
     }
@@ -63,11 +65,11 @@ final class INRCY_Design {
         if ( is_admin() || is_feed() || is_embed() || is_customize_preview() ||
             ( function_exists( 'is_checkout' ) && is_checkout() ) || ( function_exists( 'is_cart' ) && is_cart() ) ) { return; }
         $local = is_singular( array( 'page', 'post' ) ) ? get_option( self::key( get_queried_object_id() ), array() ) : array();
-        $design = $local['current'] ?? get_option( self::key( 0 ), array() )['current'] ?? null;
-        if ( ! $design ) { return; }
-        $css = self::css( $design );
+        $slot = isset( $local['current'] ) ? $local : get_option( self::key( 0 ), array() );
+        if ( empty( $slot['current'] ) ) { return; }
+        $css = self::css( $slot['current'], $slot['currentRenderer'] ?? 1 );
         if ( '' === $css ) { return; }
-        wp_register_style( 'inrcy-design', false, array(), '1.0.0' );
+        wp_register_style( 'inrcy-design', false, array(), '1.2.0' );
         wp_enqueue_style( 'inrcy-design' );
         wp_add_inline_style( 'inrcy-design', $css );
     }
@@ -80,7 +82,7 @@ final class INRCY_Design {
     }
     public static function state( $id ) {
         return array(
-            'version' => 1, 'page' => self::slot( $id ), 'site' => self::slot( 0 ),
+            'version' => 1, 'renderer' => 2, 'page' => self::slot( $id ), 'site' => self::slot( 0 ),
             'canPage' => self::allowed( $id, 'page' ), 'canSite' => self::allowed( $id, 'site' ),
         );
     }
@@ -111,7 +113,8 @@ final class INRCY_Design {
         if ( ! self::allowed( $id, $scope ) ) { return INRCY_Elementor::error( 'forbidden', 403 ); }
         $op = $input['operation'] ?? '';
         if ( ! in_array( $op, array( 'apply', 'undo', 'reset' ), true ) || ( 'apply' === $op && ! self::valid( $input['design'] ?? null ) )
-            || true !== ( $input['confirm'] ?? false ) || array_diff( array_keys( $input ), array( 'operation', 'scope', 'design', 'pageRevision', 'siteRevision', 'confirm' ) ) ) {
+            || ( array_key_exists( 'renderer', $input ) && ( 'apply' !== $op || 2 !== $input['renderer'] ) )
+            || true !== ( $input['confirm'] ?? false ) || array_diff( array_keys( $input ), array( 'operation', 'scope', 'design', 'pageRevision', 'siteRevision', 'confirm', 'renderer' ) ) ) {
             return INRCY_Elementor::error( 'invalid_design' );
         }
         $lock = 'inrcy_design_guard';
@@ -129,9 +132,12 @@ final class INRCY_Design {
                 return INRCY_Elementor::error( 'conflict', 409 );
             }
             $next = 'apply' === $op ? $input['design'] : ( 'undo' === $op ? $slot['previous'] : null );
+            // Existing designs and submissions from older apps keep their original stylesheet.
+            $renderer = 'apply' === $op ? ( $input['renderer'] ?? 1 ) : ( 'undo' === $op ? $slot['previousRenderer'] : 1 );
             if ( $next === $slot['current'] ) { return INRCY_Elementor::error( 'unchanged', 409 ); }
             $key = self::key( 'site' === $scope ? 0 : $id );
-            $stored = array( 'current' => $next, 'previous' => $slot['current'], 'canUndo' => true, 'version' => wp_generate_uuid4() );
+            $stored = array( 'current' => $next, 'previous' => $slot['current'], 'canUndo' => true, 'version' => wp_generate_uuid4(),
+                'currentRenderer' => $renderer, 'previousRenderer' => $slot['currentRenderer'] );
             if ( ! update_option( $key, $stored, false ) || get_option( $key ) !== $stored ) { return INRCY_Elementor::error( 'write_failed', 500 ); }
             clean_post_cache( $id );
             do_action( 'inrcy_design_updated', $scope, $id );
