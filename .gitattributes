@@ -60,3 +60,10 @@ supabase/migrations/20261215135805_subscription_verified_net_charge.sql text eol
 supabase/migrations/20261215151609_retire_founder_subscription_plan.sql text eol=lf
 supabase/migrations/20261217121500_inr_agent_daily_option.sql text eol=lf
 supabase/migrations/20261218095723_bluesky_all_plans.sql text eol=lf
+supabase/migrations/20261220195500_site_web_credit_pricing.sql text eol=lf
+supabase/migrations/20261220205416_retain_admin_pilot_https_receipt_on_site_retirement.sql text eol=lf
+supabase/migrations/20261220210207_site_generated_deletion.sql text eol=lf
+ops/sites-static-host/private/*.php text eol=lf
+# The frozen Site Web renderer files are checked against byte-exact release hashes.
+lib/sites/siteStaticRendererV1.ts text eol=lf
+lib/sites/siteStaticStylesV1.ts text eol=lf

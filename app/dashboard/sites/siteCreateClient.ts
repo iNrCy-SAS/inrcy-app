@@ -3,6 +3,7 @@ import type { SiteProjectRedesign } from "@/lib/sites/siteGenerationJournalContr
 import type { SiteCreationProjectAnswers } from "@/lib/sites/step4Contracts";
 import { isLegacyFileSite } from "@/lib/sites/siteLegacyFileProject";
 import { parseGeneratedSite, parseSiteGenerationResult } from "@/lib/sites/generatedProject";
+import { pageImageDescriptions } from "@/lib/sites/generatedSeoCorrections";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
 import type { SitePreflightDraft } from "@/lib/sites/preflightDraftContracts";
 import { requestRecoverableSiteGeneration, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
@@ -28,6 +29,20 @@ export async function generatePreview({ accountId, dnaRevision, answers, instruc
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
   if (!parsed) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE"); return parsed;
 }
+function validRefinementMedia(current: SiteGeneratedProject, next: SiteGeneratedProject, instruction: string, mode?: SiteRefinementMode) {
+  if (next.id !== current.id || JSON.stringify(next.video) !== JSON.stringify(current.video)) return false;
+  const page = mode === "seo" && current.pages.find(item => instruction.startsWith(`[GENERATED_SEO:${item.id}:imageAlt] `));
+  if (!page) return JSON.stringify(next.visuals) === JSON.stringify(current.visuals);
+  if (!next.visuals || !current.visuals) return false;
+  // Restore only the approved page's descriptions. Every other property must be identical.
+  const originals = new Map(pageImageDescriptions(current, page.id));
+  const restored = structuredClone(next);
+  const {hero, logo, gallery} = restored.visuals!;
+  for (const image of [hero, logo, ...gallery]) {
+    if (image && originals.has(image.id)) image.alt = originals.get(image.id)!;
+  }
+  return JSON.stringify(restored) === JSON.stringify(current);
+}
 export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, blockTarget, redesign, signal, recovery, publishedFileProjectId }: {
   accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; redesign?: SiteProjectRedesign; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions; publishedFileProjectId?:string;
 }): Promise<SiteRecoverableGenerationResult> {
@@ -38,13 +53,12 @@ export async function refinePreview({ accountId, dnaRevision, answers, project, 
   const instruction = checkedInstructions(instructions, true);
   if (recovery) {
     const saved = await requestRecoverableSiteGeneration({ accountId, dnaRevision, preferences: answers, instruction, project: current, ...mode, signal, operation: "refine", ...recovery });
-    if (saved.result.project.id !== current.id || JSON.stringify(saved.result.project.visuals) !== JSON.stringify(current.visuals) || JSON.stringify(saved.result.project.video) !== JSON.stringify(current.video)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+    if (!validRefinementMedia(current, saved.result.project, instruction, refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
     return { ...saved.result, recoveryDraft: saved.draft, generationJournal: saved.journal };
   }
   const value = await requestSiteJson<unknown>("/api/sites/refine", accountId, signal, "POST", { dnaRevision, answers, project: current, instruction, ...mode });
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
-  if (!parsed || parsed.project.id !== current.id || JSON.stringify(parsed.project.visuals) !== JSON.stringify(current.visuals)
-    || JSON.stringify(parsed.project.video) !== JSON.stringify(current.video)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+  if (!parsed || !validRefinementMedia(current, parsed.project, instruction, refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
   return parsed;
 }
 

@@ -8,6 +8,7 @@
   "atomicMode": "rewrite",
   "atomicModeVerified": false,
   "enabled": false,
-  "approvedSourceHash": "3fb4ce24db342c552fa6e87cad2d3b06fece1cb1f9b0da482e16e240863b6e34",
-  "approvedEndpointHash": "5346b20966617403cf3c87a4178d7ea79a2c37ae9f3840e29a758c6d94e7827e"
+  "approvedSourceHash": "c0db00e5a28d87039c1f2a5318c2b2a8e33b4b507f5a42a7997c8d7907b195dc",
+  "approvedEndpointHash": "ee080efb652cdd036a8a51c2c718e65b71d23adee0f59ad733db3e3c10080585",
+  "deletionEnabled": false
 }

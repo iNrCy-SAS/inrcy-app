@@ -111,14 +111,31 @@ test('missing three-service facts produce a finite useful message and return to 
   pendingGeneration: () => false, draftRef: { current: {} }, setError: value => errors.push(value), setBusy: () => {}, setQueued: () => {}, sequence, controller, alive, scopeRef: { current: key }, store: () => {}, SiteConnectionRequestError: RequestError, setPhase: value => phases.push(value), siteConnectionErrorKey: () => assert.fail('NO_GENERIC_OVERRIDE') };
  await action('run', scope)(async () => { throw new RequestError('SITE_SERVICES_DETAILS_REQUIRED'); });
  assert.equal(errors.at(-1), 'pageServicesDetailsRequired'); assert.deepEqual(phases, ['form']); assert.equal(locked.current, false);
+ const failed={status:'known_failed',newAttemptAllowed:true,input:{preferences:{pages:planning.planNewSitePages(6).pageIds}}};
+ const reject=async()=>{throw new RequestError('SITE_SERVICES_DETAILS_REQUIRED');};
+ scope.draftRef.current={creationStep:'media',generationJournal:failed};
+ await action('run',{...scope,update:patch=>Object.assign(scope.draftRef.current,patch)})(reject);
+ assert.equal(scope.draftRef.current.creationStep,'format');
+ assert.equal(scope.draftRef.current.generationJournal,failed);
+ const steps=[];
+ scope.draftRef.current={result:result(),generationJournal:{...failed,input:{...failed.input,redesign:{mode:'extend',pageCount:6}}}};
+ await action('run',{...scope,setRevisionStep:step=>steps.push(step)})(reject);
+ assert.deepEqual(steps,['format']);assert.equal(phases.at(-1),'revision');
 });
 
-test('the actual refinement action forwards a chosen mode and saves before exposing the new preview', async () => {
+test('a fresh refinement follows the reviewed Personnaliser revision and chosen mode, saving before exposing the new preview', async () => {
  for (const mode of [undefined, 'auto', 'design', 'text', 'seo']) {
   const draftRef = { current: { ...drafts.emptySiteQuickDraft(ACCOUNT), result: result(), enrichmentComplete: true } }, events = [];
   const scope = { draftRef, accountId: ACCOUNT, setLastEdit: edit => events.push(['comparison', edit.current]), unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
-   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']) };
-  await action('refine', scope)('Ajuster le site', mode);
+   refinePreview: async options => { events.push(['request', options]); options.recovery.persist({status:'submitted'}); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']) };
+  const preparation={dnaRevision:'c'.repeat(64)};
+  const previousRevision=draftRef.current.result.dnaRevision;
+  assert.notEqual(previousRevision,preparation.dnaRevision);
+  const milestones=[];
+  assert.equal(await action('refine', {...scope,preparation})('Ajuster le site', mode,undefined,undefined,value=>milestones.push(value)),true);
+  assert.deepEqual(milestones,mode==='seo'?[20,40,60,80]:[]);
+  assert.equal(events[0][1].dnaRevision,preparation.dnaRevision);
+  assert.equal(events[0][1].recovery.previous,undefined);
   const options = events[0][1]; if (mode === undefined || mode === 'auto') assert.equal(Object.hasOwn(options, 'refinementMode'), false); else assert.equal(options.refinementMode, mode);
   assert.deepEqual(events.slice(1), [['save'], ['comparison', draftRef.current.result.project], ['updated']]);
  }

@@ -11,7 +11,7 @@ export type GeneratedSiteSeoProps={project:SiteGeneratedProject;initialPageId?:S
  baseUrl?:string|null;indexable?:boolean;topOffset?:number;onClose:()=>void;onPageChange?:(id:SiteGeneratedPageId)=>void;onEditContent?:()=>void;
  onDirtyChange?:(dirty:boolean)=>void;
  onSave?:(source:SiteGeneratedProject,next:SiteGeneratedProject)=>Promise<boolean>;
- onRefine:(instruction:string,mode?:SiteRefinementMode)=>Promise<boolean|void>};
+ onRefine:(instruction:string,mode?:SiteRefinementMode,onProgress?:(percent:number)=>void)=>Promise<boolean|void>};
 const fold=(value:string)=>value.normalize("NFKD").replace(/\p{M}/gu,"").toLocaleLowerCase();
 export function generatedSeoInstruction(pageId:SiteGeneratedPageId,focus:string){
  const phrase=focus.replace(/\p{C}/gu,"").trim().slice(0,120);
@@ -60,15 +60,15 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
  return <section className={css.root} style={props.topOffset!==undefined?{insetBlockStart:props.topOffset}:undefined} aria-label={c.title} data-generated-site-seo data-seo-tab={tab}>
   <header className={css.header}><div><span className={css.kicker}>iNrCy · SEO</span><h2>{c.title}</h2></div>{props.studioStatus && <small role="status">{props.studioStatus}</small>}<button type="button" disabled={props.busy} aria-label={c.close} onClick={()=>{if(canLeave())props.onClose();}}>×</button></header>
   <div className={css.overview}><div className={css.score} data-quality={page.quality.level} aria-label={`${page.score??"—"}/100`}><strong>{page.score??"—"}</strong><span>/100</span></div><label><span className={css.pagePickerHeading}><span>{c.page}</span>{tab!=="audit"&&<strong className={css.compactQuality} data-quality={page.quality.level}>{page.score??"—"}/100</strong>}</span><select aria-label={c.page} value={page.id} disabled={props.busy} onChange={event=>{if(!canLeave())return;const next=event.target.value as SiteGeneratedPageId;setSelected(next);setAuditPage(0);setDetailFinding(null);props.onPageChange?.(next);}}>{props.project.pages.map(item=><option key={item.id} value={item.id}>{item.navLabel||item.title}</option>)}</select></label><div className={css.qualitySummary} data-quality={page.quality.level}><strong>{c.pageQuality}</strong><span>{c.technicalScore} <b>{page.quality.technicalScore??"—"}/100</b> · {c.contentScore} <b>{page.quality.contentScore??"—"}/100</b></span><small>{c.coverage} {page.quality.known}/{page.quality.total}</small></div></div>
-  <div className={css.tabs} role="tablist" aria-label={c.title}>{(["audit","metadata","headings","photos"] as const).map(item=><button key={item} id={`${id}-${item}-tab`} type="button" role="tab" aria-selected={tab===item} aria-controls={`${id}-${item}`} tabIndex={tab===item?0:-1} onClick={()=>setTab(item)} onKeyDown={event=>{const tabs=["audit","metadata","headings","photos"] as const,index=tabs.indexOf(item);const next=event.key==="ArrowRight"?tabs[(index+1)%4]:event.key==="ArrowLeft"?tabs[(index+3)%4]:event.key==="Home"?tabs[0]:event.key==="End"?tabs[3]:null;if(next){event.preventDefault();setTab(next);document.getElementById(`${id}-${next}-tab`)?.focus();}}}>{c[item==="metadata"?"metadataTab":item==="headings"?"headingsTab":item==="photos"?"photosTab":"auditTab"]}</button>)}</div>
+  <div className={css.tabs} role="tablist" aria-label={c.title}>{(["audit","metadata","headings","photos"] as const).map(item=><button key={item} id={`${id}-${item}-tab`} type="button" role="tab" disabled={props.busy} aria-selected={tab===item} aria-controls={`${id}-${item}`} tabIndex={tab===item?0:-1} onClick={()=>setTab(item)} onKeyDown={event=>{const tabs=["audit","metadata","headings","photos"] as const,index=tabs.indexOf(item);const next=event.key==="ArrowRight"?tabs[(index+1)%4]:event.key==="ArrowLeft"?tabs[(index+3)%4]:event.key==="Home"?tabs[0]:event.key==="End"?tabs[3]:null;if(next){event.preventDefault();setTab(next);document.getElementById(`${id}-${next}-tab`)?.focus();}}}>{c[item==="metadata"?"metadataTab":item==="headings"?"headingsTab":item==="photos"?"photosTab":"auditTab"]}</button>)}</div>
   <PageEditor key={page.id} {...props} onDirtyChange={setDirty} page={page} copy={c} tab={tab} panelId={id} onReviewFix={field=>{if(field==="content")props.onEditContent?.();else setTab(field==="headings"?"headings":field==="imageAlt"?"photos":"metadata");}}>
-   {({optimize,locked,fixing,unsaved})=>
+   {({optimize,locked,fixing,unsaved,progressText})=>
    <section role="tabpanel" id={`${id}-audit`} aria-labelledby={`${id}-audit-tab`} hidden={tab!=="audit"} className={css.audit}>
     <div className={css.metrics}>{[{label:c.words,value:page.wordCount},{label:"H1",value:page.h1.length},{label:c.images,value:page.images.length},{label:c.links,value:page.links.total}].map(item=><div key={item.label}><strong>{item.value}</strong><span>{item.label}</span></div>)}</div>
-    <div className={css.auditToolbar}><div className={css.checkTabs}><button type="button" aria-pressed={!all} onClick={()=>{setAll(false);setAuditPage(0);}}>{c.priorities} · {page.findings.filter(item=>item.code!=="indexability"&&(item.status==="fail"||item.status==="warning")).length}</button><button type="button" aria-pressed={all} onClick={()=>{setAll(true);setAuditPage(0);}}>{c.all}</button></div><Pager index={currentAuditPage} total={auditPages} label={c.auditTab} copy={c} onChange={setAuditPage}/></div>
+    <div className={css.auditToolbar}><div className={css.checkTabs}><button type="button" disabled={props.busy} aria-pressed={!all} onClick={()=>{setAll(false);setAuditPage(0);}}>{c.priorities} · {page.findings.filter(item=>item.code!=="indexability"&&(item.status==="fail"||item.status==="warning")).length}</button><button type="button" disabled={props.busy} aria-pressed={all} onClick={()=>{setAll(true);setAuditPage(0);}}>{c.all}</button></div><Pager index={currentAuditPage} total={auditPages} label={c.auditTab} copy={c} disabled={props.busy} onChange={setAuditPage}/></div>
     <div className={css.findings}>
      {!findings.length&&<p className={css.good}>{c.good}</p>}
-     {findings.slice(currentAuditPage*findingsPerPage,(currentAuditPage+1)*findingsPerPage).map(item=>{const field=findingField(item.code);return <article key={item.code} className={css.findingCard} data-status={item.status}><button type="button" className={css.finding} data-status={item.status} data-finding={item.code} disabled={locked} onClick={()=>navigate(item.code)}><span aria-hidden="true">{item.status==="pass"?"✓":item.status==="unknown"?"?":"!"}</span><div><strong>{labels(c,item.code)}</strong><p>{item.status==="unknown"?c.notAssessed:item.status==="pass"?c.check:(item.code==="title"||item.code==="description")&&item.value===0?c.missing:advice(c,item.code)}</p></div>{(typeof item.value==="number"||["topicAlignment","descriptionAlignment"].includes(item.code))&&<b>{item.value}</b>}<i aria-hidden="true">→</i></button>{(item.status==="warning"||item.status==="fail")&&!["canonical","indexability"].includes(item.code)&&<div className={css.findingActions}><button type="button" disabled={locked} onClick={()=>{if(["textRepetition","paragraphDuplication","duplicateContent","topicAlignment","descriptionAlignment","internalLinks"].includes(item.code)&&props.onEditContent){if(canLeave())props.onEditContent();}else navigate(item.code);}}>{c.edit}</button>{field&&<button type="button" className={css.findingOptimize} disabled={locked||!props.canGenerate||unsaved} title={unsaved?c.save:c.auditAiHint} aria-label={`${c.optimize} · ${labels(c,item.code)}`} onClick={()=>void optimize(field)}><span>✦ {fixing===field?c.optimizing:c.optimize}</span><small>{c.oneCredit}</small></button>}</div>}</article>;})}
+     {findings.slice(currentAuditPage*findingsPerPage,(currentAuditPage+1)*findingsPerPage).map(item=>{const field=findingField(item.code);return <article key={item.code} className={css.findingCard} data-status={item.status}><button type="button" className={css.finding} data-status={item.status} data-finding={item.code} disabled={locked} onClick={()=>navigate(item.code)}><span aria-hidden="true">{item.status==="pass"?"✓":item.status==="unknown"?"?":"!"}</span><div><strong>{labels(c,item.code)}</strong><p>{item.status==="unknown"?c.notAssessed:item.status==="pass"?c.check:(item.code==="title"||item.code==="description")&&item.value===0?c.missing:advice(c,item.code)}</p></div>{(typeof item.value==="number"||["topicAlignment","descriptionAlignment"].includes(item.code))&&<b>{item.value}</b>}<i aria-hidden="true">→</i></button>{(item.status==="warning"||item.status==="fail")&&!["canonical","indexability"].includes(item.code)&&<div className={css.findingActions}><button type="button" disabled={locked} onClick={()=>{if(["textRepetition","paragraphDuplication","duplicateContent","topicAlignment","descriptionAlignment","internalLinks"].includes(item.code)&&props.onEditContent){if(canLeave())props.onEditContent();}else navigate(item.code);}}>{c.edit}</button>{field&&<button type="button" className={css.findingOptimize} disabled={locked||!props.canGenerate||unsaved} title={unsaved?c.save:c.auditAiHint} aria-label={`${c.optimize} · ${labels(c,item.code)}`} onClick={()=>void optimize(field,item.code)}><span>✦ {fixing===item.code?progressText:c.optimize}</span><small>{c.oneCredit}</small></button>}</div>}</article>;})}
     </div>
     <aside className={css.scope} data-google-indexing={!detailFinding&&detail==="technical"?"true":undefined} data-finding={!detailFinding&&detail==="technical"?"indexability":undefined} aria-label={detailFinding?labels(c,detailFinding):detail==="technical"?c.googleInformation:detail==="links"?c.links:c.words}>
      {detailFinding?<><strong>{labels(c,detailFinding)}</strong><p>{advice(c,detailFinding)}</p>{page.findings.find(item=>item.code===detailFinding)?.relatedPages?.length?<p>{page.findings.find(item=>item.code===detailFinding)!.relatedPages!.map(key=>props.project.pages.find(item=>item.id===key)?.navLabel||key).join(" · ")}</p>:null}</>:detail==="technical"?<><strong>{c.googleInformation}</strong><code>{page.canonicalUrl}</code><span>{page.indexable?c.indexingAllowed:c.noindex}</span><p>{c.indexingNote}</p></>:<><strong>{detail==="links"?c.links:c.words}</strong><p>{detail==="links"?`${page.links.internal} ${c.internalLinks} · ${page.links.external} ${c.externalLinks} · ${page.links.unlabelled} ${c.unlabelledLinks}`:`${page.wordCount} ${c.words}`}</p><p>{detail==="links"?c.linksIssue:c.contentIssue}</p></>}
@@ -79,10 +79,12 @@ export default function GeneratedSiteSeo(props:GeneratedSiteSeoProps){
  </section>;
 }
 
-function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,onSave,onRefine,onEditContent,tab,panelId,children,onReviewFix}:GeneratedSiteSeoProps&{page:GeneratedPageSeoAudit;copy:GeneratedSiteSeoCopy;tab:SeoTab;panelId:string;onReviewFix:(field:GeneratedSeoFixField)=>void;children:(controls:{optimize:(field:GeneratedSeoFixField)=>Promise<void>;locked:boolean;fixing:GeneratedSeoFixField|null;unsaved:boolean})=>ReactNode}){
+function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,onSave,onRefine,onEditContent,tab,panelId,children,onReviewFix}:GeneratedSiteSeoProps&{page:GeneratedPageSeoAudit;copy:GeneratedSiteSeoCopy;tab:SeoTab;panelId:string;onReviewFix:(field:GeneratedSeoFixField)=>void;children:(controls:{optimize:(field:GeneratedSeoFixField,code:GeneratedSeoFindingCode)=>Promise<void>;locked:boolean;fixing:GeneratedSeoFindingCode|null;progressText:string;unsaved:boolean})=>ReactNode}){
  const original=project.pages.find(item=>item.id===page.id)!;
- const [focus,setFocus]=useState(""),[notice,setNotice]=useState<"saved"|"failed"|"invalid"|null>(null),[working,setWorking]=useState(false),[fixing,setFixing]=useState<GeneratedSeoFixField|null>(null),running=useRef(false);
+ const [focus,setFocus]=useState(""),[notice,setNotice]=useState<"saved"|"failed"|"invalid"|null>(null),[working,setWorking]=useState(false),[fixing,setFixing]=useState<GeneratedSeoFindingCode|null>(null),running=useRef(false);
  const [lastFix,setLastFix]=useState<GeneratedSeoFixField|null>(null);
+ const [progress,setProgress]=useState<number|null>(null);
+ const progressText=`${c.optimizing} ${progress??0} %`;
  const metadataBase=JSON.stringify([page.title.value,page.description.value]);
  const [metadata,setMetadata]=useState({base:metadataBase,title:page.title.value,description:page.description.value});
  const meta=metadata.base===metadataBase?metadata:{base:metadataBase,title:page.title.value,description:page.description.value};
@@ -102,19 +104,22 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,
  const commit=async(next:SiteGeneratedProject|null)=>{
   if(locked||running.current||!onSave)return;
   if(!next){setNotice("failed");return;}
-  running.current=true;setWorking(true);setNotice(null);setLastFix(null);
+  running.current=true;setWorking(true);setNotice(null);setLastFix(null);setProgress(null);
   try{setNotice(await onSave(project,next)?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);}
  };
- const ai=async()=>{
-  if(locked||running.current||!canGenerate||unsaved)return;
-  running.current=true;setWorking(true);setNotice(null);setLastFix(null);
-  try{setNotice(await onRefine(generatedSeoInstruction(page.id,focus),"seo")?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);}
- };
- const optimize=async(field:GeneratedSeoFixField)=>{
+ const optimize=async(field:GeneratedSeoFixField|null,code:GeneratedSeoFindingCode|null)=>{
   if(locked||running.current||!canGenerate||unsaved)return;
   if(field==="imageAlt"&&!images.some(image=>Boolean(image.alt.trim())))return;
-  running.current=true;setWorking(true);setFixing(field);setLastFix(field);setNotice(null);
-  try{setNotice(await onRefine(generatedSeoFindingInstruction(page.id,field),"seo")?"saved":"failed");}catch{setNotice("failed");}finally{running.current=false;setWorking(false);setFixing(null);}
+  running.current=true;setWorking(true);setFixing(code);setLastFix(field);setNotice(null);setProgress(0);
+  let saved=false;
+  try{
+   const instruction=field?generatedSeoFindingInstruction(page.id,field):generatedSeoInstruction(page.id,focus);
+   saved=await onRefine(instruction,"seo",percent=>setProgress(previous=>Math.max(previous??0,percent)))===true;
+  }catch{saved=false;}
+  finally{
+   running.current=false;setWorking(false);setFixing(null);
+   setProgress(saved?100:null);setNotice(saved?"saved":"failed");
+  }
  };
 
  // All tabs edit a single page draft. Validate the entire set before one revision-checked save.
@@ -150,14 +155,14 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,
  };
  return <>
   <div className={css.content} onChange={()=>setNotice(null)}>
-   {children({optimize,locked,fixing,unsaved})}
+   {children({optimize,locked,fixing,unsaved,progressText})}
    <section className={css.metadataGrid} id={`${panelId}-metadata`} role="tabpanel" aria-labelledby={`${panelId}-metadata-tab`} hidden={tab!=="metadata"}>
     <div className={css.card} id="generated-seo-metadata"><h3>{c.metadataTab}</h3>
     <label>{c.seoTitle}<small>{Array.from(meta.title).length}/70 {c.characters}</small><input maxLength={70} value={meta.title} aria-invalid={!valid(meta.title,70)} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,title:event.target.value});}}/></label>
     <label>{c.description}<small>{Array.from(meta.description).length}/170 {c.characters}</small><textarea maxLength={170} rows={3} value={meta.description} aria-invalid={!valid(meta.description,170)} disabled={locked||!onSave} onChange={event=>{setNotice(null);setMetadata({...meta,description:event.target.value});}}/></label>
     </div>
     <div className={css.previewColumn}><div className={css.google} aria-label={c.snippet}><span>{page.canonicalUrl}</span><strong>{meta.title||c.seoTitle}</strong><p>{meta.description||c.description}</p></div>
-     <div className={css.ai}><label>{c.focus}<input maxLength={120} disabled={locked} value={focus} onChange={event=>setFocus(event.target.value)}/></label><p className={css.focusHint}>{c.focusHint}</p>{focus.trim()&&<div className={css.presence}>{[{name:c.seoTitle,text:meta.title},{name:c.description,text:meta.description},{name:c.structure,text:page.headings.map(item=>item.text).join(" ")}].map(item=><span key={item.name}>{item.name}<b>{fold(item.text).includes(fold(focus.trim()))?c.present:c.absent}</b></span>)}</div>}<button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:undefined} onClick={()=>void ai()}>✦ {c.ai}</button><p>{c.aiHint}</p></div>
+     <div className={css.ai}><label>{c.focus}<input maxLength={120} disabled={locked} value={focus} onChange={event=>setFocus(event.target.value)}/></label><p className={css.focusHint}>{c.focusHint}</p>{focus.trim()&&<div className={css.presence}>{[{name:c.seoTitle,text:meta.title},{name:c.description,text:meta.description},{name:c.structure,text:page.headings.map(item=>item.text).join(" ")}].map(item=><span key={item.name}>{item.name}<b>{fold(item.text).includes(fold(focus.trim()))?c.present:c.absent}</b></span>)}</div>}<button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:undefined} onClick={()=>void optimize(null,null)}>✦ {working&&progress!==null&&fixing===null?progressText:c.ai}</button><p>{c.aiHint}</p></div>
     </div>
    </section>
    <section className={css.card} id={`${panelId}-headings`} role="tabpanel" aria-labelledby={`${panelId}-headings-tab`} hidden={tab!=="headings"}>
@@ -169,13 +174,13 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,
    </section>
    <section className={css.card} id={`${panelId}-photos`} role="tabpanel" aria-labelledby={`${panelId}-photos-tab`} hidden={tab!=="photos"}>
     <div id="generated-seo-photos"><div className={css.panelHeading}><h3>{c.photos}</h3>{images.length>0&&<Pager index={Math.min(photoIndex,images.length-1)} total={images.length} label={c.photosTab} copy={c} onChange={setPhotoIndex} disabled={locked}/>}</div><p>{c.altHint}</p>{!images.length&&<p>{c.noPhotos}</p>}
-     {images.some(image=>Boolean(image.alt.trim()))&&<div className={css.photoAi}><button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:c.imageAiHint} onClick={()=>void optimize("imageAlt")}>✦ {fixing==="imageAlt"?c.optimizing:c.optimizeImages} <small>{c.oneCredit}</small></button><p>{c.imageAiHint}</p></div>}
+     {images.some(image=>Boolean(image.alt.trim()))&&<div className={css.photoAi}><button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:c.imageAiHint} onClick={()=>void optimize("imageAlt","imageAlt")}>✦ {fixing==="imageAlt"?progressText:c.optimizeImages} <small>{c.oneCredit}</small></button><p>{c.imageAiHint}</p></div>}
      {images.map((image,index)=>{const alt=alts[image.id]?.original===image.alt?alts[image.id].value:image.alt;return <div hidden={index!==Math.min(photoIndex,images.length-1)} key={image.id} className={css.photo}><div className={css.photoTop}><span aria-hidden="true" className={css.thumbnail} style={{backgroundImage:`url(${JSON.stringify(image.url)})`}}/><span>{image.alt}<small>{Array.from(alt).length}/200 {c.characters}</small></span></div><textarea aria-label={`${c.photos} ${image.alt}`} rows={3} maxLength={200} disabled={locked||!onSave} value={alt} aria-invalid={alt!==image.alt&&!valid(alt,200)} onChange={event=>setAlts({...alts,[image.id]:{original:image.alt,value:event.target.value}})}/></div>;})}
     </div>
    </section>
   </div>
   <footer className={css.actions}>
-   <p role={notice==="failed"||notice==="invalid"?"alert":"status"} className={notice||unsaved?css.notice:undefined}>{notice?notice==="saved"&&tab==="audit"&&lastFix?c.reviewHint:c[notice]:unsaved?c.unsaved:tab==="audit"?c.scopeHint:c.draftHint}</p>
+   <p role={notice==="failed"||notice==="invalid"?"alert":"status"} className={notice||unsaved?css.notice:undefined}>{working&&progress!==null?progressText:<>{notice==="saved"&&progress===100&&<strong>100 % · </strong>}<span>{notice?notice==="saved"&&tab==="audit"&&lastFix?c.reviewHint:c[notice]:unsaved?c.unsaved:tab==="audit"?c.scopeHint:c.draftHint}</span></>}</p>
    {tab==="audit"&&!unsaved?notice==="saved"&&lastFix&&(lastFix!=="content"||onEditContent)?<button className={css.primary} type="button" disabled={locked} onClick={()=>onReviewFix(lastFix)}>{c.reviewFix}</button>:onEditContent&&<button type="button" disabled={locked} onClick={onEditContent}>{c.editContent}</button>:<button className={css.primary} type="button" disabled={locked||!onSave||!unsaved} onClick={savePage}>{c.save}</button>}
   </footer>
  </>;

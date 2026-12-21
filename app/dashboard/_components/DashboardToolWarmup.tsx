@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   MODULE_SNAPSHOT_KEYS,
   readFreshModuleSnapshot,
@@ -107,6 +107,10 @@ function normalizedPath(path: string) {
 
 export default function DashboardToolWarmup() {
   const router = useRouter();
+  // Avoid compiling unrelated tools on the local dev server. On Site Web,
+  // leave bandwidth for the page list, previews and audits in every build.
+  const siteWorkspace = usePathname() === "/dashboard/sites";
+  const intentOnly = siteWorkspace || process.env.NODE_ENV === "development";
   const edition = useDashboardEdition();
   const { actorUserId, activeAccountId, accountingAccess, metaPilotEnabled, premiumSocialAccess, snapchatAccess } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(edition);
@@ -355,6 +359,7 @@ export default function DashboardToolWarmup() {
     };
 
     const scheduleProgressiveWarmup = () => {
+      if (intentOnly) return;
       if (idleTimer !== null) window.clearTimeout(idleTimer);
       idleTimer = window.setTimeout(() => {
         if ("requestIdleCallback" in window) {
@@ -373,16 +378,18 @@ export default function DashboardToolWarmup() {
 
     // Start critical opening data as soon as the account is available. Waiting
     // for the idle route queue leaves an avoidable cold-load waterfall.
-    enqueueSnapshotForPath("/dashboard/stats", 100);
-    enqueue({
-      key: `snapshot:booster-connections:${actorUserId}:${activeAccountId}`,
-      priority: 95,
-      run: async () => {
-        const { warmBoosterConnectionSnapshot } = await import("../booster/publier/publishConnectionSnapshot");
-        await warmBoosterConnectionSnapshot(actorUserId, activeAccountId, () => !cancelled);
-      },
-    });
-    scheduleProgressiveWarmup();
+    if (!intentOnly) {
+      enqueueSnapshotForPath("/dashboard/stats", 100);
+      enqueue({
+        key: `snapshot:booster-connections:${actorUserId}:${activeAccountId}`,
+        priority: 95,
+        run: async () => {
+          const { warmBoosterConnectionSnapshot } = await import("../booster/publier/publishConnectionSnapshot");
+          await warmBoosterConnectionSnapshot(actorUserId, activeAccountId, () => !cancelled);
+        },
+      });
+      scheduleProgressiveWarmup();
+    }
     window.addEventListener(ACTIVE_INRCY_ACCOUNT_EVENT, handleAccountChange);
 
     return () => {
@@ -398,7 +405,7 @@ export default function DashboardToolWarmup() {
       window.removeEventListener(DASHBOARD_TOOL_WARMUP_EVENT, onExplicitWarmup as EventListener);
       window.removeEventListener(ACTIVE_INRCY_ACCOUNT_EVENT, handleAccountChange);
     };
-  }, [accountingEnabled, actorUserId, activeAccountId, edition, metaPilotEnabled, premiumSocialAccess, snapchatAccess, router, standardMode]);
+  }, [intentOnly, accountingEnabled, actorUserId, activeAccountId, edition, metaPilotEnabled, premiumSocialAccess, snapchatAccess, router, standardMode]);
 
   return null;
 }

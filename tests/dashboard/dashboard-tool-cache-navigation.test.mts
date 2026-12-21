@@ -14,6 +14,10 @@ test("dashboard tools use progressive intent-first warmup and immediate click fe
   assert.doesNotMatch(dashboard, /requiredSetup(?:AccessAllowed|Completed|Incomplete)/);
   assert.doesNotMatch(bottomNav, /requiredSetup(?:AccessAllowed|Completed|Incomplete)/);
   assert.match(warmup, /MAX_CONCURRENT_WARMUPS = 2/);
+  assert.ok(warmup.includes('usePathname() === "/dashboard/sites"'));
+  assert.ok(warmup.includes('intentOnly = siteWorkspace || process.env.NODE_ENV === "development"'));
+  assert.match(warmup, /if \(!intentOnly\) \{\s+enqueueSnapshotForPath\("\/dashboard\/stats", 100\);[\s\S]*?snapshot:booster-connections/);
+  assert.match(warmup, /scheduleProgressiveWarmup = \(\) => \{\s+if \(intentOnly\) return/);
   assert.match(warmup, /pointerover/);
   assert.match(warmup, /focusin/);
   assert.match(warmup, /pointerdown/);

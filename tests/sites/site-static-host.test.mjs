@@ -3,6 +3,55 @@ const HERE=path.dirname(fileURLToPath(import.meta.url)),APP=path.resolve(HERE,'.
 const compiled=ts.transpileModule(fs.readFileSync(path.join(APP,'lib/sites/siteStaticHost.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,fixtureModules={exports:{}};new Function('module','exports','require',compiled)(fixtureModules,fixtureModules.exports,id=>id==='server-only'?{}:require(id));const api=fixtureModules.exports;
 const cfg={id:'ovh-static-001',hostingKey:'inrcycd.cluster100.hosting.ovh.net',endpoint:'https://s-native-001.inrcy.fr/direct/host.php',publicRoot:'/home/inrcycd/inrcy-native-admin-001-fa631376-992c-4120-9dbb-72b03d094a03/direct',documentRoot:'inrcy-native-admin-001-fa631376-992c-4120-9dbb-72b03d094a03/direct',key:KEY,verified:true},environment={INRCY_SITE_STATIC_HOSTS_JSON:JSON.stringify([cfg])};
 const scope={siteId:'11111111-1111-4111-8111-111111111111',accountId:'22222222-2222-4222-8222-222222222222',operationId:'33333333-3333-4333-8333-333333333333',expectedVersion:0};
+const removal = [
+  "sh_dispatch($c,'publish',$p);",
+  "$request=['accountId'=>$scope['accountId'],'siteId'=>$scope['siteId'],'operationId'=>'88888888-8888-4888-8888-888888888888','expectedVersion'=>1,'publicationId'=>$scope['operationId'],'manifestHash'=>$p['manifestHash']];",
+  "$paths=sh_paths($c,$scope);",
+].join('\n');
+
+test('site removal requires explicit host opt-in and matching signed receipt', async()=>{
+  const selected={...scope,operationId:'88888888-8888-4888-8888-888888888888',expectedVersion:1,publicationId:scope.operationId,manifestHash:bundle().manifestHash};
+  assert.equal(api.canDeleteStaticSite(cfg.id,environment),false);
+  await assert.rejects(api.createStaticHostClient(cfg.id,AbortSignal.timeout(1000),{environment}).remove(selected),e=>e.code==='SITE_STATIC_HOST_NOT_CONFIGURED');
+  const enabled={INRCY_SITE_STATIC_HOSTS_JSON:JSON.stringify([{...cfg,deletionEnabled:true}])};
+  assert.equal(api.canDeleteStaticSite(cfg.id,enabled),true);
+  const transport=wrong=>api.createStaticHostClient(cfg.id,AbortSignal.timeout(5000),{environment:enabled,fetcher:async(url,request)=>{
+    assert.equal(url,cfg.endpoint);
+    const packet=JSON.parse(request.body);
+    assert.equal(packet.operation,'remove');
+    assert.deepEqual(packet.payload,selected);
+    const result={...selected,deleted:true,version:1,hostId:cfg.id,...wrong};
+    const requestHash=HASH(request.body), stamp=request.headers['X-Inrcy-Static-Timestamp'];
+    const text=JSON.stringify({version:1,requestId:packet.requestId,requestHash,ok:true,result});
+    const signature=createHmac('sha256',Buffer.from(KEY,'base64')).update(['inrcy-static-host/response/v1',stamp,packet.requestId,requestHash,HASH(text)].join('\n')).digest('hex');
+    return new Response(text,{headers:{'X-Inrcy-Static-Timestamp':stamp,'X-Inrcy-Static-Signature':signature}});
+  }});
+  assert.equal((await transport({}).remove(selected)).deleted,true);
+  for(const changed of [{version:2},{accountId:scope.siteId},{deleted:false},{manifestHash:'0'.repeat(64)}]){
+    await assert.rejects(transport(changed).remove(selected),e=>e.code==='SITE_STATIC_HOST_OUTCOME_UNKNOWN');
+  }
+});
+
+test('PHP removal checks the whole tree before touching a publication',()=>php(removal+`
+  $try=function($r)use(&$c){try{sh_dispatch($c,'remove',$r);}catch(Throwable $e){return;}throw new RuntimeException('SHOULD_REFUSE');};
+  $try($request);$c['deletionEnabled']=true;
+  foreach([['expectedVersion'=>2],['manifestHash'=>str_repeat('a',64)],['accountId'=>$scope['operationId']],['publicationId'=>$scope['accountId']],['path'=>'elsewhere']] as $change)$try(array_merge($request,$change));
+  $dir=$paths['public'].'/current';
+  file_put_contents($dir.'/foreign.txt','foreign');
+  $try($request);
+  if(!file_exists($dir.'/.htaccess')||file_get_contents($dir.'/foreign.txt')!=='foreign'||sh_dispatch($c,'read',$scope)['status']!=='published')throw new RuntimeException('UNSAFE');
+`));
+
+test('PHP removes only the owned release, forgets its content and can replay after response loss',()=>php(removal+`
+  $c['deletionEnabled']=true;
+  $other=dirname($paths['public']).'/66666666-6666-4666-8666-666666666666';
+  mkdir($other,0755);file_put_contents($other.'/other.txt','keep');
+  $r=sh_dispatch($c,'remove',$request);
+  if($r['deleted']!==true||sh_dispatch($c,'remove',$request)!==$r)throw new RuntimeException('RECEIPT');
+  foreach([$paths['public'],$paths['operation'],dirname($paths['release']),$c['publicRoot'].'/assets/'.$scope['siteId']] as $d)if(file_exists($d))throw new RuntimeException('REMAINS');
+  if(file_get_contents($other.'/other.txt')!=='keep')throw new RuntimeException('CROSS_SITE');
+  try{sh_dispatch($c,'publish',$p);throw new RuntimeException('RESURRECTED');}catch(Throwable $e){if($e->getMessage()!=='SITE_STATIC_HOST_CONFLICT')throw $e;}
+`));
 function bundle(s=scope,change=''){const baseUrl=api.selectStaticHost(s.siteId,environment).technicalUrl,assetsBaseUrl=api.getStaticHost(cfg.id,environment).getAssetsBaseUrl(s.siteId,s.operationId),files=[{path:'index.html',content:'<!doctype html><title>Test'+change+'</title>'},{path:'services/index.html',content:'<!doctype html><title>Services</title>'},{path:'contact/index.html',content:'<!doctype html><title>Contact</title>'},{path:'assets/site.css',content:'body{color:black}'},{path:'robots.txt',content:'User-agent: *\nDisallow: /\n'},{path:'sitemap.xml',content:'<urlset></urlset>'}],manifest={format:'inrcy-static-site',formatVersion:1,rendererVersion:1,siteId:s.siteId,publicationId:s.operationId,version:s.expectedVersion+1,projectHash:'a'.repeat(64),baseUrl,assetsBaseUrl,indexable:false,pages:[{key:'home',path:'index.html',url:baseUrl},{key:'services',path:'services/index.html',url:baseUrl+'services/'},{key:'contact',path:'contact/index.html',url:baseUrl+'contact/'}],files:files.map(f=>({path:f.path,sha256:HASH(f.content),bytes:Buffer.byteLength(f.content)}))};files.push({path:'inrcy-manifest.json',content:JSON.stringify(manifest)+'\n'});return{...s,manifestHash:HASH(files.at(-1).content),files};}
 test('configuration is hosting-bound and metadata never exposes HMAC key',()=>{assert.equal(api.readStaticHostConfiguration(environment).length,1);assert.equal(JSON.stringify(api.selectStaticHost(scope.siteId,environment)).includes(KEY),false);assert.equal(JSON.stringify(api.readStaticHosts(environment)).includes(KEY),false);for(const edit of[r=>r.endpoint='https://foreign.test/host.php',r=>r.publicRoot='/home/inrcycd/foreign',r=>r.verified=false]){const r={...cfg};edit(r);assert.deepEqual(api.readStaticHostConfiguration({INRCY_SITE_STATIC_HOSTS_JSON:JSON.stringify([r])}),[]);}assert.deepEqual(api.readStaticHostConfiguration({...environment,NODE_TLS_REJECT_UNAUTHORIZED:'0'}),[]);});
 test('exact renderer manifest hash, file integrity and no executable/path injection',()=>{const p=bundle();assert.equal(api.staticManifestHash(p.files),p.manifestHash);for(const edit of[p=>p.files[0].content+='tamper',p=>p.files[0].path='../index.html',p=>p.files[0].path='index.php',p=>p.files.push(p.files[0]),p=>p.files[1].content='x'.repeat(262145)]){const p=bundle();edit(p);assert.throws(()=>api.staticManifestHash(p.files),/SITE_STATIC_HOST_INVALID_REQUEST/);}});

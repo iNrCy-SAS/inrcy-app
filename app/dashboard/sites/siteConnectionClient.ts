@@ -46,21 +46,54 @@ export function siteRequestErrorCode(error: unknown): string {
   return error instanceof SiteConnectionRequestError ? error.code : "SITE_REQUEST_FAILED";
 }
 
-export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, readHeaders?: Record<string,string>): Promise<T> {
+async function readProposalStream(response: Response, notify: (percent: number) => void) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new SiteConnectionRequestError("SITE_REQUEST_FAILED");
+  const decoder = new TextDecoder();
+  let buffer = "", last = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new SiteConnectionRequestError("SITE_REQUEST_FAILED");
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let end: number;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        const event = JSON.parse(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+        if (event.result && typeof event.result === "object") return event.result;
+        if (Number.isInteger(event.progress) && event.progress > last && event.progress < 100) {
+          last = event.progress;
+          notify(last);
+        }
+      }
+    }
+  } finally { reader.releaseLock(); }
+}
+
+export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, readHeaders?: Record<string,string>, onProgress?: (percent: number) => void): Promise<T> {
+  // React can immediately unmount the initial read (notably Strict Mode on
+  // localhost). Let its cleanup cancel the request before it reaches WordPress.
+  if (method === "GET" && (endpoint === "/api/sites/workspace-path" || endpoint === "/api/sites/creation-access"
+    || endpoint === "/api/sites/wordpress" || endpoint.startsWith("/api/sites/wordpress/content?"))) {
+    await Promise.resolve();
+    if (signal.aborted) throw signal.reason;
+  }
   const response = await fetch(endpoint, {
     method,
     cache: "no-store",
-    headers: { ...(method === "GET" ? readHeaders : {}), "X-Inrcy-Account-Id": accountId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { ...(method === "GET" ? readHeaders : {}), ...(onProgress ? { Accept: "application/x-ndjson" } : {}), "X-Inrcy-Account-Id": accountId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  const payload = (onProgress && response.headers?.get?.("content-type")?.startsWith("application/x-ndjson")
+    ? await readProposalStream(response, onProgress) : await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !payload || payload.ok !== true) {
     const fallback = response.status === 401 ? "SITE_AUTH_REQUIRED" : response.status === 403 ? "SITE_ACCESS_DENIED" : "SITE_REQUEST_FAILED";
     const code = typeof payload?.code === "string" && /^SITE_[A-Z0-9_]{1,100}$/.test(payload.code) ? payload.code : fallback;
     throw new SiteConnectionRequestError(code);
   }
   if (typeof payload.accountId === "string" && payload.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
+  onProgress?.(100);
   return payload as T;
 }
 import type { SiteErrorCode } from "@/lib/sites/contracts";

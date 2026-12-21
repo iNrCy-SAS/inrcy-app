@@ -10,7 +10,7 @@ const source = ts.transpileModule(readFileSync(template,'utf8').replaceAll('\r\n
 const config={};
 new Function('exports','require',source)(config,createRequire(template));
 const generated=JSON.stringify({options:config.designOptions,css:config.themeCss},null,2)+'\n';
-const files = ['inrcy-elementor.php','design.php','design.json','rank-math.php','readme.txt'];
+const files = ['inrcy-elementor.php','design.php','design.json','rank-math.php','native-seo.php','structure.php','spacing.php','appearance.php','readme.txt'];
 const zipPath=new URL('../public/sites/inrcy-elementor.zip',import.meta.url);
 const check=process.argv.includes('--check');
 const jsonPath=new URL('design.json',root);

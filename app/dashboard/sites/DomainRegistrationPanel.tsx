@@ -21,6 +21,10 @@ function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBu
   const quoteExpired = Boolean(quote?.quote && Date.parse(quote.quote.expiresAt) <= clock);
   const activeOrder = order && order.phase !== "cancelled" ? order : null;
   const orderInProgress = Boolean(activeOrder && activeOrder.phase !== "registered");
+  // An approved order has not yet been sent to the registrar. "Resume"
+  // can place it, so it must never be presented as a read-only refresh.
+  const canSend = Boolean(state?.registrationAllowed && quote?.quote && !quoteExpired && state.billing?.status === "approved"
+    && state.billing.amountCents > 0 && Date.parse(state.billing.nextBillingAt) > clock);
   const cancelledQuote = Boolean(order?.phase === "cancelled" && (!quote || order.quoteId === quote.id));
   const workable = active && enabled && !busy;
   const run = useCallback(async (action?: DomainRegistrationAction, quiet = false) => {
@@ -47,7 +51,7 @@ function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBu
     if (active && enabled) void run();
     return () => { alive.current = false; sequence.current += 1; controller.current?.abort(); locked.current = false; pendingRef.current?.(false); };
   }, [active, enabled, run]);
-  useEffect(() => { if (!quote?.quote || activeOrder) return; const timer = setInterval(() => setClock(Date.now()), 10_000); return () => clearInterval(timer); }, [quote?.quote, activeOrder]);
+  useEffect(() => { if (!quote?.quote || (activeOrder && activeOrder.phase !== "approved")) return; const timer = setInterval(() => setClock(Date.now()), 10_000); return () => clearInterval(timer); }, [quote?.quote, activeOrder]);
   useEffect(() => {
     if (!active || !enabled || !order || refreshHalted.current || !["checkout_requested","unknown","ordered"].includes(order.phase)
       || ["registrationNotEligible","registrationConflict"].includes(error ?? "")) return;
@@ -78,7 +82,12 @@ function ScopedRegistration({ accountId, launchId, domain, active, enabled, onBu
       {order.phase === "cancelled" ? <p>{t("registrationCancelled")}</p> : null}
       {["checkout_requested", "unknown", "ordered", "needs_attention"].includes(order.phase) ? <p>{t("registrationOvhPending")}</p> : null}
       {["unknown","needs_attention"].includes(order.phase) ? <p>{t("registrationUncertain")}</p> : null}
-      {!["cancelled", "needs_attention"].includes(order.phase) ? <button className={css.secondary} type="button" disabled={!workable} onClick={() => void run({ action: order.phase === "approved" ? "resume" : "refresh", orderId: order.id })}>{t("registrationReviewOrder")}</button> : null}
+      {order.phase === "approved" ? <>
+        {!canSend && <p role="alert">{t(quoteExpired ? "registrationPriceChanged" : "registrationUnavailable")}</p>}
+        <button className={css.secondary} type="button" disabled={!workable || !canSend || uncertain || Boolean(error)}
+          onClick={() => void run({ action: "resume", orderId: order.id })}>{t("registrationApprove")}</button>
+      </> : !["cancelled", "needs_attention"].includes(order.phase) ?
+        <button className={css.secondary} type="button" disabled={!workable} onClick={() => void run({ action: "refresh", orderId: order.id })}>{t("registrationReviewOrder")}</button> : null}
       {order.phase === "approved" && !uncertain ? <button type="button" disabled={!workable} className={css.secondary} onClick={() => void run({ action: "cancel", orderId: order.id, expectedVersion: order.version })}>{t("registrationCancel")}</button> : null}</div> : null}
     {order?.phase === "registered" ? <div role="status"><p>{t("registrationRegisteredHint")}</p><p>{t("registrationRenewalHint")}</p>{order.renewalReady ? <button type="button" disabled={!workable} onClick={onContinue}>{t("domainLaunchContinue")}</button> : <><p>{t("registrationRenewalPending")}</p><button type="button" disabled={!workable} onClick={() => void run({ action: "resume", orderId: order.id })}>{t("registrationReviewOrder")}</button></>}</div> : null}
     {activeOrder && state?.billing && <div className={css.billing} role="status"><strong>{t("registrationBillingTitle")}</strong><p>{t(state.billing.status === "review" ? "registrationBillingReview" : state.billing.status === "scheduled" ? "registrationBillingScheduled" : "registrationBillingPending", {amount:money(state.billing.amountCents),date:new Intl.DateTimeFormat(locale,{dateStyle:"long"}).format(new Date(state.billing.nextBillingAt))})}</p></div>}

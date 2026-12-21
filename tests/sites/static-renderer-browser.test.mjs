@@ -412,7 +412,7 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
   }finally{await browser.close();}
  }
 });
-test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only below the action price', {timeout:60000},async()=>{
+test('Studio preview charges 10 for editing, 30 for SEO and offers recharge only below the action price', {timeout:60000},async()=>{
  const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
  const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal,...JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/booster.json'),'utf8'))};
  const model=compositionProject('graphic',true);
@@ -438,7 +438,7 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
    window.edits=0;
    window.updateBalance=remaining=>root.render(React.createElement(Preview,{
     accountId:'30000000-0000-4000-8000-000000000003',project:model,busy:false,domain:null,technicalUrl:null,error:null,
-    aiEdits:remaining===null?null:{wallet:'studio',remaining,limit:1500,generationCost:500,editCost:5},onRecharge(){window.recharges=(window.recharges||0)+1;},
+    aiEdits:remaining===null?null:{wallet:'studio',remaining,limit:1500,generationCost:800,editCost:10},onRecharge(){window.recharges=(window.recharges||0)+1;},
     onClose(){},async onRefine(){window.edits++;return false;},async onManualProject(){return false;},onChooseDomain(){},onPublish(){}
    }));
    window.updateBalance(1250);
@@ -467,36 +467,36 @@ test('Studio preview charges 5 for editing, 20 for SEO and offers recharge only 
   await page.evaluate(()=>window.updateBalance(null));
   await form.getByText(dictionary.workspaceErrorQuota,{exact:true}).waitFor();
   assert.ok(await submit.isDisabled());
-  for(const remaining of [1250,4,5]){
-   await showBalance(form,remaining,5);
-   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(5)));
-   assert.equal(await submit.isDisabled(),remaining<5);
+  for(const remaining of [1250,9,10]){
+   await showBalance(form,remaining,10);
+   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(10)));
+   assert.equal(await submit.isDisabled(),remaining<10);
    if(remaining===1250)await capture('retouche');
   }
   await setOptions(page,true);await form.locator('#quick-site-ai-mode').selectOption('seo');await setOptions(page,false);
   await form.locator('#quick-site-ai-edit').fill('Améliore le titre SEO et la description de la page d’accueil.');
-  for(const remaining of [20,19]){
-   await showBalance(form,remaining,20);
-   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(20)));
-   assert.equal(await submit.isDisabled(),remaining<20);
-   if(remaining===19)await capture('seo-recharge');
+  for(const remaining of [30,29]){
+   await showBalance(form,remaining,30);
+   assert.ok((await form.locator('.creditStatus').innerText()).includes(price(30)));
+   assert.equal(await submit.isDisabled(),remaining<30);
+   if(remaining===29)await capture('seo-recharge');
   }
   if(width===390)await header.locator('[data-site-more]').click();
   await header.getByRole('button',{name:/SEO/u}).click();
   const seo=page.locator('[data-generated-site-seo]');
-  await showBalance(seo,19,20);
+  await showBalance(seo,29,30);
   await seo.locator('[id$="-metadata-tab"]').click();
   const metadata=seo.locator('[id$="-metadata"][role="tabpanel"]');
   const generate=metadata.locator('.ai button');
   assert.ok(await generate.isDisabled());assert.ok(await metadata.locator('#generated-seo-metadata input').isEnabled());
-  assert.ok((await metadata.innerText()).includes(price(20)));
+  assert.ok((await metadata.innerText()).includes(price(30)));
   await capture('balises-recharge');
   await page.evaluate(()=>window.updateBalance(null));
   await metadata.getByText(dictionary.workspaceErrorQuota,{exact:true}).waitFor();
   assert.doesNotMatch(await metadata.innerText(),/\b1 crédit\b/iu);
   assert.ok(await generate.isDisabled());
   assert.ok(await metadata.locator('#generated-seo-metadata input').isEnabled());
-  await showBalance(seo,20,20);
+  await showBalance(seo,30,30);
   assert.ok(await generate.isEnabled());await capture('balises');
   assert.equal(await page.evaluate(()=>window.edits),0);
   assert.deepEqual(errors,[]);await page.close();

@@ -158,3 +158,19 @@ INRCY_SITE_PREMIUM_PUBLICATION_ENABLED and redeploy the application. Keep the
 tables, stored snapshots, hosting files and receipts. Requests already sent to
 the host may complete. Restoring the flag lets the worker reconcile those
 operations against their original receipt and immutable publication identifier.
+
+Generated site removal
+
+Use the reviewed PHP files and matching hashes on each host. Check the
+publication and deletion flows on a disposable technical URL before enabling
+deletionEnabled in both the private host configuration and its entry in
+INRCY_SITE_STATIC_HOSTS_JSON. The flag defaults to false. The app also needs
+the generated deletion migration. Working drafts do not require a host.
+
+Only the owner may confirm deletion of an eligible generated project. Billing,
+registration and domain routing remain separate. Resolve a protected domain
+or an outstanding order first. Never send a WordPress address to this handler.
+The signed request binds account, site, current version, publication and file
+manifest. While removal is in progress, retry only with the same operation ID.
+A private receipt remains to reject delayed publications. The operation never
+deletes a host, another site's resources or a subscription.

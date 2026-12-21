@@ -416,30 +416,30 @@ test('exhausted AI edits leave the native WordPress editor and saved proposal ac
   } finally {await browser.close();}
 });
 
-test('iNrStudio shows the current balance and enforces a 5-credit edit or 20-credit SEO proposal without Rank Math', async () => {
+test('iNrStudio shows the current balance and enforces a 10-credit edit or 30-credit SEO proposal without Rank Math', async () => {
   const browser=await chromium.launch();
   try {
     for (const seo of [false,true]) {
       const {page,requests,errors}=await openFixture(browser,site,async req=>req.path.endsWith('/audit')?{ok:true,accountId:ACCOUNT,audit}:undefined,
-        {wallet:'studio',limit:500,remaining:5,nextEligibleAt:null});
+        {wallet:'studio',limit:500,remaining:10,nextEligibleAt:null});
       const balance=n=>words.studioBalance.replace('{remaining}',String(n));
       const cost=n=>words.studioCost.replace('{cost}',String(n));
       const action=name=>page.getByRole('button',{name,exact:true});
       await page.getByRole('button',{name:/Accueil/}).click();
-      await page.getByText(balance(5),{exact:true}).waitFor();
+      await page.getByText(balance(10),{exact:true}).waitFor();
       if(seo){
         await action(words.workspaceAudit).click();
         const optimize=action(words.wordpressImproveSeo);
         await optimize.waitFor();
         assert.ok(await optimize.isDisabled());
-        await page.getByText(cost(20)+' · '+balance(5),{exact:true}).waitFor();
-        await page.evaluate(()=>window.setQuota({wallet:'studio',limit:500,remaining:24,nextEligibleAt:null}));
-        await page.getByText(cost(20)+' · '+balance(24),{exact:true}).waitFor();
+        await page.getByText(cost(30)+' · '+balance(10),{exact:true}).waitFor();
+        await page.evaluate(()=>window.setQuota({wallet:'studio',limit:500,remaining:34,nextEligibleAt:null}));
+        await page.getByText(cost(30)+' · '+balance(34),{exact:true}).waitFor();
         await optimize.click();
       }else{
         await action(words.wordpressEditContent).click();
         await page.getByLabel(words.workspaceInstruction).fill('Préciser le titre.');
-        await page.getByText(cost(5),{exact:true}).waitFor();
+        await page.getByText(cost(10),{exact:true}).waitFor();
         await page.getByRole('button',{name:words.workspaceGenerate}).click();
       }
       await page.getByLabel(words.workspaceReviewed).waitFor();

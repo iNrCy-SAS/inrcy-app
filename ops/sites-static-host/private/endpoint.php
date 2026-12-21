@@ -32,12 +32,13 @@ function sh_config($root, $hostId)
         'atomicMode',
         'atomicModeVerified',
         'enabled',
+        'deletionEnabled',
         'approvedSourceHash',
         'approvedEndpointHash'
     )) || ($c['hostId'] ?? null) !== $hostId || ($c['privateRoot'] ?? null) !== $root || ($c['publicRoot'] ?? null) !== $b['publicRoot'] || ($c['origin'] ?? null) !== $b['origin'] || ($c['releaseRoot'] ?? null) !== '/home/' . $b['account'] . '/.inrcy-static-releases-v1' || !is_string($key) || strlen($key) !== 32 || base64_encode($key) !== $c['key'] || !in_array($c['atomicMode'] ?? null, array(
         'symlink',
         'rewrite'
-    ), true) || !is_bool($c['enabled'] ?? null) || !is_bool($c['atomicModeVerified'] ?? null) || ($c['approvedSourceHash'] ?? null) !== hash_file('sha256', __DIR__ . '/static-host.php') || ($c['approvedEndpointHash'] ?? null) !== hash_file('sha256', __FILE__)) sh_fail('SITE_STATIC_HOST_CONFIG');
+    ), true) || !is_bool($c['enabled'] ?? null) || !is_bool($c['deletionEnabled'] ?? false) || !is_bool($c['atomicModeVerified'] ?? null) || ($c['approvedSourceHash'] ?? null) !== hash_file('sha256', __DIR__ . '/static-host.php') || ($c['approvedEndpointHash'] ?? null) !== hash_file('sha256', __FILE__)) sh_fail('SITE_STATIC_HOST_CONFIG');
     sh_dir($c['publicRoot'], false);
     sh_dir($c['releaseRoot'], false);
     foreach (array(

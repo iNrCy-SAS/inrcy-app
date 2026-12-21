@@ -2,7 +2,7 @@ import type { SiteGeneratedPageId, SiteGeneratedProject } from "./generationCont
 import { parseGeneratedSite } from "./generatedProject";
 import { renderStaticSiteBody, staticSiteBaseUrl, staticSiteMetadata, staticSitePages } from "./siteStaticRenderer";
 import { staticSitePageHead } from "./siteStaticSeo";
-import { assessSeoPageQuality, seoWords, seoTopicAlignment, seoTextRepetition, seoParagraphDuplication, seoLanguageStatus,
+import { assessSeoPageQuality, isGenericSeoLink, seoWords, seoTopicAlignment, seoTextRepetition, seoParagraphDuplication, seoLanguageStatus,
   type SeoPageQuality, type SeoQualitySignal, type SeoQualityStatus } from "./seoPageQuality";
 
 export type GeneratedSeoFindingCode = "title" | "description" | "duplicateTitle" | "duplicateDescription" | "h1" | "headingOrder" | "imageAlt" | "linkText" | "wordCount" | "canonical" | "indexability"
@@ -80,6 +80,8 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
   const urls = Object.fromEntries(pages.map(page => [page.key, page.url])), indexable = options.indexable === true;
   const photos = [project.visuals?.hero, project.visuals?.logo, ...(project.visuals?.gallery ?? [])];
   const paragraphsByPage = new Map<SiteGeneratedPageId, string[]>();
+  const siteUrls = new Set(pages.map(page => page.url));
+  const slogan = compare(project.tagline);
   const audits: GeneratedPageSeoAudit[] = pages.map(page => {
     const body = renderStaticSiteBody({ project, pageId: page.key, urls });
     const head = staticSitePageHead({ project, page, baseUrl, body, socials: [], indexable });
@@ -97,18 +99,39 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
       return { id: photos.find(photo => photo?.url === src)?.id ?? null, src, alt: attr(match[0], "alt") };
     });
     const links = { total: 0, internal: 0, external: 0, unlabelled: 0 };
+    const destinations = new Set<string>();
+    let genericLinks = 0;
     for (const match of main.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gu)) {
-      const href = attr(match[0], "href"); if (!href) continue;
-      links.total++; try { if (new URL(href, baseUrl).origin === new URL(baseUrl).origin) links.internal++; else links.external++; } catch { links.external++; }
+      const href = attr(match[1], "href"); if (!href) continue;
+      links.total++;
+      try {
+        const target = new URL(href, page.url);
+        if (target.origin === new URL(baseUrl).origin) {
+          links.internal++;
+          target.search = target.hash = "";
+          if (target.href !== page.url && siteUrls.has(target.href)) destinations.add(target.href);
+        } else links.external++;
+      } catch { links.external++; }
+      // The renderer labels its linked offer cards by the title, not the action text.
+      if (attr(match[1], "aria-labelledby")?.trim()) continue;
       const imageLabel = /<img\b[^>]*>/u.exec(match[2])?.[0];
-      if (!text(match[2]) && !attr(match[0], "aria-label") && !attr(match[0], "aria-labelledby") && !(imageLabel && attr(imageLabel, "alt"))) links.unlabelled++;
+      const label = attr(match[1], "aria-label")?.trim() || text(match[2]) || (imageLabel && attr(imageLabel, "alt")?.trim());
+      if (!label) links.unlabelled++;
+      else if (isGenericSeoLink(label)) genericLinks++;
     }
     const prose = text(main), wordCount = seoWords(prose, project.language).length;
     // Exclude headings from the comparison: a title must describe the prose,
     // rather than validate itself merely by appearing again in the H1.
     const paragraphs = [...main.matchAll(/<(p|li|dd)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(match => text(match[2])).filter(Boolean);
     const substantive = paragraphs.join(" ");
-    paragraphsByPage.set(page.key, paragraphs.filter(paragraph => [...paragraph].length >= 60).map(compare));
+    // Shared navigation, cards pointing to another page and the site-wide
+    // tagline are not independent editorial text. Keep short original prose
+    // in the denominator so one repeated sentence cannot outweigh a page.
+    const editorial = main.replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gu, " ").replace(/<a\b[^>]*>[\s\S]*?<\/a>/gu, " ");
+    const distinct = new Set([...editorial.matchAll(/<(p|li|dd)\b[^>]*>([\s\S]*?)<\/\1>/g)]
+      .map(match => compare(text(match[2]))).filter(value => value && value !== slogan)
+      .map(value => value.replace(/[\p{P}\s]+/gu, " ").trim()).filter(Boolean));
+    paragraphsByPage.set(page.key, [...distinct]);
     const findings: GeneratedPageSeoAudit["findings"] = [];
     const add = (code: GeneratedSeoFindingCode, status: SeoQualityStatus, category: "technical" | "content" | "information", weight: number, value?: number | string, blocking = false) =>
       findings.push({ code, status, category, weight, ...(value !== undefined ? { value } : {}), ...(blocking ? { blocking } : {}) });
@@ -118,7 +141,7 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
     add("h1", h1.length === 1 && !!h1[0] ? "pass" : "fail", "technical", 10, h1.length);
     add("headingOrder", headings.some((heading, i) => i > 0 && heading.level > headings[i - 1].level + 1) ? "warning" : "pass", "technical", 5);
     add("imageAlt", images.some(image => image.alt === null || !image.alt.trim()) ? "warning" : "pass", "content", 4, images.filter(image => !image.alt?.trim()).length);
-    add("linkText", links.unlabelled ? "warning" : "pass", "content", 4, links.unlabelled);
+    add("linkText", links.unlabelled || genericLinks ? "warning" : "pass", "content", 4, links.unlabelled + genericLinks);
     add("wordCount", wordCount < 100 ? "warning" : "pass", "content", 3, wordCount);
     add("canonical", canonicalUrl === page.url ? "pass" : "fail", "technical", 15, canonicalUrl);
     // A draft's deliberate noindex is correct; it is not an SEO quality failure.
@@ -135,7 +158,7 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
     add("textRepetition", repetition.status, "content", 12, repetition.largestShare);
     const duplication = seoParagraphDuplication(paragraphs);
     add("paragraphDuplication", duplication.status, "content", 10, duplication.repeated);
-    add("internalLinks", links.internal > 0 ? "pass" : "warning", "technical", 5, links.internal);
+    add("internalLinks", destinations.size > 0 ? "pass" : "warning", "technical", 5, destinations.size);
     return { id: page.key, title: { value: title, length: [...title].length }, description: { value: description, length: [...description].length }, canonicalUrl, robots, indexable,
       h1, headings, images, links, wordCount, score: null, quality: assessSeoPageQuality(findings), findings };
   });
@@ -146,13 +169,14 @@ export function auditGeneratedSiteSeo(value: SiteGeneratedProject, options: { ba
     }
     // Compare substantial paragraphs already present in this single project.
     // Navigation, headings, short CTAs and other projects never enter this check.
-    const paragraphs = paragraphsByPage.get(page.id) ?? [], distinct = [...new Set(paragraphs)];
-    const relatedPages = audits.filter(other => other !== page && distinct.length > 0 && (() => {
+    const paragraphs = paragraphsByPage.get(page.id) ?? [], significant = paragraphs.filter(paragraph => [...paragraph].length >= 60);
+    const total = paragraphs.reduce((sum, paragraph) => sum + [...paragraph].length, 0);
+    const relatedPages = audits.filter(other => other !== page && significant.length > 0 && (() => {
       const elsewhere = new Set(paragraphsByPage.get(other.id));
-      const shared = distinct.filter(paragraph => elsewhere.has(paragraph));
-      return shared.reduce((sum, paragraph) => sum + paragraph.length, 0) / distinct.reduce((sum, paragraph) => sum + paragraph.length, 0) >= .7;
+      const shared = significant.filter(paragraph => elsewhere.has(paragraph));
+      return shared.reduce((sum, paragraph) => sum + [...paragraph].length, 0) / total >= .7;
     })()).map(other => other.id);
-    page.findings.push({ code: "duplicateContent", status: !distinct.length ? "unknown" : relatedPages.length ? "fail" : "pass", category: "content", weight: 12, relatedPages, value: relatedPages.length });
+    page.findings.push({ code: "duplicateContent", status: !significant.length ? "unknown" : relatedPages.length ? "fail" : "pass", category: "content", weight: 12, relatedPages, value: relatedPages.length });
     page.quality = assessSeoPageQuality(page.findings);
     page.score = page.quality.score;
   }

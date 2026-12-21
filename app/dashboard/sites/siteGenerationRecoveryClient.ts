@@ -185,6 +185,11 @@ export async function resumeSiteGeneration(options: Common, saved: SiteGeneratio
     try { current = await post(); }
     catch (issue) {
       signal.throwIfAborted();
+      // This guard runs before the journal is created. A refused replay cannot settle a prior submission.
+      if (issue instanceof SiteConnectionRequestError && issue.code === "SITE_GENERATION_RATE_LIMITED") {
+        if (saved.status === "prepared") await options.persist(null);
+        throw issue;
+      }
       // These admissions roll back atomically before a journal or provider call exists.
       // An authoritative refusal must leave the approved draft open for manual editing.
       if (issue instanceof SiteConnectionRequestError && ["SITE_AI_EDITS_EXHAUSTED","SITE_GENERATION_CREDITS_INSUFFICIENT","SITE_GENERATION_WINDOW_ACTIVE"].includes(issue.code)) {

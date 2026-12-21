@@ -25,6 +25,165 @@ function audit(options={},override={}){
 }
 const finding=(result,code)=>result.findings.find(item=>item.code===code);
 
+test('ALT quality distinguishes decoration, placeholders and duplicate labels on distinct WordPress assets',()=>{
+  const image=(src,label)=>`<img src="/${src}" alt="${label}">`;
+  const decorative='<img role="presentation" src="/separator.png"><img alt="" src="/deco.jpg">';
+  const label='Réparation des freins';
+  const sizes=['freins.jpg','freins-300x200.jpg','freins-scaled.jpg','freins.jpg?size=large'].map(src=>image(src,label)).join('');
+  const healthy=audit({main:body+decorative+sizes});
+  assert.equal(finding(healthy,'SEO_IMAGE_ALT').status,'pass');
+  assert.equal(healthy.metrics.images.emptyAlt,1);
+  assert.equal(healthy.metrics.images.missingAlt,0);
+  const poor=audit({main:body+decorative+sizes+image('b.jpg',label)+image('c.jpg',label)+image('x.png','IMG_4096.jpg')+image('y.webp','Photo 12')});
+  assert.equal(finding(poor,'SEO_IMAGE_ALT').status,'warning');
+  assert.equal(poor.metrics.images.genericAlt,2);
+  assert.equal(poor.metrics.images.repeatedAlt,2);
+  assert.equal(poor.metrics.images.examples.some(item=>item.alt===label),true);
+  assert.ok(poor.score<healthy.score);
+  assert.equal(finding(poor,'SEO_IMAGE_ALT').action.kind,'wordpress');
+});
+
+test('hidden duplicates, named anchors and decorative images cannot create false issues',()=>{
+  const extra='<section hidden><h1>Titre fantôme</h1><h6>Saut</h6><img src="/bad"><a href="">Lien</a></section>'+
+    '<div aria-hidden="true"><img src="/icon"><h3>Votre titre ici</h3></div><a id="local">Ancre</a>';
+  const result=audit({main:extra+body});
+  assert.deepEqual(result.quality,audit().quality);
+  assert.equal(result.metrics.images.total,1);
+  assert.equal(result.metrics.links.total,1);
+  assert.equal(result.metrics.headingCounts.h1,1);
+});
+
+test('identical labels for three distinct paths need review, unlike menu copies, fragments and tracking variants',()=>{
+  const link=path=>`<a href="/${path}">Voir la prestation</a>`;
+  const same=body+link('roues')+link('roues/?utm_source=test')+link('roues#detail')+link('roues/');
+  assert.equal(finding(audit({main:same}),'SEO_LINK_TEXT').status,'pass');
+  const mixed=audit({main:body+link('roues')+link('freins')+link('cadres/?private=value#private')});
+  assert.equal(finding(mixed,'SEO_LINK_TEXT').status,'warning');
+  assert.equal(mixed.metrics.linkLabels.ambiguous,3);
+  assert.equal(mixed.metrics.linkLabels.issues,3);
+  assert.doesNotMatch(JSON.stringify(mixed.metrics.linkLabels),/private/u);
+  assert.ok(mixed.score<audit({main:same}).score);
+  const downloads='<a href="/documentation.pdf">Télécharger le catalogue</a><a href="#detail">Résumé</a>';
+  assert.equal(finding(audit({main:downloads}),'SEO_INTERNAL_LINKS').status,'warning');
+});
+
+test('missing samples and incomplete snapshots do not grant passing marks for unobserved data',()=>{
+  const empty=audit({main:'<h1>Notre atelier</h1><p>Une courte introduction</p>'});
+  for(const key of ['SEO_IMAGE_ALT','SEO_LINK_TEXT','SEO_LINK_TARGET'])assert.equal(finding(empty,key).status,'unknown',key);
+  const page=sanitizeWordPressPreview(html(),document.url).metadata;
+  const partial=auditWordPressSeo(document,{...page,links:[],content:{...page.content,truncated:true}});
+  for(const key of ['SEO_IMAGE_ALT','SEO_H1','SEO_HEADING_ORDER','SEO_WORD_COUNT','SEO_INTERNAL_LINKS'])assert.equal(finding(partial,key).status,'unknown',key);
+});
+
+test('small punctuation variations do not conceal copied paragraphs, placeholder headings or repetitive search snippets',()=>{
+  const repeated=paragraphs[0].replaceAll('’',"'").replace(/\.$/u,' !');
+  const main=body+`<p>${repeated}</p><h2>Préparer votre visite :</h2><h3>Ajoutez votre titre ici</h3>`;
+  const pageTitle='Réparation de vélos | Réparation de vélos';
+  const pageDescription='Notre atelier répare vos vélos à Arras. Notre atelier répare vos vélos à Arras.';
+  const poor=audit({main,pageTitle,pageDescription});
+  for(const key of ['SEO_PARAGRAPH_DUPLICATION','SEO_HEADING_ORDER','SEO_TITLE','SEO_DESCRIPTION'])assert.equal(finding(poor,key).status,'warning',key);
+  assert.deepEqual(poor.metrics.repeatedHeadings,['Préparer votre visite :']);
+  assert.deepEqual(poor.metrics.placeholderHeadings,['Ajoutez votre titre ici']);
+  assert.ok(poor.score<audit().score);
+  assert.equal(finding(audit({main:'<h3>Rendez-vous</h3><p>Un texte</p>'}),'SEO_HEADING_ORDER').status,'warning');
+});
+
+test('terms supplied for rewriting use the audit repetition thresholds and ignore sparse samples',()=>{
+  const {seoRepeatedTerms,seoTextRepetition}=load('lib/sites/seoPageQuality.ts');
+  assert.deepEqual(seoRepeatedTerms('vélo '.repeat(29),'fr'),[]);
+  assert.deepEqual(seoRepeatedTerms(paragraphs.join(' '),'fr'),[]);
+  const repeated='vélo '.repeat(18)+'cadre '.repeat(15)+'roue '.repeat(4);
+  assert.equal(seoTextRepetition(repeated,'fr').status,'fail');
+  assert.deepEqual(seoRepeatedTerms(repeated,'fr'),['velo','cadre']);
+});
+
+test('lazy-loaded WordPress emoji markup and hidden text cannot pollute the H1 or mask a real improvement',()=>{
+  const icon='<img decoding="async" class="emoji" role="img" src="https://s.w.org/images/core/emoji/16.0.1/svg/1f539.svg" alt="🔹">';
+  const heading='<h1>'+icon+'<noscript>'+icon+'</noscript><span hidden>WordPress HTML</span><span aria-hidden="true">icon</span>Mentions<br>légales</h1>';
+  const content='<p>Le site présente notre atelier de réparation de vélos à Arras, les horaires de notre équipe, les coordonnées du propriétaire, du responsable de la publication et de la société chargée de son hébergement.</p>';
+  const source=heading+content+'<p>'+paragraphs[1]+'</p>';
+  const first=audit({main:source});
+  assert.equal(first.metrics.headings[0].text,'Mentions légales');
+  assert.equal(first.metrics.topicAlignment.h1.terms,2);
+  assert.equal(first.metrics.topicAlignment.h1.matched,0);
+  assert.equal(finding(first,'SEO_TOPIC_ALIGNMENT').status,'warning');
+  const second=audit({main:source.replace('<p>','<p>Ces mentions légales présentent l’éditeur et l’hébergeur du site. ')});
+  assert.equal(second.metrics.topicAlignment.h1.matched,2);
+  assert.equal(finding(second,'SEO_TOPIC_ALIGNMENT').status,'pass');
+  assert.ok(second.score>first.score);
+});
+
+test('public technical checks require complete HTML and observable inputs, including old and truncated snapshots',()=>{
+  const checks=['SEO_MOBILE_VIEWPORT','SEO_INSECURE_RESOURCES','SEO_FRAGMENT_TARGETS'];
+  const fragments=['','<p>Ordinary post fragment</p>',html().split('</body>')[0],
+    html({main:'<div>'.repeat(140)+'<a href="#missing">Jump</a>'+'</div>'.repeat(140)}),
+    html({main:'<p>'+'a'.repeat(150001)+'</p>'})];
+  for(const snapshot of [undefined,...fragments.map(input=>sanitizeWordPressPreview(input,document.url).metadata),
+    sanitizeWordPressPreview(html(),document.url,{status:403}).metadata,
+    {...sanitizeWordPressPreview(html(),document.url).metadata,publicChecks:undefined}]){
+    const audit=auditWordPressSeo(document,snapshot);
+    for(const code of checks)assert.equal(finding(audit,code).status,'unknown',code);
+    assert.equal(audit.metrics.publicChecks,undefined);
+  }
+  const empty=audit({main:'<a href="http://external.example/">External link</a>'});
+  assert.equal(finding(empty,'SEO_FRAGMENT_TARGETS').status,'unknown');
+  assert.equal(finding(empty,'SEO_INSECURE_RESOURCES').status,'unknown');
+  for(const code of checks){
+    const item=finding(empty,code);
+    assert.equal(item.category,'technical');assert.ok(item.weight>0);
+    assert.equal(item.action.kind,'wordpress');
+  }
+});
+
+test('viewport checks recognize adaptable sizing and distinguish fixed, missing and contradictory hints',()=>{
+  const viewport=value=>'<meta name="VIEWPORT" content="'+value+'">';
+  const status=head=>finding(audit({head}),'SEO_MOBILE_VIEWPORT').status;
+  assert.equal(status(''),'warning');
+  assert.equal(status(viewport('width = DEVICE-WIDTH, initial-scale=1')),'pass');
+  assert.equal(status(viewport('initial-scale=1.0')),'pass');
+  assert.equal(status(viewport('width=980, initial-scale=1')),'warning');
+  assert.equal(status(viewport('width=980')+viewport('width=device-width')),'unknown');
+  assert.ok(audit({head:viewport('width=device-width')}).score>audit({head:viewport('width=980')}).score);
+});
+
+test('HTTP resource evidence comes from HTML before preview sanitization and never fetches or discloses a resource URI',async()=>{
+  let requests=0;
+  const input=html({
+    head:'<link rel="stylesheet" href="http://cdn.example/theme.css?token=hidden-value"><link rel="alternate" href="http://skip.example/feed"><script src="http://cdn.example/track.js"></script>',
+    main:body+'<a href="http://outside.example/#link">Visit</a><script>var example="http://skip.example";</script>'
+      +'<picture><source srcset="data:image/gif;base64,abc 1x, http://cdn.example/photo.jpg 2x"><img src="//cdn.example/secure.jpg" alt="Photo"></picture>'
+      +'<iframe src="http://player.example/hidden-path"></iframe><video poster="http://cdn.example/cover.jpg"></video>',
+  });
+  const {loadWordPressPublicPage}=modules({'./remoteHttp':{
+    validatePublicHttpsUrl:url=>new URL(url),
+    requestPublicHttpsText:async url=>{assert.equal(url,document.url);requests++;return {status:200,text:input,headers:new Headers()};},
+  }})('lib/sites/wordpressPreview.ts');
+  const page=await loadWordPressPublicPage(document,{auditOnly:true});
+  const actual=auditWordPressSeo(document,page.metadata);
+  assert.equal(requests,1);
+  assert.equal(finding(actual,'SEO_INSECURE_RESOURCES').status,'warning');
+  assert.deepEqual([actual.metrics.publicChecks.resources.checked,actual.metrics.publicChecks.resources.insecure],[7,5]);
+  assert.doesNotMatch(JSON.stringify(finding(actual,'SEO_INSECURE_RESOURCES').evidence),/hidden-|skip\.example|outside\.example/);
+  assert.doesNotMatch(page.html,/hidden-value|hidden-path|track\.js/);
+  const secure=auditWordPressSeo(document,sanitizeWordPressPreview(input.replaceAll('http://','https://'),document.url).metadata);
+  assert.equal(finding(secure,'SEO_INSECURE_RESOURCES').status,'pass');
+  assert.ok(secure.score>actual.score);
+});
+
+test('same-page anchor checks respect the real base URL, query string, decoded IDs, legacy names and technical fragments',()=>{
+  const main=body+'<h2 id="réglages">Réglages</h2><a name="legacy"></a>'
+    +['#r%C3%A9glages','#legacy','#Missing','#Missing','/reparation/#réglages','/other/#wrong','?p=1#wrong',
+      '#','#!','#!/route','#/app','#top','#:~:text=partie','#elementor-action%3Aaction%3Dpopup','#t=20','#invalid%'].map(href=>'<a href="'+href+'">Lien</a>').join('')
+    +'<a role="button" href="#toggle">Ouvrir</a><a href="#modal" data-bs-toggle="modal">Ouvrir</a>';
+  const result=audit({main});
+  assert.deepEqual(result.metrics.publicChecks.fragments,{checked:3,missing:1,examples:['#Missing']});
+  assert.equal(finding(result,'SEO_FRAGMENT_TARGETS').status,'warning');
+  const repaired=audit({main:main+'<div id="Missing"></div>'});
+  assert.equal(finding(repaired,'SEO_FRAGMENT_TARGETS').status,'pass');
+  assert.ok(repaired.score>result.score);
+  assert.equal(finding(audit({head:'<base href="https://elsewhere.example/">',main}),'SEO_FRAGMENT_TARGETS').status,'unknown');
+});
+
 test('page quality separates observed technical and content evidence, with informational editor checks outside the score',()=>{
   const result=audit();
   assert.equal(result.quality.level,'good');

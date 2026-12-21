@@ -44,11 +44,12 @@ import { domainSelectionStorageKey, parseStoredDomainSelection } from "./domainS
 import { emptySiteQuickDraft, emptySiteCreateMedia, encodeSiteQuickDraft, parseSiteQuickDraft, quickDraftKey, legacyQuickDraftKey, quickInputSignature,
   quickMediaSignature, quickPreferenceAnswers, quickPageCount, quickGenerationPages, quickGenerationDirection, projectMediaSelection, QUICK_DRAFT_LIMIT,
   SITE_DIRECTION_PRESETS, siteDirectionChoice, type SiteDirectionPreset, type SiteQuickDraft } from "./siteQuickCreateDraft";
+import SiteDeleteDialog from "./SiteDeleteDialog";
 import css from "./SiteQuickCreate.module.css";
 
 import type { SiteUsageProps } from "./siteUsage";
 
-type Props = SiteGenerationExperienceProps & SiteUsageProps & { startup?: SiteCreationReads | null; canPublishTechnical?: boolean; canManageDomains?: boolean; canPurchaseDomains?: boolean; canSuggestDomains?: boolean; canSelectDomain?: boolean; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
+type Props = SiteGenerationExperienceProps & SiteUsageProps & { onDeleted?: () => void; startup?: SiteCreationReads | null; canPublishTechnical?: boolean; canManageDomains?: boolean; canPurchaseDomains?: boolean; canSuggestDomains?: boolean; canSelectDomain?: boolean; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
 const unresolvedIntent = (intent: SiteQuickDraft["directIntent"]) => Boolean(intent && intent.status !== "applied");
 const pendingGeneration = (journal: SiteGenerationRequestJournal | null | undefined) => Boolean(journal && !["completed", "known_failed"].includes(journal.status));
 const sitePhotoFunding = (draft:SiteQuickDraft): "included" | "edits" | undefined => {
@@ -137,7 +138,7 @@ function SiteDirectionPicker({ count, choice, disabled, t, onChange }: { count: 
     </label>; })}</div>
   </fieldset>;
 }
-export default function SiteQuickCreate({ startup, generationWindow, aiEdits, onAiEditsRefresh, onRecharge, canPublishTechnical = true, canManageDomains = true, canPurchaseDomains = canManageDomains, canSuggestDomains = false, canSelectDomain = canManageDomains, accountId, preparation, answers: siteAnswers = {}, enabled, active, storageKey, onAnswersChange, onBusyChange, onProjectChange, incomingDraft, onIncomingDraftConsumed }: Props) {
+export default function SiteQuickCreate({ startup, generationWindow, aiEdits, onAiEditsRefresh, onRecharge, onDeleted, canPublishTechnical = true, canManageDomains = true, canPurchaseDomains = canManageDomains, canSuggestDomains = false, canSelectDomain = canManageDomains, accountId, preparation, answers: siteAnswers = {}, enabled, active, storageKey, onAnswersChange, onBusyChange, onProjectChange, incomingDraft, onIncomingDraftConsumed }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
   const [draft, setDraft] = useState<SiteQuickDraft>(() => emptySiteQuickDraft(accountId)), draftRef = useRef(draft);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
@@ -146,6 +147,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const maxPages = pageAccess?.accountId === accountId ? pageAccess.maxPages : null;
   const [phase, setPhase] = useState<"form" | "generating" | "result" | "domain" | "launch" | "revision">("form");
   const stepProgress=useRef<HTMLOListElement>(null);
+  const [revisionStep, setRevisionStep] = useState<NonNullable<SiteQuickDraft["creationStep"]>>("format");
   const [revision, setRevision] = useState<SiteProjectRedesign>({ mode: "extend", pageCount: 6, designIdentity: "authentic" });
   const [revisionNotes, setRevisionNotes] = useState("");
   const [dictating, setDictating] = useState(false), instructionId = useId();
@@ -155,6 +157,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const [stage, setStage] = useState("quickStageSite"), [busy, setBusy] = useState(false), [mediaBusy, setMediaBusy] = useState(false);
   // One reversible AI change, scoped to the exact saved draft and account. Never persisted as another generation.
   const [lastEdit,setLastEdit] = useState<{accountId:string;before:SiteGeneratedProject;after:SiteGeneratedProject;current:SiteGeneratedProject;restored:boolean}|null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [preview, setPreview] = useState<boolean | "edit" | "seo">(false), [error, setError] = useState<string | null>(null);
   const [queued,setQueued] = useState(false);
   const [publicPending, setPublicPending] = useState(false);
@@ -189,7 +192,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const publishedDomain = domainLaunch?.live ? domainLaunch : (technicalUrl && verifiedDomain?.technicalUrl === technicalUrl ? verifiedDomain : null);
   const publishedUrl = publishedDomain?.publicUrl || technicalUrl;
   const domainMatchesPreview = Boolean(currentDomainLaunch?.live && result?.project === matchedDomainProject);
-  const operationBusy = busy || mediaBusy || dictating, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
+  const operationBusy = busy || mediaBusy || dictating || deleteOpen, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
   const generationPending = scopeReady && pendingGeneration(draft.generationJournal);
   const imagePlan = draft.imagePolicy && siteMediaPolicyMatchesSelection(draft.imagePolicy, draft.media)
     && (draft.imagePolicy.mode === "legacy" || draft.imagePolicy.targetCount === siteCreationMediaPlan(quickPageCount(draft), draft.media).targetCount) ? siteCreationMediaPolicyPlan(draft.imagePolicy)
@@ -216,7 +219,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   useEffect(() => { onBusyChange(operationBusy); return () => onBusyChange(false); }, [operationBusy, onBusyChange]);
   useEffect(() => { onProjectChange?.(editableProject); }, [editableProject, onProjectChange]);
   useEffect(() => {
-    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setPublicPending(false); setMediaBusy(false); setWorkspace(null); setPreview(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
+    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setPublicPending(false); setMediaBusy(false); setWorkspace(null); setDeleteOpen(false); setPreview(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
     setRecoveryCandidate(null); setRecoveryKeptLocal(false); setRetiredPublication(null); setPublishedFile(null); pendingFileCopy.current=null; setRecoveryReadKey(null); recoveryCheckedKey.current = null;
     recoverySequence.current++; consumedHandoff.current = null;
     let restored = emptySiteQuickDraft(accountId, acceptedPagesRef.current, "Authentic");
@@ -234,7 +237,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         const legacy = read(legacyKey); restored = parseSiteQuickDraft(legacy, accountId) ?? restored;
         if (!restored.result) {
           const previous = read(localKey) as { result?: unknown } | null, parsed = parseSiteGenerationResult(previous?.result, accountId);
-          const media = parsed ? parseSiteCreateMediaSelection(projectMediaSelection(parsed.project), accountId) : null;
+          const media = parsed && parseSiteCreateMediaSelection(projectMediaSelection(parsed.project, true, true), accountId) ? projectMediaSelection(parsed.project) : null;
           if (parsed && media) restored = { ...restored, directionChoice: undefined, result: parsed, pageCount: parsed.project.pages.length, answers: { pages: parsed.project.pages.map(page => page.id) }, media, enrichmentComplete: media.images.length > 0, enrichedMediaSignature: media.images.length ? quickMediaSignature(media) : null };
         }
       }
@@ -328,6 +331,13 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const update = (patch: Partial<SiteQuickDraft>, strict = false, serverBacked = false) => {
     if (!scopeReady || scopeRef.current !== cacheKey) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
     const next = { ...draftRef.current, ...patch }, watching = Boolean(observedDraft.current?.watch);
+    // Keep an accepted alt edit or its undo in the collection used by the next media edit.
+    if (patch.result && !patch.media && next.enrichmentComplete && !next.imagePending && !next.rebuildPhotoJournal &&
+      patch.result.project.visuals !== draftRef.current.result?.project.visuals) {
+      next.media = projectMediaSelection(patch.result.project, next.media.useAi);
+      next.enrichedMediaSignature = quickMediaSignature(next.media);
+      next.imagePolicy = null;
+    }
     if (watching && !store(next, strict, serverBacked) && observedDraft.current?.watch === "conflict") return draftRef.current;
     draftRef.current = next; setDraft(next);
     if (!watching) store(next, strict, serverBacked);
@@ -407,8 +417,18 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       if (valid()) {
         const code = issue instanceof SiteConnectionRequestError || issue instanceof SiteImagesRequestError ? issue.code : null;
         if (code === "SITE_GENERATION_WINDOW_ACTIVE" || code === "SITE_GENERATION_CREDITS_INSUFFICIENT" || code === "SITE_AI_EDITS_EXHAUSTED") onAiEditsRefresh?.();
-        setError(code === "SITE_REBUILD_MODE_REQUIRED" ? (unlimited || studio ? "siteUnlimitedRebuildMode" : "siteRebuildModeRequired") : code === "SITE_GENERATION_CREDITS_INSUFFICIENT" ? (unlimited ? "siteGlobalGenerationUnavailable" : studio ? "studioInsufficient" : "siteGlobalInsufficientCredits") : code === "SITE_GENERATION_WINDOW_ACTIVE" ? (unlimited ? "siteGlobalGenerationPending" : studio ? "siteGlobalGenerationUnavailable" : "siteGlobalGenerationPeriod") : code === "SITE_AI_EDITS_EXHAUSTED" ? (unlimited ? "workspaceErrorQuota" : studio ? "studioInsufficient" : "siteEditsExhausted") : code === "SITE_BASE_ALREADY_EXISTS" ? "siteBaseAlreadyExists" : code === "SITE_PAGE_OPTION_REQUIRED" ? "createFormatEntitlementRequired" : code === "SITE_CREATION_BUDGET_EXCEEDED" ? "creationBudgetExceeded" : code === "SITE_IMAGE_QUOTA_REACHED" ? (studio && !unlimited ? "studioInsufficient" : "mediaCollectionQuota") : code === "SITE_IMAGE_QUOTE_CHANGED" ? "mediaCollectionPriceChanged" : code === "SITE_IMAGE_PENDING_CONTEXT_CHANGED" ? "mediaCollectionContextChanged" : code?.startsWith("SITE_IMAGE_") ? "mediaCollectionInterrupted" : code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_SERVICES_DETAILS_REQUIRED" ? "pageServicesDetailsRequired" : code === "SITE_REFINEMENT_MODE_REQUIRED" ? "refinementModeRequired" : code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "generationPipelineRecovery" : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_LOCAL_DRAFT_CHANGED" ? "workspaceErrorChanged" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : code?.startsWith("SITE_STATIC_") ? "directPublishError" : "generationError");
-        if (code === "SITE_CREATION_BRIEF_REQUIRED" || code === "SITE_SERVICES_DETAILS_REQUIRED") setPhase("form");
+        setError(code === "SITE_REBUILD_MODE_REQUIRED" ? (unlimited || studio ? "siteUnlimitedRebuildMode" : "siteRebuildModeRequired") : code === "SITE_GENERATION_CREDITS_INSUFFICIENT" ? (unlimited ? "siteGlobalGenerationUnavailable" : studio ? "studioInsufficient" : "siteGlobalInsufficientCredits") : code === "SITE_GENERATION_WINDOW_ACTIVE" ? (unlimited ? "siteGlobalGenerationPending" : studio ? "siteGlobalGenerationUnavailable" : "siteGlobalGenerationPeriod") : code === "SITE_AI_EDITS_EXHAUSTED" ? (unlimited ? "workspaceErrorQuota" : studio ? "studioInsufficient" : "siteEditsExhausted") : code === "SITE_BASE_ALREADY_EXISTS" ? "siteBaseAlreadyExists" : code === "SITE_PAGE_OPTION_REQUIRED" ? "createFormatEntitlementRequired" : code === "SITE_CREATION_BUDGET_EXCEEDED" ? "creationBudgetExceeded" : code === "SITE_IMAGE_GALLERY_FULL" ? "mediaSimpleFull" : code === "SITE_IMAGE_QUOTA_REACHED" ? (studio && !unlimited ? "studioInsufficient" : "mediaCollectionQuota") : code === "SITE_IMAGE_QUOTE_CHANGED" ? "mediaCollectionPriceChanged" : code === "SITE_IMAGE_PENDING_CONTEXT_CHANGED" ? "mediaCollectionContextChanged" : code?.startsWith("SITE_IMAGE_") ? "mediaCollectionInterrupted" : code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_SERVICES_DETAILS_REQUIRED" ? "pageServicesDetailsRequired" : code === "SITE_REFINEMENT_MODE_REQUIRED" ? "refinementModeRequired" : code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "generationPipelineRecovery" : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_LOCAL_DRAFT_CHANGED" ? "workspaceErrorChanged" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : code?.startsWith("SITE_STATIC_") ? "directPublishError" : "generationError");
+        if (code === "SITE_CREATION_BRIEF_REQUIRED" || code === "SITE_SERVICES_DETAILS_REQUIRED") {
+          // A rejected extension needs a format choice, not the existing site's photo editor.
+          const current = draftRef.current;
+          if (current.result && current.generationJournal?.input?.redesign) {
+            setRevisionStep("format");
+            setPhase("revision");
+          } else {
+            if (!current.result && current.creationStep && current.creationStep !== "format") update({ creationStep: "format" });
+            setPhase("form");
+          }
+        }
       }
     } finally { if (revision === sequence.current && alive.current && scopeRef.current === scopedKey) { setBusy(false); setQueued(false); locked.current = false; } }
   };
@@ -568,7 +588,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       setQueued(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setPhase("result");
     }
   };
-  const resumeGeneration = () => void run(resumeGenerated, true, true);
+  const resumeGeneration = () => void run(resumeGenerated, true, true).finally(() => onAiEditsRefresh?.());
   const editExistingSite = () => {
     const source = draftRef.current.result?.project;
     if (!source || pendingDraftWork(draftRef.current)) return;
@@ -585,11 +605,11 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ generationJournal: state }, false, true);
     } }, journal);
     if (valid()) { setPhase("form"); setPreview(false); setError(next.newAttemptAllowed ? "generationRecoveryFailed" : "generationRecoveryPending"); }
-  }, true, true);
+  }, true, true).finally(() => onAiEditsRefresh?.());
   const generate = () => {
     const snapshot = draftRef.current;
     if (!snapshot.mediaSelectionEdited && snapshot.generationJournal?.status === "completed" && !snapshot.enrichmentComplete && snapshot.generationJournal.recovery?.operation === "refine" && !(snapshot.rebuildPhotoJournal && snapshot.imagePending)) {
-      return void run(resumeGenerated, true, true);
+      return void run(resumeGenerated, true, true).finally(() => onAiEditsRefresh?.());
     }
     return void run(async (signal, valid) => {
     const accepted = draftRef.current;
@@ -746,7 +766,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     }, "verify-current");
     return saved;
   };
-  const refine = async (instruction: string, refinementMode?: SiteRefinementMode, blockTarget?: SiteBlockTarget, redesign?: SiteProjectRedesign) => {
+  const refine = async (instruction: string, refinementMode?: SiteRefinementMode, blockTarget?: SiteBlockTarget, redesign?: SiteProjectRedesign, onProgress?: (percent: number) => void) => {
     let verified = false;
     await run(async (signal, valid) => {
       const current = draftRef.current; if (!current.result || !current.enrichmentComplete) return;
@@ -754,7 +774,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       if (unresolvedIntent(current.directIntent)) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
       const intent = sitePreviewIntent(current.launchJournal, accountId);
       update({ launchJournal: intent }, false, true);
-      let dnaRevision = current.result.dnaRevision;
+      let dnaRevision: string;
       if (redesign) {
         if (redesign.pageCount > (maxPages ?? 0) || (redesign.mode === "extend" && redesign.pageCount <= current.result.project.pages.length)) return;
         assertCurrentDraft();
@@ -762,12 +782,19 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         dnaRevision = (await requestSiteJson<SiteCreationProjectState>("/api/sites/creation-plan", accountId, signal)).dnaRevision;
         if (!valid()) return;
         setConstructionRevision(redesign); setPreview(false); setStage("quickStageSite"); setPhase("generating");
+      } else {
+        // A fresh edit uses the reviewed Personnaliser revision. Replays keep their signed journal input.
+        dnaRevision = preparation.dnaRevision;
       }
+      // Milestones refer to verified steps, not elapsed time or a prediction of provider latency.
+      const report = refinementMode === "seo" ? onProgress : undefined;
+      report?.(20);
       const next = await refinePreview({ accountId, dnaRevision, answers: current.answers, project: current.result.project,
         ...(isLegacyFileSite(current.result.project) ? {publishedFileProjectId} : {}),
         ...(redesign ? { redesign } : {}), instructions: instruction, ...(blockTarget ? { blockTarget } : {}), ...(refinementMode && refinementMode !== "auto" ? { refinementMode } : {}), signal,
         recovery: { intent, previous: current.generationJournal, persist: journal => {
           if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
+          if (journal?.status === "submitted") report?.(40);
           const newRebuild = redesign?.mode === "rebuild" && journal?.input?.redesign?.mode === "rebuild" && journal.status === "prepared" && journal.recovery.draftKey !== current.generationJournal?.recovery.draftKey;
           if (newRebuild) {
             update({ generationJournal:journal,rebuildPhotoJournal:journal.recovery.draftKey + "/" + journal.recovery.inputHash,
@@ -782,8 +809,11 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         if (valid()) { verified=true;setPreview(true); }
         return;
       }
+      if (!valid()) return;
+      report?.(60);
       const saved = next.recoveryDraft ? await savedSitePreflightFromDraft(next.recoveryDraft, accountId) : null;
       if (!valid()) return; update({ result: next, ...(redesign ? { pageCount: next.project.pages.length, answers: { ...current.answers, pages: next.project.pages.map(page => page.id) }, imagePolicy: null } : {}), ...(saved ? { launchJournal: saved.intent, preflightDraft: saved.checkpoint, generationJournal: next.generationJournal } : {}) }, false, true);
+      report?.(80);
       await savePreviewCopy(next.project, signal, valid); if (valid()) {
         const previous = current.result.project;
         const changed = blockTarget ? JSON.stringify(previous.pages) !== JSON.stringify(next.project.pages)
@@ -895,15 +925,17 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       draftRef.current=restored;setDraft(restored);store(restored,false,true);setPhase("result");
     } else {setRecoveryCandidate(confirmed);setRecoveryKeptLocal(false);}
   },true,true);
-  const needsMedia = Boolean(result && draft.inputSignature && !draft.enrichmentComplete && draft.instructions.trim() === draft.generatedInstructions.trim());
+  const finishingRebuild = Boolean(result && draft.rebuildPhotoJournal && draft.generationJournal?.status === "completed" && !draft.enrichmentComplete);
+  const needsMedia = finishingRebuild || Boolean(result && draft.inputSignature && !draft.enrichmentComplete && draft.instructions.trim() === draft.generatedInstructions.trim());
   const assembled = !!result && (stage === "quickStageImages" || stage === "creationSaving");
   const constructionIdentity = constructionRevision?.designIdentity ?? siteDesignIdentityFromDirection(draft.directionChoice?.visualDirection) ?? result?.project.designIdentity;
   const progressKey = draft.generationJournal && ["submitted", "processing", "unknown"].includes(draft.generationJournal.status) ? draft.generationJournal.recovery.draftKey : null;
   const returnFromConstruction = () => {
     controller.current?.abort(); sequence.current += 1; locked.current = false; setBusy(false); setQueued(false);
-    setPhase(constructionRevision ? "revision" : draftRef.current.result && draftRef.current.enrichmentComplete ? "result" : "form");
+    setPhase(constructionRevision && !finishingRebuild ? "revision" : draftRef.current.result && draftRef.current.enrichmentComplete ? "result" : "form");
   };
-  const firstCreation = !result && !draft.generationJournal && !draft.imagePending && !unresolvedIntent(draft.directIntent);
+  const firstCreation = !result && (!draft.generationJournal || draft.generationJournal.status === "known_failed" && draft.generationJournal.newAttemptAllowed)
+    && !draft.imagePending && !unresolvedIntent(draft.directIntent);
   const revising = phase === "revision", instruction = revising ? revisionNotes : draft.instructions;
   const updateInstruction = (text: string) => revising ? setRevisionNotes(text) : update({ instructions: text });
   const instructionLocked = working || (!revising && (generationPending || Boolean(draft.imagePending)));
@@ -921,9 +953,23 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const selectedPages = quickPageCount(draft);
   const selectedStyle = siteDesignIdentityFromDirection(quickGenerationDirection(draft, preparation.questionnaire.fields.visualDirection?.value));
   const moveCreationStep = (next:NonNullable<SiteQuickDraft["creationStep"]>) => {
-    update({creationStep:next});
+    if (revising) setRevisionStep(next);
+    else update({creationStep:next});
     requestAnimationFrame(()=>stepProgress.current?.focus());
   };
+  const activeStep = revising ? revisionStep : step;
+  const activeStyle = revising ? revision.designIdentity : selectedStyle;
+  const activePhotos = revising ? revisionMedia.images.length : draft.media.images.length;
+  const preparationError = error === "pageServicesDetailsRequired" && targetPages <= 4 ? null : error;
+  const steps = <ol className={css.steps} ref={stepProgress} tabIndex={-1} aria-label={t("creationSteps")} data-site-create-step={activeStep}>
+    {(["format","theme","media"] as const).map(item=><li key={item} aria-current={activeStep===item?"step":undefined}>
+      <button type="button" aria-current={activeStep===item?"step":undefined}
+        disabled={working || !revising && item!=="format" && selectedPages>(maxPages??0)} onClick={()=>moveCreationStep(item)}>
+        <span>{t(item==="format"?"pageCountLabel":item==="theme"?"generationStyleLabel":"siteMediaTitle")}</span>
+        <small>{item==="format"?t("pageCountOption",{count:revising ? revision.pageCount : selectedPages}):item==="theme"?t(activeStyle==="luxury"?"generationStyleLuxury":activeStyle==="dynamic"?"generationStyleDynamic":"generationStyleAuthentic"):activePhotos>0?String(activePhotos):"✦"}</small>
+      </button>
+    </li>)}
+  </ol>;
   if (cacheKey && conflictKey === cacheKey) return <section className={css.quick} data-site-quick-create hidden={!active}>
     <aside className={css.recovery} data-site-draft-conflict>
       <p role="alert">{t("workspaceErrorChanged")}</p>
@@ -1003,7 +1049,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       {error && <p className={css.domainError} role="alert">{t(error)}</p>}
     </dialog>;
   }
-  return <section className={css.quick} data-site-quick-create data-site-preparation={scopeReady && phase === "form" && !result && !recoveryPending ? true : undefined} data-site-media-form={scopeReady && phase === "form" && result && !recoveryPending ? true : undefined} hidden={!active}>
+  return <section className={css.quick} data-site-quick-create data-site-preparation={scopeReady && (phase === "form" && !result || revising) && !recoveryPending ? true : undefined} data-site-media-form={scopeReady && phase === "form" && result && !recoveryPending ? true : undefined} hidden={!active}>
     {recoveryLoading ? <p role="status" className={css.recoveryLoading}>{t("draftRecoveryLoading")}</p> : null}
     {scopeReady && generationPending && !busy && !recoveryPending ? <aside className={css.recovery} data-site-generation-recovery>
       <p role="status">{t("generationRecoveryPending")}</p><button type="button" className={css.secondary} disabled={!enabled || working} onClick={resumeGeneration}>{t("generationRecoveryResume")}</button>
@@ -1020,30 +1066,42 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     {scopeReady && recoveryCandidate && recoveryKeptLocal && <details className={css.recoveryOption}><summary>{t("draftRecoveryKept")}</summary><button type="button" className={css.secondary} disabled={operationBusy || recoveryLoading} onClick={useServerDraft}>{t("draftRecoveryUseAccount")}</button></details>}
     {!recoveryPending && <>
     {!scopeReady ? <div className={css.progress} aria-busy="true"><div className={css.loading} role="progressbar" aria-label={t("generationStageDna")} /></div> : null}
-    {result && phase === "result" ? <button type="button" className={css.textButton} disabled={!enabled || working || !!incomingDraft || pendingDraftWork(draft)} onClick={editExistingSite}>{t("newProjectFromDna")}</button> : null}
+    {result && phase === "result" ? <button type="button" className={css.textButton} disabled={!enabled || working || !!incomingDraft || pendingDraftWork(draft)} onClick={()=>{setRevisionStep("format");editExistingSite();}}>{t("newProjectFromDna")}</button> : null}
     {scopeReady && phase === "revision" && result ? <div className={css.revisionPanel}>
-      <header className={css.heading}><h2>{t("newProjectFromDna")}</h2><p>{t("createRevisionHelp")}</p></header>
+      <header className={css.heading}><h2>{t("newProjectFromDna")}</h2><p>{t("createRevisionHelp")}</p>
+        {revision.mode === "rebuild" && active && isNewSitePageCount(revision.pageCount) &&
+          <SiteModelGallery count={revision.pageCount} choice={revision.designIdentity} maxPages={maxPages} disabled={!enabled || working}
+            onChoose={(pageCount, preset) => {
+              setRevision(previous => ({ ...previous, pageCount, designIdentity: preset.toLowerCase() as SiteDesignIdentity }));
+              if (pageCount !== revision.pageCount || pageCount > (maxPages ?? 0)) moveCreationStep("format");
+            }} />}
+      </header>
       {usageStatus}<div className={css.revisionModes}>{(["extend","rebuild"] as const).map(mode => <label key={mode}>
         <input type="radio" name="site-revision-mode" checked={revision.mode === mode} disabled={working || (mode === "extend" && result.project.pages.length >= 8)}
-          onChange={() => setRevision(previous => ({ ...previous, mode, ...(mode === "extend" ? { pageCount: SITE_NEW_PAGE_COUNTS.find(size => size > result.project.pages.length) ?? 8, designIdentity: result.project.designIdentity ?? previous.designIdentity } : {}) }))} />
+          onChange={() => {
+            setRevisionStep("format");
+            setRevision(previous => ({ ...previous, mode, ...(mode === "extend" ? { pageCount: SITE_NEW_PAGE_COUNTS.find(size => size > result.project.pages.length) ?? 8, designIdentity: result.project.designIdentity ?? previous.designIdentity } : {}) }));
+          }} />
         {t(mode === "extend" ? "createExtendMode" : "createRebuildMode")}</label>)}</div>
-      <SitePageCountPicker creditPrice={creditPrice} count={revision.pageCount} available={revisionSizes} disabled={working} t={t} onChange={count => { if (isNewSitePageCount(count) && revisionSizes.includes(count)) setRevision(previous => ({ ...previous, pageCount: count })); }} />
-      <SitePageSubscription accountId={accountId} selectedPages={revision.pageCount} upgradeOnly={revision.mode === "extend"} onAccessChange={onPageAccessChange} active={active && enabled && revisionSizes.includes(revision.pageCount)} />
-      {revision.mode === "rebuild" && active && isNewSitePageCount(revision.pageCount) &&
-        <SiteModelGallery count={revision.pageCount} choice={revision.designIdentity} maxPages={maxPages} disabled={!enabled || working}
-          onChoose={(pageCount, preset) => setRevision(previous => ({ ...previous, pageCount, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} />}
-      {revision.mode === "rebuild" ? <SiteDirectionPicker count={revision.pageCount} choice={revision.designIdentity} disabled={working} t={t} onChange={preset => setRevision(previous => ({ ...previous, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} /> : null}
-      {instructions}
-      {revision.mode === "rebuild" ? <div className={css.personalize}>
+      {revision.mode === "rebuild" && steps}
+      <div className={css.revisionContent} data-revision-step={revisionStep}>
+      <div className={css.formatStep} hidden={revisionStep!=="format"}>
+        <SitePageCountPicker creditPrice={creditPrice} count={revision.pageCount} available={revisionSizes} sampleStyle={revision.mode==="rebuild" ? revision.designIdentity : undefined} maxPages={maxPages} disabled={working} t={t} onChange={count => { if (isNewSitePageCount(count) && revisionSizes.includes(count)) setRevision(previous => ({ ...previous, pageCount: count })); }} />
+        <SitePageSubscription accountId={accountId} selectedPages={revision.pageCount} upgradeOnly={revision.mode === "extend"} onAccessChange={onPageAccessChange} active={active && enabled && revisionSizes.includes(revision.pageCount)} />
+      </div>
+      {revisionStep === "theme" && <SiteDirectionPicker count={revision.pageCount} choice={revision.designIdentity} disabled={working} t={t} onChange={preset => setRevision(previous => ({ ...previous, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} />}
+      {(revision.mode === "extend" || revisionStep === "theme") && instructions}
+      {revisionStep === "media" && <div className={css.personalize}>
         <SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !dictating} selected={revisionMedia} onChange={setRevisionMedia}
           reviewPhotos={projectMediaSelection(result.project).images.filter(photo=>!revisionMedia.images.some(selected=>selected.id===photo.id))}
           onBusyChange={setMediaBusy} businessContext={{title:result.project.title,description:result.project.tagline}} />
         {revisionMedia.useAi && <small>{t("siteCollectionIncluded",{count:siteCreationMediaPlan(revision.pageCount,revisionMedia).imageCount})}</small>}
-      </div> : null}
+      </div>}
+      </div>
       <div className={css.revisionActions}><button type="button" className={css.secondary} onClick={() => setPhase("result")} disabled={working}>{t("creationCancel")}</button>
         <button type="button" className={css.primary} disabled={!enabled || working || generationPending || revisionLocked || revision.pageCount > (maxPages ?? 0) || (revision.mode === "extend" && revision.pageCount <= result.project.pages.length)}
           onClick={() => void refine(revisionNotes.trim() || t(revision.mode === "extend" ? "createExtendMode" : "createRebuildMode"), undefined, undefined, revision)}><span>{t("createRevisionApply")}{(studio || revision.mode === "rebuild") && !unlimited && <span className={css.actionCreditPrice}>{generationPrice}</span>}</span></button></div>
-      {error ? <p role="alert">{t(error)}</p> : null}
+      {preparationError ? <p role="alert">{t(preparationError)}</p> : null}
     </div> : null}
     {scopeReady && phase === "form" ? <><header className={css.heading}>
       {!result&&<div className={css.preparationIdentity}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 20V8l8-5 8 5v12H4zM9 20v-6h6v6M8 9h1m6 0h1"/></svg><span>{company || t("generationStepDna")}</span><small>{t("generationStyleDna")}</small></div>}
@@ -1059,14 +1117,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
           }} />}
     </header>
       {firstCreation && (step === "format" || unlimited && step === "media") && usageStatus}
-      {firstCreation&&<ol className={css.steps} ref={stepProgress} tabIndex={-1} aria-label={t("creationSteps")} data-site-create-step={step}>
-        {(["format","theme","media"] as const).map(item=><li key={item} aria-current={step===item?"step":undefined}>
-          <button type="button" aria-current={step===item?"step":undefined} disabled={working || item!=="format" && selectedPages>(maxPages??0)} onClick={()=>moveCreationStep(item)}>
-            <span>{t(item==="format"?"pageCountLabel":item==="theme"?"generationStyleLabel":"siteMediaTitle")}</span>
-            <small>{item==="format"?t("pageCountOption",{count:selectedPages}):item==="theme"?t(selectedStyle==="luxury"?"generationStyleLuxury":selectedStyle==="dynamic"?"generationStyleDynamic":"generationStyleAuthentic"):draft.media.images.length>0?String(draft.media.images.length):"✦"}</small>
-          </button>
-        </li>)}
-      </ol>}
+      {firstCreation && steps}
       {firstCreation && step !== "format" && maxPages !== null && selectedPages > maxPages &&
         <button type="button" className={css.secondary} disabled={working} onClick={() => moveCreationStep("format")}>
           {t("pageCountOption", { count: selectedPages })} · {t("siteModelUpgrade")} — {t("pageCountLabel")} →
@@ -1082,6 +1133,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       </div> : null}
       {step==="media"&&<div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !dictating && !recoveryLoading && !recoveryPending && !generationPending && !draft.imagePending} selected={draft.media} reviewPhotos={!result && !draft.generationJournal ? draft.reviewPhotos : undefined} onChange={changeMedia} onBusyChange={setMediaBusy} businessContext={result && isLegacyFileSite(editableProject) ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div>}
       {firstCreation&&step!=="media"?<footer className={css.stepActions}>
+        {preparationError && <p role="alert">{t(preparationError)}</p>}
         {step==="theme"&&<button type="button" className={css.secondary} disabled={working} onClick={()=>moveCreationStep("format")}>{t("creationPrevious")}</button>}
         <button type="button" className={css.primary} disabled={!enabled||working||quickPageCount(draft)>(maxPages??0)} onClick={()=>moveCreationStep(step==="format"?"theme":"media")}>{t("creationNext")}</button>
       </footer>:<>
@@ -1096,7 +1148,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
             : t("siteCollectionEditsCost", {count:plannedAiPhotos,credits:photoCredits})
           : unlimited ? t("imagesErrorPending") : t("quickImageCollectionCost", {count:plannedAiPhotos,credits:plannedAiPhotos * imagePlan.unitCredits})}</small>
           : !result ? <small>{t("quickNoExtraStep")}</small> : null}
-        {!result&&<small className={css.newsNote}>{t("siteNewsAutomatic")}</small>}{error ? <p role="alert">{t(error)}</p> : null}</div>
+        {!result&&<small className={css.newsNote}>{t("siteNewsAutomatic")}</small>}{preparationError ? <p role="alert">{t(preparationError)}</p> : null}</div>
         <div>{firstCreation&&<button type="button" className={css.secondary} disabled={working} onClick={()=>moveCreationStep("theme")}>{t("creationPrevious")}</button>}{result ? <button type="button" className={css.secondary} onClick={() => { setPhase("result"); setPreview(true); }} disabled={working}>{t("quickFullPreview")}</button> : null}
           <button type="button" className={css.primary} disabled={!enabled || working || newPhotoEditsBlocked || (!result && !generationPending && (fullGenerationLocked || quickPageCount(draft) > (maxPages ?? 0)))} onClick={generate}><span>{t(generationPending ? "generationRecoveryResume" : result && !needsMedia ? "siteMediaApply" : draft.generationJournal?.status === "known_failed" && draft.generationJournal.newAttemptAllowed ? "generationRecoveryNewAttempt" : needsMedia ? "quickResumeMedia" : "quickGenerate")}{!result && !generationPending && !unlimited && <span className={css.actionCreditPrice}>{generationPrice}</span>}</span> <span aria-hidden="true">✦</span></button></div></footer></>}</> : null}
     {scopeReady && phase === "generating" ? <SiteConstructionProgress accountId={accountId} draftKey={progressKey} watching={active && busy && !assembled} identity={constructionIdentity}
@@ -1105,7 +1157,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       logo={imageCollection?.brandLogo ?? result?.project.visuals?.logo} photo={draft.media.images[0] ?? imageCollection?.completed[0]}
       mediaDone={draft.media.images.length + (imageCollection?.completed.length ?? 0)} mediaTotal={imageCollection?.targetCount ?? 0}
       visualsReady={assembled && draft.enrichmentComplete} error={error ? t(error) : null}>
-      {error && !constructionRevision ? <button type="button" className={css.primary} disabled={working} onClick={() => generate()}>{t(needsMedia ? "quickResumeMedia" : "connectionRetry")}</button> : null}
+      {error && (!constructionRevision || finishingRebuild) ? <button type="button" className={css.primary} disabled={working} onClick={() => generate()}>{t(needsMedia ? "quickResumeMedia" : "connectionRetry")}</button> : null}
       {error || queued || draft.generationJournal ? <button type="button" className={css.secondary} onClick={returnFromConstruction}>{t("generationBack")}</button> : null}
     </SiteConstructionProgress> : null}
     {scopeReady && phase === "launch" ? <div className={css.progress} aria-live="polite"><h2>{t("quickPublishing")}</h2><p>{t(stage)}</p>
@@ -1128,9 +1180,19 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
           disabled={!enabled || !active || operationBusy || recoveryLoading || generationPending || !!draft.imagePending}
           onClick={() => adoptRecovery(publishedRecovery)}>{t("quickOpenPublishedSite")}</button> : null}
       {publicPending ? <p role="status">{t("launchQueued")}</p> : null}
-      <button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t("siteMediaTitle")}</button>
+      <div className={css.resultTools}><button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t("siteMediaTitle")}</button>
+        {editableProject && onDeleted && <button type="button" className={css.deleteProject} data-delete-generated-site
+          disabled={!enabled || !active || working || publicPending || pendingDraftWork(draft)} onClick={() => setDeleteOpen(true)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" /></svg>
+          {t("siteDeleteOpen")}</button>}</div>
       {error ? <p role="alert">{t(error)}</p> : null}
       {technicalUrl && !publishedDomain && !currentDomainLaunch ? <p className={css.technicalNote}>{t("directTechnicalNote")}</p> : null}</div></div> : null}
+    {scopeReady && active && phase === "result" && result && storageKey && onDeleted && deleteOpen &&
+      <SiteDeleteDialog key={storageKey + result.project.id} accountId={accountId} storageKey={storageKey}
+        title={result.project.title} projectId={result.project.id} unlimited={unlimited} assertCurrentDraft={assertCurrentDraft}
+        enabled={enabled && !busy && !mediaBusy && !recoveryPending && !recoveryLoading && !publicPending && !pendingDraftWork(draft)}
+        onDeleted={onDeleted} onClose={() => setDeleteOpen(false)} />}
     {scopeReady && preview && result ? <SiteFullPreview initialEditing={preview==="edit"} initialSeo={preview==="seo"}
       comparison={lastEdit && lastEdit.accountId===accountId && lastEdit.current===result.project ? {
         alternate:lastEdit.restored ? lastEdit.after : lastEdit.before, restored:lastEdit.restored,
@@ -1140,7 +1202,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       canRefine={Boolean(editableProject) && !generationPending}
       domainLaunch={currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
       launchAllowed={domainLaunchAllowed || !currentDomainLaunch}
-      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={refine} onChooseDomain={() => chooseDomain()} onPublish={refreshPublicationId => {
+      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={(instruction,mode,target,progress)=>refine(instruction,mode,target,undefined,progress)} onChooseDomain={() => chooseDomain()} onPublish={refreshPublicationId => {
         if (canSelectDomain && editableProject) chooseDomain(refreshPublicationId);
         else { setPreview(false); publish(refreshPublicationId); }
       }} error={error ? t(error) : null} /> : null}

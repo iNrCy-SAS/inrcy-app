@@ -526,13 +526,150 @@ function sh_read_result($c, $scope, $paths, $state, $op)
     return $result;
 }
 
+// Compare every remaining file with a server-owned publication record. A retry may find
+// fewer files, but may never adopt additional ones, follow links or cross site roots.
+function sh_removal_tree($root, $entries)
+{
+    if (!file_exists($root) && !is_link($root)) return array();
+    if (!sh_partial_tree($root, $entries)) sh_fail('SITE_STATIC_HOST_CONFLICT');
+    $items = array();
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($iterator as $item) {
+        sh_tick();
+        $path = str_replace('\\', '/', $item->getPathname());
+        $stat = lstat($path);
+        if (!$stat || !str_starts_with($path, $root . '/') || realpath($path) !== $path || is_link($path)
+            || (!$item->isDir() && (!$item->isFile() || $stat['nlink'] !== 1))) sh_fail('SITE_STATIC_HOST_CONFLICT');
+        sh_owner($stat);
+        $items[] = array($path, $stat);
+    }
+    $items[] = array($root, lstat($root));
+    return $items;
+}
+
+function sh_erase_checked($items)
+{
+    foreach ($items as [$path, $before]) {
+        sh_tick();
+        clearstatcache(true, $path);
+        $after = lstat($path);
+        if (!$after || realpath($path) !== $path || is_link($path) || $before['dev'] !== $after['dev']
+            || $before['ino'] !== $after['ino'] || $before['mode'] !== $after['mode']) sh_fail('SITE_STATIC_HOST_CONFLICT');
+        sh_owner($after);
+        if (is_dir($path)) {
+            if (!rmdir($path)) sh_fail('SITE_STATIC_HOST_FILESYSTEM');
+        } elseif ($after['nlink'] !== 1 || $after['size'] !== $before['size'] || $after['mtime'] !== $before['mtime'] || !unlink($path)) {
+            sh_fail('SITE_STATIC_HOST_FILESYSTEM');
+        }
+    }
+}
+
+function sh_erasure_entry($path, $content)
+{
+    return array('path' => $path, 'bytes' => strlen($content), 'sha256' => hash('sha256', $content));
+}
+
+// Runs under the same exclusive lock as prepare and publish. Keep a minimal receipt
+// so a lost response can be replayed and a delayed publish cannot recreate this site.
+function sh_remove($c, $scope, $paths, $state, $publication, $hash)
+{
+    $conflict = 'SITE_STATIC_HOST_CONFLICT';
+    $receipt = array('deleted'=>true, 'hostId'=>$c['hostId'], 'siteId'=>$scope['siteId'], 'accountId'=>$scope['accountId'],
+        'operationId'=>$scope['operationId'], 'version'=>$scope['expectedVersion'], 'publicationId'=>$publication, 'manifestHash'=>$hash);
+    if (!$state || $state['currentVersion'] !== $scope['expectedVersion'] || $scope['operationId'] === $publication) sh_fail($conflict);
+    $phase = $state['removalPhase'] ?? null;
+    if ($phase === null) {
+        if (($state['receipt']['operationId'] ?? null) !== $publication || ($state['receipt']['manifestHash'] ?? null) !== $hash
+            || !sh_expected_pointer($c, $scope, $paths, $state)) sh_fail($conflict);
+    } elseif (($state['removal'] ?? null) !== $receipt || !in_array($phase, array('started','offline','done'), true)) {
+        sh_fail($conflict);
+    }
+    $id = $scope['siteId'];
+    $ops = $paths['private'] . '/operations';
+    $assets = $c['publicRoot'] . '/assets/' . $id;
+    $releases = $c['releaseRoot'] . '/' . $id;
+    $view = $paths['public'];
+    $current = $view . '/current';
+    $statePath = $paths['private'] . '/state.json';
+    $linkMode = $c['atomicMode'] === 'symlink';
+    $journal = $pages = $static = $versions = array();
+    $matched = false;
+    if (file_exists($ops) || is_link($ops)) {
+        sh_dir($ops);
+        foreach (array_diff(scandir($ops), array('.', '..')) as $name) {
+            sh_tick();
+            $key = substr($name, 0, -5);
+            if (!sh_uuid($key) || $name !== $key . '.json') sh_fail($conflict);
+            $bytes = sh_file($ops . '/' . $name, 131072);
+            $op = json_decode($bytes, true, 32, JSON_THROW_ON_ERROR);
+            $source = $op['scope'] ?? null;
+            if (sh_scope($source) !== $source || $source['siteId'] !== $id || $source['accountId'] !== $scope['accountId']
+                || $source['operationId'] !== $key || $op['status'] !== 'published' || $source['expectedVersion'] >= $state['currentVersion']
+                || !sh_hex($op['manifestHash'] ?? null) || ($op['receipt']['hostId'] ?? null) !== $c['hostId']
+                || $op['receipt']['manifestHash'] !== $op['manifestHash'] || $op['receipt']['files'] !== $op['entries']) sh_fail($conflict);
+            $journal[] = sh_erasure_entry($name, $bytes);
+            $matched = $matched || ($key === $publication && $op['manifestHash'] === $hash && $source['expectedVersion'] + 1 === $state['currentVersion']);
+            foreach ($op['entries'] as $entry) {
+                if (!sh_path($entry['path']) || !sh_hex($entry['sha256'])) sh_fail($conflict);
+                $versions[] = array_merge($entry, array('path'=>$key . '/' . $entry['path']));
+                if (!$linkMode) $pages[] = array_merge($entry, array('path'=>'current/.releases/' . $op['manifestHash'] . '/' . $entry['path']));
+                if (str_starts_with($entry['path'], 'assets/')) $static[] = array_merge($entry, array('path'=>$key . '/' . substr($entry['path'], 7)));
+            }
+            if ($linkMode) $versions[] = sh_erasure_entry($key . '/.htaccess', $op['serverHeaders']);
+            elseif ($key === $publication) $pages[] = sh_erasure_entry('current/.htaccess', $op['rewrite']);
+            $static[] = sh_erasure_entry($key . '/.htaccess', sh_assets_rules());
+        }
+    }
+    if ($phase === 'done' && $journal) sh_fail($conflict);
+    $opFiles = sh_removal_tree($ops, $journal);
+    if ($phase === null || $phase === 'started') {
+        if (!$matched) sh_fail($conflict);
+        if ($linkMode && (file_exists($view) || is_link($view))) {
+            sh_dir($view, false);
+            if (array_diff(scandir($view), array('.', '..', 'current')) ||
+                (file_exists($current) || is_link($current)) && (!is_link($current) || readlink($current) !== $releases . '/' . $publication)) sh_fail($conflict);
+        }
+        $webFiles = $linkMode ? array() : sh_removal_tree($view, $pages);
+        $assetFiles = sh_removal_tree($assets, $static);
+        $releaseFiles = sh_removal_tree($releases, $versions);
+        $state = array('version'=>1,'hostId'=>$c['hostId'],'siteId'=>$id,'accountId'=>$scope['accountId'],
+            'currentVersion'=>$scope['expectedVersion'], 'removal'=>$receipt,'removalPhase'=>'started');
+        sh_save($statePath, $state);
+        if ($linkMode && is_link($current) && !unlink($current)) sh_fail('SITE_STATIC_HOST_FILESYSTEM');
+        if ($linkMode && is_dir($view) && !rmdir($view)) sh_fail('SITE_STATIC_HOST_FILESYSTEM');
+        sh_erase_checked($webFiles);
+        sh_erase_checked($assetFiles);
+        sh_erase_checked($releaseFiles);
+        $state['removalPhase'] = 'offline';
+        sh_save($statePath, $state);
+    }
+    foreach (array($view, $releases, $assets) as $root) {
+        if (is_link($root) || file_exists($root)) sh_fail($conflict);
+        sh_sync_dir(dirname($root));
+    }
+    if ($phase !== 'done') {
+        sh_erase_checked($opFiles);
+        $state['removalPhase'] = 'done';
+        sh_save($statePath, $state);
+    }
+    return $receipt;
+}
+
 function sh_dispatch($c, $operation, $payload)
 {
     if (!in_array($operation, array(
         'prepare',
         'read',
-        'publish'
+        'publish',
+        'remove'
     ), true)) sh_fail();
+    if ($operation === 'remove') {
+        if (($c['deletionEnabled'] ?? false) !== true || !sh_uuid($payload['publicationId'] ?? null)
+            || !sh_hex($payload['manifestHash'] ?? null) || ($payload['expectedVersion'] ?? 0) < 1) sh_fail();
+        $publication = $payload['publicationId'];
+        $manifestHash = $payload['manifestHash'];
+        unset($payload['publicationId'], $payload['manifestHash']);
+    }
     $prepareHash = null;
     if ($operation === 'prepare') {
         if (!sh_hex($payload['manifestHash'] ?? null)) sh_fail();
@@ -545,6 +682,7 @@ function sh_dispatch($c, $operation, $payload)
     sh_dir($c['privateRoot'], true);
     sh_dir($c['publicRoot'], false);
     sh_dir($c['releaseRoot'], false);
+    if ($operation === 'remove' && !file_exists($paths['private'])) sh_fail('SITE_STATIC_HOST_CONFLICT');
     if ($operation === 'read' && !file_exists($paths['private'])) return sh_response($scope);
     if ($operation !== 'read' && ($c['enabled'] ?? false) !== true) sh_fail('SITE_STATIC_HOST_DISABLED');
     if (!file_exists($paths['private'])) {
@@ -561,6 +699,8 @@ function sh_dispatch($c, $operation, $payload)
     if (is_link($lockPath) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino']) sh_fail('SITE_STATIC_HOST_BUSY');
     try {
         $state = sh_load($c, $scope, $paths);
+        if ($operation === 'remove') return sh_remove($c, $scope, $paths, $state, $publication, $manifestHash);
+        if (isset($state['removalPhase'])) sh_fail('SITE_STATIC_HOST_CONFLICT');
         $op = $state ? sh_operation($paths, $scope) : null;
         if (!$state) {
             if ($operation === 'read') return sh_response($scope);

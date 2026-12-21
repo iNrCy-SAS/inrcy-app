@@ -17,7 +17,7 @@ test('Studio prices full creation by format and extensions by difference, indepe
  const {compositionProject}=await import('./composition-renderer.fixture.mjs');
  const price=cost=>dictionary.studioCost.replace('{cost}',String(cost));
  const balance=remaining=>dictionary.studioBalance.replace('{remaining}',String(remaining));
- try{for(const [size,remaining,width=1440] of [[0,800],[0,1250],[0,1250,390],[0,1250,320],[4,300],[4,500],[4,500,390],[4,500,320],[6,200]]){
+ try{for(const [size,remaining,width=1440] of [[0,1200],[0,1500],[0,1500,390],[0,1500,320],[4,400],[4,800],[4,800,390],[4,800,320],[6,300]]){
   const page=await browser.newPage({viewport:{width,height:width===320?568:width===390?844:900}}),errors=[],unexpected=[];
   const capture=async name=>{
    const folder=process.env.INRCY_SITE_PRICING_SCREENSHOTS;
@@ -44,13 +44,13 @@ test('Studio prices full creation by format and extensions by difference, indepe
    await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[drafts.quickDraftKey('studio'),drafts.encodeSiteQuickDraft(initial)]);
   }
   await page.evaluate(([size,remaining])=>{
-   window.siteAllowance={wallet:'studio',limit:1500,remaining,nextEligibleAt:null,generationCost:500,editCost:5};
+   window.siteAllowance={wallet:'studio',limit:1500,remaining,nextEligibleAt:null,generationCost:800,editCost:10};
    window.siteGenerationWindow={available:!size,pending:false,nextEligibleAt:size?'2030-01-30T12:00:00Z':null};
   },[size,remaining]);
   await page.addScriptTag({content:bundle});
   if(size)await page.getByRole('button',{name:dictionary.newProjectFromDna}).click();
   const usage=page.locator('[data-site-usage]');
-  const formats=size===4?[[6,300],[8,500]]:size===6?[[8,200]]:[[4,500],[6,800],[8,1000]];
+  const formats=size===4?[[6,400],[8,700]]:size===6?[[8,300]]:[[4,800],[6,1200],[8,1500]];
   const action=page.getByRole('button',{name:size?dictionary.createRevisionApply:dictionary.quickGenerate});
   await usage.waitFor();
   await page.getByText(dictionary.siteOptionChecking,{exact:true}).waitFor({state:'hidden'});
@@ -62,7 +62,7 @@ test('Studio prices full creation by format and extensions by difference, indepe
    assert.ok((await usage.innerText()).includes(balance(remaining)));
    assert.equal((await usage.innerText()).includes(dictionary.studioInsufficient),remaining<cost);
    assert.doesNotMatch(await page.locator('main').innerText(),/crédits? Site Web|crédits? média/iu);
-   if(!size&&remaining===1250){
+   if(!size&&remaining===1500){
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.mouse.move(0,0);
     await capture(target+'-pages');
@@ -75,15 +75,24 @@ test('Studio prices full creation by format and extensions by difference, indepe
    if(width>=390 || !size)assert.ok(await action.evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight+1),width+'px pricing action clipped');
    if(size&&remaining>=cost)await capture('extension-'+size+'-'+target);
    assert.doesNotMatch(await page.locator('main').innerText(),/crédits? Site Web|crédits? média/iu);
-   if(!size&&remaining===1250&&target===8)await capture('validation');
+   if(!size&&remaining===1500&&target===8)await capture('validation');
    if(!size)await page.locator('.steps button').nth(0).click();
   }
   if(size){
    await page.getByRole('radio',{name:dictionary.createRebuildMode}).check();
    await page.getByRole('button',{name:'4 pages',exact:true}).click();
-   assert.ok((await action.innerText()).includes(price(500)));
+   assert.ok((await action.innerText()).includes(price(800)));
    assert.ok(await action.isDisabled());
-   if(remaining===500)assert.match(await usage.innerText(),/2030/u);
+   if(remaining===800)assert.match(await usage.innerText(),/2030/u);
+   const steps=page.locator('[data-site-create-step] button');
+   for(const [index,step] of ['format','theme','media'].entries()){
+    await steps.nth(index).click();
+    await page.locator('[data-revision-step="'+step+'"]').waitFor();
+    await capture('revision-'+step);
+    const box=await action.boundingBox(),{height}=page.viewportSize();
+    assert.ok(box.y>=0&&box.y+box.height<=height,`${width}x${height}: ${step} revision action clipped`);
+    assert.ok(await page.locator('.revisionContent').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+   }
   }
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);await page.close();
  }}finally{await browser.close();}

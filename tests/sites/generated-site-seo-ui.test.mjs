@@ -71,7 +71,7 @@ function browserBundle(){
  function load(id){if(id==='next-intl')return{useLocale:()=> 'fr-FR'};if(id==='server-only')return{};if(id.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process',sources[id])(m,m.exports,x=>load(deps[id]?.[x]??x),{env:{NODE_ENV:'production'}});return m.exports;}
  const React=load('react'),Seo=load('app/dashboard/sites/GeneratedSiteSeo.tsx').default,edit=load('lib/sites/generatedSiteSeo.ts');
  window.saves=[];window.requests=[];window.contentEdits=0;
- function App(){const[project,setProject]=React.useState(${JSON.stringify(example)});window.current=project;return React.createElement(Seo,{project,busy:false,enabled:true,canGenerate:true,topOffset:100,baseUrl:'https://atelier.example.fr/',onClose(){},onEditContent(){window.contentEdits++;},onSave:async(source,next)=>{window.saves.push({source,next});setProject(next);return true;},onRefine:async(instruction,mode)=>{window.requests.push({instruction,mode});if(window.deferAI)await new Promise(resolve=>window.releaseAI=resolve);if(window.failAI)throw Error('Local AI failure');const field=/\\[GENERATED_SEO:[^:]+:([^\\]]+)\\]/.exec(instruction)?.[1];const next=field==='imageAlt'?edit.withGeneratedImageAlt(project,project.visuals.hero.id,'Notre atelier clair et lumineux'):edit.withGeneratedPageSeo(project,'home',{...(field!=='description'?{title:'Atelier indépendant et créations locales'}:{}),...(field!=='title'?{description:'Découvrez notre atelier indépendant et ses services professionnels. Échangeons sur votre projet et préparons ensemble une réalisation qui vous ressemble.'}:{})});setProject(next);return true;}});}
+ function App(){const[project,setProject]=React.useState(${JSON.stringify(example)});window.current=project;return React.createElement(Seo,{project,busy:false,enabled:true,canGenerate:true,topOffset:100,baseUrl:'https://atelier.example.fr/',onClose(){},onEditContent(){window.contentEdits++;},onSave:async(source,next)=>{window.saves.push({source,next});setProject(next);return true;},onRefine:async(instruction,mode,report)=>{window.requests.push({instruction,mode});window.reportSeo=report;report(40);if(window.deferAI)await new Promise(resolve=>window.releaseAI=resolve);if(window.failAI)throw Error('Local AI failure');const field=/\\[GENERATED_SEO:[^:]+:([^\\]]+)\\]/.exec(instruction)?.[1];const next=field==='imageAlt'?edit.withGeneratedImageAlt(project,project.visuals.hero.id,'Notre atelier clair et lumineux'):edit.withGeneratedPageSeo(project,'home',{...(field!=='description'?{title:'Atelier indépendant et créations locales'}:{}),...(field!=='title'?{description:'Découvrez notre atelier indépendant et ses services professionnels. Échangeons sur votre projet et préparons ensemble une réalisation qui vous ressemble.'}:{})});setProject(next);return true;}});}
  load('react-dom/client').createRoot(document.querySelector('main')).render(React.createElement(App));`;
 }
 for(const engine of[require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' four SEO tabs fit the viewport and preserve drafts through tabs and item pagination',{timeout:60000},async()=>{
@@ -126,7 +126,17 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await page.evaluate(()=>window.current.seo.pages.find(p=>p.id==='home').title),'Un titre précis et relu pour notre atelier');
   assert.equal(await page.evaluate(()=>window.current.pages[0].title),'Des créations au service de votre projet');
   assert.deepEqual(await page.evaluate(()=>[window.current.visuals.hero.alt,window.current.visuals.gallery[0].alt]),['Établi et outils de notre atelier','Bois de chêne avant le ponçage']);
+  await page.evaluate(()=>window.deferAI=true);
   await seo.locator('.ai input').fill('atelier');await seo.locator('.ai button').click();await page.waitForFunction(()=>window.requests.length===1);
+  assert.equal(await seo.locator('.ai button').isDisabled(),true);
+  assert.match(await seo.locator('.ai button').innerText(),/40 %/u);
+  const status=seo.locator('footer [role=status]');
+  assert.match(await status.innerText(),/40 %/u);
+  await page.evaluate(()=>{window.reportSeo(80);window.reportSeo(40);});
+  await status.filter({hasText:'80 %'}).waitFor();
+  assert.match(await seo.locator('.ai button').innerText(),/80 %/u);
+  await page.evaluate(()=>{window.deferAI=false;window.releaseAI();});
+  await status.filter({hasText:'100 %'}).waitFor();
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');
   await seo.getByRole('tab',{name:'Audit',exact:true}).click();await seo.getByRole('button',{name:'Tous les contrôles',exact:true}).click();
   await revealFinding(seo,'title');await seo.locator('[data-finding="title"]').click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');await seo.getByRole('tab',{name:'Audit',exact:true}).click();
@@ -166,6 +176,9 @@ test('audit AI corrects only the requested draft field once, preserves manual wo
   const seo=page.locator('[data-generated-site-seo]'),optimize=seo.getByRole('button',{name:'Optimiser avec l’IA · Meta description',exact:true});await seo.waitFor();await revealFinding(seo,'duplicateDescription');await optimize.waitFor();
   const original=await page.evaluate(()=>window.current);
   await page.evaluate(()=>window.deferAI=true);await optimize.evaluate(button=>{button.click();button.click();});await page.waitForFunction(()=>window.requests.length===1);
+  assert.match(await optimize.innerText(),/40 %/u);
+  assert.equal(await seo.locator('.findingOptimize').filter({hasText:'40 %'}).count(),1);
+  assert.match(await seo.locator('footer [role=status]').innerText(),/40 %/u);
   assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');assert.ok((await page.evaluate(()=>window.requests[0].instruction)).startsWith('[GENERATED_SEO:home:description]'));
   await page.evaluate(()=>{window.deferAI=false;window.releaseAI();});await seo.getByText('Brouillon mis à jour. Relisez la correction avant de publier votre site.',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.current.pages),original.pages);assert.deepEqual(await page.evaluate(()=>window.current.visuals),original.visuals);assert.equal(await page.evaluate(()=>window.saves.length),0);
@@ -175,7 +188,10 @@ test('audit AI corrects only the requested draft field once, preserves manual wo
   const photo=seo.locator('textarea:visible');await photo.fill('Une description relue à conserver');assert.equal(await imageAI.isDisabled(),true);
   await seo.getByRole('tab',{name:'Audit',exact:true}).click();assert.equal(await seo.locator('.findingOptimize:not(:disabled)').count(),0);
   await seo.getByRole('tab',{name:'Images',exact:true}).click();assert.equal(await photo.inputValue(),'Une description relue à conserver');
-  await photo.fill('Notre atelier clair et lumineux');await page.evaluate(()=>window.failAI=true);await imageAI.click();await seo.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.requests.length),3);
+  await photo.fill('Notre atelier clair et lumineux');await page.evaluate(()=>{window.failAI=true;window.deferAI=true;});await imageAI.click();
+  await seo.locator('.photoAi button').filter({hasText:'40 %'}).waitFor();
+  await page.evaluate(()=>window.releaseAI());await seo.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.requests.length),3);
+  assert.doesNotMatch(await seo.locator('footer').innerText(),/%/u);assert.equal(await imageAI.isEnabled(),true);
  }finally{await browser.close();}
 });
 test('busy, read-only and exhausted-credit states do not expose an enabled paid optimization',()=>{

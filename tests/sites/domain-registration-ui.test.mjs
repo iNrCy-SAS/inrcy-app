@@ -39,7 +39,9 @@ test('quote requires a human request without contacts and one unchecked payment 
  await browser(state(),async p=>{await p.getByRole('button',{name:'registrationGetQuote',exact:true}).waitFor();assert.equal(await p.locator('form,input,select,textarea,address').count(),0);assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').length),0);
  await p.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='registrationGetQuote');button.click();button.click();});await p.getByRole('button',{name:'registrationApprove',exact:true}).waitFor();assert.equal(await p.locator('input[type=checkbox]').count(),1);assert.equal(await p.locator('input[type=checkbox]:checked').count(),0);assert.equal(await p.getByRole('button',{name:'registrationApprove',exact:true}).isEnabled(),false);assert.equal(await p.locator('dd').nth(2).textContent(),new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(12));
  assert.equal(await p.locator('form,select,textarea,address').count(),0);assert.equal(await p.locator('input:not([type=checkbox])').count(),0);
- await p.getByLabel('registrationBillingAccept',{exact:true}).check();await p.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='registrationApprove');button.click();button.click();});await p.getByRole('button',{name:'registrationReviewOrder',exact:true}).waitFor();
+ await p.getByLabel('registrationBillingAccept',{exact:true}).check();await p.evaluate(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='registrationApprove');button.click();button.click();});await p.getByRole('heading',{name:'registrationApproved',exact:true}).waitFor();
+ assert.equal(await p.getByRole('button',{name:'registrationReviewOrder',exact:true}).count(),0);
+ assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.action?.action==='resume').length),0);
  const requests=await p.evaluate(()=>api.requests);const quotes=requests.filter(r=>r.action?.action==='quote');assert.equal(quotes.length,1);assert.deepEqual(Object.keys(quotes[0].action).sort(),['action','idempotencyKey','launchId']);const approvals=requests.filter(r=>r.action?.action==='approve');assert.equal(approvals.length,1);assert.deepEqual(approvals[0].action.approval,{quoteHash:'e'.repeat(64),policyHash:'a'.repeat(64),billingAccepted:true,nextBillingAt:BILLING_AT,amountCents:1200});assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
  await p.evaluate(account=>mount(account),OTHER);await p.getByRole('alert').waitFor();assert.equal(await p.getByRole('button',{name:'registrationApprove',exact:true}).count(),0);assert.equal(await p.evaluate(()=>api.requests.at(-1).account),OTHER);
  });
@@ -54,6 +56,26 @@ test('cancellation permits only a new human quote and never reuses payment conse
  await p.getByRole('button',{name:'registrationGetQuote',exact:true}).click();await p.getByRole('button',{name:'registrationApprove',exact:true}).waitFor();const quote=await p.evaluate(()=>api.requests.find(r=>r.action?.action==='quote'));assert.notEqual(quote.action.idempotencyKey,original.quote.idempotencyKey);assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.action?.action==='approve').length),0);assert.equal(await p.locator('input[type=checkbox]:checked').count(),0);
  });
  const latest=state({quote:true,order:'cancelled'});latest.quote.id=OTHER;latest.quote.quote.id=OTHER;await browser(latest,async p=>{await p.getByRole('button',{name:'registrationApprove',exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'registrationGetQuote',exact:true}).count(),0);assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').length),0);});
+});
+
+test('resuming a previously approved purchase never looks like a read-only status check',async()=>{
+ const initial=state({quote:true,order:'approved'});
+ initial.billing.status='approved';
+ await browser(initial,async p=>{
+   const send=p.getByRole('button',{name:'registrationApprove',exact:true});await send.waitFor();
+   assert.ok(await send.isEnabled());
+   assert.equal(await p.getByRole('button',{name:'registrationReviewOrder',exact:true}).count(),0);
+   assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').length),0);
+   await send.click();
+   await p.waitForFunction(()=>api.requests.some(r=>r.action?.action==='resume'));
+   assert.deepEqual(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').map(r=>r.action.action)),['resume']);
+ });
+ initial.quote.quote.expiresAt=new Date(Date.now()-60000).toISOString();
+ await browser(initial,async p=>{
+   const send=p.getByRole('button',{name:'registrationApprove',exact:true});await send.waitFor();
+   assert.equal(await send.isEnabled(),false);
+   assert.equal(await p.evaluate(()=>api.requests.filter(r=>r.method==='POST').length),0);
+ });
 });
 
 test('lost approval ACK and all pending supplier states cannot offer or send another order',{timeout:60000},async()=>{

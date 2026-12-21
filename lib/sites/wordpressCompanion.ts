@@ -9,7 +9,11 @@ const FIELDS = "plugin,status,name,author,textdomain,network_only,version";
 export type WordPressCompanionAction = "install" | "activate" | "manual" | "active";
 type Plugin = { plugin: string; status: "inactive" | "active" | "network-active"; name: string; author: string; textdomain: string; network_only: false; version: string };
 type Options = { signal?: AbortSignal; beforeWrite?: () => Promise<void> };
-type Inspection = { action: WordPressCompanionAction; canActivate: boolean; canInstall: boolean; plugin: Plugin | null };
+export type WordPressCompanionStatus = {
+  action: WordPressCompanionAction;
+  status: "active" | "detected" | "update" | "inactive" | "missing" | "unverified";
+};
+type Inspection = { action: WordPressCompanionAction; canActivate: boolean; canInstall: boolean; plugin: Plugin | null; absent?: boolean };
 const row = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 const directoryAllowed = () => process.env.INRCY_WP_ORG_COMPANION_SLUG === WORDPRESS_COMPANION_SLUG;
 
@@ -52,7 +56,7 @@ async function inspection(session: WordPressRestSession): Promise<Inspection> {
     const plugin = candidates.length === 1 ? verifiedPlugin(candidates[0]) : null;
     return { action: plugin ? plugin.status === "inactive" ? "activate" : "active" : "manual", canActivate, canInstall, plugin };
   }
-  return { action: directoryAllowed() && canInstall ? "install" : "manual", canActivate, canInstall, plugin: null };
+  return { action: directoryAllowed() && canInstall ? "install" : "manual", canActivate, canInstall, plugin: null, absent:true };
 }
 
 async function inSession<T>(credentials: WordPressCredentials, options: Options, operation: (session: WordPressRestSession) => Promise<T>): Promise<T> {
@@ -68,6 +72,32 @@ async function inSession<T>(credentials: WordPressCredentials, options: Options,
 
 export async function inspectWordPressCompanion(credentials: WordPressCredentials, options: Options = {}): Promise<WordPressCompanionAction> {
   return inSession(credentials, options, async session => (await inspection(session)).action);
+}
+
+/** Separate installation rights from the ability to use an active plugin.
+ * The optional, read-only namespace check never grants a plugin action.
+ * Only fixed states are returned to the browser, never remote plugin metadata. */
+export async function wordPressCompanionStatus(credentials: WordPressCredentials, options: Options = {}): Promise<WordPressCompanionStatus> {
+  return inSession<WordPressCompanionStatus>(credentials, options, async session => {
+    const {action,plugin,canActivate,absent}=await inspection(session);
+    if(plugin){
+      const version=/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/u.exec(plugin.version);
+      if(version && (Number(version[1])<1 || Number(version[1])===1 && Number(version[2])<1))return {action,status:"update"};
+      if(plugin.status==="inactive")return {action,status:"inactive"};
+      return {action,status:version?"active":"unverified"};
+    }
+    if(absent)return {action,status:"missing"};
+    if(!canActivate){
+      const result=await session.get("inrcy-elementor/v1",{_fields:"namespace,routes"});
+      if(result.status===401)throw new SiteApiError("SITE_AUTH_FAILED",401);
+      const data=row(result.data),routes=row(data?.routes);
+      const native=row(routes?.["/inrcy-elementor/v1/native-seo/(?P<id>[1-9][0-9]{0,14})"]);
+      if(result.status===200 && data?.namespace==="inrcy-elementor/v1" && Array.isArray(native?.methods) && native.methods.includes("POST")){
+        return {action,status:"detected"};
+      }
+    }
+    return {action,status:"unverified"};
+  });
 }
 
 /** No caller-supplied slug, download URL, filesystem path, force or overwrite.

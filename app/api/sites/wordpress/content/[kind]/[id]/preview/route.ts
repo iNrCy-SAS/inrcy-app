@@ -4,6 +4,7 @@ import { elementorReviewPages } from "@/lib/sites/wordpressPreviewDocument";
 import { requireSiteAccess, siteId, SiteApiError, siteJson } from "@/lib/sites/access";
 import { readWordPressContent } from "@/lib/sites/wordpressContent";
 import { loadWordPressPublicPage } from "@/lib/sites/wordpressPreview";
+import { wordPressPreviewQuality } from "@/lib/sites/wordpressSeoInspection";
 import { resolveWorkspaceConnection, workspaceQueryTarget, siteContentId, siteContentKind, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,9 +14,12 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
     const params = await route.params;
     const ref = { kind: siteContentKind(params.kind), id: siteContentId(params.id) };
     const context = await resolveWorkspaceConnection(access, workspaceQueryTarget(request));
-    const document = await readWordPressContent(context.credentials, ref, { signal: request.signal });
-    const preview = await loadWordPressPublicPage(document, { signal: request.signal });
     const reviewId=new URL(request.url).searchParams.get("review");
+    const document = await readWordPressContent(context.credentials, ref, {
+      signal: request.signal, interactiveRead: !reviewId && request.headers.get("purpose") !== "prefetch",
+      knownApiStyle: context.connection?.snapshot?.apiStyle,
+    });
+    const preview = await loadWordPressPublicPage(document, { signal: request.signal });
     if (reviewId && document.elementor) {
       const saved=await readSiteChange(context,siteId(reviewId));
       if (saved.connection_id!==context.connection.id || saved.content_id!==ref.id || saved.content_kind!==ref.kind
@@ -28,6 +32,6 @@ export async function GET(request: Request, route: { params: Promise<{ kind: str
       return siteJson({ok:true,accountId:access.accountId,pages,revision:document.revision});
     }
     await revalidateWorkspaceContext(request, context);
-    return siteJson({ ok: true, accountId: access.accountId, preview });
+    return siteJson({ ok: true, accountId: access.accountId, preview: { ...preview, quality: wordPressPreviewQuality(document,preview) } });
   } catch (error) { return workspaceError(error); }
 }

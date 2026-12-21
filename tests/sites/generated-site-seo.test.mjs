@@ -3,12 +3,69 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {modules,project as legacy,input,ACCOUNT,SITE,PUB,require} from './static-renderer.fixture.mjs';
 import {compositionProject} from './composition-renderer.fixture.mjs';
+import {runtime,STATE} from './generation-pipeline.fixture.mjs';
 const load=modules(), api=load('lib/sites/generatedSiteSeo.ts');
 const {parseGeneratedSite}=load('lib/sites/generatedProject.ts');
 const {staticSiteMetadata}=load('lib/sites/siteStaticRenderer.ts');
 const {buildStaticSiteBundle:build}=load('lib/sites/siteStaticBundle.ts');
 const {parse}=require('parse5');
 const sha=value=>createHash('sha256').update(value).digest('hex');
+
+test('only measurable SEO fixes reach durable staging, while explicit metadata and photo copy can change without raising the score',async()=>{
+  class SiteApiError extends Error{constructor(code,status){super(code);this.code=code;this.status=status;}}
+  const {selectedSeoPage}=runtime().load('lib/sites/siteGenerationMultimodel.ts');
+  const state=structuredClone(STATE), access={accountId:ACCOUNT,actorId:ACCOUNT};
+  const failures=[],staged=[];
+  let output;
+  const execution={
+    identity:{},pipelineIdentity:()=>({}),markExternal:async()=>{},markProvider:async()=>{},bindCredit:async()=>{},
+    fail:async value=>failures.push(value),stageResult:async result=>staged.push(result),
+    complete:async()=>({status:'completed',draft:{project:staged.at(-1)},recovery:{dnaRevision:'a'.repeat(64)}}),
+  };
+  const local=modules({
+    './access':{SiteApiError,requireSiteMutation:async()=>null,readSiteBody:r=>r.json()},
+    './creationAccess':{requireSiteCreationAccess:async()=>access},
+    './siteCreationProject':{parseSiteCreationProjectRequest:()=>({revision:'a'.repeat(64),answers:{}}),readSiteCreationGenerationContext:async()=>({state})},
+    './siteAccountBase':{assertSiteBaseProject:async()=>{}},
+    './siteGenerationJournal':{beginSiteGenerationJournal:async()=>({execution,snapshot:{creditState:'not_started'}})},
+    './siteGenerationJournalCredits':{reserveSiteGenerationCredits:async()=>({receipt:{state:'not_required'}})},
+    './siteGenerationMultimodel':{selectedSeoPage,generateSiteWithModels:async options=>{await options.beforeCall();return output;}},
+    './siteGenerationPipelineStore':{createSitePipelineStore:()=>({})},
+    './siteBrandIdentity':{loadSiteBrandIdentity:async()=>({})},
+    './siteImages':{assertSiteProjectImages:async()=>{}},'@/lib/supabaseAdmin':{supabaseAdmin:{}},
+  });
+  const {refineSiteProject}=local('lib/sites/siteRefinement.ts');
+  const run=(project,field,values)=>{
+    output=field==='metadata'?{seo:{pages:[{id:'home',title:values[0],description:values[1]}]}}:{correction:{field,values}};
+    return refineSiteProject(new Request('https://app.example/api/sites/refine',{method:'POST',
+      body:JSON.stringify({project,instruction:'[GENERATED_SEO:home:'+field+'] Préciser le texte.',refinementMode:'seo'})}));
+  };
+  const declined=async(...args)=>{
+    const saved=staged.length,rejected=failures.length;
+    await assert.rejects(run(...args),{code:'SITE_AI_INVALID_RESPONSE'});
+    assert.equal(staged.length,saved);
+    assert.equal(failures.length,rejected+1);
+    assert.deepEqual(failures.at(-1),{outcome:'known_failed',definitiveFailure:true,errorCode:'SITE_AI_INVALID_RESPONSE'});
+  };
+  const title='Proposition personnalisée',description='Notre proposition personnalisée répond à votre besoin de suivi. Chaque étape reste claire, du premier échange à la livraison.';
+  const source=api.withGeneratedPageSeo(legacy({count:3}),'home',{title,description:'Notre projet'});
+  const score=value=>api.auditGeneratedSiteSeo(value).pages[0].score;
+  const improved=(await run(source,'description',[description])).project;
+  assert.ok(score(improved)>score(source));
+  const alternate=description.replace('répond à','prend en compte');
+  await declined(improved,'description',[description]);
+  await declined(improved,'description',[alternate]);
+  await declined(improved,'description',['Les jardiniers vous présentent leurs plantes et fleurs en boutique et vous guident dans les soins des arbres.']);
+  await declined(improved,'metadata',[title,description]);
+  await declined(improved,'metadata',[title,description.replace('besoin','  besoin')]);
+  const reworded=(await run(improved,'metadata',[title,alternate])).project;
+  assert.equal(score(reworded),score(improved));
+  assert.equal(staticSiteMetadata(reworded,'home').description,alternate);
+  const photos=native(),alts=load('lib/sites/generatedSeoCorrections.ts').pageImageDescriptions(photos,'home').map(([,alt])=>alt);
+  await declined(photos,'imageAlt',alts);
+  assert.ok((await run(photos,'imageAlt',alts.map(alt=>alt+' en détail'))).project);
+  assert.equal(staged.length,3);
+});
 function native(){
   const p=compositionProject('graphic',true),recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
   p.creationProgram={version:2,id:recipe.id};p.designIdentity='dynamic';p.designSystem=load('lib/sites/siteDesignSystems.ts').siteDesignSystemFor(4,'dynamic').id;
@@ -49,6 +106,47 @@ test('generated content comparisons find real repeated paragraphs across pages w
   assert.equal(home.findings.find(f=>f.code==='duplicateContent').status,'fail');assert.equal(contact.findings.find(f=>f.code==='duplicateContent').status,'pass');
   source.pages[1].sections.forEach((section,index)=>{section.body='Une présentation utile.';section.title=source.pages[0].sections[index].title;});
   assert.equal(api.auditGeneratedSiteSeo(source).pages[1].findings.find(f=>f.code==='duplicateContent').status,'unknown','short text and identical headings cannot prove prose duplication');
+});
+
+test('only links to another project page validate internal linking and only exact generic labels are flagged',()=>{
+  const source=legacy({count:3}),services=source.pages[1];
+  services.sections.forEach(section=>{section.cta={action:'services',label:'Découvrir nos services'};});
+  const read=()=>api.auditGeneratedSiteSeo(source,{baseUrl:'https://preview.example.fr/sites/atelier/'}).pages[1];
+  const finding=(page,code)=>page.findings.find(item=>item.code===code);
+  const before=read();
+  assert.equal(before.links.internal,3,'same-page links still appear in the raw inventory');
+  assert.equal(finding(before,'internalLinks').status,'warning');
+  assert.equal(finding(before,'internalLinks').value,0);
+  services.sections[0].cta={action:'contact',label:'Cliquez ici !'};
+  const generic=read();
+  assert.equal(finding(generic,'internalLinks').status,'pass');
+  assert.equal(finding(generic,'internalLinks').value,1);
+  assert.equal(finding(generic,'linkText').status,'warning');
+  assert.equal(finding(generic,'linkText').value,1);
+  assert.equal(generic.links.unlabelled,0);
+  services.sections[0].cta.label='En savoir plus sur nos rendez-vous';
+  const specific=read();
+  assert.equal(finding(specific,'linkText').status,'pass');
+  assert.ok(specific.quality.contentScore>generic.quality.contentScore);
+});
+
+test('the site slogan is not duplicate prose and typography alone cannot disguise copied paragraphs',()=>{
+  const source=legacy({count:3});
+  source.tagline='Votre atelier de création artisanale accompagne vos projets de mobilier et de décoration en bois.';
+  source.pages.forEach(page=>page.sections.forEach(section=>{section.body='Une présentation utile.';section.items=[];}));
+  const inspect=()=>api.auditGeneratedSiteSeo(source).pages.map(page=>page.findings.find(item=>item.code==='duplicateContent'));
+  assert.ok(inspect().every(finding=>finding.status==='unknown'));
+  const shared='L’atelier fabrique les meubles, puis ajuste chaque étagère aux dimensions du logement. Les portes sont montées sur place.';
+  source.pages[0].sections[0].body=shared;
+  source.pages[1].sections[0].body=shared.toUpperCase().replace('’',"'").replace(',', '…').replace('.', ' !');
+  const [home,services,contact]=inspect();
+  assert.equal(home.status,'fail');
+  assert.deepEqual(home.relatedPages,['services']);
+  assert.deepEqual(services.relatedPages,['home']);
+  assert.equal(contact.status,'unknown');
+  source.pages[1].sections[1].body='Les plans sont dessinés avec vous.';
+  source.pages[1].sections[2].body='La quincaillerie est choisie sur catalogue.';
+  assert.equal(inspect()[1].status,'pass','short original paragraphs count towards total content');
 });
 
 test('lexical topic checks inspect prose independently and retain unknowns when evidence is insufficient',()=>{
@@ -157,6 +255,35 @@ test('existing draft save/readback retains reviewed SEO through the guarded CAS 
   const saved=await drafts.saveSitePreflightDraft(request,body);assert.equal(saved.draft.project.seo.version,2);assert.equal(saved.draft.project.seo.pages[0].title,'Titre gardé après enregistrement');assert.equal(calls[0].name,'site_creation_draft_save');assert.equal(calls[0].args.p_account_id,ACCOUNT);
   await assert.rejects(drafts.saveSitePreflightDraft(request,body),{code:'SITE_CONFLICT'});assert.equal(calls.filter(call=>/publish|deploy/u.test(call.name)).length,0);
 });
+test('the real refinement client accepts only alt changes on pictures rendered by the requested page',async()=>{
+ const project=parseGeneratedSite(native()),{applyGeneratedSeoCorrection,pageImageDescriptions}=load('lib/sites/generatedSeoCorrections.ts');
+ const assets=pageImageDescriptions(project,'home');
+ assert.ok(assets.length);
+ const after=applyGeneratedSeoCorrection(project,'home',{field:'imageAlt',values:assets.map((_,i)=>'Notre atelier, vue '+(i+1))});
+ assert.ok(after);assert.notDeepEqual(project.visuals,after.visuals);
+ let response;
+ const client=modules({
+  './siteConnectionClient':{SiteConnectionRequestError:class extends Error{constructor(code){super(code);this.code=code;}},requestSiteJson:async()=>response},
+  './siteGenerationRecoveryClient':{requestRecoverableSiteGeneration:async()=>({result:response,draft:{},journal:{}})},
+ })('app/dashboard/sites/siteCreateClient.ts');
+ for(const recovery of [undefined,{}]){
+  const refine=(candidate,field='imageAlt')=>{
+   response={ok:true,version:1,dnaRevision:'a'.repeat(64),accountId:ACCOUNT,persisted:true,project:candidate};
+   return client.refinePreview({accountId:ACCOUNT,dnaRevision:response.dnaRevision,answers:{},project,
+    instructions:'[GENERATED_SEO:home:'+field+'] Corriger cette page.',refinementMode:'seo',recovery,signal:AbortSignal.timeout(3000)});
+  };
+  assert.deepEqual((await refine(after)).project,after);
+  await assert.rejects(refine(after,'metadata'),{code:'SITE_INVALID_RESPONSE'});
+  const changed=structuredClone(after);changed.visuals.hero.width+=1;
+  await assert.rejects(refine(changed),{code:'SITE_INVALID_RESPONSE'});
+  const unrelated=structuredClone(after);unrelated.pages[1].title='Autre prestation';
+  await assert.rejects(refine(unrelated),{code:'SITE_INVALID_RESPONSE'});
+  const other=[project.visuals.hero,...project.visuals.gallery].find(image=>!assets.some(([id])=>id===image.id));
+  assert.ok(other);
+  await assert.rejects(refine(api.withGeneratedImageAlt(after,other.id,'Autre page')),{code:'SITE_INVALID_RESPONSE'});
+ }
+});
+
 test('targeted AI corrections preserve unrelated metadata, pages, links and layout, never trusting model IDs',()=>{
  const {applyGeneratedSeoCorrection:apply,seoCorrectionSpec:spec}=load('lib/sites/generatedSeoCorrections.ts');
  const p=native(),old=structuredClone(p),home=p.pages[0];

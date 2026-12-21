@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
@@ -10,7 +10,10 @@ import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCod
 import { clearWordPressReads, requestWordPressJson, wordPressReadScope, recentWordPressState, rememberWordPressState } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
+import WordPressCompanionSetup, { CompanionDownload, installerLink } from "./WordPressCompanionSetup";
+import { wordPressElementorCopy, wordPressLibraryCopy, wordPressSetupCopy } from "./wordPressElementorCopy";
 import css from "./SiteConnections.module.css";
+import guide from "./WordPressCompanionSetup.module.css";
 
 type Interaction = { dirty: boolean; busy: boolean };
 type Props = { headerHost?: HTMLDivElement | null; accountId: string; viewerId?: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
@@ -70,6 +73,9 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
 }) {
   const t = useTranslations("dashboard.siteWorkspace");
   const [help, setHelp] = useState(false);
+  const locale=useLocale(),setup=wordPressSetupCopy(locale),plugin=wordPressLibraryCopy(locale),ec=wordPressElementorCopy(locale);
+  const [installHelp,setInstallHelp]=useState(false);
+  const [installer,setInstaller]=useState<string|null>(null);
   const [visible, setVisible] = useState(false);
   const [invalid, setInvalid] = useState<ReturnType<typeof fieldError>>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -104,11 +110,29 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
     onConnect(values);
   };
   const validation = (key: FormField) => invalidField === key ? { "aria-invalid": true, "aria-errormessage": invalid ? "wordpress-input-error" : "wordpress-request-error" } : {};
-  return <div className={css.wpSetup}>
+  return <div className={css.wpSetup+" "+guide.setup}>
+    <section className={guide.install} data-wp-companion-start aria-labelledby="wordpress-companion-title">
+      <div className={guide.step}><b aria-hidden="true">1</b>{setup.install} · 1.1.0</div>
+      <h3 id="wordpress-companion-title">iNrCy Site Companion</h3>
+      <p>{setup.purpose}</p>
+      <div className={guide.installActions}>
+        <CompanionDownload compact label={setup.zip}/>
+        <button type="button" className={guide.help} aria-haspopup="dialog" onClick={()=>{
+          setVisible(false);
+          setInstaller(installerLink(form.current?.querySelector<HTMLInputElement>("#"+fields.siteUrl)?.value.trim()??""));
+          setInstallHelp(true);
+        }}>{setup.help}</button>
+      </div>
+      <p className={guide.desktop}>{setup.upload}</p>
+      <aside className={css.wpGuide+" "+guide.password} aria-labelledby="wordpress-guide-title">
+        <h3 id="wordpress-guide-title">{t("workspacePasswordHelp")}</h3>
+        <PasswordInstructions />
+      </aside>
+    </section>
     <form className={css.wpForm} ref={form} onSubmit={submit} onInput={change} autoComplete="off" noValidate aria-busy={checking}>
       <div className={css.wpHeading}>
         <span className={css.wpMark} aria-hidden="true" />
-        <h2 id="wordpress-connection-title">{t("overviewConnectTitle")}</h2>
+        <h2 id="wordpress-connection-title">2 · {t("overviewConnectTitle")}</h2>
       </div>
       <div className={css.wpField}>
         <label htmlFor={fields.siteUrl}>{t("connectUrl")}</label>
@@ -139,11 +163,18 @@ function ConnectionForm({ locked, checking, onConnect, onDirty, onChange, errorK
       </footer>
       <p className={css.wpReadOnly}>{t("connectReadOnlyHint")}</p>
     </form>
-    <aside className={css.wpGuide} aria-labelledby="wordpress-guide-title">
-      <SmallIcon kind="key" />
-      <h3 id="wordpress-guide-title">{t("workspacePasswordHelp")}</h3>
-      <PasswordInstructions />
-    </aside>
+    <HelpModal open={installHelp} onClose={()=>setInstallHelp(false)} title={plugin.title} nativeLayer variant="guide">
+      <div className={guide.instructions}>
+        <strong>iNrCy Site Companion · ZIP 1.1.0</strong>
+        <p>{plugin.features}</p>
+        <ol><li>{ec.step1}</li><li>{setup.upload}</li><li>{setup.back}</li></ol>
+        <div className={guide.installActions}>
+          <CompanionDownload compact label={setup.zip}/>
+          {installer&&<a href={installer} target="_blank" rel="noopener noreferrer">{ec.install} ↗</a>}
+        </div>
+        <p>{plugin.free}</p>
+      </div>
+    </HelpModal>
     <HelpModal open={help} onClose={() => setHelp(false)} title={t("workspacePasswordHelp")} nativeLayer variant="guide">
       <div className={css.wpDetails}><PasswordInstructions /></div>
     </HelpModal>
@@ -163,7 +194,9 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshWarning, setRefreshWarning] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [notice, setNotice] = useState<"connectionSaved" | "connectionRemoved" | null>(null);
+  const [notice, setNotice] = useState<"connectionRemoved" | null>(null);
+  const [newConnection,setNewConnection]=useState<string|null>(null);
+  const dismissIntro=useCallback(()=>setNewConnection(null),[]);
   const [busy, setBusy] = useState<"connect" | "disconnect" | null>(null);
   const [formDirty, setFormDirty] = useState(false);
   const [managementInteraction, setManagementInteraction] = useState({ dirty: false, busy: false });
@@ -254,7 +287,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
         if (!alive.current || request.signal.aborted) return;
         if (result.disconnected !== true) throw new Error();
         setSnapshot(current => current ? { ...current, connection: null } : current); setNotice("connectionRemoved");
-        previous.current = null;
+        previous.current = null;setNewConnection(null);
       } else {
         const result = await requestWordPressJson<SiteWordPressMutationResult>("/api/sites/wordpress", accountId, request.signal, "POST", body);
         if (!alive.current || request.signal.aborted) return;
@@ -262,7 +295,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
         setSnapshot(current => current ? { ...current, connection: result.connection } : current);
         previous.current = result.connection;
         if (result.connection.status === "connected") {
-          setNotice("connectionSaved");
+          setNewConnection(result.connection.id+":"+result.connection.version);
           focusContent.current = true;
         } else { setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED"); }
       }
@@ -316,6 +349,9 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
     {showPages && <>
       {feedback}
+      {newConnection===connection.id+":"+connection.version&&<WordPressCompanionSetup key={"companion:"+newConnection} library
+        accountId={accountId} connection={connection} onDismiss={dismissIntro}
+        onRefresh={()=>clearWordPressReads({preserveListSummaries:true,preserveSeoSummaries:true})}/>}
       <WordPressManagement key={connection.id + ":" + connection.version} accountId={accountId} viewerId={viewerId} connection={connection}
         aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setManagementInteraction} />
     </>}

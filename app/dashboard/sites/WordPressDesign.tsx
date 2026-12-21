@@ -8,13 +8,16 @@ import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {palettes,designOptions,optionKeys,designCss,parseDesign,sameDesign,type Design,type WordPressDesignState} from "@/lib/sites/wordpressDesign";
 import {siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
-import {recentWordPressTheme,readWordPressTheme,requestWordPressJson} from "./wordPressReads";
+import {recentWordPressTheme,readWordPressTheme,requestWordPressJson,type WordPressPreviewQualityHandler} from "./wordPressReads";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
 import {designCopy} from "./wordPressDesignCopy";
 import css from "./WordPressDesign.module.css";
 
+export type DesignProposal={scope:"page"|"site";design:Design;summary:string};
 type Props={
+  proposal?:DesignProposal;
   accountId:string;connection:SiteWordPressConnection;page:SiteWordPressDocument;
+  onPreviewQuality?:WordPressPreviewQualityHandler;
   canGenerate:boolean;aiPrice?:string;quotaError:string;onSpent:()=>void;onAiEditsRefresh:()=>void;
   onInteractionChange:(interaction:{busy:boolean;dirty:boolean})=>void;onRefresh:()=>Promise<boolean>;
 };
@@ -23,19 +26,19 @@ type Action="apply"|"undo"|"reset";
 export default function WordPressDesign(props:Props) {
   return <Studio key={[props.accountId,props.connection.id,props.connection.version,props.page.kind,props.page.id,props.page.revision].join("/")} {...props}/>;
 }
-function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpent,onAiEditsRefresh,onInteractionChange,onRefresh}:Props) {
+function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpent,onAiEditsRefresh,onInteractionChange,onRefresh,onPreviewQuality,proposal}:Props) {
   const locale=useLocale(), c=designCopy(locale), t=useTranslations("dashboard.siteWorkspace");
   const initialTheme = recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)})}`,accountId);
-  const [scope,setScope]=useState<"page"|"site">("page");
+  const [scope,setScope]=useState<"page"|"site">(proposal?.scope??"page");
   const [state,setState]=useState(page.design);
   const [theme,setTheme]=useState<string|null>(()=>initialTheme?.html ?? null),[loading,setLoading]=useState(!initialTheme);
-  const [mobile,setMobile]=useState(false),[after,setAfter]=useState(false);
+  const [mobile,setMobile]=useState(false),[after,setAfter]=useState(!!proposal);
   const [zoom,setZoom]=useState(100),[previewSize,setPreviewSize]=useState({width:1024,height:740});
   const previewViewport=useRef<HTMLDivElement|null>(null);
-  const [brief,setBrief]=useState(""),[summary,setSummary]=useState(""),[notice,setNotice]=useState("");
+  const [brief,setBrief]=useState(""),[summary,setSummary]=useState(proposal?.summary??""),[notice,setNotice]=useState("");
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);
   const [install,setInstall]=useState({dirty:false,busy:false});
-  const [draft,setDraft]=useState<Design|null>(null),[operation,setOperation]=useState<Action>("apply");
+  const [draft,setDraft]=useState<Design|null>(proposal?.design??null),[operation,setOperation]=useState<Action>("apply");
   const [reload,setReload]=useState(0);
   const controller=useRef<AbortController|null>(null);
   const context=useMemo(()=>({connectionId:connection.id,connectionVersion:connection.version}),[connection.id,connection.version]);
@@ -69,14 +72,14 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
     async function read() {
       if (!page.url || page.status!=="publish") {setLoading(false);return;}
       try {
-        const preview=await readWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal);
-        if (!request.signal.aborted && !editing.current) setTheme(preview.html);
+        const preview=await readWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal,false,onPreviewQuality);
+        if (!request.signal.aborted) setTheme(previous=>previous && editing.current?previous:preview.html);
       } catch { if (!request.signal.aborted && !recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId)) setTheme(null); }
       finally {if (!request.signal.aborted) setLoading(false);}
     }
     void read();
     return ()=>request.abort();
-  },[context,page,accountId,reload]);
+  },[context,page,accountId,reload,onPreviewQuality]);
   const source=useMemo(()=>{
     if (!theme) return "";
     // Use the sanitized snapshot, disable every script and replace only our own style.

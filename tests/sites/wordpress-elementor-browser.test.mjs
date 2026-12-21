@@ -1,8 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {ACCOUNT,chromium,webkit,site,doc,field,proposal,words,openFixture} from './wordpress-connection.fixture.mjs';
 import {modules} from './page-selection.fixture.mjs';
 const copy=modules()('app/dashboard/sites/wordPressElementorCopy.ts').wordPressElementorCopy('fr-FR');
+for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact optional companion ZIP from the library, never requests installation on open',async()=>{
+ const browser=await engine.launch();
+ // Download requests can bypass Playwright's route.fulfill, especially on WebKit.
+ const bytes=fs.readFileSync('public/sites/inrcy-elementor.zip');
+ const server=createServer((req,res)=>{
+  if(req.method!=='GET'||req.url!=='/sites/inrcy-elementor.zip'){res.writeHead(404).end();return;}
+  res.writeHead(200,{'Content-Type':'application/zip','Content-Length':bytes.length}).end(bytes);
+ });
+ try {
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  let action='manual';
+  const {page,requests,errors}=await openFixture(browser,{...site,siteUrl:'https://atelier.example/blog/'},req=>{
+   if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action};
+  },undefined,true,undefined,origin);
+  const title='Extension iNrCy';
+  const open=page.getByRole('button',{name:title,exact:true});
+  await open.waitFor();
+  assert.equal(requests.filter(req=>req.path.endsWith('/companion')).length,0);
+  await page.route(origin+'/sites/inrcy-elementor.zip',route=>route.continue());
+  for(const width of [1707,1024,760,390,320]){
+   await page.setViewportSize({width,height:width<=390?740:900});
+   assert.ok(await open.evaluate(e=>e.getBoundingClientRect().right<=innerWidth+1&&e.getBoundingClientRect().left>=0));
+   await open.click();
+   const dialog=page.getByRole('dialog',{name:title});
+   await dialog.waitFor();
+   const zip=dialog.getByRole('link',{name:copy.download,exact:true});
+   assert.equal(await zip.getAttribute('href'),'/sites/inrcy-elementor.zip');
+   assert.equal(await zip.getAttribute('download'),'inrcy-site-companion.zip');
+   assert.match(await dialog.innerText(),/créer des pages sans extension/);
+   const install=dialog.getByRole('link',{name:new RegExp(copy.install)});
+   if(action==='active'){
+    await dialog.getByText('Extension activée',{exact:true}).waitFor();
+    assert.equal(await install.count(),0);
+   }else{
+    await install.waitFor();
+    assert.equal(await install.getAttribute('href'),'https://atelier.example/blog/wp-admin/plugin-install.php?tab=upload');
+    assert.equal(await install.getAttribute('rel'),'noopener noreferrer');
+    if(width===760){
+     action='active';
+     await dialog.getByRole('button',{name:'Vérifier l’activation'}).click();
+     await dialog.getByText('Extension activée',{exact:true}).waitFor();
+     assert.equal(await install.count(),0);
+    }
+   }
+   assert.ok(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+   if(width===1707){
+    const [download]=await Promise.all([page.waitForEvent('download'),zip.click()]);
+    assert.equal(download.suggestedFilename(),'inrcy-site-companion.zip');
+    assert.deepEqual(fs.readFileSync(await download.path()),bytes);
+   }
+   await page.keyboard.press('Escape');
+   await dialog.waitFor({state:'hidden'});
+  }
+  await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
+  await open.waitFor();
+  assert.equal(requests.some(req=>req.method!=='GET'),false);
+  assert.deepEqual(errors,[]);
+ }finally{server.close();await browser.close();}
+});
 const items=[{key:'widgetA:title:0',text:'Texte répété'},{key:'widgetB:title:0',text:'Texte répété'}];
 const projection=items.map(item=>'<p data-inrcy-elementor="'+item.key+'">'+item.text+'</p>').join('\n');
 const elementor={...doc,url:'https://atelier.example/services',editor:{kind:'elementor'},elementor:{revision:'b'.repeat(64),items},content:field(projection)};
@@ -15,15 +78,28 @@ function handler(document=elementor){return req=>{
 };}
 for(const engine of[chromium,webkit])test(engine.name()+' edits Elementor projection manually without touching title, excerpt or adjacent widgets',async()=>{
  const browser=await engine.launch();try{
-  const {page,requests,errors}=await openFixture(browser,site,handler());
+  const longText='Exemple de texte particulièrement long pour cette page '.repeat(5).trim();
+  const longProjection=projection.replace(/Texte répété<\/p>$/,longText+'</p>');
+  const longDocument={...elementor,content:field(longProjection),elementor:{...elementor.elementor,items:[items[0],{...items[1],text:longText}]}};
+  const {page,requests,errors}=await openFixture(browser,site,handler(longDocument));
+  await page.setViewportSize({width:1400,height:850});
   await page.getByRole('button',{name:/Accueil/}).click();
+  const longRow=page.getByRole('button',{name:'Elementor '+longText,exact:true});
+  await longRow.waitFor();
+  const badge=longRow.locator('b[title="Elementor"]');
+  assert.equal(await badge.innerText(),'E');
+  assert.ok(await longRow.evaluate(row=>{
+    const badge=row.querySelector('b'),text=row.querySelector('span');
+    return badge.offsetWidth>=20 && badge.offsetHeight===20 && row.scrollWidth<=row.clientWidth &&
+      text.scrollWidth>text.clientWidth && getComputedStyle(text).textOverflow==='ellipsis';
+  }));
   await page.getByRole('button',{name:words.wpText,exact:true}).click();
   await page.getByRole('textbox',{name:words.wpText,exact:true}).fill('Nouveau & précis');
   await page.getByRole('button',{name:words.workspaceReview,exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-wordpress-management]')?.getAttribute('data-view')==='review');
   const write=requests.find(req=>req.path.endsWith('/proposals'));
   assert.deepEqual(Object.keys(write.body.patch),['content']);
-  assert.equal(write.body.patch.content,'<p data-inrcy-elementor="widgetA:title:0">Nouveau &amp; précis</p>\n<p data-inrcy-elementor="widgetB:title:0">Texte répété</p>');
+  assert.equal(write.body.patch.content,'<p data-inrcy-elementor="widgetA:title:0">Nouveau &amp; précis</p>\n<p data-inrcy-elementor="widgetB:title:0">'+longText+'</p>');
   assert.equal(write.body.mode,'manual');assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

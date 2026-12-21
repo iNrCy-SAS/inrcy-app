@@ -172,6 +172,21 @@ test("questions about Instagram caption lengths retrieve reviewed generated rang
   assert.doesNotMatch(result.guides[0].content, /Instagram[^\n]*corps max 2200/);
 });
 
+test("Site Web distinguishes a new WordPress draft, editing, a stalled SEO score and full-site creation", async () => {
+  const tool = runtime.createInrAssistantAppGuideTool();
+  for (const [question, id, proof] of [
+    ["Comment créer une nouvelle page WordPress avec des crédits IA ?", "site-wordpress-page", /200 crédits IA[\s\S]*Créer le brouillon WordPress[\s\S]*Publier sur WordPress/],
+    ["Comment modifier une page WordPress dans l’aperçu ?", "site-wordpress-edit", /aperçu du thème[\s\S]*10 crédits/],
+    ["Pourquoi ma note SEO WordPress reste à 80/100 ?", "site-wordpress-seo", /Cohérence du sujet[\s\S]*30 crédits[\s\S]*Relancer l’analyse/],
+    ["Combien de crédits pour créer un site web de 8 pages ?", "site-direct-creation", /800 crédits[\s\S]*1 200 crédits[\s\S]*1 500 crédits/],
+  ] as const) {
+    const result = await tool.execute!({ topic: question }, { context: {}, toolCallId: id, messages: [] });
+    assert.ok("guides" in result);
+    assert.equal(result.guides[0]?.id, id, question);
+    assert.match(result.guides[0].content, proof);
+  }
+});
+
 test("domain questions distinguish external DNS, an optional transfer and a new purchase", async () => {
   const tool = runtime.createInrAssistantAppGuideTool();
   for (const [question, id, proof] of [

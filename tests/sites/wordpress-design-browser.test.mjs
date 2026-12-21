@@ -27,6 +27,25 @@ function mock(bridge=true) {
   }
  };
 }
+for(const [scope,command] of [['site','Donne un thème sombre à tout le site avec des boutons bleus'],['page','Modernise cette page avec un fond clair et des sections aérées']]){
+ test('the general AI editor previews a '+scope+' design without a text proposal or a write',async()=>{
+  const browser=await chromium.launch();try{
+   const {page,requests,errors}=await openFixture(browser,site,mock());
+   await page.setViewportSize({width:1400,height:840});
+   await page.getByRole('button',{name:/Accueil/}).click();
+   await page.getByRole('button',{name:words.wordpressEditContent,exact:true}).click();
+   await page.getByRole('textbox',{name:words.workspaceInstruction,exact:true}).fill(command);
+   assert.ok((await page.locator('#wordpress-request-help').innerText()).includes(c[scope]));
+   await page.getByRole('button',{name:new RegExp(words.workspaceGenerate)}).click();
+   await page.getByText(/fond ivoire/).waitFor();
+   assert.equal(await page.getByRole('button',{name:c[scope],exact:true}).getAttribute('aria-pressed'),'true');
+   await page.locator('iframe[title="'+c.compare+'"]').waitFor();
+   const posts=requests.filter(r=>r.method==='POST');
+   assert.equal(posts.length,1);assert.equal(posts[0].body.operation,'suggest');assert.equal(posts[0].body.scope,scope);
+   assert.equal(posts[0].body.instruction,command);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ });
+}
 for(const engine of [chromium,webkit])test(engine.name()+' design compares a sandboxed page and publishes to the confirmed scope only',async()=>{
  const browser=await engine.launch();
  try{
@@ -84,14 +103,14 @@ test('a timed-out design write remains locked across failed reloads and never se
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
-test('iNrStudio quotes site-wide style at 5 credits even if options are folded and keeps manual apply free',async()=>{
+test('iNrStudio quotes site-wide style at 10 credits even if options are folded and keeps manual apply free',async()=>{
  const browser=await chromium.launch();
  try{
-  const {page,requests,errors}=await openFixture(browser,site,mock(),{wallet:'studio',remaining:5,limit:500,nextEligibleAt:null});
+  const {page,requests,errors}=await openFixture(browser,site,mock(),{wallet:'studio',remaining:10,limit:500,nextEligibleAt:null});
   const button=name=>page.getByRole('button',{name,exact:true});
   await button('Design').first().click();
-  const price=n=>words.studioCost.replace('{cost}','5')+' · '+words.studioBalance.replace('{remaining}',String(n));
-  const quote=page.getByText(price(5),{exact:true});
+  const price=n=>words.studioCost.replace('{cost}','10')+' · '+words.studioBalance.replace('{remaining}',String(n));
+  const quote=page.getByText(price(10),{exact:true});
   await quote.waitFor();
   for(const [width,height] of [[320,568],[390,844],[1490,940]]){
     await page.setViewportSize({width,height});
@@ -103,7 +122,7 @@ test('iNrStudio quotes site-wide style at 5 credits even if options are folded a
   }
   await button(c.site).click();
   await button(words.wpCollapse).click();
-  await page.getByText(price(5),{exact:true}).waitFor();
+  await page.getByText(price(10),{exact:true}).waitFor();
   await button(c.ai).click();
   await page.getByText(price(0),{exact:true}).waitFor();
   assert.ok(await button(c.ai).isDisabled());

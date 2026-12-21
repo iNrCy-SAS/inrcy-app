@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { modules } from './page-selection.fixture.mjs';
-import { ACCOUNT, chromium, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
+import { ACCOUNT, chromium, webkit, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
 
 const load = modules();
 const title = 'Des intérieurs à votre mesure';
@@ -38,6 +38,55 @@ const reply = ({path,query}) => {
   if(path.endsWith('/preview'))return {...base,preview};
   if(path.endsWith('/audit'))return {...base,audit};
 };
+
+for (const engine of [chromium, webkit]) test(engine.name() + ' keeps the reset label inside its own header button, with and without recharge', async () => {
+  const browser = await engine.launch({headless:true});
+  try {
+    for (const unlimited of [true, false]) {
+      const {page,errors} = await openFixture(browser, {...site,siteName:'Atelier Lorme'}, reply,
+        {wallet:'studio',remaining:207,limit:500,unlimited,nextEligibleAt:null}, true);
+      const header = page.locator('header[data-dashboard-workspace-header]');
+      const reset = header.locator('[data-reset-site-path]');
+      await header.locator('[data-wp-rail]').waitFor({state:'attached'});
+      await reset.waitFor();
+      assert.equal(await reset.getAttribute('aria-label'), words.sitePathReset);
+      assert.equal(await reset.locator('span').textContent(), words.sitePathReset);
+      if (!unlimited) await header.locator('button[data-media-kind]').waitFor();
+      assert.equal(await header.locator('button[data-media-kind]').count(), unlimited ? 0 : 1);
+      for (const width of [320,390,520,1024,1199,1200,1440,1707,1920,390]) {
+        await page.setViewportSize({width,height:900});
+        const layout = await header.evaluate(el => {
+          const buttons = [...el.querySelectorAll(':scope > nav > button')];
+          const reset = el.querySelector('button[data-reset-site-path]');
+          const label = reset.querySelector('span').getBoundingClientRect();
+          const icon = reset.querySelector('svg').getBoundingClientRect();
+          const dna = el.querySelector('[data-business-dna-icon]').closest('button');
+          const box = reset.getBoundingClientRect(), header = el.getBoundingClientRect();
+          const inside = child => child.left >= box.left - 1 && child.right <= box.right + 1
+            && child.top >= box.top - 1 && child.bottom <= box.bottom + 1;
+          const clickable = buttons.every((button, index) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width >= 28 && rect.height >= 30 && rect.left >= header.left && rect.right <= header.right
+              && rect.top >= header.top && rect.bottom <= header.bottom && button.scrollWidth <= button.clientWidth + 1
+              && (!index || buttons[index - 1].getBoundingClientRect().right + 3 <= rect.left)
+              && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          });
+          return {
+            clickable, overflow:el.scrollWidth - el.clientWidth, gap:dna.getBoundingClientRect().left - box.right,
+            iconInside:inside(icon) && icon.width >= 18, labelled:label.width > 0,
+            labelInside:!label.width || inside(label) && icon.right + 3 <= label.left,
+          };
+        });
+        const context = JSON.stringify({width,unlimited,...layout});
+        assert.ok(layout.clickable && layout.overflow <= 1 && layout.gap >= 3, context);
+        assert.ok(layout.iconInside && layout.labelInside, context);
+        assert.equal(layout.labelled, width >= 1200, context);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
 
 test('WordPress full dashboard uses one compact header, a direct disconnect and no analytics integration', {timeout:60000}, async()=>{
   const browser=await chromium.launch({headless:true});

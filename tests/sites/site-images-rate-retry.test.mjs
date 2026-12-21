@@ -19,6 +19,27 @@ test('select and free official-logo reads retry only their explicit guard refusa
 test('generation retries only explicit pre-provider Studio burst in JSON with the same key and grant header',async()=>{
  const calls=[],prepared=preparation(ID,grant);await fetchWith(async(url,init)=>{calls.push({url,init});return calls.length===1?refused('ai_media_generation_burst'):Response.json({ok:true,item:{id:ID,media_type:'image'}});},async()=>assert.equal(await client.generateSiteImageClient(ACCOUNT,prepared,AbortSignal.timeout(4000)),ID));assert.equal(calls.length,2);assert.equal(calls[0].init.body,calls[1].init.body);assert.deepEqual(JSON.parse(calls[0].init.body),{...prepared.request,contractVersion:4});assert.equal(calls[0].init.headers['X-Inrcy-Site-Image-Grant'],grant);assert.equal(calls[0].init.headers.Accept,'application/json');
 });
+test('funded Sites photos use their own burst guard, retaining the grant and request without retrying credit refusals',async()=>{
+ for(const funding of ['included','edits']){
+  const prepared=preparation(ID,'s2.request.'+'b'.repeat(64));
+  prepared.quote={...prepared.quote,funding,credits:funding==='included'?0:10};
+  const generate=()=>client.generateSiteImageClient(ACCOUNT,prepared,AbortSignal.timeout(4000));
+  const calls=[];
+  await fetchWith(async(url,init)=>{
+   calls.push({url,init});
+   return calls.length===1?refused('rate_limit_burst'):Response.json({ok:true,item:{id:ID,media_type:'image'}});
+  },async()=>assert.equal(await generate(),ID));
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].url,'/api/sites/images/generate');
+  assert.equal(calls[0].init.headers['X-Inrcy-Site-Image-Grant'],prepared.imageGrant);
+  assert.deepEqual(calls[0],calls[1]);
+  for(const code of ['SITE_AI_EDITS_EXHAUSTED','ai_media_generation_burst']){
+   let count=0;
+   await fetchWith(async()=>{count++;return refused(code);},()=>assert.rejects(generate(),{code}));
+   assert.equal(count,1);
+  }
+ }
+});
 test('aborting Retry-After stops the wait and prevents a second request',async()=>{
  const controller=new AbortController();let calls=0;const started=Date.now();await fetchWith(async()=>{calls++;setTimeout(()=>controller.abort(),20);return refused('rate_limit_burst','60');},async()=>await assert.rejects(client.prepareSiteImageClient(ACCOUNT,project(),'hero','',controller.signal,ID),error=>error.name==='AbortError'));assert.equal(calls,1);assert.ok(Date.now()-started<1000);
 });

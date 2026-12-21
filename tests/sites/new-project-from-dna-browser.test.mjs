@@ -29,7 +29,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
    else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
-   else if (target.endsWith('/WordPressDictation.tsx') || target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx')) collect(target);
+   else if (target.endsWith('/WordPressDictation.tsx') || target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx') || target.endsWith('/SiteDeleteDialog.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
    else if (target !== 'css') collect(target);
@@ -238,12 +238,16 @@ test('old device and account file imports do not enter the native creator; nativ
   await page.reload();await page.addScriptTag({content:bundle});
   await button.click();
   await page.getByRole('radio',{name:dictionary.createRebuildMode}).check();
-  await page.locator('[data-site-direction-picker]').waitFor();
+  await page.locator('[data-revision-step="format"]').waitFor();
   assert.equal(await page.getByRole('button',{name:dictionary.createRevisionApply}).isDisabled(),true);
   await page.getByRole('button',{name:'4 pages',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:dictionary.createRevisionApply}).isEnabled(),true);
+  const steps=page.locator('[data-site-create-step] button');
+  await steps.nth(1).click();
+  await page.locator('[data-site-direction-picker]').waitFor();
   await page.setViewportSize({width:390,height:844});
-  await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')});
+  for(const name of ['SiteQuickCreate','SiteModelGallery','WordPressDictation','SiteCreateMedia'])
+   await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')});
   const picker=page.locator('[data-site-direction-picker]');
   assert.ok(await picker.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   const layouts=await picker.locator('label .compositionSample').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundImage));
@@ -259,13 +263,14 @@ test('old device and account file imports do not enter the native creator; nativ
   assert.equal(await page.locator('.instructions textarea').evaluate(el=>el===document.activeElement),true);
   for(const width of [320,390,1280]){
    await page.setViewportSize({width,height:width===320?660:844});
+   await page.locator('.instructions textarea').scrollIntoViewIfNeeded();
    const ui=await picker.evaluate(node=>{
     const labels=[...node.querySelectorAll('label')], bounds=labels.map(label=>label.getBoundingClientRect());
     const form=node.closest('.revisionPanel'),field=form.querySelector('textarea');
     return {columns:new Set(bounds.map(b=>Math.round(b.x))).size,minCardHeight:Math.min(...bounds.map(b=>b.height)),
      hintSize:parseFloat(getComputedStyle(labels[0].querySelector('small')).fontSize),
      overflow:document.documentElement.scrollWidth>innerWidth+1,
-     overlap:field.getBoundingClientRect().bottom>form.getBoundingClientRect().bottom+1};
+     overlap:field.getBoundingClientRect().bottom>Math.min(form.getBoundingClientRect().bottom,form.querySelector('.revisionActions').getBoundingClientRect().top)+1};
    });
    assert.equal(ui.overflow,false);assert.equal(ui.overlap,false,'instructions extend into the following panel at '+width);
    assert.ok(ui.minCardHeight>=44&&ui.hintSize>=12);
@@ -273,6 +278,14 @@ test('old device and account file imports do not enter the native creator; nativ
   }
   assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleAuthentic,exact:true}).isChecked());
   await page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true}).check();
+  await page.locator('.instructions textarea').fill('Conserver la galerie');
+  await steps.nth(2).click();
+  await page.locator('[data-revision-step="media"] [data-site-create-media]').waitFor();
+  await steps.first().click();
+  assert.equal(await page.getByRole('button',{name:'4 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  await steps.nth(1).click();
+  assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true}).isChecked());
+  assert.equal(await page.locator('.instructions textarea').inputValue(),'Conserver la galerie');
   await page.getByRole('button',{name:dictionary.creationCancel}).click();
   await page.reload();await page.addScriptTag({content:bundle});await button.waitFor();
   assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).result.project,key),JSON.parse(encoded).result.project);
@@ -971,4 +984,81 @@ for(const [engine,width] of [['chromium',1440],['webkit',390]])test('the studio 
   assert.equal(writes.length,3);assert.deepEqual(writes.at(-1).project.pages[0].sections[0].presentation.imageIds,[]);
   assert.equal(writes.at(-1).project.visuals.gallery.length,0);assert.deepEqual(unexpected,[]);
  }finally{await browser.close();}
+});
+
+for (const engine of ['chromium','webkit']) test('generated site deletion verifies identity and a receipt before clearing only the active project in '+engine,{timeout:90000},async()=>{
+ const active=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(project({media:true}));
+ const encoded=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
+   result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:active}});
+ const key='inrcy:site-preparation:v1:actor:'+ACCOUNT, quick=drafts.quickDraftKey(key);
+ const foreign=['inrcy:site-preparation:v1:actor:other:quick-create:v2','inrcy:site-preparation:v1:other:'+ACCOUNT+':quick-create:v2',key+':transfer-guide',key+':wordpress'];
+ const own=[quick,drafts.legacyQuickDraftKey(key),key+':site-preview:v1',key+':domain-selection:v1','inrcy.site-images.pending.v1:'+ACCOUNT+':'+active.id];
+ const browser=await require('@playwright/test')[engine].launch({headless:true});
+ const posts=[],calls=[],errors=[];
+ let mode='blocked',release;
+ try{
+  const page=await browser.newPage({viewport:engine==='webkit'?{width:320,height:560}:{width:1400,height:840}});page.setDefaultTimeout(7500);
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.route('**/*',async route=>{
+   const request=route.request(),pathname=new URL(request.url()).pathname;
+   if(pathname.includes('/site-assets/'))return route.fulfill({contentType:'image/png',body:fs.readFileSync(choose('public/agent/terrasse-preview.png'))});
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(pathname==='/api/sites/delete'){
+    calls.push(request.method());assert.equal(request.headers()['x-inrcy-account-id'],ACCOUNT);
+    if(request.method()==='GET')return route.fulfill({json:{ok:true,accountId:ACCOUNT,version:REVISION,
+      projectId:mode==='changed'?'different':mode==='lost'?null:active.id,
+      allowed:!['blocked','lost'].includes(mode),reason:mode==='blocked'?'domain':mode==='lost'?'no_site':null,
+      published:true,siteUrl:'https://demo.example.test/',operationId:null,nextEligibleAt:'2099-12-10T12:00:00Z'}});
+    const body=request.postDataJSON();posts.push(body);
+    if(posts.length===1)return route.fulfill({status:503,json:{ok:false,code:'SITE_DELETE_UNCONFIRMED'}});
+    if(posts.length===2)return route.fulfill({json:{ok:true,accountId:ACCOUNT,deleted:true,projectId:body.projectId,operationId:'wrong'}});
+    await new Promise(resolve=>{release=resolve;});
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,deleted:true,projectId:body.projectId,operationId:body.operationId}});
+   }
+   const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/drafts':{draft:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
+   if(!data)return route.fulfill({status:503,json:{ok:false}});
+   return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+  });
+  await page.goto('https://studio.example.test/studio');
+  await page.evaluate(({own,foreign,key,quick,encoded})=>{
+   for(const name of own.concat(foreign))localStorage.setItem(name,encoded);
+   localStorage.setItem(quick+':native',JSON.stringify({result:{project:{id:'another'}}}));
+   localStorage.setItem(key+':create-brief:v1','{}');
+  },{own,foreign,key,quick,encoded});
+  await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0;background:#101b31;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh}'+
+   ['SiteQuickCreate','SiteDeleteDialog'].map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n')});
+  await page.addScriptTag({content:workspaceBundle().replace("storageKey:'studio'","storageKey:"+JSON.stringify(key)+",onDeleted:()=>{window.deleted=true}")});
+  const trigger=page.locator('[data-delete-generated-site]'),dialog=page.getByRole('dialog'),alert=dialog.getByRole('alert');
+  const retry=dialog.getByRole('button',{name:dictionary.connectionRetry}),check=dialog.getByRole('checkbox');
+  await trigger.waitFor();assert.deepEqual(calls,[]);await trigger.click();
+  await alert.waitFor();assert.equal(await alert.textContent(),dictionary.siteDeleteBlocked);
+  assert.equal(await check.count(),0);mode='changed';await retry.click();
+  await dialog.getByText(dictionary.siteDeleteChanged).waitFor();await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});assert.equal(posts.length,0);
+  mode='ok';await trigger.click();await check.waitFor();
+  assert.ok((await dialog.textContent()).includes(active.title));assert.ok((await dialog.textContent()).includes('2099'));
+  assert.ok((await dialog.textContent()).includes(dictionary.siteDeleteWindow));assert.ok((await dialog.textContent()).includes(dictionary.siteDeleteLive));
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth),true);
+  const confirm=dialog.getByRole('button',{name:dictionary.siteDeleteConfirm});
+  assert.equal(await confirm.isDisabled(),true);await check.check();await confirm.click();
+  await alert.waitFor();assert.equal(await alert.textContent(),dictionary.siteDeleteUnconfirmed);
+  assert.equal(posts.length,1);assert.deepEqual(posts[0],{projectId:active.id,operationId:posts[0].operationId,version:REVISION,confirm:true});
+  assert.match(posts[0].operationId,/^[\da-f-]{36}$/u);
+  await retry.click();await check.waitFor();assert.equal(await check.isChecked(),false);await check.check();await confirm.click();
+  await alert.waitFor();assert.equal(await alert.textContent(),dictionary.siteDeleteUnconfirmed);
+  assert.deepEqual(posts[1],posts[0]);assert.equal(await page.evaluate(()=>Boolean(window.deleted)),false);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),quick),encoded);
+  mode='lost';await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});await trigger.click();
+  await check.waitFor();await check.check();await retry.evaluate(btn=>{btn.click();btn.click();});
+  await dialog.getByText(dictionary.siteDeletePending).waitFor();await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),true);
+  await page.evaluate(key=>localStorage.setItem(key+':create-brief:v1','{"new":true}'),key);
+  assert.equal(posts.length,3);assert.deepEqual(posts[2],posts[0]);release();
+  await page.waitForFunction(()=>window.deleted);
+  assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+  assert.deepEqual(await page.evaluate(names=>names.filter(name=>localStorage.getItem(name)!==null),own),[]);
+  assert.deepEqual(await page.evaluate(names=>names.filter(name=>localStorage.getItem(name)!==null),foreign),foreign);
+  assert.equal(await page.evaluate(name=>localStorage.getItem(name),key+':create-brief:v1'),'{"new":true}');
+  assert.ok(await page.evaluate(name=>localStorage.getItem(name),quick+':native'));
+  assert.deepEqual(errors,[]);
+ }finally{release?.();await browser.close();}
 });

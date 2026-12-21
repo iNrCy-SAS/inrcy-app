@@ -195,13 +195,17 @@ function exactManual(domain:unknown,service:unknown,q:DomainQuoteRow){return reg
  &&service.renew.automatic===false&&service.renew.manualPayment===true&&service.renew.forced===false&&service.renew.deleteAtExpiration===false;}
 async function ensureManualRenewal(initial:RegistrationStoredState,r:Runtime){
  let state=initial,o=state.order!;const q=state.quote!;if(o.renewal_state==="ready")return state;
+ const sameActiveService=(domain:unknown,service:unknown)=>registrationObject(domain)&&registrationObject(service)
+  &&domain.domain===q.domain&&service.domain===q.domain&&Number.isSafeInteger(service.serviceId)&&Number(service.serviceId)>0
+  &&service.serviceId===domain.serviceId&&service.status==="ok"&&domain.state==="ok"&&domain.suspensionState==="not_suspended"
+  &&typeof domain.expirationDate==="string"&&Date.parse(domain.expirationDate)>r.now();
  await r.revalidate();let[domain,service]=await Promise.all([r.provider.registeredDomain(q.domain),r.provider.serviceInfo(q.domain)]);
- if(!await verifiedDomainOwner(q,domain,r.provider))return state;
+ if(!sameActiveService(domain,service)||!await verifiedDomainOwner(q,domain,r.provider))return state;
  if(!exactManual(domain,service,q)&&o.renewal_state==="pending"&&registrationObject(domain)&&registrationObject(service)&&domain.domain===q.domain&&service.domain===q.domain&&service.serviceId===domain.serviceId
   &&registrationObject(service.renew)&&service.renew.automatic===true&&service.renew.forced===false&&service.renew.deleteAtExpiration===false&&(service.renew.period===null||Number.isSafeInteger(service.renew.period))){
   try{await r.provider.manualRenew(q.domain,service.renew.period as number|null,async()=>{await r.revalidate();state=await r.store.markRenewal(o);o=state.order!;});}catch{/* The setting may have changed. Reconcile only; never submit this mutation twice. */}
   [domain,service]=await Promise.all([r.provider.registeredDomain(q.domain),r.provider.serviceInfo(q.domain)]);
-  if(!await verifiedDomainOwner(q,domain,r.provider))return state;
+  if(!sameActiveService(domain,service)||!await verifiedDomainOwner(q,domain,r.provider))return state;
  }
  if(exactManual(domain,service,q)&&registrationObject(domain)&&registrationObject(service)&&registrationObject(service.renew)){
   const body={domain:q.domain,serviceId:service.serviceId,renewalState:domain.renewalState,automatic:false,manualPayment:true,forced:false,deleteAtExpiration:false,observedAt:new Date(r.now()).toISOString()};

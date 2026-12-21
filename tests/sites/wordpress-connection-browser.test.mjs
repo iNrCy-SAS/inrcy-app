@@ -210,3 +210,92 @@ for(const engine of [chromium,webkit])test(engine.name()+' retains six known row
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
+
+for (const engine of [chromium,webkit]) test(engine.name()+' offers the local Companion ZIP before connection and verifies activation after connecting without changing WordPress',async()=>{
+  const browser=await engine.launch();
+  try{
+    const connection={...site,siteUrl:'https://atelier.example/blog/'};
+    const installUrl=connection.siteUrl+'wp-admin/plugin-install.php?tab=upload';
+    let status='missing';
+    const {page,requests,errors}=await openFixture(browser,null,request=>{
+      if(request.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action:status==='active'?'active':'manual',status};
+      if(request.method==='POST')return {ok:true,accountId:ACCOUNT,connection};
+    },undefined,true);
+    await page.setViewportSize({width:390,height:844});
+    const start=page.locator('[data-wp-companion-start]');
+    const zip=start.getByRole('link',{name:'Télécharger le ZIP'});
+    await expect(zip).toHaveAttribute('href','/sites/inrcy-elementor.zip');
+    await expect(zip).toHaveAttribute('download','inrcy-site-companion.zip');
+    const url=field(page,words.connectUrl),dialog=page.getByRole('dialog',{name:'Extension iNrCy'});
+    await url.fill('https://user:pass@atelier.example/');
+    await button(start,'Mode d’emploi').click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('a[target="_blank"]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    await url.fill(connection.siteUrl);
+    await expect(url).toHaveValue(connection.siteUrl);
+    await button(start,'Mode d’emploi').click();
+    await expect(dialog).toContainText('Installer maintenant');
+    await expect(dialog).toContainText('Activer');
+    await expect(dialog).toContainText('mot de passe d’application');
+    await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',installUrl);
+    await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('rel','noopener noreferrer');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    const checks=()=>requests.filter(req=>req.path.endsWith('/companion'));
+    assert.equal(checks().length,0);
+    await field(page,words.connectUsername).fill('atelier');
+    await field(page,words.connectPassword).fill(secret);
+    await button(page,words.wpConnect).click();
+    const banner=page.locator('[data-wp-companion-check]');
+    await expect(banner).toHaveAttribute('data-wp-companion-check','missing');
+    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
+    assert.equal(await panel(page).evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await button(banner,'Installer l’extension').click();
+    await expect(dialog.locator('[data-wordpress-download]')).toBeVisible();
+    await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',installUrl);
+    await expect(dialog.locator('a[download]')).toHaveAttribute('href','/sites/inrcy-elementor.zip');
+    status='active';
+    await button(dialog,'Vérifier l’activation').click();
+    await expect(dialog).toContainText('Extension activée');
+    await expect(dialog.locator('a[target="_blank"]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(checks().map(req=>[req.method,req.query.get('connectionId'),req.query.get('connectionVersion')]),Array(2).fill(['GET',site.id,String(site.version)]));
+    assert.deepEqual(requests.filter(req=>req.method!=='GET').map(req=>req.path),['/api/sites/wordpress']);
+    assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerText,location.href]).includes('A1B2')),false);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('existing connections retain access and inspect Companion only when requested, with specific install, update and activation instructions',async()=>{
+  const browser=await chromium.launch();
+  try{
+    let status='update';
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action:'manual',status};
+    },undefined,true);
+    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
+    const guide=button(page,'Extension iNrCy'),dialog=page.getByRole('dialog',{name:'Extension iNrCy'});
+    const checks=()=>requests.filter(req=>req.path.endsWith('/companion'));
+    assert.equal(checks().length,0);
+    await guide.click();
+    await expect(dialog).toContainText('Remplacer la version actuelle');
+    status='inactive';
+    await button(dialog,'Vérifier l’activation').click();
+    await expect(dialog).toContainText('Activez-la dans WordPress');
+    await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',site.siteUrl+'/wp-admin/plugins.php');
+    await expect(dialog.locator('a[download]')).toHaveCount(0);
+    status='unverified';
+    await button(dialog,'Vérifier l’activation').click();
+    await expect(dialog).toContainText('administrateur WordPress');
+    status='detected';
+    await button(dialog,'Vérifier l’activation').click();
+    await expect(dialog).toContainText('Extension détectée');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
+    assert.equal(checks().length,4);
+    assert.ok(requests.every(req=>req.method==='GET'));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});

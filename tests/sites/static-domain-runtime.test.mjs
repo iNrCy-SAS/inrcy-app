@@ -1,7 +1,7 @@
 /* Production orchestrator, SSL client, publisher/store, renderer and SQL. Only
  * account access, DNS, HTTP provider and authenticated host transport are local boundaries. */
 import test,{before,after,beforeEach} from 'node:test';import{fileURLToPath}from'node:url';import assert from 'node:assert/strict';
-import { modules as clientModules } from './page-selection.fixture.mjs';
+import { modules as clientModules, RequestError } from './page-selection.fixture.mjs';
 import fs from 'node:fs';import path from 'node:path';import {createRequire} from 'node:module';import {createHash,randomUUID}from'node:crypto';import{EventEmitter}from'node:events';import{Readable}from'node:stream';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,DOMAIN=BASE,BACKEND=BASE;
 const require=createRequire(path.join(BASE,'package.json')),{PGlite}=require('@electric-sql/pglite'),ts=require('typescript'),db=new PGlite(),ADMIN='636340f6-2017-4b1c-b698-49b3e1c7c482',OTHER='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',H=x=>createHash('sha256').update(x).digest('hex');
@@ -39,7 +39,7 @@ async function prepare(mode='existing'){return(await domains.prepareStaticDomain
 async function advance(id){return(await domains.advanceStaticDomain(req(),{action:'advance',id})).launch;}
 test('real workflow waits DNS/TLS, resumes closed-tab recovery, stages noindex then activates/audits LIVE once',async()=>{
  const launch=await prepare();assert.equal(launch.live,false);assert.equal((await advance(launch.id)).status,'needs_verification');assert.equal(state.providerPosts.length,0);
- const client = clientModules({'./siteConnectionClient':{requestSiteJson:async (url,account,_signal,method='GET',body)=>{
+ const client = clientModules({'./siteConnectionClient':{SiteConnectionRequestError:RequestError,requestSiteJson:async (url,account,_signal,method='GET',body)=>{
   assert.equal(url,'/api/sites/direct/domains');assert.equal(account,ADMIN);
   if(method==='GET') return domains.readStaticDomainState(req());
   assert.equal(method,'POST');assert.equal(body.action,'advance');return domains.advanceStaticDomain(req(),body);
@@ -68,6 +68,40 @@ test('wrong hosting root and tampered JSON/HTML never advance to LIVE',async()=>
 });
 test('a different account cannot read or advance this launch and obtains no provider/host mutation',async()=>{
  const launch=await prepare(),posts=state.providerPosts.length,writes=state.hostPublish;state.account=OTHER;await assert.rejects(advance(launch.id));assert.equal(state.providerPosts.length,posts);assert.equal(state.hostPublish,writes);
+});
+test('a resumed offline stage waits for fresh routing before making the domain indexable',async()=>{
+ const launch=await prepare();
+ state.ownership=state.dns=state.tls=state.autoCreated=true;
+ state.tamperHtml=true;
+ await assert.rejects(advance(launch.id),/RECONCILIATION_REQUIRED/);
+ const phase=async()=>one('SELECT phase FROM site_admin_pilot.site_static_domain_launches WHERE id=$1',[launch.id]);
+ assert.equal((await phase()).phase,'staged');
+ assert.equal(state.hostPublish,2);
+ const posts=state.providerPosts.length;
+ state.tamperHtml=false;
+ state.dns=false;
+ const resume=()=>domains.recoverStaticDomain(ADMIN,ADMIN,launch.id,AbortSignal.timeout(20000));
+ const waiting=await resume();
+ assert.equal(waiting.live,false);
+ assert.equal(waiting.status,'waiting_dns');
+ assert.deepEqual(waiting.instructions,[{type:'TXT',name:'ovhcontrol.example.com',value:'synthetic-token'},{type:'A',name:'site.example.com',value:'5.135.23.164'}]);
+ assert.equal((await phase()).phase,'staged');
+ assert.equal(state.hostPublish,2);
+ assert.equal(state.current.indexable,false);
+ // The route may also change during the noindex audit itself.
+ let reads=0;
+ Object.defineProperty(state,'dns',{configurable:true,get:()=>++reads===1});
+ assert.equal((await resume()).status,'waiting_dns');
+ assert.equal((await phase()).phase,'activating');
+ assert.equal(state.hostPublish,2);
+ assert.equal((await resume()).status,'waiting_dns');
+ assert.equal(state.hostPublish,2);
+ Object.defineProperty(state,'dns',{configurable:true,writable:true,value:true});
+ const live=await resume();
+ assert.equal(live.live,true);
+ assert.deepEqual(live.instructions,[]);
+ assert.equal(state.hostPublish,3);
+ assert.equal(state.providerPosts.length,posts);
 });
 test('an already created OVH certificate and exact attachment do not cause another provider issuance',async()=>{
  const launch=await prepare();state.ownership=state.dns=state.tls=true;state.attached={domain:launch.domain,path:'inrcy/direct/sites/'+site.id+'/current',ssl:true,status:'created',cdn:'none',ipLocation:'FR'};state.ssl={provider:'LETSENCRYPT',status:'created'};

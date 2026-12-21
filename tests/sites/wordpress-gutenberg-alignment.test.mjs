@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { modules } from './page-selection.fixture.mjs';
+import * as faq from './wordpress-seo-faq.fixture.mjs';
 
 const intro = '<!-- wp:paragraph -->\n<p>Commencez ici.</p>\n<!-- /wp:paragraph -->\n\n';
 const heading = '<!-- wp:heading {"level":3} -->\n<h3 class="wp-block-heading" id="services">Nos <em>services</em></h3>\n<!-- /wp:heading -->';
@@ -47,7 +48,7 @@ function fixture(raw=before) {
   const operations=new Map();state.models=0;state.remaining=50;
   const editDatabase={rpc(name,args){assert.equal(name,'inrcy_site_workspace_edit_operation');assert.equal(args.p_account_id,area.accountId);return {abortSignal:async()=>{
     const old=operations.get(args.p_key),event=args.p_event,cost=args.p_cost;
-    assert.ok(cost===5||cost===20);
+    assert.ok(cost===10||cost===30);
     if(old&&(old.hash!==args.p_input_hash||old.actor!==args.p_actor_id||old.cost!==cost))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
     if(event==='reserve'&&old)return {data:{state:old.state,claimed:false}};
     if(event==='reserve'&&state.remaining<cost)return {error:{message:'SITE_EDIT_WINDOW_EXHAUSTED'}};
@@ -62,16 +63,26 @@ function fixture(raw=before) {
   const access={SiteApiError,requireSiteAccess:async()=>({...area,actorId:state.actor??area.actorId}),requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteId:v=>v,siteVersion:v=>v,siteJson:v=>Response.json(v)};
   const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_opts,fn)=>fn(session)};
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
+    '@/lib/sites/wordpressPreview':{loadWordPressPublicPage:async()=>({metadata:state.publicPage})},
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},
     '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile,...editDatabase}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
     '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);await state.onModel?.();
-      assert.ok(options.responseSchema.schema.required.includes(Object.hasOwn(state.prompt,'action')?'action':Object.hasOwn(state.prompt,'text')?'text':'alignment'));return state.answer;}},
+      assert.ok(options.responseSchema.schema.required.includes(Object.hasOwn(state.prompt,'action')?'action':Object.hasOwn(state.prompt,'text')?'text':state.prompt.pageSignals?.code?'edits':'alignment'));return state.answer;}},
     './wordpressSeo':modules()('lib/sites/wordpressSeo.ts')});
   const api=load('app/api/sites/wordpress/proposals/route.ts'),content=load('lib/sites/wordpressContent.ts'), actions=load('lib/sites/changeActions.ts'),store=load('lib/sites/changeStore.ts');
   const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data),signal:state.browserSignal});
   async function propose(custom={}) {
     const doc=await content.readWordPressContent({},target);
-    const response=await api.POST(body({kind:'pages',contentId:21,revision:doc.revision,mode:'ai',instruction:'Centre le titre « Nos services »',locale:'fr',...custom}));
+    const request=body({kind:'pages',contentId:21,revision:doc.revision,mode:'ai',instruction:'Centre le titre « Nos services »',locale:'fr',...custom});
+    if(state.progress)request.headers.set('accept','application/x-ndjson');
+    const response=await api.POST(request);
+    if(state.progress){
+      assert.match(response.headers.get('content-type'),/^application\/x-ndjson/);
+      const entries=(await response.text()).trim().split('\n').map(line=>JSON.parse(line));
+      const {result}=entries.pop();
+      state.progress.push(...entries.map(item=>item.progress));
+      return result;
+    }
     return response.json();
   }
   return {state,stored,rows,writes,reads,propose,content,actions,store,body,load};
@@ -86,7 +97,7 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   f.state.actor='second authorized member';
   assert.equal((await f.propose()).change.id,change.id);
   f.state.actor=area.actorId;
-  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,40);assert.equal(f.state.models,1);
   assert.deepEqual(change.patch,{content:after});assert.deepEqual(change.before,{content:before});assert.equal(change.alignment,undefined);
   assert.deepEqual(f.store.decryptSiteChangePayload(f.rows.get(change.id)).alignment,alignment);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
@@ -103,7 +114,7 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
   const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
   assert.equal(restored.document.content.raw,before);assert.equal(f.rows.get(change.id).status,'reverted');assert.deepEqual(f.writes,[after,before]);
-  assert.equal(f.state.remaining,45);
+  assert.equal(f.state.remaining,40);
 });
 
 test('a targeted native AI change survives encrypted review, explicit publication and restoration without touching sibling blocks',async t=>{
@@ -119,7 +130,7 @@ test('a targeted native AI change survives encrypted review, explicit publicatio
   assert.equal(f.state.prompt.text,'notre atelier');
   assert.equal((await f.propose({instruction})).change.id,change.id);
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,45);
+  assert.equal(f.state.remaining,40);
   assert.deepEqual(f.writes,[]);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
@@ -167,7 +178,7 @@ test('AI structural proposals are encrypted, billed once, require confirmation a
   const proof=id=>f.store.decryptSiteChangePayload(f.rows.get(id)).blockProof;
   assert.deepEqual(proof(change.id),{operation:up,reverse:false});
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,45);
+  assert.equal(f.state.remaining,40);
   assert.deepEqual(f.writes,[]);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
@@ -177,7 +188,7 @@ test('AI structural proposals are encrypted, billed once, require confirmation a
   assert.equal(restored.document.content.raw,originalOrder);
   assert.deepEqual(proof(restored.change.id),{operation:up,reverse:true});
   assert.deepEqual(f.writes,[movedOrder,originalOrder]);
-  assert.equal(f.state.remaining,45);
+  assert.equal(f.state.remaining,40);
 });
 
 test('a different AI action or stale block request never incurs a charge or writes to WordPress',async()=>{
@@ -252,7 +263,7 @@ test('collaborators submitting the same revision concurrently share one charge, 
   finally { finish.resolve(); }
   const {change}=await first;
   assert.equal((await f.propose()).change.id,change.id);
-  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,40);assert.equal(f.state.models,1);
   assert.equal(f.rows.size,1);assert.deepEqual(f.writes,[]);
 });
 
@@ -274,7 +285,7 @@ test('a definitive refusal releases the credits, while a lost provider reply ret
   const f=fixture();f.state.onModel=()=>{throw Error('response lost after dispatch');};
   assert.equal((await f.propose()).error,'SITE_AI_UNAVAILABLE');
   assert.equal((await f.propose()).error,'SITE_CHANGE_STATE_CONFLICT');
-  assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,40);assert.equal(f.state.models,1);
 });
 
 test('a proved browser cancellation before dispatch releases the credits; a lost browser after dispatch can recover the same stored proposal',async t=>{
@@ -285,7 +296,7 @@ test('a proved browser cancellation before dispatch releases the credits; a lost
   const late=fixture(),lateBrowser=new AbortController();late.state.browserSignal=lateBrowser.signal;late.state.onModel=()=>lateBrowser.abort();
   const accepted=await late.propose();late.state.browserSignal=undefined;
   assert.ok(accepted.change);assert.equal((await late.propose()).change.id,accepted.change.id);
-  assert.equal(late.state.remaining,45);assert.equal(late.state.models,1);assert.equal(late.writes.length,0);
+  assert.equal(late.state.remaining,40);assert.equal(late.state.models,1);assert.equal(late.writes.length,0);
 });
 
 test('the typed adapter supports legacy blocks, a modern block with a width, and native headings inside groups',()=>{
@@ -348,7 +359,7 @@ test('a failed preflight reuses the saved edit and its credit, checks the new ve
   assert.deepEqual(f.writes,[]);
   assert.equal((await apply(saved.version)).change.status,'applied');
   await apply(saved.version);
-  assert.deepEqual(f.writes,[after]);assert.equal(f.state.remaining,45);assert.equal(f.state.models,1);
+  assert.deepEqual(f.writes,[after]);assert.equal(f.state.remaining,40);assert.equal(f.state.models,1);
 });
 
 test('a provider filter that strips the class in rendered HTML prevents verification even when the saved source matches',async t=>{
@@ -383,9 +394,9 @@ test('SEO uses the current audit, requires user review and posts only the verifi
   assert.equal(replay.change.id,change.id);
   assert.equal(replay.replayed,true);
   assert.equal(f.state.models,1);
-  assert.equal(f.state.remaining,30);
+  assert.equal(f.state.remaining,20);
   assert.notEqual((await f.propose({instruction})).change.id,change.id);
-  assert.equal(f.state.remaining,25);
+  assert.equal(f.state.remaining,10);
   assert.deepEqual(f.writes,[]);
   await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1,confirmPublished:false}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
   assert.deepEqual(f.writes,[]);
@@ -411,10 +422,60 @@ test('SEO never changes prices, links, layout or plugin settings, and releases u
   assert.equal((await f.propose({objective:'theme'})).error,'SITE_INVALID_REQUEST');
   assert.equal((await f.propose({objective:'seo',cost:5})).error,'SITE_INVALID_REQUEST');
   assert.equal((await f.propose({instruction:'[SEO:title] Améliore le titre'})).error,'SITE_INVALID_REQUEST');
-  f.state.remaining=19;
+  f.state.remaining=29;
   assert.equal((await f.propose({objective:'seo',instruction:'[SEO:title] Améliore le titre'})).error,'SITE_AI_EDITS_EXHAUSTED');
-  assert.equal(f.state.remaining,19);
+  assert.equal(f.state.remaining,29);
   assert.equal(f.state.models,0);
+});
+
+test('a public 80/100 FAQ targets visible paragraphs, rejects cosmetic edits for free and verifies the unchanged title and H1',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  for(const scenario of ['no-op','stale','gain']){
+    const f=fixture(faq.raw);
+    f.stored.title=field(faq.title);
+    f.stored.link=faq.url;
+    f.state.publicPage=faq.metadata();
+    const doc=await f.content.readWordPressContent({},target), audit=faq.inspect(doc);
+    assert.ok(doc.content.editableRanges.length);
+    assert.deepEqual([audit.score,audit.quality.technicalScore,audit.quality.contentScore],[80,100,87]);
+    assert.deepEqual(audit.metrics.topicAlignment,{title:{status:'pass',matched:2,terms:3},h1:{status:'warning',matched:0,terms:3}});
+    const priority=f.load('app/dashboard/sites/wordPressSeoQuality.ts').primaryWordPressSeoAction(audit,false);
+    assert.equal(priority.code,'SEO_TOPIC_ALIGNMENT');
+    assert.deepEqual(priority.action.fields,['content']);
+    const request={objective:'seo',instruction:scenario==='gain'?'[SEO:all] Optimise la page':priority.action.instruction};
+    if(scenario==='gain')f.state.progress=[];
+    const replacement=scenario==='no-op'?faq.intro.replace('accompagne','aide'):faq.improved;
+    f.state.answer={outcome:'ready',summary:'Précision du sujet',edits:[{key:'p'+faq.raw.indexOf(faq.intro),text:replacement}]};
+    if(scenario==='stale')f.state.publicPage=faq.metadata(faq.raw.replace(faq.intro,faq.improved));
+    const result=await f.propose(request);
+    if(scenario!=='gain'){
+      assert.equal(result.error,'SITE_NOTHING_TO_APPLY');
+      assert.equal(f.state.models,scenario==='stale'?0:1);
+      assert.equal(f.state.remaining,50);
+      assert.equal(f.rows.size,0);
+      assert.deepEqual(f.writes,[]);
+      continue;
+    }
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.deepEqual(f.state.progress,[12,24,32,42,48,74,82,84,92,97]);
+    assert.equal(f.state.prompt.pageSignals.title,faq.publicTitle);
+    assert.deepEqual(f.state.prompt.pageSignals.h1,[faq.h1]);
+    assert.ok(!JSON.stringify(f.state.prompt).includes('Texte protégé'));
+    assert.ok(!JSON.stringify(f.state.prompt).includes('<!-- wp:html'));
+    const expected=faq.raw.replace(faq.intro,faq.improved);
+    assert.deepEqual(result.change.patch,{content:expected});
+    assert.equal((await f.propose(request)).replayed,true);
+    assert.equal(f.state.remaining,20);
+    assert.equal(f.state.models,1);
+    assert.deepEqual(f.writes,[]);
+    const applied=await f.actions.applySiteWordPressChange(f.body({version:1,confirmPublished:true}),result.change.id);
+    assert.deepEqual(f.writes,[expected]);
+    assert.equal(applied.document.title.raw,faq.title);
+    assert.equal(faq.inspect(applied.document,applied.document.content.raw).score,100);
+    assert.equal(faq.inspect(applied.document,faq.raw).score,80,'a stale public cache cannot claim a gain');
+  }
 });
 
 test('Turkish WordPress alignment preserves the literal target including dotted and dotless I',()=>{

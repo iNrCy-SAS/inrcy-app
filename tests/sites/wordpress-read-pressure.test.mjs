@@ -13,6 +13,26 @@ const render=modules()('lib/sites/wordpressPreviewDocument.ts').sanitizeWordPres
 const warmRequests=requests=>requests.filter(request=>request.prefetch);
 const isSeo=request=>new URL(request.url()).pathname.endsWith('/seo-scores');
 
+test('a discarded startup mount never dispatches a second WordPress, workspace or credit read', async t=>{
+  const {requestSiteJson}=modules()('app/dashboard/sites/siteConnectionClient.ts');
+  const paths=['/api/sites/workspace-path','/api/sites/creation-access','/api/sites/wordpress','/api/sites/wordpress/content?kind=pages&page=1'];
+  const issued=[];
+  t.mock.method(globalThis,'fetch',async (path,options)=>{
+    assert.equal(options.headers['X-Inrcy-Account-Id'],ACCOUNT);
+    issued.push(path);
+    return Response.json(base);
+  });
+  for (const path of paths) {
+    const transient=new AbortController();
+    const first=requestSiteJson(path,ACCOUNT,transient.signal);
+    transient.abort();
+    const next=requestSiteJson(path,ACCOUNT,new AbortController().signal);
+    await assert.rejects(first,{name:'AbortError'});
+    assert.deepEqual(await next,base);
+  }
+  assert.deepEqual(issued,paths);
+});
+
 function replies(request){
   if(request.path.endsWith('/content'))return {...base,kind:request.query.get('kind'),page:1,perPage:10,totalPages:1,
     items:request.query.get('kind')==='posts'?[]:items};
@@ -37,10 +57,14 @@ for(const engine of [chromium,webkit]){
         return replies(request);
       });
       await seoHeld;await page.getByRole('article',{name:'Page 13',exact:true}).waitFor();
+      assert.equal(await page.locator('[data-wordpress-seo-score][aria-busy="true"]').count(),10);
+      assert.ok(await page.getByRole('status').filter({hasText:words.workspaceAudit}).isVisible());
       // Allow the ordinary warmup scheduler to run while the SEO response is held.
       await page.waitForTimeout(200);
       assert.equal(warmRequests(requests).length,0,'ten visible rows must not create concurrent speculative requests');
       releaseSeo();await warmHeld;
+      await page.locator('[data-wordpress-seo-score][aria-busy="true"]').first().waitFor({state:'detached'});
+      assert.equal(await page.locator('[data-wordpress-seo-score][aria-busy="true"]').count(),0);
       assert.deepEqual(warmRequests(requests).map(request=>request.path),['/api/sites/wordpress/content/pages/12']);
       assert.equal(requests.filter(request=>request.path.endsWith('/preview')).length,0);
       assert.equal(requests.filter(request=>request.path.endsWith('/content')&&request.query.get('kind')==='posts').length,0);
@@ -75,7 +99,10 @@ for(const engine of [chromium,webkit]){
       await page.getByRole('article',{name:'Page 13',exact:true}).getByRole('button',{name:action==='edit'?words.wpEdit:words.wpOptimize,exact:true}).click();
       await foreground;
       if(action==='edit')await page.locator('iframe').contentFrame().getByText('Contenu de la page 13',{exact:true}).waitFor();
-      else await page.locator('#wordpress-rank-math-snippet textarea').first().waitFor();
+      else {
+        await page.getByRole('button',{name:'Google',exact:true}).click();
+        await page.locator('#wordpress-rank-math-snippet textarea').first().waitFor();
+      }
       assert.equal(warmRequests(requests).length,0,'opening the user action must never await the held score response');
       releaseSeo();
       assert.match((await cancelled).failure().errorText,/abort|cancel/i);

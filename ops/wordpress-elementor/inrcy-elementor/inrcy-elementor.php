@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: iNrCy Site Companion
- * Description: Optional Elementor text editing, visual styles and native Rank Math SEO for WordPress, with scoped permissions and revision checks.
- * Version: 1.0.0
+ * Description: Optional Elementor text editing, visual styles, reviewed structure and SEO updates for WordPress, with scoped permissions and revision checks.
+ * Version: 1.1.0
  * Requires PHP: 8.0
  * Requires at least: 6.5
  * Author: iNrCy
@@ -161,7 +161,7 @@ final class INRCY_Elementor {
         return $failed ? self::error('ambiguous_data', 422) : $leaves;
     }
     /** Locate JSON string values without reserializing any unrelated data. */
-    private static function string_locations($raw) {
+    public static function string_locations($raw) {
         $pos = 0; $length = strlen($raw); $result = array();
         $space = function () use (&$pos, $raw, $length) { while ($pos < $length && strpos(" \t\r\n", $raw[$pos]) !== false) { $pos++; } };
         $string = function () use (&$pos, $raw, $length) { $start = $pos++; while ($pos < $length) { if ($raw[$pos] === '\\') { $pos += 2; continue; } if ($raw[$pos++] === '"') { break; } } return array($start, $pos - $start, json_decode(substr($raw, $start, $pos - $start))); };
@@ -243,3 +243,7 @@ final class INRCY_Elementor {
 add_action('rest_api_init', array('INRCY_Elementor', 'register'));
 if (is_file(__DIR__ . '/design.php')) { require_once __DIR__ . '/design.php'; }
 require_once __DIR__ . '/rank-math.php';
+require_once __DIR__ . '/native-seo.php';
+require_once __DIR__ . '/structure.php';
+require_once __DIR__ . '/spacing.php';
+require_once __DIR__ . '/appearance.php';

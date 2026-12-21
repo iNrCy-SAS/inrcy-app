@@ -23,7 +23,45 @@ foreach(array('page'=>'pages','post'=>'posts','draft'=>'pages')as$kind=>$route){
  });
 }
 inrcy_rm_case('anonymous visibility and per-key meta capability denial',function()use($ids,$admin){$id=$ids['page'];$before=INRCY_Rank_Math::read_state($id);wp_set_current_user(0);$view=inrcy_rm_rest('GET','/wp/v2/pages/'.$id)->get_data();inrcy_rm_assert(!array_key_exists('inrcy_rank_math',$view),'public field absent');$write=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$before['revision'],'operation'=>'apply','title'=>'Denied'));inrcy_rm_assert($write->get_status()===403,'anonymous denied');wp_set_current_user($admin->ID);
- $filter=function($caps,$cap,$user_id,$args){return $cap==='edit_post_meta'&&($args[1]??null)==='rank_math_description'?array('do_not_allow'):$caps;};add_filter('map_meta_cap',$filter,100,4);try{$get=inrcy_rm_rest('GET','/wp/v2/pages/'.$id,null,array('context'=>'edit'))->get_data();inrcy_rm_assert(($get['inrcy_rank_math']??null)===null,'one forbidden key hides full pair');$write=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$before['revision'],'operation'=>'apply','title'=>'Denied'));inrcy_rm_assert($write->get_status()===403,'partial request still requires both native meta rights');}finally{remove_filter('map_meta_cap',$filter,100);}return array('anonymous'=>403,'metaDenied'=>403);});
+ $filter=function($caps,$cap,$user_id,$args){return $cap==='edit_post_meta'&&($args[1]??null)==='rank_math_description'?array('do_not_allow'):$caps;};add_filter('map_meta_cap',$filter,100,4);try{$get=inrcy_rm_rest('GET','/wp/v2/pages/'.$id,null,array('context'=>'edit'))->get_data();inrcy_rm_assert(($get['inrcy_rank_math']??null)===array('unavailable'=>'permissions'),'one forbidden key hides full pair');$write=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$before['revision'],'operation'=>'apply','title'=>'Denied'));inrcy_rm_assert($write->get_status()===403,'partial request still requires both native meta rights');}finally{remove_filter('map_meta_cap',$filter,100);}return array('anonymous'=>403,'metaDenied'=>403);});
+inrcy_rm_case('Rank Math protected keys, capabilities and explicit vetoes',function()use($ids){
+ $id=$ids['page'];
+ $native=is_protected_meta('rank_math_title','post');
+ $before=INRCY_Rank_Math::read_state($id);
+ inrcy_rm_assert(!is_wp_error($before)&&current_user_can('rank_math_onpage_general'),'Rank Math editor required');
+ if($native)inrcy_rm_assert(!current_user_can('edit_post_meta',$id,'rank_math_title'),'protected path requires native Rank Math rights');
+ $vetoes=array(
+  'auth_post_meta_rank_math_title'=>'__return_false',
+  'auth_post_meta_rank_math_description_for_page'=>'__return_false',
+  'map_meta_cap'=>function($caps,$cap){return $cap==='rank_math_onpage_general'?array('do_not_allow'):$caps;},
+  'user_has_cap'=>function($caps,$required,$args){if($args[0]==='edit_post_meta')unset($caps['edit_published_pages']);return $caps;},
+ );
+ if($native)$vetoes['is_protected_meta']='__return_true';
+ foreach($vetoes as $hook=>$veto){
+  add_filter($hook,$veto,100,3);
+  try{
+   $get=inrcy_rm_rest('GET','/wp/v2/pages/'.$id,null,array('context'=>'edit','_fields'=>'id,inrcy_rank_math'))->get_data();
+   inrcy_rm_assert(($get['inrcy_rank_math']??null)===array('unavailable'=>'permissions'),'minimal editor diagnostic '.$hook);
+   $write=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$before['revision'],'operation'=>'apply','title'=>'Denied'));
+   inrcy_rm_assert($write->get_status()===403,'veto '.$hook);
+  }finally{remove_filter($hook,$veto,100);}
+ }
+ inrcy_rm_assert($before===INRCY_Rank_Math::read_state($id),'denials left data intact');
+ return array('protected'=>$native,'vetoes'=>count($vetoes));
+});
+inrcy_rm_case('duplicate native rows refuse both read and partial write',function()use($ids){
+ $id=$ids['page'];$before=INRCY_Rank_Math::read_state($id);
+ $duplicate=add_post_meta($id,'rank_math_description','Duplicate sample');
+ try{
+  inrcy_rm_assert($duplicate&&count(get_post_meta($id,'rank_math_description',false))===2,'two native rows');
+  $get=inrcy_rm_rest('GET','/wp/v2/pages/'.$id,null,array('context'=>'edit'))->get_data();
+  inrcy_rm_assert(($get['inrcy_rank_math']??null)===array('unavailable'=>'ambiguous'),'duplicate diagnostic only');
+  $write=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$before['revision'],'operation'=>'apply','title'=>'Denied'));
+  inrcy_rm_assert($write->get_status()===422,'duplicate blocks partial write');
+ }finally{if($duplicate)delete_metadata_by_mid('post',$duplicate);}
+ inrcy_rm_assert($before===INRCY_Rank_Math::read_state($id),'native pair preserved');
+ return array('duplicate'=>422);
+});
 inrcy_rm_case('native external editing disables undo and injection is rejected',function()use($ids){$id=$ids['page'];$s=INRCY_Rank_Math::read_state($id);$applied=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$s['revision'],'operation'=>'apply','title'=>'Companion title'))->get_data();update_post_meta($id,'rank_math_description','Outside native edit');$s=INRCY_Rank_Math::read_state($id);inrcy_rm_assert(!$s['canUndo'],'external edit invalidates history');$undo=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$s['revision'],'operation'=>'undo'));inrcy_rm_assert($undo->get_status()===409,'undo refused');$bad=inrcy_rm_rest('POST','/inrcy-elementor/v1/rank-math/'.$id,array('revision'=>$s['revision'],'operation'=>'apply','title'=>'&lt;script&gt;'));inrcy_rm_assert($bad->get_status()===400&&INRCY_Rank_Math::read_state($id)===$s,'encoded HTML refused before writing');return array('undo'=>409,'injection'=>400);});
 inrcy_rm_case('actual database failure rolls back both native keys and history',function()use($ids){global$wpdb;$id=$ids['post'];$before=INRCY_Rank_Math::read_state($id);$history=get_post_meta($id,INRCY_Rank_Math::HISTORY_KEY,true);$old=$wpdb->suppress_errors(true);$hit=false;
  $filter=function($query)use(&$hit){if(!$hit&&strpos($query,'UPDATE')===0&&strpos($query,"meta_key='rank_math_description'")!==false){$hit=true;return 'UPDATE inrcy_deliberately_absent_local_table SET impossible=1';}return $query;};add_filter('query',$filter,100);
