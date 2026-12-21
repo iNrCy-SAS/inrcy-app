@@ -41,7 +41,7 @@ export function editionCoverStyles(id: SiteDesignSystemId): string {
   &[data-local-surface] [data-cover-title]{width:100%}
   & [data-cover-title] h1{text-wrap:balance;overflow-wrap:anywhere}
   & [data-cover-title=compact] h1{max-width:none;font-size:clamp(30px,11.8cqi,5.8rem);line-height:1.02}
-  & [data-cover-title=long] h1{max-width:none;font-size:clamp(26px,8.8cqi,4.6rem);line-height:1.07;letter-spacing:-.04em;hyphens:auto}
+  & [data-cover-title=long] h1{max-width:none;font-size:clamp(26px,8.8cqi,4.6rem);line-height:1.07;letter-spacing:-.04em;hyphens:manual}
   & :is(.inrcy-site-lead,.inrcy-cover-lead){text-wrap:pretty}
   & .inrcy-site-cta{min-height:46px;max-width:100%;text-align:start}
   & .inrcy-site-cta:focus-visible{outline:2px solid currentColor;outline-offset:-5px}

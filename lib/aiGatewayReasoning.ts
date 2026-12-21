@@ -11,13 +11,13 @@ export function resolveAiMediaEditorialReasoning(feature: string, model: string)
     return { effort: "high" as const };
   }
 
-  // Large 4 defaults to high effort. Its reasoning shares the output limit
-  // with the email, and this model cannot disable reasoning entirely.
-  if (feature === "templates.generate" && model.trim() === "mistral/mistral-large-4") {
+  // Large 4 defaults to high effort. Reasoning shares the output limit with
+  // the JSON and can exhaust it before the first name or email is returned.
+  if ((feature === "templates.generate" || feature === "sites.domains.suggest") && model.trim() === "mistral/mistral-large-4") {
     return { effort: "low" as const };
   }
 
-  const shortEditorialFeatures = ["media.image", "media.video", "agent.stats-report"];
+  const shortEditorialFeatures = ["media.image", "media.video", "agent.stats-report", "sites.domains.suggest"];
   const publicationFeatures = ["booster.publish", "agent.publish"];
   // The live Gateway catalog advertises low/high for this exact fallback.
   // Its default reasoning exhausted editorial JSON budgets in production,

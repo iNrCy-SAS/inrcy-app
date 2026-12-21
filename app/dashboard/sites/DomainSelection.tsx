@@ -165,7 +165,7 @@ function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey
   };
   const close = () => { controller.current?.abort(); sequence.current += 1; operation.current = false; setPending(null); onBusyChange?.(false); onClose(); };
   const checkedAt = matchingCheck ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(matchingCheck.checkedAt)) : null;
-  const hint = !fresh ? "domainUnknownHint" : status === "available" ? "domainAvailableHint" : mode === "existing" ? "domainRegisteredHint" : matchingCheck?.reason === "aftermarket" ? "domainAftermarketHint" : "domainUnavailableHint";
+  const hint = status === "unknown" ? "domainUnknownHint" : status === "available" ? "domainAvailableHint" : mode === "existing" ? "domainRegisteredHint" : matchingCheck?.reason === "aftermarket" ? "domainAftermarketHint" : "domainUnavailableHint";
 
   if (step && mode === "existing" && canonical && savedGuide?.domain === canonical) {
     const titles = ["domainTransferPrepare", "domainTransferOrder", "domainTransferReturn"] as const;

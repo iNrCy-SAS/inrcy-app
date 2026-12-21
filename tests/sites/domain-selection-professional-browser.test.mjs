@@ -77,7 +77,10 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;background:#0b1429;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;padding:12px;max-width:100%}'+fs.readFileSync(choose('app/dashboard/sites/DomainSelection.module.css'),'utf8')+'</style><main></main>'});
    if(pathname!=='/api/sites/domains/lookup')return route.abort();
    const domain=request.postDataJSON().domains[0],checkedAt=new Date().toISOString();
-   return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,status:'available',reason:'registrable',checkedAt,expiresAt:new Date(Date.now()+300000).toISOString(),provider:'ovhcloud',evidence:'registrar_offer',premium:false,registrationAllowed:false}]}});
+   const state=domain==='incertain.fr'?{status:'unknown',reason:'provider_unavailable',evidence:null,premium:null}
+     :domain==='indisponible.fr'?{status:'unavailable',reason:'already_registered',evidence:'registrar_offer',premium:false}
+     :{status:'available',reason:'registrable',evidence:'registrar_offer',premium:false};
+   return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,...state,checkedAt,expiresAt:new Date(Date.now()+(state.status==='unknown'?30000:300000)).toISOString(),provider:'ovhcloud',registrationAllowed:false}]}});
   });
   await page.goto('https://studio.example.test/studio');await page.addScriptTag({content:bundle});
   const capture=async name=>{
@@ -92,6 +95,15 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await page.locator('[data-domain-mode="ai"]').count(),0);
   assert.equal(await page.locator('[data-domain-selection]').getAttribute('data-mode'),'choose');
   assert.equal(await page.locator('[data-domain-commercial]').textContent(),dictionary.domainPreparationOnly);
+  for(const [domain,status,hint] of [['incertain.fr','unknown',dictionary.domainUnknownHint],['indisponible.fr','unavailable',dictionary.domainUnavailableHint]]){
+   await page.getByLabel(dictionary.domainName,{exact:true}).fill(domain);
+   await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
+   const result=page.locator(`[data-domain-result][data-availability="${status}"]`);
+   await result.getByText(dictionary['domainStatus_'+status],{exact:true}).waitFor();
+   assert.equal(await result.locator('p').textContent(),hint);
+   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
+   assert.deepEqual(await page.evaluate(()=>selected),[]);
+  }
   await page.getByLabel(dictionary.domainName,{exact:true}).fill('atelier-lorme.fr');
   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
   await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
@@ -154,7 +166,7 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await page.evaluate(()=>selected[0].ownership),'unverified');
   assert.equal(await page.evaluate(()=>selected[0].registrationAllowed),false);
   assert.equal(await page.evaluate(()=>localStorage.getItem('test-a:transfer-guide:v1:'+selected[0].accountId)),null);
-  assert.deepEqual(requests.filter(item=>item.pathname.startsWith('/api/')),[{pathname:'/api/sites/domains/lookup',method:'POST',body:{domains:['atelier-lorme.fr']}}]);
+  assert.deepEqual(requests.filter(item=>item.pathname.startsWith('/api/')),['incertain.fr','indisponible.fr','atelier-lorme.fr'].map(domain=>({pathname:'/api/sites/domains/lookup',method:'POST',body:{domains:[domain]}})));
   await page.reload();
   await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')+'main{display:grid;place-items:center}details p{font-size:13px}'});
   await page.addScriptTag({content:dnsBundle});

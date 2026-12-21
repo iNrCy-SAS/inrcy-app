@@ -1161,7 +1161,7 @@
         "lib/sites/siteDesignSystems.ts": "e5c3f4a1563f01cdd366733f775817ca2cea275aa134b51c43449d0387111045",
         "lib/sites/siteDynamiqueMotion.ts": "75e77dcfab71bd9b6b0a91f145b2665ca29242b8e14003fd57d78c9ac1f0019d",
         "lib/sites/siteEditionArtStyles.ts": "bd9b2fc516e1b41064a9a20ce04749bf444aa617f8b116a7d844a6a0b5bfc17e",
-        "lib/sites/siteEditionCovers.ts": "de06535ae49c15b269e323478ee1eef24c88881a241bd1fad2afd90ce7267c39",
+        "lib/sites/siteEditionCovers.ts": "b3e2431754953153cb474abbcac64d6c517b1d863ce988bd4765d77fc348977a",
         "lib/sites/siteEditionPalette.ts": "09f80b9249488663d3764b34401f80337589e99c21cc48e8652f4973de4ba557",
         "lib/sites/siteEditorialDna.ts": "ce1e06e30b098a72e6884ddef5efec196f42ef5aaec9236e8ea0c101a9f19826",
         "lib/sites/siteEditorialProgram.ts": "4cba5f0c364a76d28e8d1efb7c4254395fa9feb60370ac08aeb7b0339415e8c0",
@@ -1204,7 +1204,7 @@
     "site-domain-existing": {
       "guideDigest": "48b5fc391ec1323c63189fc5d87db99872ae50e0231fe31a73a8f05eb3962b04",
       "sources": {
-        "app/dashboard/sites/DomainSelection.tsx": "7804895ada011efd50a45883a423b59ea4b7a857fa52ac59b4fbdb2310589ead",
+        "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/SiteDomainLaunchStatus.tsx": "2bfc75b14378bb77f398337c890b376949564eeb2d1b9488a9cbaa66d302e0d9",
         "lib/sites/siteProfessionalDomains.ts": "65cb91e41bd50fea273e0a4788d6061631a3ba875a9adf0cb3001cbbd7a30622",
         "lib/sites/siteStaticDomains.ts": "9dd2575f9e9cee7e95fd580416bbacd544238bd03db68e649983339996b31edb",
@@ -1216,7 +1216,7 @@
       "sources": {
         "app/api/sites/direct/domains/registration/route.ts": "a691d47d1f5d634c3afb0a5213abbec5e8bf9781210828baba389b02a354d1e5",
         "app/dashboard/sites/DomainRegistrationPanel.tsx": "c36e481fd4596febcc34fabf9a450984712967d97febb583059eff18f4b767c8",
-        "app/dashboard/sites/DomainSelection.tsx": "7804895ada011efd50a45883a423b59ea4b7a857fa52ac59b4fbdb2310589ead",
+        "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/domainRegistrationClient.ts": "7998009bec3dad04e56c3099ca38f29cd774670f03d03fa90f47a59191d9c0cd",
         "lib/sites/domainOrderAlert.ts": "091646e0934a5217503495a54142ef30cda8cbcf08dc4cad0cd01ba0fbbbc66b",
         "lib/sites/domainRegistrationBilling.ts": "e8068d764df1c6825b11c9270e824b01d326645cfd0f8eaabe6f24a3b4512bcd",
@@ -1234,7 +1234,7 @@
     "site-domain-transfer": {
       "guideDigest": "d9dabb7618f3d9ec0eb32feabbfccc14d86fef02e8f63ba41262ab7142f22989",
       "sources": {
-        "app/dashboard/sites/DomainSelection.tsx": "7804895ada011efd50a45883a423b59ea4b7a857fa52ac59b4fbdb2310589ead",
+        "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/domainTransferGuide.ts": "a946d78b550952bfcf12315ef628cf544802ec39728fa615bf0f48a9669f81a5",
         "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
       }

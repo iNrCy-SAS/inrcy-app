@@ -169,6 +169,74 @@ test('malformed, over-budget or injected preparation never reaches the provider;
   assert.equal(result.results[0].status,'unknown');assert.equal(result.results[0].registrationAllowed,false);
 });
 
+test('a standard .fr creation remains available beside a disabled transfer, never beside an active or ambiguous transfer',()=>{
+  const {availability}=fixture(),now=Date.now();
+  const domain={domain:'atelier-preparation.fr',asciiDomain:'atelier-preparation.fr'};
+  const create={action:'create',orderable:true,pricingMode:'create-default',phase:'ga'};
+  const disabled={action:'transfer',orderable:false,pricingMode:'transfer-default',phase:'ga'};
+  const active={...disabled,orderable:true};
+  const interpret=offers=>availability.interpretDomainRegistrarOffers(offers,domain,now);
+  for(const offers of [[create],[create,disabled],[disabled,create]]){
+    const result=interpret(offers);
+    assert.equal(result.status,'available');assert.equal(result.reason,'registrable');
+    assert.equal(result.evidence,'registrar_offer');assert.equal(result.registrationAllowed,false);
+  }
+  for(const offers of [[create,active],[create,disabled,active],[active,disabled,create],[create,{...active,orderable:null}]]){
+    const result=interpret(offers);
+    assert.equal(result.status,'unknown');assert.equal(result.evidence,null);
+  }
+  assert.equal(interpret([active]).status,'unavailable');
+  assert.equal(interpret([{...create,orderable:false}]).status,'unknown');
+});
+
+test('availability diagnostics expose only a fixed step, cause, HTTP status and configuration flag on failures',async t=>{
+  const {availability,options}=fixture();
+  const logged=[];
+  t.mock.method(console,'warn',(...args)=>logged.push(args));
+  const domain={domain:'atelier-preparation.fr',asciiDomain:'atelier-preparation.fr'};
+  const second={domain:'autre-atelier.fr',asciiDomain:'autre-atelier.fr'};
+  const secret='secret '+domain.asciiDomain+' '+randomUUID();
+  const create={action:'create',orderable:true,pricingMode:'create-default',phase:'ga'};
+  const transfer={action:'transfer',orderable:true,pricingMode:'transfer-default',phase:'ga'};
+  const check=async(step,reply,expectedCode,status,reason='provider_unavailable',domains=[domain])=>{
+    logged.length=0;
+    const configuration={...options.configuration,applicationKey:step==='configuration'?'':randomUUID()};
+    const runtime={...options,configuration,fetcher:async(url,init)=>{
+      const path=new URL(url).pathname;
+      const phase=path.endsWith('/cart')?'cart':path.endsWith('/time')?'time':'offers';
+      return phase===step?reply():options.fetcher(url,init);
+    }};
+    const results=await availability.lookupSiteDomains(domains,runtime);
+    assert.ok(results.every(item=>item.status==='unknown'&&item.reason===reason&&item.registrationAllowed===false));
+    assert.equal(logged.length,1);assert.equal(logged[0].length,1);
+    assert.deepEqual(JSON.parse(logged[0][0]),{event:'site_domain_availability_failure',step,status,code:expectedCode,configured:step!=='configuration'});
+    if(step!=='configuration'){
+      assert.deepEqual(await availability.lookupSiteDomains(domains,runtime),results);
+      assert.equal(logged.length,1,'returning a cached failure must not create another diagnostic');
+    }
+  };
+  await check('configuration',()=>assert.fail('provider called'),'configuration',null);
+  await check('cart',()=>new Response(secret,{status:403}),'http',403,'provider_unavailable',[domain,second]);
+  await check('cart',()=>Response.json({cartId:randomUUID(),items:[],expire:'expired'}),'cart_expiry',200);
+  await check('time',()=>Response.json(secret),'invalid_timestamp',200);
+  await check('offers',()=>new Response(secret,{status:404}),'http',404,'unsupported');
+  await check('offers',()=>new Response(secret,{status:403}),'http',403);
+  await check('offers',()=>new Response(secret),'invalid_json',200);
+  await check('offers',()=>new Response(secret.repeat(1500)),'oversize',200);
+  await check('offers',()=>{throw new Error(secret);},'network',null);
+  await check('offers',()=>Response.json([]),'no_offers',200,'unsupported');
+  await check('offers',()=>Response.json([create,transfer]),'conflicting_offers',200);
+  await check('offers',()=>Response.json([{...create,orderable:false}]),'not_orderable',200,'not_orderable');
+  await check('offers',()=>Response.json([{message:secret}]),'unknown_offer',200);
+  logged.length=0;
+  for(const [offer,status] of [[create,'available'],[transfer,'unavailable']]){
+    const result=await availability.lookupSiteDomains([domain],{...options,configuration:{...options.configuration,applicationKey:randomUUID()},
+      fetcher:(url,init)=>url.includes('/domain?')?Promise.resolve(Response.json([offer])):options.fetcher(url,init)});
+    assert.equal(result[0].status,status);
+  }
+  assert.deepEqual(logged,[],'ordinary available and taken results should remain silent');
+});
+
 test('revocation or changing establishment while registrar evidence is pending never discloses a previous account result',async()=>{
   for(const change of [state=>{state.ready=false;},state=>{state.account=OTHER;}]){
     const {state,availability,request,options}=fixture();state.afterOffers=()=>change(state);

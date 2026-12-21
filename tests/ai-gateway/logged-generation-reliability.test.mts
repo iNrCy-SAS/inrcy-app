@@ -184,6 +184,37 @@ function templateRuntime(http: (request: GatewayRequest, index: number) => HttpP
   return { ...h, generate, credits };
 }
 
+test("domain names leave room for JSON after reasoning on the selected engine, with no second attempt", async () => {
+  const feature = "sites.domains.suggest";
+  const value = { suggestions: ["inrcy-web.fr", "sites-inrcy.com", "inrcy-pro.net"].map(domain => ({ domain, rationale: "Un nom court." })) };
+  const h = runtime({
+    fixtures: { "lib/sites/creationAccess.ts": {}, "lib/sites/access.ts": {}, "lib/sites/domainSuggestionQuota.ts": {}, "lib/sites/siteCreationProject.ts": {} },
+    http: ({ body }) => body.model === "mistral/mistral-large-4" && (body.reasoning?.effort !== "low" || body.max_output_tokens <= 1200)
+      ? { durationMs: 12000, envelope: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+          output: [{ type: "reasoning", summary: [] }], usage: { output_tokens: 1200 } } }
+      : { durationMs: 3100, value },
+  });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const { SITE_DOMAIN_SUGGESTION_SCHEMA } = h.load("lib/sites/domainSuggestions.ts") as typeof import("../../lib/sites/domainSuggestions.ts");
+  const { maxOutputTokens, maxRetries } = policy.getAiFeaturePolicy(feature);
+  assert.equal(maxRetries, 0);
+  for (const [engine, effort] of [["mistral", "low"], ["google", "low"], ["openai", "none"], ["anthropic", undefined]] as const) {
+    const budget = policy.createAiOperationBudget(feature);
+    const result = await gateway.aiGenerateJSON({
+      feature, engine, accountId: "test-owner", system: "Trois noms en JSON.", input: "iNrCy", maxOutputTokens, budget,
+      allowProviderFallback: false, responseSchema: { name: "inrcy_domain_suggestions_v1", strict: true, schema: SITE_DOMAIN_SUGGESTION_SCHEMA },
+    });
+    assert.deepEqual(result, value);
+    assert.equal(budget.calls, 1);
+    assert.equal(budget.reservedOutputTokens, budget.maxReservedOutputTokens);
+    assert.equal(h.requests.at(-1)?.body.reasoning?.effort, effort);
+    assert.equal(h.requests.at(-1)?.body.max_output_tokens, 2400);
+  }
+  assert.equal(h.requests[0].model, "mistral/mistral-large-4");
+  assert.equal(h.requests.length, 4);
+});
+
 test("Fidéliser Informer reserves room for a complete Mistral email with the default account engine", async () => {
   const h = templateRuntime(({ body }) => ({
     durationMs: 12_800,

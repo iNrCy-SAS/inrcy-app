@@ -892,6 +892,7 @@ test('printed covers fit long titles, preserve portrait uploads, and never lose 
    await loadHome();
    const cover=tab.locator('main > :is(.inrcy-system-opening,.inrcy-cover)');
    assert.equal(await cover.locator('[data-cover-title=long] h1').textContent(),page.title,system.id);
+   assert.notEqual(await cover.locator('h1').evaluate(el=>getComputedStyle(el).hyphens),'auto',system.id+' avoids automatic mid-word breaks on long headlines');
    for(const width of [320,1024]){
     await tab.setViewportSize({width,height:820});
     const sizing=await cover.evaluate(el=>{

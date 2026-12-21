@@ -9,13 +9,19 @@ const ideas = (domains = names) => ({ suggestions: domains.map(domain => ({ doma
 // Keep route, real brief/ADN verification, response schema, cursor and receipt control flow.
 // The provider and the two Redis operations are strictly local and account-scoped.
 async function fixture(pilot = false) {
-  const account = { accountId: ACCOUNT, actorId: randomUUID(), canManageInfrastructure: pilot };
+  const accountId = pilot ? modules()('lib/sites/siteAdminPilotPrincipal.ts').SITE_ADMIN_PILOT_ACCOUNT_ID : ACCOUNT;
+  const account = { accountId, actorId: pilot ? accountId : randomUUID(), canManageInfrastructure: pilot };
   const state = { allowed: true, quota: true, charged: 0, events: [], calls: [], next: ideas(), cache: new Map() };
   const receipts = new Map();
   const database = { from(table) {
-    const data = table === 'business_profiles' ? { company_name: 'Atelier Silex', business_description: 'Conseils en décoration.',
+    const data = pilot ? {
+      profiles: { company_legal_name: 'iNrCy', contact_email: 'private@example.test' },
+      business_profiles: { company_name: 'iNrCy', business_description: 'iNrCy accompagne les professionnels sur le web.',
+        services: ['Création de sites web', 'Référencement naturel'], ai_preferred_engine: 'mistral' },
+      business_ai_memories: { memory: { business_description: 'Ancienne activité' } },
+    }[table] : table === 'business_profiles' ? { company_name: 'Atelier Silex', business_description: 'Conseils en décoration.',
       services: ['Conseil'], contact_email: 'private@example.test' } : {};
-    return { select() { return this; }, eq(_key, scope) { assert.equal(scope, ACCOUNT); return this; },
+    return { select() { return this; }, eq(_key, scope) { assert.equal(scope, accountId); return this; },
       order() { return this; }, limit() { return this; }, async maybeSingle() { return { data, error: null }; } };
   } };
   const redis = {
@@ -67,7 +73,7 @@ async function fixture(pilot = false) {
   const url = 'https://studio.example.test/api/sites/domains/suggest';
   const { state: { dnaRevision } } = await readSiteCreationGenerationContext(new Request(url), account);
   const post = (body = {}) => POST(new Request(url, { method: 'POST', headers: {
-    'content-type': 'application/json', origin: 'https://studio.example.test', 'X-Inrcy-Account-Id': ACCOUNT,
+    'content-type': 'application/json', origin: 'https://studio.example.test', 'X-Inrcy-Account-Id': accountId,
   }, body: JSON.stringify({ answers: {}, dnaRevision, ...body }) }));
   return { state, post, account };
 }
@@ -124,7 +130,7 @@ test('invalid names, unsupported TLDs, registration claims and repeated ideas re
   assert.equal(state.charged, 0); assert.equal(state.cache.size, 0);
 });
 
-test('revocation blocks stale delivery before and after quota settlement, pilot remains exempt', async () => {
+test('revocation blocks stale delivery before and after quota settlement', async () => {
   const { state, post } = await fixture();
   state.onProvider = () => { state.allowed = false; };
   assert.equal((await post()).status, 403);
@@ -135,7 +141,28 @@ test('revocation blocks stale delivery before and after quota settlement, pilot 
   state.allowed = true;
   assert.equal((await post()).status, 200);
   assert.equal(state.charged, 1, 'recovery does not cost another unit');
-  const pilot = await fixture(true);
-  assert.equal((await pilot.post()).status, 200);
-  assert.deepEqual(pilot.state.events, []);
+});
+
+test('the iNrCy pilot uses its active DNA and one Mistral request without consuming professional credits', async () => {
+  const { state, post, account } = await fixture(true);
+  state.next = ideas(['iNrCy-web.fr', 'sites-inrcy.com', 'inrcy-pro.net']);
+  const response = await post({ answers: { pages: ['home', 'services', 'area', 'contact'] } });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.accountId, account.accountId);
+  assert.equal(result.registrationAllowed, false);
+  assert.deepEqual(result.suggestions.map(item => item.domain), ['inrcy-web.fr', 'sites-inrcy.com', 'inrcy-pro.net']);
+  assert.deepEqual(state.events, []);
+  assert.equal(state.calls.length, 1);
+  const [call] = state.calls;
+  assert.equal(call.engine, 'mistral');
+  assert.equal(call.allowProviderFallback, false);
+  assert.equal(call.budget.maxCalls, 1);
+  assert.equal(call.maxOutputTokens, call.budget.maxReservedOutputTokens);
+  assert.equal(call.maxOutputTokens, 2400);
+  const { brief } = JSON.parse(call.input);
+  assert.equal(brief.companyName, 'iNrCy');
+  assert.match(brief.description, /accompagne les professionnels/u);
+  assert.deepEqual(brief.services, ['Création de sites web', 'Référencement naturel']);
+  assert.doesNotMatch(call.input, /private@example|Ancienne activité/u);
 });
