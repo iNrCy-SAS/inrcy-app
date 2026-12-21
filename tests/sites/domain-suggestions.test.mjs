@@ -8,7 +8,7 @@ const ideas = (domains = names) => ({ suggestions: domains.map(domain => ({ doma
 
 // Keep route, real brief/ADN verification, response schema, cursor and receipt control flow.
 // The provider and the two Redis operations are strictly local and account-scoped.
-async function fixture(pilot = false) {
+async function fixture(pilot = false, engine = 'openai') {
   const accountId = pilot ? modules()('lib/sites/siteAdminPilotPrincipal.ts').SITE_ADMIN_PILOT_ACCOUNT_ID : ACCOUNT;
   const account = { accountId, actorId: pilot ? accountId : randomUUID(), canManageInfrastructure: pilot };
   const state = { allowed: true, quota: true, charged: 0, events: [], calls: [], next: ideas(), cache: new Map() };
@@ -20,7 +20,7 @@ async function fixture(pilot = false) {
         services: ['Création de sites web', 'Référencement naturel'], ai_preferred_engine: 'mistral' },
       business_ai_memories: { memory: { business_description: 'Ancienne activité' } },
     }[table] : table === 'business_profiles' ? { company_name: 'Atelier Silex', business_description: 'Conseils en décoration.',
-      services: ['Conseil'], contact_email: 'private@example.test' } : {};
+      services: ['Conseil'], ai_preferred_engine: engine, contact_email: 'private@example.test' } : {};
     return { select() { return this; }, eq(_key, scope) { assert.equal(scope, accountId); return this; },
       order() { return this; }, limit() { return this; }, async maybeSingle() { return { data, error: null }; } };
   } };
@@ -145,17 +145,20 @@ test('revocation blocks stale delivery before and after quota settlement', async
 
 test('the iNrCy pilot uses its active DNA and one Mistral request without consuming professional credits', async () => {
   const { state, post, account } = await fixture(true);
-  state.next = ideas(['iNrCy-web.fr', 'sites-inrcy.com', 'inrcy-pro.net']);
+  state.next = { domains: ['iNrCy-web.fr', 'sites-inrcy.com', 'inrcy-pro.net'] };
   const response = await post({ answers: { pages: ['home', 'services', 'area', 'contact'] } });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.accountId, account.accountId);
   assert.equal(result.registrationAllowed, false);
   assert.deepEqual(result.suggestions.map(item => item.domain), ['inrcy-web.fr', 'sites-inrcy.com', 'inrcy-pro.net']);
+  assert.equal(result.suggestions[0].rationale, 'Nom de l’entreprise inclus · 9 caractères avant le point · avec tiret');
   assert.deepEqual(state.events, []);
   assert.equal(state.calls.length, 1);
   const [call] = state.calls;
   assert.equal(call.engine, 'mistral');
+  assert.equal(call.responseSchema.name, 'inrcy_domain_names_v1');
+  assert.doesNotMatch(JSON.stringify(call.responseSchema), /rationale/u);
   assert.equal(call.allowProviderFallback, false);
   assert.equal(call.budget.maxCalls, 1);
   assert.equal(call.maxOutputTokens, call.budget.maxReservedOutputTokens);
@@ -165,4 +168,43 @@ test('the iNrCy pilot uses its active DNA and one Mistral request without consum
   assert.match(brief.description, /accompagne les professionnels/u);
   assert.deepEqual(brief.services, ['Création de sites web', 'Référencement naturel']);
   assert.doesNotMatch(call.input, /private@example|Ancienne activité/u);
+});
+
+test('Mistral gets only a short naming brief and trusted local explanations survive receipt replay', async () => {
+  const { state, post } = await fixture(false, 'mistral');
+  const answers = { language: 'en', description: 'Atelier. '.repeat(60) + 'omitted', services: ['Peinture', 'Arts', 'Décoration', 'omitted'],
+    serviceAreas: ['omitted'], audiences: ['omitted'] };
+  state.next = { domains: ['silex.fr', 'silex-deco.com', 'atelier-decoration.net'] };
+  const first = await (await post({ answers })).json();
+  assert.deepEqual(first.suggestions.map(item => item.domain), state.next.domains);
+  assert.match(first.suggestions[0].rationale, /5.*no hyphen/u);
+  assert.match(first.suggestions[1].rationale, /10.*with hyphen/u);
+  const [call] = state.calls;
+  assert.equal(call.engine, 'mistral');
+  assert.ok(call.system.length < 360);
+  assert.doesNotMatch(call.input, /omitted|serviceAreas|audiences|private@example/u);
+  const { brief } = JSON.parse(call.input);
+  assert.equal(brief.services.length, 3);
+  assert.ok(brief.description.length <= 140);
+  assert.deepEqual(await (await post({ answers })).json(), first);
+  assert.equal(state.charged, 1);
+  assert.equal(state.calls.length, 1);
+});
+
+test('incomplete, invented claims, duplicate, prior and invalid Mistral names never consume credits', async () => {
+  const { state, post } = await fixture(false, 'mistral');
+  for (const domains of [[], names.slice(0, 2), [names[0], names[1], 'ATELIER-SILEX.FR.'], [names[0], names[1], 'bad.xyz'],
+    [names[0], names[1], 'www.silex.fr'], [names[0], names[1], 'silex.fr disponible']]) {
+    state.next = { domains };
+    assert.equal((await post()).status, 502);
+  }
+  state.next = { domains: names, available: true };
+  assert.equal((await post()).status, 502);
+  state.next = { domains: names };
+  assert.equal((await post({ previousDomains: names })).status, 502);
+  state.onProvider = () => { throw Error('No message, reasoning only'); };
+  assert.equal((await post()).status, 503);
+  assert.equal(state.events.at(-1), 'rollback');
+  assert.equal(state.charged, 0);
+  assert.equal(state.cache.size, 0);
 });

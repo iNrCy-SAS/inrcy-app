@@ -73,7 +73,7 @@ async function providerJson(scope: Scope, operation: Operation, domain?: string,
     body = JSON.stringify({ ovhSubsidiary: "FR", description: "iNrCy domain availability — empty cart, no order", expire: new Date(scope.now() + CART_TTL_MS).toISOString() });
   } else if (operation === "offers") {
     const { data: timestamp, status } = await (scope.timestamp ??= providerJson(scope, "time"));
-    if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || timestamp <= 0) throw new DomainRegistrarError("time", "invalid_timestamp", status);
+    if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || timestamp <= 0 || Math.abs(timestamp - scope.now() / 1000) > 90) throw new DomainRegistrarError("time", "invalid_timestamp", status);
     headers["X-Ovh-Application"] = scope.configuration.applicationKey;
     headers["X-Ovh-Consumer"] = scope.configuration.consumerKey;
     headers["X-Ovh-Timestamp"] = String(timestamp);
@@ -144,9 +144,31 @@ export function interpretDomainRegistrarOffers(value: unknown, domain: Normalize
     checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + OBSERVATION_TTL_MS).toISOString(), provider: "ovhcloud", evidence: "registrar_offer", premium: aftermarket ? null : premium, registrationAllowed: false };
 }
 
+// The registrar account already reads this GET for quotes. Inventory keys can
+// lack this permission. Do not mix credentials or retry a refusal with another
+// identity. Only the fixed offers URL in providerJson receives a signature.
+function offersConfiguration(options: SiteDomainLookupOptions): OvhConfiguration | null {
+  if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0") return null;
+  if (options.configuration) return options.configuration;
+  if (options.fetcher) return null;
+  const { OVH_REGISTRAR_ENDPOINT: endpoint, OVH_REGISTRAR_APPLICATION_KEY: applicationKey,
+    OVH_REGISTRAR_APPLICATION_SECRET: applicationSecret, OVH_REGISTRAR_CONSUMER_KEY: consumerKey } = process.env;
+  if ([endpoint, applicationKey, applicationSecret, consumerKey].every(value => value === undefined)) {
+    return readOvhEnvironmentConfiguration();
+  }
+  if (endpoint !== "ovh-eu" || !applicationKey || !applicationSecret || !consumerKey ||
+    [applicationKey, applicationSecret, consumerKey].some(v => v.length > 1024 || /[\u0000-\u0020\u007f]/u.test(v))) return null;
+  return { endpoint, applicationKey, applicationSecret, consumerKey };
+}
+
 export async function lookupSiteDomains(domains: readonly NormalizedSiteDomain[], options: SiteDomainLookupOptions = {}): Promise<SiteDomainAvailability[]> {
   if (!domains.length || domains.length > 5 || domains.some(domain => normalizeSiteDomain(domain.asciiDomain)?.asciiDomain !== domain.asciiDomain)) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const configuration = options.configuration ?? readOvhEnvironmentConfiguration(), state = getOvhConfigurationStatus(configuration), now = options.now ?? Date.now;
+  const configuration = offersConfiguration(options), now = options.now ?? Date.now;
+  if (!configuration) {
+    reportFailure("configuration", "configuration", null, false);
+    return domains.map(domain => unknown(domain, now()));
+  }
+  const state = getOvhConfigurationStatus(configuration);
   if (!state.ready || state.endpoint !== "ovh-eu") {
     reportFailure("configuration", state.ready ? "endpoint" : "configuration", null, state.ready);
     return domains.map(domain => unknown(domain, now()));

@@ -186,33 +186,52 @@ function templateRuntime(http: (request: GatewayRequest, index: number) => HttpP
 
 test("domain names leave room for JSON after reasoning on the selected engine, with no second attempt", async () => {
   const feature = "sites.domains.suggest";
-  const value = { suggestions: ["inrcy-web.fr", "sites-inrcy.com", "inrcy-pro.net"].map(domain => ({ domain, rationale: "Un nom court." })) };
+  const domains = ["inrcy-web.fr", "sites-inrcy.com", "inrcy-pro.net"];
+  const value = { suggestions: domains.map(domain => ({ domain, rationale: "Un nom court." })) };
   const h = runtime({
     fixtures: { "lib/sites/creationAccess.ts": {}, "lib/sites/access.ts": {}, "lib/sites/domainSuggestionQuota.ts": {}, "lib/sites/siteCreationProject.ts": {} },
-    http: ({ body }) => body.model === "mistral/mistral-large-4" && (body.reasoning?.effort !== "low" || body.max_output_tokens <= 1200)
-      ? { durationMs: 12000, envelope: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
-          output: [{ type: "reasoning", summary: [] }], usage: { output_tokens: 1200 } } }
-      : { durationMs: 3100, value },
+    http: ({ body }) => body.model !== "mistral/mistral-large-4" ? { durationMs: 3100, value }
+      : { durationMs: 3100, value: { domains } },
   });
   const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
   const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
-  const { SITE_DOMAIN_SUGGESTION_SCHEMA } = h.load("lib/sites/domainSuggestions.ts") as typeof import("../../lib/sites/domainSuggestions.ts");
+  const { SITE_DOMAIN_SUGGESTION_SCHEMA, SITE_DOMAIN_NAMES_SCHEMA } = h.load("lib/sites/domainSuggestions.ts") as typeof import("../../lib/sites/domainSuggestions.ts");
   const { maxOutputTokens, maxRetries } = policy.getAiFeaturePolicy(feature);
   assert.equal(maxRetries, 0);
   for (const [engine, effort] of [["mistral", "low"], ["google", "low"], ["openai", "none"], ["anthropic", undefined]] as const) {
     const budget = policy.createAiOperationBudget(feature);
     const result = await gateway.aiGenerateJSON({
       feature, engine, accountId: "test-owner", system: "Trois noms en JSON.", input: "iNrCy", maxOutputTokens, budget,
-      allowProviderFallback: false, responseSchema: { name: "inrcy_domain_suggestions_v1", strict: true, schema: SITE_DOMAIN_SUGGESTION_SCHEMA },
+      allowProviderFallback: false, responseSchema: engine === "mistral"
+        ? { name: "inrcy_domain_names_v1", strict: true, schema: SITE_DOMAIN_NAMES_SCHEMA }
+        : { name: "inrcy_domain_suggestions_v1", strict: true, schema: SITE_DOMAIN_SUGGESTION_SCHEMA },
     });
-    assert.deepEqual(result, value);
+    assert.deepEqual(result, engine === "mistral" ? { domains } : value);
     assert.equal(budget.calls, 1);
     assert.equal(budget.reservedOutputTokens, budget.maxReservedOutputTokens);
     assert.equal(h.requests.at(-1)?.body.reasoning?.effort, effort);
     assert.equal(h.requests.at(-1)?.body.max_output_tokens, 2400);
   }
   assert.equal(h.requests[0].model, "mistral/mistral-large-4");
+  assert.deepEqual(Object.keys(h.requests[0].body.text?.format?.schema?.properties ?? {}), ["domains"]);
   assert.equal(h.requests.length, 4);
+});
+
+test("a reasoning fragment or incomplete domain response never counts as a final answer", async () => {
+  const text = JSON.stringify({ domains: ["inrcy-web.fr", "sites-inrcy.com", "inrcy-pro.net"] });
+  const h = runtime({ http: (_, index) => ({
+    durationMs: 29000, envelope: index === 0
+      ? { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output_text: text, usage: { output_tokens: 2400 } }
+      : { status: "completed", output: [{ type: "reasoning", content: [{ type: "text", text }] }] },
+  }) });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  for (const reason of [/incomplète|invalide/u, /manquant/u]) {
+    await assert.rejects(gateway.aiGenerateJSON({
+      feature: "sites.domains.suggest", engine: "mistral", accountId: "test-owner", system: "JSON", input: "iNrCy",
+      maxOutputTokens: 2400, allowProviderFallback: false,
+    }), reason);
+  }
+  assert.equal(h.requests.length, 2);
 });
 
 test("Fidéliser Informer reserves room for a complete Mistral email with the default account engine", async () => {
