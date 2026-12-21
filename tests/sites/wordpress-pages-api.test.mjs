@@ -87,7 +87,7 @@ function fixture() {
       assert.equal(options.authorization, 'Basic ' + Buffer.from('editor:' + secret).toString('base64'));
       const path = url.pathname.slice('/wp-json/'.length);
       if (!path) return { status: 200, data: { namespaces: ['wp/v2'] } };
-      if (path === 'wp/v2/users/me') return { status: 200, data: { id: 1, capabilities: { edit_pages: state.canEdit, publish_pages: state.publish === true } } };
+      if (path === 'wp/v2/users/me') return { status: 200, data: { id: 1, inrcy_site_companion: '1.2.0', capabilities: { edit_pages: state.canEdit, publish_pages: state.publish === true } } };
       if (path === 'wp/v2/users/me/application-passwords/introspect') return { status: 200, data: { uuid: randomUUID() } };
       assert.equal(url.searchParams.get('context'), 'edit');
       if (options.method !== 'POST') {

@@ -2,6 +2,7 @@
 
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useTranslations} from "next-intl";
+import {designOptions} from "@/lib/sites/wordpressDesign";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {invalidatesWordPressRead,recentWordPressTheme,readWordPressTheme,wordPressThemeUnavailable, type WordPressPreviewQualityHandler, type WordPressTheme as Theme} from "./wordPressReads";
 import {siteRequestErrorCode} from "./siteConnectionClient";
@@ -69,6 +70,7 @@ function connectCanvas(html:string) {
       // identifiers and geometry, never markup or commands to the parent.
       const sheet=document.createElement("style");
       document.head.append(sheet);
+      const fonts=${JSON.stringify(designOptions.font)};
       let spacing=null, tracked=[], lastLayout="", tick=0;
       const widgetId=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
       const readLayout=()=>{
@@ -142,6 +144,7 @@ function connectCanvas(html:string) {
           if(Number.isInteger(style.fontSize)&&style.fontSize>=12&&style.fontSize<=96)text+="font-size:"+style.fontSize+"px!important;";
           if(["left","center","right"].includes(style.align))text+="text-align:"+style.align+"!important;";
           if(Number.isInteger(style.lineHeight)&&style.lineHeight>=100&&style.lineHeight<=220)text+="line-height:"+style.lineHeight+"%!important;";
+          if(typeof style.font==="string"&&Object.hasOwn(fonts,style.font))text+="font-family:"+fonts[style.font]+"!important;";
           if(text)css+=s+","+s+" :is(.elementor-widget-container,.elementor-heading-title,.elementor-icon-box-title,.elementor-icon-box-description,.elementor-image-box-title,.elementor-image-box-description,p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,span,a,strong,b,em,u,small,mark):not(.elementor-icon-box-icon,.elementor-icon-box-icon *,.elementor-image-box-img,.elementor-image-box-img *):not("+owner+" [data-elementor-id] *){"+text+"}";
         }
         if(sheet.textContent!==css)sheet.textContent=css;

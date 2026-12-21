@@ -64,6 +64,9 @@ async function mutateContent(request: Request, route: { params: Promise<{ kind: 
     if (Object.keys(body).some(key => !allowed.includes(key))) throw new SiteApiError("SITE_INVALID_REQUEST");
     const params = await route.params;
     const ref = { kind: siteContentKind(params.kind), id: siteContentId(params.id), expectedRevision: siteRevision(body.expectedRevision) };
+    // Pages require /pages/trash. Core REST cannot prove that a page is
+    // unrelated to the site's front, blog, privacy or WooCommerce settings.
+    if (action === "trash" && ref.kind === "pages") throw new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
     if (action === "publish" && (ref.kind !== "pages" || body.confirmPublish !== true)) throw new SiteApiError("SITE_PUBLISHED_CONFIRMATION_REQUIRED", 409);
     const context = await resolveWorkspaceConnection(access, workspaceTarget(body));
     const guard = async () => {

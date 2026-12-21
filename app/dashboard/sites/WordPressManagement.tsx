@@ -27,7 +27,8 @@ import WordPressDictation from "./WordPressDictation";
 import {canColorBlock,adjacentBlock,canReplaceSource,changeBlock,type BlockOperation} from "@/lib/sites/wordpressBlocks";
 import WordPressCanvas, { WordPressCanvasLoading } from "./WordPressCanvas";
 import SpacingPanel, {spacingBlocks,spacingIntent,spacingWidget,sameWidgetStyle,visualRequest,type BlockSpace,type LayoutReport,type SpaceSuggestion,type LookSuggestion} from "./WordPressSpacing";
-import {parseWidgetStyle,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
+import {parseWidgetStyle,supportsWidgetFont,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
+import {appearanceFields} from "@/lib/sites/wordpressAppearanceIntent";
 import {parseDesign} from "@/lib/sites/wordpressDesign";
 import WordPressNewPage, { emptyPage, type PageCopy } from "./WordPressNewPage";
 import WordPressDesign, {type DesignProposal} from "./WordPressDesign";
@@ -51,6 +52,14 @@ type Props = {
   onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void;
 };
 const listRows = 10;
+// Navigation only. A removal must explicitly refer to the open page and
+// still goes through the same confirmation and revision checks as the row.
+function pageAction(brief:string) {
+  const command=brief.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[.!?\s]+$/u,"");
+  if (/^(?:(?:supprime[rz]?|retire[rz]?|efface[rz]?) (?:cette page|la page actuelle|la page en cours)|met(?:s|tre|tez)? cette page a la corbeille|(?:trash|delete|remove) (?:this|the current) page|elimina esta pagina|elimina questa pagina|diese seite loschen|verwijder deze pagina|eliminar esta pagina|bu sayfayı sil|删除此页面|ลบหน้านี้)$/u.test(command)) return "trash";
+  if (/^(?:(?:cree[rz]?|ajoute[rz]?|genere[rz]?)(?:-moi| moi)? (?:une |la )?(?:nouvelle )?page|(?:create|add|generate) (?:a )?(?:new )?page|(?:crea|crear|criar) (?:una |uma )?(?:nueva |nuova |nova )?pagina|neue seite erstellen|nieuwe pagina maken|yeni sayfa olustur|创建页面|สร้างหน้า)(?=$|\s|[":«])/u.test(command)) return "create";
+  return null;
+}
 const icons = {
   add:"M12 5v14M5 12h14",
   up:"M12 20V4m-7 7 7-7 7 7",
@@ -157,6 +166,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const [zoom,setZoom] = useState(90);
   const zoomCopy = designCopy(locale);
   const [trashInfo,setTrashInfo] = useState<string | null>(null);
+  const [lastTrashed,setLastTrashed] = useState<{id:number;title:string;revision:string}|null>(null);
   const [newPage, setNewPage] = useState(emptyPage);
   const [pageRecovery, setPageRecovery] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -255,6 +265,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const creating = screen === "create" && Object.values(newPage).some(text => text.trim());
   const rankPending = screen === "optimization" && rankReview?.state === "proposed";
   const brief=instruction.slice(aiMarker?.[0].length??0).trim();
+  const pageCommand=screen==="proposal" && kind==="pages" && !manualDirty && connection.capabilities.editPages!==false ? pageAction(brief) : null;
   const visual=screen==="proposal" && document?.status==="publish" ? visualRequest(brief,selected!==null) : null;
   const designScope=visual?.design;
   const spaceCommand=visual && !designScope && !visual.text && spacingPreview
@@ -559,7 +570,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     }
     if(!seo && spaceCommand?.appearance){
       if(!spaceCommand.widget){setErrorCode(null);setNotice("wpLookSelect");return;}
-      if(!document.siteCompanion){showSpace(spaceCommand.widget,undefined,undefined,true);return;}
+      if(!document.siteCompanion || (!supportsWidgetFont(document.siteCompanion) && appearanceFields(brief).includes("font"))){showSpace(spaceCommand.widget,undefined,undefined,true);return;}
       const prepared=await perform<LookSuggestion>("/api/sites/wordpress/appearance/suggest","proposal",result=>{
         const style=parseWidgetStyle(result.style);
         if(result.accountId!==accountId || result.widget!==spaceCommand.widget || !style)throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
@@ -637,7 +648,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       ...context, kind, contentId:document.id, revision:document.revision, mode:"manual", patch:operation ? {content:blockResult} : patch, ...(operation ? {blockOperation:operation}:{}),
     }, recoverHistory);
   };
-  const trash = async (item:SiteContentList["items"][number]) => {
+  const trash = async (item:Pick<SiteContentList["items"][number],"id"|"title"|"status"|"modifiedAt">,expected?:string) => {
     if (pending || mutating.current || approvalPending.current) return;
     approvalPending.current=true; setConfirming(true); setTrashInfo(null);
     const path = `/api/sites/wordpress/content/${kind}/${item.id}`;
@@ -650,16 +661,25 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       setPending("trash"); setErrorCode(null); setRecovery(null);
       const {document:current} = await requestWordPressJson<SiteContentDetail>(path+"?"+query({}), accountId, request.signal);
       if (!alive.current || request.signal.aborted) return;
-      if (current.id !== item.id || current.kind !== kind || current.status !== item.status ||
+      if (current.id !== item.id || current.kind !== kind || current.status !== item.status || (expected && current.revision!==expected) ||
         (item.modifiedAt && current.modifiedAt && Date.parse(item.modifiedAt)!==Date.parse(current.modifiedAt)) ||
         plainSiteText(current.title.rendered) !== plainSiteText(item.title)) throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
-      const {result} = await requestWordPressJson<{result:{verified:boolean;status:string;id:number;kind:string}}>(
-        path,accountId,request.signal,"DELETE",{ ...context, expectedRevision:current.revision });
-      if (!result?.verified || result.id!==item.id || result.kind!==kind || result.status!=="trash") throw Error();
+      if (kind==="pages" && (!current.siteCompanion || Number(current.siteCompanion.split(".")[1])<2)) {
+        setTrashInfo("wpTrashUpdate"); return;
+      }
+      const {result} = await requestWordPressJson<{result:{verified:boolean;status:string;id:number;kind:string;revision?:string}}>(
+        kind==="pages"?"/api/sites/wordpress/pages/trash":path,accountId,request.signal,kind==="pages"?"POST":"DELETE",
+        { ...context, expectedRevision:current.revision, ...(kind==="pages"?{operation:"trash",contentId:item.id,confirm:true}:{}) });
+      if (!result?.verified || result.id!==item.id || result.kind!==kind || result.status!=="trash" ||
+        (kind==="pages" && !/^[a-f0-9]{64}$/u.test(result.revision??""))) throw new SiteConnectionRequestError("SITE_RECONCILIATION_REQUIRED");
       if (!alive.current || request.signal.aborted) return;
+      setLastTrashed(kind==="pages" && result.revision?{id:item.id,title:plainSiteText(item.title)||t("workspaceUntitled"),revision:result.revision}:null);
       setTrashInfo("wpTrashed"); setList(null);
+      if (screen!=="list") {
+        setScreen("list");setInstruction("");setDocument(null);setSelected(null);setExpanded(false);setChange(null);setNotice(null);setAudit(null);
+      }
       if (page>1 && list?.items.length===1) setPage(page-1);
-      else void loadList(page);
+      else if(screen==="list") void loadList(page,true);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
       const code=siteRequestErrorCode(error);
@@ -671,6 +691,30 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       approvalPending.current=false;
       if (alive.current) { setConfirming(false); setPending(value=>value==="trash"?null:value); }
     }
+  };
+  const restoreDraft=async()=>{
+    if(!lastTrashed || pending || busy || mutating.current || approvalPending.current)return;
+    approvalPending.current=true;setConfirming(true);
+    try {
+      if(!await confirmInrcy({title:t("wpRestoreDraft"),message:t("wpRestoreDraftMessage",{title:lastTrashed.title}),
+        confirmLabel:t("wpRestoreDraft"),cancelLabel:t("workspaceCancel")}) || !alive.current)return;
+      const restored=await perform<{result:{verified:boolean;status:string;id:number;kind:string}}>("/api/sites/wordpress/pages/trash","trash",({result})=>{
+        if(!result?.verified || result.status!=="draft" || result.id!==lastTrashed.id || result.kind!=="pages")throw new SiteConnectionRequestError("SITE_RECONCILIATION_REQUIRED");
+        setLastTrashed(null);setTrashInfo("wpPageSaved");
+      },{...context,operation:"restore",contentId:lastTrashed.id,expectedRevision:lastTrashed.revision,confirm:true});
+      if(restored && alive.current)loadList(page,true);
+    } finally {approvalPending.current=false;if(alive.current)setConfirming(false);}
+  };
+  const submitInstruction=()=>{
+    if(!document || busy || recovery?.history)return;
+    if(pageCommand==="trash")return void trash({...document,title:document.title.rendered},document.revision);
+    if(pageCommand==="create"){
+      const name=brief.match(/["«“]([^"»”]{1,180})["»”]/u)?.[1]?.trim()??"";
+      setNewPage({...emptyPage,title:name,instruction:brief});setPageRecovery(null);
+      setScreen("create");setInstruction("");setExpanded(false);setDocument(null);setSelected(null);setImage(null);
+      setNotice(null);setTrashInfo(null);setAudit(null);setErrorCode(null);setSeoDraft(null);setChange(null);return;
+    }
+    void generate("content");
   };
   const openChange = (id: string) => {
     void perform<SiteChangeResult>(`/api/sites/wordpress/changes/${encodeURIComponent(id)}?${query({})}`, "change", prepareReview);
@@ -996,7 +1040,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     if(!busy && screen==="detail" && parts[index]) setDraft(current=>({...current,[index]:value}));
   };
   return <section className={css.workspace} data-wordpress-management data-view={screen} data-expanded={expanded || undefined}>
-    {trashInfo && <div role="status" className={css.workspaceAlert}>{t(trashInfo)}
+    {trashInfo && <div role="status" className={css.workspaceAlert}><span>{t(trashInfo)}</span>
+      {trashInfo==="wpTrashed" && lastTrashed && <button type="button" disabled={busy || !!pending} onClick={()=>void restoreDraft()}>{t("wpRestoreDraft")}</button>}
+      {trashInfo==="wpTrashUpdate" && <button type="button" disabled={busy} onClick={()=>setCompanionOpen(true)}>{companionLabel}</button>}
       {trashInfo==="wpTrashUncertain" && recovery && <button type="button" onClick={recovery.run}>{t("connectionRetry")}</button>}
     </div>}
     {errorKey && !openingFailed && screen !== "optimization" ? <div className={css.workspaceAlert} role="alert">
@@ -1235,8 +1281,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
               maxLength={2000-(aiMarker?.[0].length ?? 0)} onChange={event=>setInstruction((aiMarker?.[0] ?? "") + event.target.value)} placeholder={document.content.blockMap ? t("wpAiPrompt") : t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
             <WordPressDictation value={instruction.slice(aiMarker?.[0].length ?? 0)} onChange={text=>setInstruction((aiMarker?.[0] ?? "") + text)}
               maxLength={2000-(aiMarker?.[0].length ?? 0)} onBusyChange={setSpeaking} disabled={busy || !canImprove} />
-            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !canGenerate} onClick={()=>void generate("content")}>
-              <Icon name="spark"/>{pending==="proposal" ? <span role="status">{t("workspaceGenerating")} {!spaceCommand && !designScope && progress+" %"}</span> : t("workspaceGenerate")}{(!spaceCommand || document.siteCompanion) && cost}
+            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !brief || (pageCommand ? !!pending : !canImprove || !canGenerate)} onClick={submitInstruction}>
+              <Icon name={pageCommand==="trash"?"trash":pageCommand==="create"?"add":"spark"}/>{pageCommand ? t(pageCommand==="trash"?"wpTrashConfirm":"wpPageNew") : pending==="proposal" ? <span role="status">{t("workspaceGenerating")} {!spaceCommand && !designScope && progress+" %"}</span> : t("workspaceGenerate")}{!pageCommand && (!spaceCommand || document.siteCompanion) && cost}
             </button>
             <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
             <small id="wordpress-request-help">{designScope?<strong>{zoomCopy.title} · {designScope==="site"?zoomCopy.site:zoomCopy.page}</strong>

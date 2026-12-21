@@ -3,14 +3,17 @@ import { SiteApiError } from "./access";
 import type { WordPressContentRef } from "./wordpressContent";
 import type { SiteWorkspaceContext } from "./workspaceAccess";
 import { parseWidgetChange, readWidgetSnapshot, writeWidgetSettings, type WidgetSettings, type WidgetWrite } from "./wordpressWidgetSettings";
-import { parseWidgetStyle, type WidgetStyle, type WordPressAppearance } from "./wordpressWidgetStyle";
+import { parseWidgetStyle, supportsWidgetFont, type WidgetStyle, type WordPressAppearance } from "./wordpressWidgetStyle";
 
 export { parseWidgetStyle, type WidgetStyle, type WordPressAppearance } from "./wordpressWidgetStyle";
 
 type AppearancePatch = { style: WidgetStyle | null };
 const settings: WidgetSettings<WidgetStyle, AppearancePatch> = {
   endpoint: "appearance",
-  parseValue: parseWidgetStyle,
+  parseValue: (input, companion) => {
+    const style = parseWidgetStyle(input);
+    return style?.font && !supportsWidgetFont(companion) ? null : style;
+  },
   nextValue: ({ style }) => style,
 };
 

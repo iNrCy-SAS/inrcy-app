@@ -19,10 +19,11 @@ const respond=(enabled,uncertain=false,stale=false)=>{
  let spacing={version:1,revision:'b'.repeat(64),values:{},canUndo:false};
  let appearance={version:1,revision:'c'.repeat(64),values:{},canUndo:false};
  return req=>{
-  if(req.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:{...doc,url,siteCompanion:enabled?'1.1.0':undefined,editor:{kind:'elementor'},elementor:{revision:'c'.repeat(64),items},content:field(projection)}};
+  if(req.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:{...doc,url,siteCompanion:typeof enabled==='string'?enabled:enabled?'1.1.0':undefined,editor:{kind:'elementor'},elementor:{revision:'c'.repeat(64),items},content:field(projection)}};
   if(req.path.endsWith('/preview'))return {ok:true,accountId:ACCOUNT,preview:{...theme,revision:doc.revision,scriptsDisabled:true}};
   if(req.path.endsWith('/spacing/suggest'))return {ok:true,accountId:ACCOUNT,widget:'title1',gap:24,settingsRevision:stale==='settings'?'f'.repeat(64):spacing.revision};
-  if(req.path.endsWith('/appearance/suggest'))return {ok:true,accountId:ACCOUNT,widget:'title1',settingsRevision:appearance.revision,style:{color:'#005599',background:'#ffffff',fontSize:26,lineHeight:140,align:'center'}};
+  if(req.path.endsWith('/appearance/suggest'))return {ok:true,accountId:ACCOUNT,widget:'title1',settingsRevision:appearance.revision,
+    style:enabled==='1.2.0'?{font:'serif'}:{color:'#005599',background:'#ffffff',fontSize:26,lineHeight:140,align:'center'}};
   if(req.path.endsWith('/appearance')){
    if(req.method==='POST')appearance={...appearance,revision:'d'.repeat(64),values:{title1:req.body.style},canUndo:true};
    return {ok:true,accountId:ACCOUNT,documentRevision:doc.revision,appearance};
@@ -156,6 +157,7 @@ for(const engine of [chromium,webkit])test(engine.name()+' adjusts layout manual
   assert.equal(await measure(),16);
   assert.equal(requests.filter(req=>req.method==='POST').length,1);
   await button(words.wpLook).click();
+  assert.equal(await panel.getByRole('combobox',{name:words.wpLookFont,exact:true}).count(),0);
   await panel.getByLabel(words.wpLookSize).selectOption('22');
   await panel.getByRole('button',{name:words.workspaceCancel}).click();
   await button(copy.selectedAi).click();
@@ -179,5 +181,55 @@ for(const engine of [chromium,webkit])test(engine.name()+' adjusts layout manual
   await panel.getByText(words.wpLookApplied).waitFor();
   assert.deepEqual(updates()[0].body.style,{color:'#005599',background:'#ffffff',fontSize:30,lineHeight:140,align:'right'});
   assert.equal(updates()[0].body.widget,'title1');assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('1.1 keeps colour and size controls available but routes a font request to the update guide without paid AI',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const {page,panel,frame,requests}=await setup(browser);
+  await frame.locator('h2 [data-inrcy-ready]').first().click();
+  await page.getByRole('button',{name:copy.selectedAi,exact:true}).click();
+  await page.getByRole('textbox',{name:words.workspaceInstruction,exact:true}).fill('Change la police de ce titre en serif');
+  await page.getByRole('button',{name:new RegExp(words.workspaceGenerate)}).click();
+  await panel.getByRole('button',{name:/Site Companion 1\.2\.0/}).waitFor();
+  await panel.getByLabel(words.wpLookSize).selectOption('22');
+  assert.equal(await panel.locator('input[type=color]').count(),2);
+  assert.equal(await panel.getByRole('combobox',{name:words.wpLookFont,exact:true}).count(),0);
+  assert.equal(requests.some(req=>req.method==='POST'),false);
+ }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test(engine.name()+' 1.2 shows a local AI font preview and allows manual refinement without styling a nested template',async()=>{
+ const browser=await engine.launch();
+ try{
+  const {page,panel,frame,requests,errors}=await setup(browser,'1.2.0');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await frame.locator('h2 [data-inrcy-ready]').first().click();
+  await button(words.wpSpaceAfter).click();
+  await button('16 px').click();
+  await button(words.wpSpaceSave).click();await confirm(page,true);
+  await panel.getByText(words.wpSpaceApplied).waitFor();
+  await panel.getByRole('button',{name:words.workspaceBack}).click();
+  await button(copy.selectedAi).click();
+  await page.getByRole('textbox',{name:words.workspaceInstruction,exact:true}).fill('Change la police de ce titre en serif');
+  await page.getByRole('button',{name:new RegExp(words.workspaceGenerate)}).click();
+  await panel.getByText(words.wpLookAi).waitFor();
+  const picker=panel.getByRole('combobox',{name:words.wpLookFont,exact:true});
+  assert.equal(await picker.inputValue(),'serif');
+  assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value)),['','sans','serif','rounded','neo']);
+  const family=()=>frame.locator('h2 span').first().evaluate(el=>getComputedStyle(el).fontFamily);
+  await frame.locator('h2').first().evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  assert.match(await family(),/Georgia/u);
+  await picker.selectOption('rounded');
+  await frame.locator('h2').first().evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  assert.match(await family(),/Trebuchet MS/u);
+  assert.doesNotMatch(await frame.locator('section h2').evaluate(el=>getComputedStyle(el).fontFamily),/Georgia|Trebuchet MS/u);
+  const writes=()=>requests.filter(req=>req.path.endsWith('/appearance')&&req.method==='POST');
+  assert.equal(writes().length,0);
+  await button(words.wpSpaceSave).click();await confirm(page,true);
+  await panel.getByText(words.wpLookApplied).waitFor();
+  assert.deepEqual(writes().map(w=>w.body.style),[{font:'rounded'}]);
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

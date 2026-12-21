@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {ACCOUNT,chromium,webkit,site,doc,field,proposal,words,openFixture} from './wordpress-connection.fixture.mjs';
 import {modules} from './page-selection.fixture.mjs';
 const copy=modules()('app/dashboard/sites/wordPressElementorCopy.ts').wordPressElementorCopy('fr-FR');
-for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact optional companion ZIP from the library, never requests installation on open',async()=>{
+for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact companion ZIP from the verified library, never requests installation on open',async()=>{
  const browser=await engine.launch();
  // Download requests can bypass Playwright's route.fulfill, especially on WebKit.
  const bytes=fs.readFileSync('public/sites/inrcy-elementor.zip');
@@ -19,12 +19,12 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact op
   const origin='http://127.0.0.1:'+server.address().port;
   let action='manual';
   const {page,requests,errors}=await openFixture(browser,{...site,siteUrl:'https://atelier.example/blog/'},req=>{
-   if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action};
+   if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action,status:action==='active'?'active':'missing'};
   },undefined,true,undefined,origin);
   const title='Extension iNrCy';
   const open=page.getByRole('button',{name:title,exact:true});
   await open.waitFor();
-  assert.equal(requests.filter(req=>req.path.endsWith('/companion')).length,0);
+  assert.deepEqual(requests.filter(req=>req.path.endsWith('/companion')).map(req=>[req.method,req.bootstrap]),[['GET',true]]);
   await page.route(origin+'/sites/inrcy-elementor.zip',route=>route.continue());
   for(const width of [1707,1024,760,390,320]){
    await page.setViewportSize({width,height:width<=390?740:900});
@@ -35,7 +35,7 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact op
    const zip=dialog.getByRole('link',{name:copy.download,exact:true});
    assert.equal(await zip.getAttribute('href'),'/sites/inrcy-elementor.zip');
    assert.equal(await zip.getAttribute('download'),'inrcy-site-companion.zip');
-   assert.match(await dialog.innerText(),/créer des pages sans extension/);
+   assert.match(await dialog.innerText(),/activez iNrCy Site Companion 1\.2\.0 ou une version plus récente/);
    const install=dialog.getByRole('link',{name:new RegExp(copy.install)});
    if(action==='active'){
     await dialog.getByText('Extension activée',{exact:true}).waitFor();

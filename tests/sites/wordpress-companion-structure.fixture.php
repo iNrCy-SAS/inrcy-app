@@ -35,6 +35,21 @@ function do_action(...$args){}
 function did_action($name){return $name==='elementor/loaded';}
 function has_blocks($html){return str_contains($html,'<!-- wp:');}
 function serialize_block_attributes($attrs){return json_encode($attrs);}
+function get_comment_delimited_block_content($name,$attrs,$content){
+    $name=substr($name,5);
+    return '<!-- wp:'.$name.($attrs?' '.serialize_block_attributes($attrs):'').' -->'.$content.'<!-- /wp:'.$name.' -->';
+}
+function serialize_block($block){
+    $content='';$index=0;
+    foreach($block['innerContent']as$literal)$content.=$literal??serialize_block($block['innerBlocks'][$index++]);
+    return get_comment_delimited_block_content($block['blockName'],$block['attrs'],$content);
+}
+function native_block($name,$open,$children=[],$close='',$attrs=[]){
+    $parts=[$open];
+    foreach($children as$index=>$child){if($index)$parts[]="\n\n";$parts[]=null;}
+    if($children)$parts[]=$close;
+    return ['blockName'=>'core/'.$name,'attrs'=>$attrs,'innerHTML'=>implode('',$parts),'innerContent'=>$parts,'innerBlocks'=>$children];
+}
 function home_url($path){return 'https://owned.example'.$path;}
 function get_permalink($id){return $GLOBALS['canonical'];}
 function url_to_postid($url){return 81;}
@@ -126,11 +141,11 @@ $state=call_route();$before=$wpdb->post;
 if($scenario==='permissions'){
     check($version_field['schema']['context']===['edit']&&$version_field['schema']['readonly']&&!isset($version_field['update_callback']),'read-only version marker');
     $version=static fn($context)=>$GLOBALS['version_field']['get_callback'](['id'=>12],'inrcy_site',new Req(['context'=>$context]));
-    check($version('edit')==='1.1.0'&&$version('view')===null&&$version('embed')===null,'edit-only version');
+    check($version('edit')==='1.2.0'&&$version('view')===null&&$version('embed')===null,'edit-only version');
     foreach(['logged','edit_post','publish_pages']as$cap){
         $caps[$cap]=false;check($version('edit')===null,'private version');rejected(call_route(),'forbidden',403);rejected(change($state),'forbidden',403);$caps[$cap]=true;
     }
-    $wpdb->post['post_type']='post';check($version('edit')==='1.1.0','version on posts');$wpdb->post['post_type']='page';
+    $wpdb->post['post_type']='post';check($version('edit')==='1.2.0','version on posts');$wpdb->post['post_type']='page';
     $caps['lock']=true;rejected(change($state),'locked',409);
     rejected(call_route(null,'posts'),'not_found',404);
     check($wpdb->writes===0,'no failed writes');
@@ -203,7 +218,59 @@ if($scenario==='permissions'){
     foreach(['https://owned.example/contact/','http://external.example/contact/','http://owned.example/old/','http://owned.example/contact/#x','http://owned.example/contact/?x=1']as$url){
         check(!plan('links',str_replace('http://owned.example/contact/',$url,$p),0),'never infer redirects');
     }
-    $destination='private';check(!plan('links',$p,0),'private target');
+    $url='http://owned.example/contact/';
+    $btn='<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="'.$url.'">Écrire à l’atelier</a></div>';
+    $li='<li>Équipe : <a href="'.$url.'">Coordonnées</a>.</li>';
+    $button=native_block('button',$btn);
+    $item=native_block('list-item',$li);
+    $buttons=native_block('buttons','<div class="wp-block-buttons">',[$button],'</div>');
+    $list=native_block('list','<ul class="wp-block-list">',[native_block('list-item','<li>Été</li>'),$item],'</ul>');
+    $quote=native_block('quote','<blockquote class="wp-block-quote">',[$list],'<cite>Atelier</cite></blockquote>');
+    $details=native_block('details','<details class="wp-block-details"><summary>Coordonnées</summary>',[$quote],'</details>');
+    $cover=native_block('cover','<div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+        .'<img class="wp-block-cover__image-background wp-image-77" alt="" src="https://owned.example/a.png" data-object-fit="cover"/>'
+        .'<div class="wp-block-cover__inner-container">',[$buttons,$details],'</div></div>');
+    $changes=plan('block',$cover,0,0);
+    check(array_column($changes,'label')===['Écrire à l’atelier','Coordonnées']&&array_column($changes,'after')===[$canonical,$canonical],'native box and list links');
+    $raw=serialize_block($cover);
+    $apply=Closure::bind(static function($tree,$raw){
+        $plan=new INRCY_Structure();$plan->block($tree,0,0);
+        [$next,$inverse]=INRCY_Structure::transform($raw,array_merge(...array_values($plan->patches)));
+        return [$next,INRCY_Structure::transform($next,$inverse)[0]];
+    },null,INRCY_Structure::class);
+    [$next,$restored]=$apply($cover,$raw);
+    check($next===str_replace($url,$canonical,$raw)&&$raw===$restored,'only insert two HTTPS characters, then exact byte restoration');
+    $mix=$cover;
+    $mix['innerBlocks'][0]=native_block('heading','<h3 class="wp-block-heading">Écrire à l’atelier</h3>',[],'',['level'=>3]);
+    $mix['innerBlocks'][1]['innerBlocks'][0]['innerBlocks'][0]=native_block('image','<figure><img src="https://owned.example/a.png" class="wp-image-77" /></figure>',[],'',['id'=>77]);
+    check(array_column(plan('block',$mix,0,0),'type')===['heading','alt'],'nested editorial blocks, never the decorative cover image');
+    $raw=serialize_block($mix);[$next,$restored]=$apply($mix,$raw);
+    check($restored===$raw&&str_contains($next,'<h2 class="wp-block-heading">')&&str_contains($next,'<img alt="'.esc_attr($medium).'"')
+        &&str_contains($next,'alt="" src="https://owned.example/a.png"'),'native tags and ALT preserve the cover, citation and all unrelated bytes');
+    check(!plan('block',$button,0,0)&&!plan('block',$item,0,0),'orphan button and list item');
+    $alt_button=str_replace('class="wp-block-button__link wp-element-button" href="'.$url.'"','href="'.$url.'" class="wp-block-button__link"',$btn);
+    check(count(plan('links',$alt_button,0,'core/button'))===1,'older native button');
+    foreach([$btn,$li]as$html){
+        $name=$html===$btn?'core/button':'core/list-item';
+        foreach([str_replace($url,$url.'?x=1',$html),str_replace($url,$url.'#x',$html),str_replace($url,'http://external.example/contact/',$html),
+            str_replace('href=','data-wp-bind--href="x" href=',$html),str_replace('href=','href="http://duplicate.example/" href=',$html),
+            str_replace('</a>','[shortcode]</a>',$html),str_replace('</a>','&#91;shortcode&#93;</a>',$html),
+            str_replace('</a>','</a><a href="'.$url.'">Other</a>',$html)]as$invalid){
+            check(!plan('links',$invalid,0,$name),'no guess for dynamic, ambiguous or non-canonical URL');
+        }
+    }
+    foreach([['lock'=>['move'=>true]],['metadata'=>['bindings'=>['url'=>'dynamic']]],['url'=>$url]]as$attrs){
+        $restricted=$buttons;$restricted['innerBlocks'][0]['attrs']=$attrs;
+        check(!plan('block',$restricted,0,0),'locked, duplicated or bound URL is opaque');
+    }
+    $locked=$cover;$locked['attrs']['templateLock']='all';check(!plan('block',$locked,0,0),'locked parent');
+    $dynamic=$cover;$dynamic['attrs']['useFeaturedImage']=true;check(!plan('block',$dynamic,0,0),'dynamic cover');
+    $hidden=$list;$hidden['innerContent'][0]='<ul hidden>';check(!plan('block',$hidden,0,0),'hidden list');
+    $hidden=$cover;$hidden['attrs']['metadata']['visibility']=false;check(!plan('block',$hidden,0,0),'hidden parent');
+    $bad=$details;$bad['innerContent'][0]='<details class="wp-block-details"><summary>[dynamic]</summary>';
+    check(!plan('block',$bad,0,0),'shortcode summary');
+    $wrong=$buttons;$wrong['innerBlocks'][0]=$item;check(!plan('block',$wrong,0,0),'mismatched container');
+    $destination='private';check(!plan('links',$p,0)&&!plan('block',$cover,0,0),'private target');
 }elseif($scenario==='recovery'){
     $r=change($state);$fresh=call_route();
     check($r['revision']===$fresh['revision']&&$fresh['undo']===$r['undo']&&preg_match('/^[a-f0-9]{64}$/D',$r['undo']),'recover lost response');

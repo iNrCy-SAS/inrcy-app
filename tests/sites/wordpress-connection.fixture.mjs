@@ -67,7 +67,7 @@ let mountId=0;window.reopenSite=()=>{mountId++;window.setQuota(window.initialQuo
 window.setQuota=(aiEdits,viewerId=${JSON.stringify(ACCOUNT)})=>root.render(React.createElement(load('WordPressConnectionPanel').default,{key:mountId,viewerId,accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
 if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount, origin='https://app.example') {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount, origin='https://app.example', checkCompanion) {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -88,8 +88,14 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
     }
     assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT,url.pathname);
     const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON(),prefetch:req.headers().purpose==='prefetch'};
+    // Keep the access check separate from subsequent in-editor checks and
+    // installation simulations. Both use the same production endpoint.
+    if(entry.method==='GET' && url.pathname.endsWith('/companion')){
+      entry.bootstrap=Boolean(await page.locator('[data-wp-companion-check]').count().catch(()=>0));
+    }
     requests.push(entry);
-    const reply = url.pathname.endsWith('/workspace-path') ? {ok:true,accountId:ACCOUNT,path:'connect',revision:1}
+    const reply = entry.bootstrap ? (checkCompanion ? await checkCompanion(entry,route,requests) : {ok:true,accountId:ACCOUNT,action:'active',status:'active'})
+      : url.pathname.endsWith('/workspace-path') ? {ok:true,accountId:ACCOUNT,path:'connect',revision:1}
       : url.pathname.endsWith('/creation-access') ? {ok:true,accountId:ACCOUNT,aiEdits:quota} : await response(entry, route, requests);
     if (reply === false) return;
     const payload = reply ?? (url.pathname === '/api/sites/wordpress' && req.method() === 'GET'

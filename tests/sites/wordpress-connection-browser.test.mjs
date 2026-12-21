@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 import path from 'node:path';
+import {modules} from './page-selection.fixture.mjs';
 import { ACCOUNT, chromium, webkit, words, site, openFixture } from './wordpress-connection.fixture.mjs';
 
 const button = (page, name) => page.getByRole('button', {name, exact:true});
@@ -79,7 +80,7 @@ test('rejects invalid addresses and passwords locally, clears the secret and ope
     assert.equal(await url.getAttribute('aria-invalid'),'true');
     await user.fill('atelier');
     await password.fill('ordinary password');
-    for (const invalid of ['http://atelier.example','https://atelier.example/wp-admin/', 'https://atelier.example/?page=about']) {
+    for (const invalid of ['http://atelier.example','https://atelier.example/wp-admin/', 'https://atelier.example/?page=about','https://user:pass@atelier.example/']) {
       await url.fill(invalid); await submit.click();
       await page.getByText(words.connectionErrorInvalidUrl).waitFor();
     }
@@ -108,6 +109,7 @@ test('rejects invalid addresses and passwords locally, clears the secret and ope
     await page.waitForFunction(()=>document.querySelector('form[aria-busy=true]'));
     assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerText,location.href]).includes('A1B2')),false);
     release();
+    await testConnection(page).click();
     await page.getByRole('button',{name:/Accueil/}).waitFor();
     assert.equal(await panel(page).getAttribute('data-wp-screen'),'pages');
     assert.equal(count,2);
@@ -182,7 +184,7 @@ for(const engine of [chromium,webkit])test(engine.name()+' retains six known row
     failure='SITE_TIMEOUT';hold=true;
     await page.evaluate(()=>window.reopenSite());
     await expect.poll(()=>Boolean(release)).toBe(true);
-    assert.equal(await rows.count(),6,'known rows remain visible while their connection refresh is pending');
+    await expect(rows,'after a positive companion check, known rows remain visible while their connection refresh is pending').toHaveCount(6);
     hold=false;release();
     await page.getByText(words.connectionErrorTimeout,{exact:true}).waitFor();
     assert.equal(await rows.count(),6,'a transient refresh failure must not unmount the known list');
@@ -211,56 +213,64 @@ for(const engine of [chromium,webkit])test(engine.name()+' retains six known row
   }finally{await browser.close();}
 });
 
-for (const engine of [chromium,webkit]) test(engine.name()+' offers the local Companion ZIP before connection and verifies activation after connecting without changing WordPress',async()=>{
+const testConnection=page=>button(page,'Tester la connexion');
+const privateReads=requests=>requests.filter(req=>req.path.startsWith('/api/sites/wordpress/')&&!req.bootstrap);
+const active={ok:true,accountId:ACCOUNT,action:'active',status:'active'};
+
+for (const engine of [chromium,webkit]) test(engine.name()+' requires login, then Companion installation and an explicit connection test before any private read',async()=>{
   const browser=await engine.launch();
   try{
     const connection={...site,siteUrl:'https://atelier.example/blog/'};
     const installUrl=connection.siteUrl+'wp-admin/plugin-install.php?tab=upload';
     let status='missing';
     const {page,requests,errors}=await openFixture(browser,null,request=>{
-      if(request.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action:status==='active'?'active':'manual',status};
       if(request.method==='POST')return {ok:true,accountId:ACCOUNT,connection};
-    },undefined,true);
-    await page.setViewportSize({width:390,height:844});
-    const start=page.locator('[data-wp-companion-start]');
-    const zip=start.getByRole('link',{name:'Télécharger le ZIP'});
-    await expect(zip).toHaveAttribute('href','/sites/inrcy-elementor.zip');
-    await expect(zip).toHaveAttribute('download','inrcy-site-companion.zip');
-    const url=field(page,words.connectUrl),dialog=page.getByRole('dialog',{name:'Extension iNrCy'});
+    },undefined,true,undefined,undefined,()=>({...active,action:status==='active'?'active':'manual',status}));
+    const login=page.locator('[data-wp-connect]');
+    await expect(login).toBeVisible();
+    await expect(login).toHaveAttribute('role','dialog');
+    await expect(page.locator('a[download]')).toHaveCount(0);
+    const url=field(page,words.connectUrl);
+    await field(login,words.connectUsername).fill('atelier');
+    await field(login,words.connectPassword).fill(secret);
     await url.fill('https://user:pass@atelier.example/');
-    await button(start,'Mode d’emploi').click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog.locator('a[target="_blank"]')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'detached'});
+    await button(login,words.wpConnect).click();
+    await expect(page.getByText(words.connectionErrorInvalidUrl)).toBeVisible();
+    await expect(login.locator('a[target="_blank"]')).toHaveCount(0);
     await url.fill(connection.siteUrl);
-    await expect(url).toHaveValue(connection.siteUrl);
-    await button(start,'Mode d’emploi').click();
+    await button(login,words.wpConnect).click();
+    const dialog=page.locator('[data-wp-companion-check]');
+    await expect(dialog).toHaveAttribute('data-wp-companion-check','install');
+    await expect(dialog).toHaveAttribute('role','dialog');
+    await expect(login).toHaveCount(0);
     await expect(dialog).toContainText('Installer maintenant');
     await expect(dialog).toContainText('Activer');
-    await expect(dialog).toContainText('mot de passe d’application');
+    await expect(dialog).toContainText('1.2.0');
     await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',installUrl);
     await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('rel','noopener noreferrer');
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'detached'});
-    const checks=()=>requests.filter(req=>req.path.endsWith('/companion'));
-    assert.equal(checks().length,0);
-    await field(page,words.connectUsername).fill('atelier');
-    await field(page,words.connectPassword).fill(secret);
-    await button(page,words.wpConnect).click();
-    const banner=page.locator('[data-wp-companion-check]');
-    await expect(banner).toHaveAttribute('data-wp-companion-check','missing');
-    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
-    assert.equal(await panel(page).evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
-    await button(banner,'Installer l’extension').click();
-    await expect(dialog.locator('[data-wordpress-download]')).toBeVisible();
-    await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',installUrl);
-    await expect(dialog.locator('a[download]')).toHaveAttribute('href','/sites/inrcy-elementor.zip');
+    const zip=dialog.getByRole('link',{name:'Télécharger le ZIP'});
+    await expect(zip).toHaveAttribute('href','/sites/inrcy-elementor.zip');
+    await expect(zip).toHaveAttribute('download','inrcy-site-companion.zip');
+    for(const width of [320,390,768,1280]){
+      await page.setViewportSize({width,height:width>768?720:844});
+      await testConnection(dialog).scrollIntoViewIfNeeded();
+      await expect(testConnection(dialog)).toBeInViewport();
+      assert.equal(await panel(page).evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    }
+    const checks=()=>requests.filter(req=>req.bootstrap);
+    assert.deepEqual(checks(),[],'no automatic test for newly connected sites');
+    await testConnection(dialog).click();
+    await expect(dialog).toHaveAttribute('data-wp-companion-check','missing');
+    await expect(dialog).toContainText('Extension introuvable');
+    await expect(page.getByText('Plus tard',{exact:true})).toHaveCount(0);
+    await expect(page.locator('[data-wordpress-list]')).toHaveCount(0);
+    await expect(button(page,words.wpDisconnect)).toBeVisible();
+    assert.deepEqual(privateReads(requests),[]);
+    assert.equal(checks().length,1);
     status='active';
-    await button(dialog,'Vérifier l’activation').click();
-    await expect(dialog).toContainText('Extension activée');
-    await expect(dialog.locator('a[target="_blank"]')).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    await testConnection(dialog).click();
+    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
+    await expect(dialog).toHaveCount(0);
     assert.deepEqual(checks().map(req=>[req.method,req.query.get('connectionId'),req.query.get('connectionVersion')]),Array(2).fill(['GET',site.id,String(site.version)]));
     assert.deepEqual(requests.filter(req=>req.method!=='GET').map(req=>req.path),['/api/sites/wordpress']);
     assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerText,location.href]).includes('A1B2')),false);
@@ -268,34 +278,114 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the local Co
   }finally{await browser.close();}
 });
 
-test('existing connections retain access and inspect Companion only when requested, with specific install, update and activation instructions',async()=>{
+test('existing connections including unlimited administrators must pass the automatic test, with specific update and activation instructions',async()=>{
   const browser=await chromium.launch();
   try{
     let status='update';
-    const {page,requests,errors}=await openFixture(browser,site,req=>{
-      if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action:'manual',status};
-    },undefined,true);
-    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
-    const guide=button(page,'Extension iNrCy'),dialog=page.getByRole('dialog',{name:'Extension iNrCy'});
-    const checks=()=>requests.filter(req=>req.path.endsWith('/companion'));
-    assert.equal(checks().length,0);
-    await guide.click();
+    const {page,requests,errors}=await openFixture(browser,site,()=>{}, {limit:null,remaining:null,unlimited:true},true,undefined,undefined,()=>({...active,status}));
+    const dialog=page.locator('[data-wp-companion-check]');
+    const checks=()=>requests.filter(req=>req.bootstrap);
     await expect(dialog).toContainText('Remplacer la version actuelle');
+    assert.equal(checks().length,1);
     status='inactive';
-    await button(dialog,'Vérifier l’activation').click();
+    await testConnection(dialog).click();
     await expect(dialog).toContainText('Activez-la dans WordPress');
     await expect(dialog.locator('a[target="_blank"]')).toHaveAttribute('href',site.siteUrl+'/wp-admin/plugins.php');
     await expect(dialog.locator('a[download]')).toHaveCount(0);
     status='unverified';
-    await button(dialog,'Vérifier l’activation').click();
+    await testConnection(dialog).click();
     await expect(dialog).toContainText('administrateur WordPress');
     status='detected';
-    await button(dialog,'Vérifier l’activation').click();
+    await testConnection(dialog).click();
     await expect(dialog).toContainText('Extension détectée');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
+    assert.deepEqual(privateReads(requests),[]);
+    await expect(page.locator('[data-wordpress-list]')).toHaveCount(0);
     assert.equal(checks().length,4);
+    status='active';
+    await testConnection(dialog).click();
+    await expect(page.getByRole('button',{name:/Accueil/})).toBeVisible();
     assert.ok(requests.every(req=>req.method==='GET'));
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
+});
+
+test('a timeout, a malformed proof or a conflicting account never grants access and permits a retry or disconnect',async()=>{
+  const browser=await chromium.launch();
+  try{
+    let proof={ok:false,code:'SITE_TIMEOUT',error:'upstream '+secret};
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.method==='DELETE')return {ok:true,accountId:ACCOUNT,disconnected:true};
+    },undefined,false,undefined,undefined,()=>proof);
+    const alert=page.getByRole('alert');
+    await expect(alert).toContainText(words.connectionErrorTimeout);
+    await expect(page.locator('body')).not.toContainText(secret);
+    for(const malformed of [{status:undefined},{action:'manual'},{accountId:undefined},{status:'future'}]){
+      proof={...active,...malformed};
+      await testConnection(page).click();
+      await expect(alert).toContainText(words.connectionErrorUnavailable);
+      assert.deepEqual(privateReads(requests),[]);
+    }
+    proof={...active,accountId:'other-account'};
+    await testConnection(page).click();
+    await expect(alert).toContainText(words.connectionErrorConflict);
+    await button(page,words.connectionRetry).click();
+    await expect.poll(()=>requests.filter(req=>req.path==='/api/sites/wordpress').length).toBe(2);
+    proof={ok:false,code:'SITE_AUTH_FAILED'};
+    await testConnection(page).click();
+    await expect(alert).toContainText(words.connectionErrorAuth);
+    await button(page,words.wpDisconnect).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(true));
+    await expect(button(page,words.wpConnect)).toBeVisible();
+    assert.deepEqual(privateReads(requests),[]);
+    assert.deepEqual(requests.filter(req=>req.method!=='GET').map(req=>req.method),['DELETE']);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('cached rows stay hidden until a fresh proof and a late success cannot authorize another viewer',async()=>{
+  const browser=await chromium.launch();
+  try{
+    let checks=0,release;
+    const pending=new Promise(resolve=>{release=resolve;});
+    const {page,requests,errors}=await openFixture(browser,site,()=>{},undefined,false,undefined,undefined,async()=>{
+      const call=++checks;
+      if(call===2)await pending;
+      if(call===3)return {...active,status:'missing',action:'manual'};
+      return active;
+    });
+    const row=page.getByRole('button',{name:/Accueil/});
+    await expect(row).toBeVisible();
+    await page.evaluate(()=>window.reopenSite());
+    await expect.poll(()=>checks).toBe(2);
+    await expect(row).toHaveCount(0);
+    const newRequests=()=>requests.slice(requests.findLastIndex(req=>req.bootstrap&&req.query.get('connectionId')===site.id));
+    assert.deepEqual(privateReads(newRequests()),[]);
+    await page.evaluate(()=>window.setQuota(window.initialQuota,'another-viewer'));
+    await expect(page.locator('[data-wp-companion-check]')).toHaveAttribute('data-wp-companion-check','missing');
+    release();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await expect(row).toHaveCount(0);
+    assert.deepEqual(privateReads(newRequests()),[]);
+    await testConnection(page).click();
+    await expect(row).toBeVisible();
+    assert.equal(checks,4);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('all supported locales provide the mandatory connection and installation steps',()=>{
+  const {wordPressSetupCopy,wordPressLibraryCopy}=modules()('app/dashboard/sites/wordPressElementorCopy.ts');
+  const labels=new Set();
+  for(const locale of ['fr','en','de','es','it','nl','pt','tr','zh','th']){
+    const setup=wordPressSetupCopy(locale);
+    for(const key of ['install','zip','next','back','upload','missing','inactive','unverified','detected','manage','testTitle','test','testing']){
+      assert.ok(setup[key]?.trim(),locale+' '+key);
+    }
+    assert.ok(!('later' in setup));
+    assert.match(setup.purpose,/1\.2\.0/);
+    assert.equal(wordPressLibraryCopy(locale).required,setup.purpose);
+    labels.add(setup.test);
+  }
+  assert.equal(labels.size,10);
 });

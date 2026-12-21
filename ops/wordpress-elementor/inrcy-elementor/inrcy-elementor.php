@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: iNrCy Site Companion
- * Description: Optional Elementor text editing, visual styles, reviewed structure and SEO updates for WordPress, with scoped permissions and revision checks.
- * Version: 1.1.0
+ * Description: Connect WordPress to iNrCy for content, visual styles, page management and SEO with scoped permissions and revision checks.
+ * Version: 1.2.0
  * Requires PHP: 8.0
  * Requires at least: 6.5
  * Author: iNrCy
@@ -22,6 +22,18 @@ final class INRCY_Elementor {
         return new WP_Error('inrcy_elementor_' . $code, __('This Elementor update needs verification.', 'inrcy-site-companion'), array('status' => $status));
     }
     public static function register() {
+        // Only the signed-in editor can see the connector version on their
+        // own REST profile. It does not grant capabilities on any document.
+        register_rest_field('user', 'inrcy_site_companion', array(
+            'get_callback' => static function ($user, $field, $request) {
+                if ('edit' !== $request->get_param('context') || !isset($user['id'])
+                    || (int) $user['id'] !== get_current_user_id() || !current_user_can('edit_pages')) {
+                    return null;
+                }
+                return '1.2.0';
+            },
+            'schema' => array('type' => array('string', 'null'), 'context' => array('edit'), 'readonly' => true),
+        ));
         register_rest_field(array('page', 'post'), 'inrcy_elementor', array(
             'get_callback' => function ($object, $field, $request) {
                 if ($request->get_param('context') !== 'edit' || !isset($object['id']) || !current_user_can('edit_post', $object['id'])) { return null; }
@@ -247,3 +259,4 @@ require_once __DIR__ . '/native-seo.php';
 require_once __DIR__ . '/structure.php';
 require_once __DIR__ . '/spacing.php';
 require_once __DIR__ . '/appearance.php';
+require_once __DIR__ . '/page-trash.php';

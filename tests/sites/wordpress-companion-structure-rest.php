@@ -93,6 +93,43 @@ try {
     structure_undo( $route, $undo, array( $heading_key ) );
     structure_check( get_post( $page )->post_content === $original && 'Page locale' === get_post( $page )->post_title, 'Exact Gutenberg undo' );
 
+    // The local installation may have plain permalinks. Model one HTTPS
+    // pretty permalink in memory, without changing its rewrite rules or host.
+    $https_home = static fn( $url ) => set_url_scheme( $url, 'https' );
+    add_filter( 'home_url', $https_home );
+    $canonical = home_url( '/atelier-local/' );
+    $http = set_url_scheme( $canonical, 'http' );
+    $permalink = static fn( $url, $target ) => $target->ID === $post ? $canonical : $url;
+    $resolve = static fn( $url ) => $url === $canonical ? home_url( '/?p=' . $post ) : $url;
+    add_filter( 'post_link', $permalink, 10, 2 );
+    add_filter( 'url_to_postid', $resolve );
+    try {
+        structure_check( $post === url_to_postid( $canonical ) && $canonical === get_permalink( $post ), 'Local HTTPS permalink' );
+        $buttons = '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button">' .
+            '<a class="wp-block-button__link wp-element-button" href="' . $http . '">Écrire à l’atelier</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
+        $list = '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li>Été, hiver</li><!-- /wp:list-item -->' . "\n" .
+            '<!-- wp:list-item --><li>Équipe : <a href="' . $http . '">Contact</a></li><!-- /wp:list-item --></ul><!-- /wp:list -->';
+        $nested = '<!-- wp:cover --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>' .
+            '<div class="wp-block-cover__inner-container">' . $heading . "\n" . $buttons . "\n" .
+            '<!-- wp:details --><details class="wp-block-details"><summary>Coordonnées</summary>' .
+            '<!-- wp:quote --><blockquote class="wp-block-quote">' . $list . "\n" . $picture . '<cite>Équipe</cite></blockquote><!-- /wp:quote -->' .
+            '</details><!-- /wp:details --></div></div><!-- /wp:cover -->';
+        wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => $nested ) ) );
+        $state = structure_request( $route );
+        structure_check( array_column( $state['changes'], 'type' ) === array( 'heading', 'link', 'link', 'alt' ), 'Static Gutenberg hierarchy' );
+        $keys = array_column( array_slice( $state['changes'], 1, 2 ), 'key' );
+        $undo = structure_apply( $route, $state, $keys );
+        $after = get_post( $page )->post_content;
+        structure_check( $after === str_replace( $http, $canonical, $nested ) && serialize_blocks( parse_blocks( $after ) ) === $after,
+            'Only button and list HTTP schemes changed, preserving the original native blocks' );
+        structure_undo( $route, $undo, $keys );
+        structure_check( get_post( $page )->post_content === $nested, 'Exact nested Gutenberg undo' );
+    } finally {
+        remove_filter( 'url_to_postid', $resolve );
+        remove_filter( 'post_link', $permalink );
+        remove_filter( 'home_url', $https_home );
+    }
+
     $classic = '<h3>Éditeur du site</h3><p><img src="' . esc_url( wp_get_attachment_url( $image ) ) . '" class="wp-image-' . $image . '" /></p>';
     wp_update_post( wp_slash( array( 'ID' => $page, 'post_content' => $classic ) ) );
     $state = structure_request( $route );
@@ -141,7 +178,7 @@ try {
     structure_check( $expected === json_decode( get_post_meta( $post, '_elementor_data', true ), true ), 'Concurrent edit preserved' );
     structure_check( 'publish' === get_post_status( $page ) && 'publish' === get_post_status( $post )
         && 'default' === get_post_meta( $page, '_wp_page_template', true ) && get_theme_mods() === $theme, 'Published statuses and theme settings unchanged' );
-    echo wp_json_encode( array( 'heading' => true, 'alt' => true, 'classic' => true, 'elementor' => true, 'textEditor' => true, 'undo' => true, 'stale' => 409, 'anonymous' => 403 ) ) . "\n";
+    echo wp_json_encode( array( 'heading' => true, 'alt' => true, 'nestedLinks' => true, 'classic' => true, 'elementor' => true, 'textEditor' => true, 'undo' => true, 'stale' => 409, 'anonymous' => 403 ) ) . "\n";
 } finally {
     wp_set_current_user( $editor->ID );
     if ( $image && ! is_wp_error( $image ) ) { wp_delete_attachment( $image, true ); }

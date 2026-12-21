@@ -1,6 +1,6 @@
 import "server-only";
 import { SiteApiError } from "./access";
-import { withWordPressRestSession, type WordPressCredentials, type WordPressRestSession } from "./wordpress";
+import { supportsWordPressCompanion, withWordPressRestSession, type WordPressCredentials, type WordPressRestSession } from "./wordpress";
 
 export const WORDPRESS_COMPANION_SLUG = "inrcy-site-companion";
 const PLUGIN_ID = `${WORDPRESS_COMPANION_SLUG}/${WORDPRESS_COMPANION_SLUG}`;
@@ -35,11 +35,11 @@ async function inspection(session: WordPressRestSession): Promise<Inspection> {
   const fallback: Inspection = { action: "manual", canActivate: false, canInstall: false, plugin: null };
   // Session authentication proves Application Password use. Explicit capabilities
   // are read fresh rather than inferred from a role name or stored connection.
-  const identity = await session.get("wp/v2/users/me", { context: "edit", _fields: "id,capabilities" });
+  const identity = await session.get("wp/v2/users/me", { context: "edit", _fields: "id,capabilities,inrcy_site_companion" });
   if (identity.status === 401) throw new SiteApiError("SITE_AUTH_FAILED", 401);
   if (identity.status !== 200) return fallback;
-  const caps = row(row(identity.data)?.capabilities);
-  const canActivate = caps?.activate_plugins === true, canInstall = caps?.install_plugins === true;
+  const user = row(identity.data), caps = row(user?.capabilities);
+  const canActivate = caps?.activate_plugins === true && caps.edit_pages === true, canInstall = caps?.install_plugins === true;
   if (!canActivate) return fallback;
   const plugins = await session.get("wp/v2/plugins", { context: "edit", _fields: FIELDS });
   if (plugins.status === 401) throw new SiteApiError("SITE_AUTH_FAILED", 401);
@@ -54,7 +54,12 @@ async function inspection(session: WordPressRestSession): Promise<Inspection> {
   });
   if (candidates.length) {
     const plugin = candidates.length === 1 ? verifiedPlugin(candidates[0]) : null;
-    return { action: plugin ? plugin.status === "inactive" ? "activate" : "active" : "manual", canActivate, canInstall, plugin };
+    // A plugin-directory row alone never proves that the editor is usable.
+    // This GET is repeated after activation, independently of the POST response.
+    const action = !plugin || !supportsWordPressCompanion(plugin.version) ? "manual"
+      : plugin.status === "inactive" ? "activate"
+      : user?.inrcy_site_companion === plugin.version ? "active" : "manual";
+    return { action, canActivate, canInstall, plugin };
   }
   return { action: directoryAllowed() && canInstall ? "install" : "manual", canActivate, canInstall, plugin: null, absent:true };
 }
@@ -71,7 +76,7 @@ async function inSession<T>(credentials: WordPressCredentials, options: Options,
 }
 
 export async function inspectWordPressCompanion(credentials: WordPressCredentials, options: Options = {}): Promise<WordPressCompanionAction> {
-  return inSession(credentials, options, async session => (await inspection(session)).action);
+  return inSession(credentials, options, async session => session.companionReady ? "active" : (await inspection(session)).action);
 }
 
 /** Separate installation rights from the ability to use an active plugin.
@@ -79,12 +84,16 @@ export async function inspectWordPressCompanion(credentials: WordPressCredential
  * Only fixed states are returned to the browser, never remote plugin metadata. */
 export async function wordPressCompanionStatus(credentials: WordPressCredentials, options: Options = {}): Promise<WordPressCompanionStatus> {
   return inSession<WordPressCompanionStatus>(credentials, options, async session => {
+    // The current plugin confirms its own version and editing rights on users/me.
+    // On the normal path no extra request to the plugins directory is needed.
+    if(session.companionReady===true)return {action:"active",status:"active"};
     const {action,plugin,canActivate,absent}=await inspection(session);
     if(plugin){
       const version=/^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/u.exec(plugin.version);
-      if(version && (Number(version[1])<1 || Number(version[1])===1 && Number(version[2])<1))return {action,status:"update"};
-      if(plugin.status==="inactive")return {action,status:"inactive"};
-      return {action,status:version?"active":"unverified"};
+      if(version && (Number(version[1])<1 || Number(version[1])===1 && Number(version[2])<2))return {action,status:"update"};
+      if(action==="activate")return {action,status:"inactive"};
+      if(action==="active")return {action,status:"active"};
+      return {action,status:"unverified"};
     }
     if(absent)return {action,status:"missing"};
     if(!canActivate){
@@ -104,6 +113,7 @@ export async function wordPressCompanionStatus(credentials: WordPressCredentials
  * Installation stays inactive until its read-back identity has been verified. */
 export async function enableWordPressCompanion(credentials: WordPressCredentials, action: "install" | "activate", options: Options = {}): Promise<"active"> {
   return inSession<"active">(credentials, options, async session => {
+    if (session.companionReady) return "active";
     let current = await inspection(session);
     if (current.action === "active") return "active";
     if (!current.canActivate || action === "install" && !current.canInstall) throw new SiteApiError("SITE_PERMISSION_DENIED", 403);
@@ -116,8 +126,8 @@ export async function enableWordPressCompanion(credentials: WordPressCredentials
       catch { throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409); }
       if (installed.status < 200 || installed.status >= 300) knownFailure(installed.status);
       const installedPlugin = verifiedPlugin(installed.data);
-      if (!installedPlugin || installedPlugin.status !== "inactive") throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409);
-      current = await inspection(session);
+      if (!installedPlugin || installedPlugin.status !== "inactive" || !supportsWordPressCompanion(installedPlugin.version)) throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409);
+      current = await inspection(session).catch(() => { throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409); });
       if (current.action !== "activate" || current.plugin?.version !== installedPlugin.version) throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409);
     }
     const expectedVersion = current.plugin?.version;
@@ -131,7 +141,7 @@ export async function enableWordPressCompanion(credentials: WordPressCredentials
     try { activated = await session.post(PLUGIN_ROUTE, { status: "active" }); }
     catch { throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409); }
     if (activated.status < 200 || activated.status >= 300) knownFailure(activated.status);
-    const after = await inspection(session);
+    const after = await inspection(session).catch(() => { throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409); });
     if (after.action !== "active" || after.plugin?.version !== expectedVersion) throw new SiteApiError("SITE_RECONCILIATION_REQUIRED", 409);
     return "active";
   });

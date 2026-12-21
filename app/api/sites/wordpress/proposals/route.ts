@@ -2,6 +2,7 @@ import { requireSiteAccess, requireSiteMutation, readSiteBody, siteJson, SiteApi
 import { insertSiteChange, listSiteChanges, normalizeSitePatch, readSiteChange, siteChangeDto } from "@/lib/sites/changeStore";
 import { readWordPressAlignmentFormat, readWordPressContent, type AlignmentProof } from "@/lib/sites/wordpressContent";
 import { isBlockOperation, type BlockProof } from "@/lib/sites/wordpressBlocks";
+import { verifyWordPressCompanion } from "@/lib/sites/wordpress";
 import { generateSiteImprovement } from "@/lib/sites/siteImprovementAi";
 import { resolveWorkspaceConnection, workspaceTarget, siteContentId, siteContentKind, siteRevision, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
 import { createHash } from "node:crypto";
@@ -86,6 +87,7 @@ async function propose(request: Request, progress?: (percent: number) => void) {
         const previous = await readSiteChange(context,proposalId);
         if (previous.source !== "ai" || previous.base_revision !== revision || previous.connection_id !== context.connection.id
           || previous.content_kind !== ref.kind || previous.content_id !== ref.id) throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
+        await verifyWordPressCompanion(context.credentials, request.signal);
         await revalidateWorkspaceContext(request,context);
         // A colleague can recover the same proposal. Settle the original
         // reservation with the recorded author, who is never supplied by the browser.

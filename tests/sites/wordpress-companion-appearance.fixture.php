@@ -15,6 +15,7 @@ if ($scenario==='schema') {
     foreach ([[],true,false,0,'#000000',['#abc'],['color'=>'#fff'],['color'=>'#ffffff'."\n"],['background'=>'#12345678'],
         ['color'=>'#ff0000!important;'],['background'=>'url(https://example.invalid)'],['css'=>'color:blue'],['fontSize'=>null],
         ['fontSize'=>'24'],['fontSize'=>11],['fontSize'=>96.5],['fontSize'=>97],['align'=>'justify'],['align'=>['left']],
+        ['font'=>'Arial'],['font'=>null],['font'=>''],['font'=>['sans']],['font'=>'serif;display:none'],['font'=>'url(https://example.invalid)'],
         ['lineHeight'=>99],['lineHeight'=>221],['lineHeight'=>'140'],['lineHeight'=>false],['gap'=>16]+$style] as $wrong) {
         rejected(style_widget($wrong),'invalid_request');
     }
@@ -26,6 +27,15 @@ if ($scenario==='schema') {
     rejected(style_widget(null),'conflict',409);
     check(!$wpdb->writes && !$purges,'invalid input must not write or purge');
 } elseif ($scenario==='bounds') {
+    $design=json_decode(file_get_contents(dirname(__DIR__,2).'/ops/wordpress-elementor/inrcy-elementor/design.json'),true);
+    check(INRCY_Appearance::FONTS===$design['options']['font'],'static font stacks are identical to the Design presets');
+    foreach(INRCY_Appearance::FONTS as $name=>$stack){
+        $applied=style_widget(['font'=>$name]);
+        check($applied['values']->heading1===['font'=>$name] && str_contains(render(),'font-family:'.$stack.'!important'),'preset only');
+        check(!str_contains(render(),'url(') && !str_contains(render(),'@import'),'no remote font');
+        restore_style($applied);
+        check(render()==='','exact undo of font');
+    }
     foreach ([['fontSize'=>12,'align'=>'left','lineHeight'=>100],['fontSize'=>96,'align'=>'right','lineHeight'=>220]] as $v) {
         check(style_widget($v)['values']->heading1===$v,'inclusive endpoints');
     }

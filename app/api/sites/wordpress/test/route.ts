@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     assertWordPressExpected(current, id, version);
     if (!current.credential_enc) throw new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503);
     const credentials = decryptSiteCredentials<WordPressCredentials>({ provider: "wordpress", accountId: access.accountId, connectionId: id }, current.credential_enc);
-    const inspection = await inspectWordPressConnection(credentials, { signal: request.signal });
+    const inspection = await inspectWordPressConnection(credentials, { signal: request.signal, onboarding:true });
     await requireSiteAccess(request);
     const connection = await saveWordPressConnection({ ...access, id, encrypted: current.credential_enc, inspection, expected: current });
     return siteJson({ ok: true, connection });
