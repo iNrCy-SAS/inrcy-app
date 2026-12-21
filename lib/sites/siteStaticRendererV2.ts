@@ -3,7 +3,7 @@ import type { SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject, Sit
 import { generatedAccentText } from "./generatedProject";
 import { renderSiteSocialLinks, type SiteSocialLink } from "./siteSocialLinks";
 import { staticSiteBaseUrl, staticSiteEscape, staticSitePreviewUrls, staticSiteProject, type StaticSiteUrls } from "./siteStaticRendererV1";
-import { resolveStaticSiteComposition, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
+import { resolveStaticSiteComposition, resolveStaticSiteOffers, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
 import { siteSurfaceTint } from "./siteArtDirection";
 import { readableSiteInk as foreground, siteEditionPalette } from "./siteEditionPalette";
 import { renderSiteAreaMap } from "./siteAreaPresentation";
@@ -105,8 +105,8 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     return staticSiteRouteLabel(project.language, id);
   };
   const anchor = (target: SiteGeneratedPageId, text: string, className = "") => `<a${className ? ` class="${className}"` : ""} href="${e(links[target])}" data-site-page="${target}">${e(text)}${className.includes("cta") ? arrow : ""}</a>`;
-  const offerPages = program && page.id === "home" ? project.pages.filter(item => ["services", "service2", "service3"].includes(item.id)) : [];
-  const offerSection = offerPages.length === 3 ? sections.find(item => item.section.type === "services") : undefined;
+  const offers = resolveStaticSiteOffers(project, composition);
+  const { offerPages, offerSection } = offers;
   const firstSection = sections[0]?.section;
   const reading = designSystem ? siteReadingActions(project,page,offerSection?.index) : null;
   const usedTargets = new Set<SiteGeneratedPageId>();
@@ -333,8 +333,8 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
         : cards && (!designSystem || text.length <= 96) ? `<${subheading}>${e(text)}</${subheading}>` : prose(text);
       return `<li>${number}${content}</li>`;
     }).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "");
-    const shownInOffers = new Set<string>();
-    const illustratedDirectory = Boolean(feature && item === offerSection && images.length >= offerPages.length);
+    const shownInOffers = item === offerSection ? offers.shown : new Set<string>();
+    const illustratedDirectory = item === offerSection && offers.illustratedDirectory;
     if (item === offerSection) {
       const entries = offerPages.map((offer, position) => {
         const name = label(offer.id), text = section.items[position] ?? "";
@@ -342,11 +342,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
         const hasLabel = text.toLowerCase().startsWith(name.toLowerCase()) && (!rest || /^\s*[:–—-]\s*/u.test(rest));
         const detail = hasLabel ? rest.replace(/^\s*[:–—-]\s*/u, "") : text;
         if (scene || designSystem) {
-          // A manual selection on this directory supersedes the destination's approved visual.
-          const target = section.presentation?.imageIds || illustratedDirectory ? null : resolveStaticSiteComposition(project, offer.id);
-          const candidates = target ? [target.heroImage, target.companion, ...target.sections.flatMap(block => block.images)] : [images[position]];
-          const picture = candidates.find(image => image && !shownInOffers.has(image.id));
-          if (picture) shownInOffers.add(picture.id);
+          const picture = offers.pictures[position];
           const titleId = `inrcy-offer-${offer.id}`;
           const caption = detail || (offer.title !== name ? offer.title : "");
           if (designSystem) {

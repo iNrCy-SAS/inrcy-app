@@ -130,6 +130,13 @@
 .resultCard { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:center; gap:clamp(20px,4vw,48px); width:min(1130px,100%); margin:auto; padding:clamp(16px,3vw,40px); border:1px solid var(--site-rim,#7385a1); border-radius:20px; background:radial-gradient(ellipse at 2% 5%,#238fc036,transparent 58%),radial-gradient(ellipse at 95% 100%,#b7579e30,transparent 54%),var(--site-glass,#18253a); }
 .resultThumbnail { position:relative; min-width:0; width:100%; align-self:center; aspect-ratio:1000/675; overflow:hidden; padding:0; border-radius:10px; background:var(--site-field,#102035); outline:1px solid var(--site-rim,#7385a1); box-shadow:0 12px 30px #040d1d30; }
 .resultThumbnail iframe { position:absolute; display:block; top:0; left:0; margin:0; border:0; transform-origin:top left; pointer-events:none; }
+.resultPreview { position:relative; min-width:0; width:100%; justify-self:center; max-width:500px; }
+.resultPreview button { position:absolute; inset:0; width:100%; padding:12px; display:flex; align-items:flex-end; justify-content:flex-end; background:linear-gradient(transparent 62%,#09142466); cursor:zoom-in; border:none; border-radius:10px; }
+.resultPreview button>span { display:inline-flex; align-items:center; gap:9px; background:#0c182dec; border:1px solid #ffffff59; color:#fff; border-radius:9px; padding:8px 13px; font-size:14px; font-weight:650; }
+.resultPreview button:is(:hover,:focus-visible)>span { background:#294993; }
+.resultPreview button:focus-visible { outline:3px solid #61cffd; outline-offset:3px; }
+.resultScore { display:inline-block; margin-inline-start:6px; border-radius:7px; padding:3px 7px; font-size:12px; font-weight:750; font-variant-numeric:tabular-nums; background:#fce0a7; color:#543105; }
+.resultScore[data-tone="good"] { color:#083e36; background:#a1efdb; }
 .resultContent { display:flex; flex-direction:column; align-items:start; gap:11px; min-width:0; }
 .resultContent h2 { margin:0; max-width:20em; color:var(--inrcy-theme-text-primary,#f0f5ff); font-size:clamp(24px,2.7vw,39px); line-height:1.12; letter-spacing:-.04em; text-wrap:balance; }
 .resultContent p { margin:0; color:var(--inrcy-theme-text-muted,#c2cde1); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }

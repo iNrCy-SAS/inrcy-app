@@ -304,3 +304,124 @@ test('targeted AI corrections preserve unrelated metadata, pages, links and layo
  assert.equal(apply(p,home.id,{field:'title',values:['<b>Invalide</b>']}),null);
  assert.deepEqual(p,old);
 });
+
+test('draft summary and editor reuse the same measured audit but a changed project, base URL or indexability invalidates the view',()=>{
+ const p=legacy({media:true});
+ const first=api.readGeneratedSiteSeo(p),summary=api.generatedSiteSeoSummary(p);
+ assert.equal(api.readGeneratedSiteSeo(p),first);
+ const pages=first.pages;
+ assert.equal(summary.score,Math.round(pages.reduce((total,page)=>total+page.score,0)/pages.length));
+ assert.equal(summary.pages,pages.length);
+ assert.equal(summary.issues,pages.flatMap(page=>page.findings).filter(item=>item.weight>0 && ['fail','warning'].includes(item.status)).length);
+ assert.equal(pages.find(page=>page.id===summary.lowestPageId).score,Math.min(...pages.map(page=>page.score)));
+ p.pages[0].title='Atelier et réalisations sur mesure';
+ const updated=api.readGeneratedSiteSeo(p);
+ assert.notEqual(updated,first);
+ assert.equal(updated.pages[0].h1[0],p.pages[0].title);
+ const live=api.readGeneratedSiteSeo(p,{baseUrl:'https://atelier.example.fr/',indexable:true});
+ assert.equal(live.pages[0].indexable,true);
+ assert.equal(live.pages[0].canonicalUrl,'https://atelier.example.fr/');
+ assert.equal(api.readGeneratedSiteSeo(p,{baseUrl:'https://atelier.example.fr/',indexable:false}).pages[0].indexable,false);
+ p.pages[1].sections.forEach(section=>{section.body='Merci.';section.items=[];});
+ assert.equal(api.generatedSiteSeoSummary(p).score,null,'insufficient evidence is never averaged as a confirmed site grade');
+});
+
+test('free suggestions reuse actual site text, show only measured gains and never save or change other pages',()=>{
+ const {suggestGeneratedSeoListing:suggest}=load('lib/sites/generatedSeoCorrections.ts');
+ const p=legacy({count:3}),page=p.pages[0];
+ page.title='Réparation des meubles en bois';
+ page.sections[0].body='Notre atelier assure la réparation des meubles en bois. Nous remplaçons les pièces usées et adaptons les finitions à chaque meuble.';
+ const source=api.withGeneratedPageSeo(p,'home',{title:'Réparation',description:'Mobilier'});
+ const original=structuredClone(source);
+ for(const field of ['title','description']){
+  const proposal=suggest(source,'home',field,field);
+  assert.ok(proposal,field);
+  assert.equal(proposal.value,field==='title'?page.title:page.sections[0].body);
+  assert.ok(proposal.after>proposal.before);
+  const applied=api.withGeneratedPageSeo(source,'home',{[field]:proposal.value});
+  const reviewed=api.auditGeneratedSiteSeo(applied).pages[0];
+  assert.equal(proposal.after,reviewed.score);
+  assert.equal(reviewed.findings.find(item=>item.code===field).status,'pass');
+  assert.equal(suggest(applied,'home',field,field),null);
+  assert.deepEqual(applied.pages,source.pages);
+  assert.deepEqual(applied.seo.pages.slice(1),source.seo.pages.slice(1));
+ }
+ assert.deepEqual(source,original);
+ const unsuitable=api.withGeneratedPageSeo(legacy({count:3}),'home',{description:'À revoir'});
+ assert.equal(suggest(unsuitable,'home','description','description'),null,'copying another page’s description is not a fix');
+});
+
+test('rendered heading and ALT evidence targets the affected section or asset, leaving generic photo names out of AI prompts',()=>{
+ const {pageImageDescriptions}=load('lib/sites/generatedSeoCorrections.ts');
+ const p=legacy({media:true});
+ p.pages[0].sections[1].title='Votre titre ici';
+ p.pages[0].sections[2].cta.label='En savoir plus';
+ p.visuals.gallery[0].alt='IMG_1234.jpg';
+ const inspect=()=>api.auditGeneratedSiteSeo(p).pages[0].findings;
+ let findings=inspect();
+ const heading=findings.find(item=>item.code==='headingOrder');
+ assert.equal(heading.status,'warning');
+ assert.equal(heading.target,'headings');
+ assert.equal(heading.sectionIndex,1);
+ assert.deepEqual(heading.examples,['Votre titre ici']);
+ const photo=findings.find(item=>item.code==='imageAlt');
+ assert.equal(photo.status,'warning');assert.equal(photo.imageId,p.visuals.gallery[0].id);
+ assert.ok(!pageImageDescriptions(p,'home').some(([id])=>id===photo.imageId));
+ assert.equal(findings.find(item=>item.code==='linkText').sectionIndex,2);
+ assert.equal(findings.find(item=>item.code==='paragraphDuplication').sectionIndex,2);
+ p.pages[0].sections[1].title=p.pages[0].sections[0].title+' !';
+ findings=inspect();
+ assert.equal(findings.find(item=>item.code==='headingOrder').status,'warning');
+ const empty=api.auditGeneratedSiteSeo(legacy()).pages[0].findings.find(item=>item.code==='imageAlt');
+ assert.deepEqual([empty.weight,empty.status],[0,'unknown']);
+});
+
+test('contradictory activity in a rendered section cannot be solved by copying it into prose or using a placeholder',()=>{
+ const {applyGeneratedSeoCorrection:apply,seoCorrectionSpec:spec}=load('lib/sites/generatedSeoCorrections.ts');
+ const p=legacy({count:3}),page=p.pages[0];
+ page.title='Votre entreprise de plomberie à Nantes';
+ page.sections[1].title='Pourquoi choisir votre jardinier pour entretenir votre jardin ?';
+ page.sections[1].body='Notre plombier intervient sur les canalisations, les robinets et la tuyauterie de votre maison à Nantes.';
+ const source=api.withGeneratedPageSeo(p,'home',{title:'Plombier à Nantes pour votre maison'});
+ const before=api.auditGeneratedSiteSeo(source).pages[0];
+ assert.equal(before.findings.find(item=>item.code==='headingOrder').sectionIndex,1);
+ const headings=spec(source,'home','headings').current,paragraphs=spec(source,'home','content').current;
+ const change=(field,values)=>apply(source,'home',{field,values});
+ assert.equal(change('content',paragraphs.map((value,i)=>i===1?value+' Le jardinier intervient aussi.':value)),null);
+ const replace=title=>change('headings',headings.map(value=>value===page.sections[1].title?title:value));
+ assert.equal(replace('Nos prestations'),null);
+ const repaired=replace('Pourquoi choisir votre plombier à Nantes ?');
+ assert.ok(repaired);
+ const after=api.auditGeneratedSiteSeo(repaired).pages[0];
+ assert.ok(after.score>before.score);assert.equal(after.findings.find(item=>item.code==='headingOrder').status,'pass');
+ assert.deepEqual(repaired.pages[0].sections.map(item=>item.body),paragraphs);
+});
+
+test('the AI contract follows effective metadata, protects facts and freezes historical fallback descriptions when editing prose',()=>{
+ const {applyGeneratedSeoCorrection:apply,seoCorrectionSpec:spec}=load('lib/sites/generatedSeoCorrections.ts');
+ const p=legacy({count:3});
+ p.pages[0].sections[0].body='Le premier rendez-vous dure 45 minutes. Ensemble, nous examinons les plans et les finitions proposées.';
+ const listing=staticSiteMetadata(p,'home');
+ assert.deepEqual(spec(p,'home','description').current,[listing.description]);
+ assert.deepEqual(spec(p,'home','title').avoid,p.pages.slice(1).map(item=>staticSiteMetadata(p,item.id).title));
+ const values=spec(p,'home','content').current;
+ assert.equal(apply(p,'home',{field:'content',values:values.map(item=>item.replace('45','25'))}),null);
+ assert.equal(apply(p,'home',{field:'content',values,pageId:'contact'}),null);
+ const updated=apply(p,'home',{field:'content',values:values.map(item=>item.replace('Ensemble','Avec vous'))});
+ assert.ok(updated);assert.deepEqual(staticSiteMetadata(updated,'home'),listing);
+ assert.deepEqual(updated.pages.slice(1),p.pages.slice(1));
+ const current=native(),hero=current.pages[0].sections.find(section=>section.type==='hero');
+ assert.ok(hero);hero.presentation={heroHeading:'Un titre principal spécifique pour notre atelier'};
+ const visible=spec(current,'home','headings');
+ assert.equal(visible.current[0],hero.presentation.heroHeading);
+ assert.ok(!visible.indices.includes(current.pages[0].sections.indexOf(hero)),'a paragraph above H1 must not be rewritten as a heading');
+ assert.ok(visible.indices.length>0);
+ const repeatedIndex=visible.indices[0];
+ hero.title=current.pages[0].sections[repeatedIndex].title;
+ const repeated=spec(current,'home','headings');
+ assert.deepEqual(repeated.indices,visible.indices,'a hero kicker identical to a later H2 must stay out of the selected fields');
+ assert.ok(repeated.guidance.includes(visible.indices.map(index=>index+1).join(', ')));
+ const change=apply(current,'home',{field:'headings',values:repeated.current.map((value,index)=>index===1?'Les créations proposées par notre atelier':value)});
+ assert.equal(change.pages[0].sections[repeatedIndex].title,'Les créations proposées par notre atelier');
+ assert.equal(change.pages[0].sections.find(section=>section.type==='hero').title,hero.title);
+});

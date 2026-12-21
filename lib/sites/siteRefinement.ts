@@ -3,7 +3,8 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { applyGeneratedSeoCorrection, seoCorrectionSpec } from "./generatedSeoCorrections";
 import { auditGeneratedSiteSeo, withGeneratedPageSeo, type GeneratedSeoFindingCode } from "./generatedSiteSeo";
 import { generateSiteWithModels, selectedSeoPage } from "./siteGenerationMultimodel";
-import { requestsSiteBlockInsertion, siteBlockInsertion } from "./siteBlockRefinement";
+import { requestsSiteBlockInsertion, siteBlockChanged, siteBlockInsertion } from "./siteBlockRefinement";
+import { resolveSiteRefinementTarget } from "./siteGenerationPipelineContracts";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
 import { siteRevisionPages, mergeSiteProjectRevision, requestsWholeSiteRebuild } from "./siteProjectRedesign";
@@ -28,6 +29,26 @@ const correctionChecks: Record<"title" | "description" | "headings" | "content",
   content: ["wordCount", "textRepetition", "paragraphDuplication", "duplicateContent", "topicAlignment", "descriptionAlignment"],
 };
 const seoText = (value: string) => value.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+
+// Only exact single-field commands can be compared before the provider runs.
+// An unset override differs from an explicit value, even if a theme currently
+// happens to render the same colour. Preserve intentional changes of letter case.
+function targetedRefinement(mode: SiteRefinementMode | undefined, instructions: string) {
+  const color = (read: (project: SiteGeneratedProject) => string | undefined, exact = instructions) => ({
+    value: (project: SiteGeneratedProject) => read(project)?.toLowerCase(),
+    requested: /^#[a-f0-9]{6}$/iu.test(exact) ? exact.toLowerCase() : undefined,
+  });
+  if (mode === "footer_surface") return color(project => project.sharedRegions?.footer?.background);
+  if (mode === "news_surface") return color(project => project.sharedRegions?.news?.background);
+  if (mode === "news_title") {
+    const normalize = (value: string) => value.normalize("NFC").trim().replace(/\s+/gu, " ");
+    return { value: (project: SiteGeneratedProject) => normalize(project.sharedRegions?.news?.title ?? ""), requested: normalize(instructions) };
+  }
+  if ((!mode || mode === "design") && resolveSiteRefinementTarget(instructions)) {
+    return color(project => project.artDirection?.version === 2 ? project.artDirection.headerBackground : undefined,
+      /^Mets le header en (#[a-f0-9]{6})$/iu.exec(instructions)?.[1] ?? "");
+  }
+}
 
 /** Validate the actual rendered page before staging the durable result. The
  * journal treats an invalid response as a definitive failure and releases the hold. */
@@ -79,6 +100,8 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   const preparation = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
   if (!project || redesign && (blockTarget || refinementMode || !siteRevisionPages(project, redesign)) || blockTarget && (refinementMode || (project.artDirection?.version !== 2 && blockTarget.part !== "text") || !project.pages.find(page => page.id === blockTarget?.pageId)?.sections[blockTarget.sectionIndex])) throw new SiteApiError("SITE_INVALID_REQUEST");
   const selected = selectedSeoPage(instructions, refinementMode, project);
+  const singleField = !redesign && !blockTarget && project.artDirection?.version === 2
+    ? targetedRefinement(refinementMode, instructions) : undefined;
   if (selected && selected.field !== "metadata") {
     const spec = seoCorrectionSpec(project, selected.id, selected.field);
     if (!spec?.current.length || selected.field === "content" && spec.current.some(text => text.length > spec.max))
@@ -121,6 +144,8 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       const accountBase = await import("./siteAccountBase");
       if (redesign) await accountBase.authorizeSiteBaseRevision(access,project,redesign.pageCount,execution.identity.journalId,request.signal);
       else await accountBase.assertSiteBaseProject(access,project,request.signal);
+      if (newCharge && singleField?.requested !== undefined && singleField.value(project) === singleField.requested)
+        throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
     },
     build: async (beforeCall, execution) => {
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
@@ -155,6 +180,12 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
         contact: imported ? { ...imported.facts.contact } : { email, phone: fields.publicPhone.value },
         ...(project.visuals ? { visuals: project.visuals } : {}), publicationAllowed: false });
       if (!refined) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
+      // An empty patch is the model's documented response to an ambiguous
+      // instruction, not malformed JSON. Do not retry, stage or bill it.
+      if (singleField && singleField.value(project) === singleField.value(refined)
+        || blockTarget && !requestsSiteBlockInsertion(instructions) && !siteBlockChanged(project, refined, blockTarget)) {
+        throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
+      }
       return refined;
     } });
 }

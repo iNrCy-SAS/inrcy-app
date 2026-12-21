@@ -96,6 +96,9 @@ test('social profiles are visible in the actual preview and editor, follow Canau
   for(const [model,width,editing] of [[legacy,1280,false],[signed,390,true]]){
    const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
    await page.setContent('<div id="root"></div>');
+   // The preview scroll container clips the site's off-screen skip link to the
+   // canvas. Mount its real styles so it cannot overlap the publishing toolbar.
+   await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
    await page.addScriptTag({content:runtime});
    await page.evaluate(({model,editing})=>{
     const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
@@ -244,6 +247,55 @@ test('zooming another chapter in the actual preview preserves a manual edit unti
   }finally{await browser.close();}
  }
 });
+test('editing one paragraph of a long block preserves siblings and actions and rejects invalid text without losing the draft', {timeout:60000},async()=>{
+ const model=compositionProject('graphic',true);
+ const program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ model.creationProgram={version:2,id:program.id};model.designIdentity='dynamic';model.designSystem='dynamique-4';model.editorialVolume='long-form-v1';
+ model.pages=program.pages.map(({id})=>({...structuredClone(model.pages.find(page=>page.id===id)??model.pages[1]),id}));
+ model.artDirection.sections=program.pages.map(({id})=>({...structuredClone(model.artDirection.sections.find(plan=>plan.pageId===id)??model.artDirection.sections[1]),pageId:id}));
+ const section=model.pages[0].sections[1];
+ section.body='Le premier paragraphe présente notre travail.\n\nCe second paragraphe présente les étapes.';
+ const runtime=previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+  window.writes=[];window.paid=0;
+  load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   project:${JSON.stringify(model)},initialEditing:true,busy:false,domain:null,technicalUrl:null,error:null,onClose(){},onRefine(){window.paid++;},onChooseDomain(){},onPublish(){},
+   async onManualSave(source,target,fields){window.writes.push({target,fields});return true;},onBlockPhoto:async()=>false,readBlockLibrary:async()=>({})
+  }));`;
+ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await engine.launch();try{
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:850}});
+   page.setDefaultTimeout(5500);
+   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:runtime});
+   await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+   const scope=page.locator('#quick-site-ai-scope'),block=page.locator('#inrcy-section-home-2');
+   await scope.selectOption('home:1');
+   const body=page.getByRole('textbox',{name:'workspaceField_content',exact:true});
+   const next='Cette phrase remplace uniquement le deuxième paragraphe.';
+   await block.locator('p[data-site-inline]').filter({hasText:'second paragraphe'}).fill(next);
+   const expected=section.body.split('\n\n')[0]+'\n\n'+next;
+   assert.equal(await body.inputValue(),expected);
+   const save=page.getByRole('button',{name:'save',exact:true});
+   const title=page.getByRole('textbox',{name:'workspaceField_title',exact:true});
+   await title.fill('');assert.ok(await save.isDisabled());
+   assert.equal(await title.getAttribute('aria-invalid'),'true');
+   assert.equal(await page.locator('fieldset [role=alert]').count(),1);
+   await title.fill(section.title);
+   await save.click();
+   assert.deepEqual(await page.evaluate(()=>window.writes),[{target:{pageId:'home',sectionIndex:1,part:'text'},fields:{title:section.title,body:expected,items:section.items,cta:section.cta}}]);
+   await page.locator('#quick-site-block-mode').selectOption('images');
+   const photo=page.locator('#quick-site-block-photo');
+   await photo.selectOption('remove');
+   const publish=page.getByRole('button',{name:/quickPublish/u});
+   assert.ok(await publish.isDisabled());
+   page.once('dialog',dialog=>dialog.dismiss());await scope.selectOption('home:0');
+   assert.equal(await scope.inputValue(),'home:1');assert.equal(await photo.inputValue(),'remove');
+   await page.getByRole('button',{name:'workspaceCancel'}).click();
+   assert.equal(await photo.inputValue(),'');assert.ok(await publish.isEnabled());
+   assert.equal(await page.evaluate(()=>window.paid),0);
+  }finally{await browser.close();}
+ }
+});
+
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
  const accountId='30000000-0000-4000-8000-000000000003';
@@ -307,10 +359,18 @@ test('the modern editor requires scope, highlights the chosen block and sends it
    await instruction.fill('Améliore le SEO');await apply.click();
    assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Améliore le SEO','seo']);
    await page.locator('[data-site-edit-status="working"]').waitFor();
+   const submittedCount=await page.evaluate(()=>globalThis.edits.length);
+   assert.ok(await apply.isDisabled());
+   await apply.evaluate(button=>button.form.requestSubmit());
+   assert.equal(await page.evaluate(()=>globalThis.edits.length),submittedCount);
    assert.equal(await page.locator('[data-site-edit-status="verified"]').count(),0);
    await page.evaluate(()=>globalThis.finishEdit(true));
    await page.locator('[data-site-edit-status="verified"]').waitFor();
+   assert.ok(await apply.isDisabled());
+   await apply.evaluate(button=>button.form.requestSubmit());
+   assert.equal(await page.evaluate(()=>globalThis.edits.length),submittedCount,'a receipt must never become a second charge');
    await instruction.fill('Précise le titre');
+   assert.ok(await apply.isEnabled());
    assert.equal(await page.locator('[data-site-edit-status="verified"]').count(),0);
    assert.equal(await page.locator('[data-editing-block=true]').count(),0);
   }finally{await browser.close();}

@@ -2,6 +2,7 @@ import type { SiteArtDirectionV2, SiteGeneratedImage, SiteGeneratedPageId, SiteG
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 import type { SiteCreationProgram } from "./siteCreationPrograms";
 import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
+import { resolveSiteDesignSystem } from "./siteDesignSystems";
 
 export type SiteCompositionLayout = SiteArtDirectionV2["sections"][number]["layouts"][number];
 export type SiteCompositionDensity = SiteArtDirectionV2["sections"][number]["density"][number];
@@ -134,4 +135,28 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   return { art, page, plan, heroIndex, hero, heroImage: chosenHero ? selectedPhotos(chosenHero)[0] ?? null : heroImage, sections,
     program, programPage, pageOpening: customHero ? null : pageOpening,
     companion: chosenHero || customHero ? null : companion };
+}
+
+/** Automatic service cards can borrow a photograph from their destination.
+ * The block editor and the HTML renderer must agree on which ones are shown. */
+export function resolveStaticSiteOffers(project: SiteGeneratedProject, composition: ReturnType<typeof resolveStaticSiteComposition>) {
+  const { page, sections, program } = composition;
+  const offerPages = program && page.id === "home" ? project.pages.filter(item => ["services", "service2", "service3"].includes(item.id)) : [];
+  const offerSection = offerPages.length === 3 ? sections.find(item => item.section.type === "services") : undefined;
+  const shown = new Set<string>();
+  const style = offerSection?.section.presentation;
+  const inherited = !style?.layout && !style?.density;
+  const illustrated = project.editorialVolume === "long-form-v1";
+  const system = offerSection && resolveSiteDesignSystem(project);
+  const illustratedDirectory = Boolean(offerSection && system && illustrated && inherited && offerSection.images.length >= offerPages.length);
+  const immersive = !illustrated && project.coverStyle === "immersive" && inherited && offerSection?.layout !== "accordion";
+  const pictures = offerSection && (system || immersive) ? offerPages.map((offer, position) => {
+    // A manual selection on this directory supersedes the destination's approved visual.
+    const target = style?.imageIds || illustratedDirectory ? null : resolveStaticSiteComposition(project, offer.id);
+    const candidates = target ? [target.heroImage, target.companion, ...target.sections.flatMap(block => block.images)] : [offerSection.images[position]];
+    const picture = candidates.find(image => image && !shown.has(image.id));
+    if (picture) shown.add(picture.id);
+    return picture;
+  }) : [];
+  return { offerPages, offerSection, illustratedDirectory, shown, pictures };
 }

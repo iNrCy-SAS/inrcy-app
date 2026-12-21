@@ -16,7 +16,7 @@ export type SiteDraftRecovery = { project: SiteGeneratedProject; intent: SiteLau
 export async function readSiteDraftRecovery(accountId: string, signal: AbortSignal, initial?: ReturnType<typeof readDirectSiteState> | null): Promise<SiteDraftRecovery | null> {
   let direct: Awaited<ReturnType<typeof readSavedDirectLaunch>> = null;
   try { if (initial !== null) direct = await readSavedDirectLaunch(accountId, signal, initial); }
-  catch (issue) { signal.throwIfAborted(); if (issue instanceof SiteConnectionRequestError && issue.code === "SITE_ACCOUNT_CHANGED") throw issue; }
+  catch (issue) { signal.throwIfAborted(); if (issue instanceof SiteConnectionRequestError && ["SITE_ACCOUNT_CHANGED", "SITE_TIMEOUT"].includes(issue.code)) throw issue; }
   const publishedFileProjectId = direct?.directIntent.status === "applied" && isLegacyFileSite(direct.project) ? direct.project.id : undefined;
   const recoveredDirect = (): SiteDraftRecovery | null => direct
     ? { ...direct, ...(publishedFileProjectId?{publishedFileProjectId}:{}), intent: createSiteLaunchIntent(accountId), domain: null, checkpoint: null, savedAt: null } : null;
@@ -27,7 +27,7 @@ export async function readSiteDraftRecovery(accountId: string, signal: AbortSign
       return { ...saved, ...(isLegacyFileSite(saved.project)?{publishedFileProjectId:saved.project.id}:{}), publicationRequested: false };
   } catch (issue) {
     signal.throwIfAborted();
-    if (issue instanceof SiteConnectionRequestError && issue.code === "SITE_ACCOUNT_CHANGED") throw issue;
+    if (issue instanceof SiteConnectionRequestError && ["SITE_ACCOUNT_CHANGED", "SITE_TIMEOUT"].includes(issue.code)) throw issue;
   }
   signal.throwIfAborted(); return recoveredDirect();
 }

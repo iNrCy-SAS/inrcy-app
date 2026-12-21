@@ -58,7 +58,8 @@ export async function runDurableSiteGeneration(options: {
       catch { receipt = null; }
     }
     if (receipt) await execution.bindCredit(receipt).catch(() => undefined);
-    const definitiveFailure = error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "SITE_CREATION_BUDGET_EXCEEDED" || isSiteNonDispatchFailure(error);
+    const definitiveFailure = error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "SITE_CREATION_BUDGET_EXCEEDED"
+      || (options.canonical.operation === "refine" && !produced && error.code === "SITE_NOTHING_TO_APPLY") || isSiteNonDispatchFailure(error);
     const knownFailure = !produced && (!providerStarted || definitiveFailure) && (!quotaAttempted || released(receipt));
     await execution.fail({ errorCode: error.code, outcome: knownFailure ? "known_failed" : "unknown", definitiveFailure }).catch(() => undefined);
   };
