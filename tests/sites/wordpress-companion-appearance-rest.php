@@ -51,6 +51,11 @@ $widgets = array(
     array( 'id' => 'b81f20e', 'elType' => 'widget', 'widgetType' => 'text-editor', 'elements' => array(), 'settings' => array( 'editor' => '<p>Paragraphe.</p>' ) ),
     array( 'id' => 'c91fffe', 'elType' => 'widget', 'widgetType' => 'icon-box', 'elements' => array(), 'settings' => array( 'title_text' => 'Services', 'description_text' => 'Prestations.' ) ),
     array( 'id' => 'd6d012e', 'elType' => 'widget', 'widgetType' => 'image-box', 'elements' => array(), 'settings' => array( 'description_text' => 'Réalisations' ) ),
+    array( 'id' => 'edec312', 'elType' => 'widget', 'widgetType' => 'button', 'elements' => array(), 'settings' => array( 'text' => 'Devis', 'link' => array( 'url' => '/devis/' ) ) ),
+    array( 'id' => 'edec313', 'elType' => 'widget', 'widgetType' => 'icon-list', 'elements' => array(), 'settings' => array( 'icon_list' => array(
+        array( '_id' => 'efef110', 'text' => 'Téléphone', 'link' => array( 'url' => 'tel:+33123' ) ),
+        array( '_id' => 'efef111', 'text' => 'Courriel', 'link' => array( 'url' => 'mailto:test@example.test' ) ),
+    ) ) ),
 );
 $style = array( 'color' => '#112233', 'background' => '#abcdef', 'fontSize' => 28, 'align' => 'center', 'lineHeight' => 150, 'font' => 'serif' );
 $text = array( 'color' => '#ccddee' );
@@ -76,6 +81,7 @@ foreach ( array( 'page' => 'pages', 'post' => 'posts' ) as $type => $collection 
         appearance_rest( $route, $input, 400 );
         appearance_rest( $route, array( 'style' => array( 'css' => 'display:none' ), 'confirm' => true ) + $input, 400 );
         appearance_rest( $route, array( 'style' => array( 'font' => 'serif;display:none' ), 'confirm' => true ) + $input, 400 );
+        appearance_rest( $route, array( 'style' => array( 'color' => '#777777', 'background' => '#ffffff' ), 'confirm' => true ) + $input, 400 );
         appearance_rest( $route, array( 'widget' => 'unknown', 'confirm' => true ) + $input, 422 );
         appearance_check( $state === appearance_rest( $route ), 'Refusals leave data intact' );
         $first = appearance_write( $route, $state, $change, array( 'a17c9bf' => $style ) );
@@ -113,6 +119,14 @@ foreach ( array( 'page' => 'pages', 'post' => 'posts' ) as $type => $collection 
         appearance_rest( $route, array( 'widget' => 'c91fffe', 'revision' => $current['revision'], 'confirm' => true ) + $change, 422 );
         $css = appearance_css( $type, $id );
         appearance_check( ! str_contains( $css, 'a17c9bf' ) && ! str_contains( $css, 'c91fffe' ) && str_contains( $css, 'd6d012e' ), 'No styling on a dynamic widget' );
+        $button = appearance_write( $route, $current, array( 'widget' => 'edec312', 'style' => $style ), $current['values'] + array( 'edec312' => $style ) );
+        appearance_write( $route, $button, array( 'widget' => 'edec313', 'style' => $style ), $button['values'] + array( 'edec313' => $style ) );
+        $current_gap = appearance_rest( $base . '/spacing' );
+        appearance_write( $base . '/spacing', $current_gap, array( 'widget' => 'edec313', 'gap' => 16 ), $current_gap['values'] + array( 'edec313' => 16 ) );
+        $css = appearance_css( $type, $id );
+        appearance_check( str_contains( $css, '.elementor-button-text' ) && str_contains( $css, '.elementor-icon-list-text' )
+            && str_contains( $css, 'justify-content:center!important' ) && ! str_contains( $css, 'mailto:' ), 'Button and linked list labels' );
+        appearance_check( wp_json_encode( $changed ) === get_post_meta( $id, '_elementor_data', true ), 'All links and labels intact' );
         $results[ $type ] = array( 'apply' => true, 'reset' => true, 'undo' => true, 'independent' => true, 'boxes' => true,
             'css' => true, 'stale' => 409, 'anonymous' => 403, 'dynamic' => 422 );
     } finally {

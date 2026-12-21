@@ -6,7 +6,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // while keeping separate scopes, revisions, metadata rows and stylesheets.
 trait INRCY_Widget_Overrides {
     abstract protected static function normalize( $value );
-    abstract protected static function style_rule( $selector, $owner, $value );
+    abstract protected static function style_rule( $selector, $owner, $value, $kind );
+    protected static function allowed_value( $value ) { return true; }
 
     private static function error( $code, $status = 400 ) {
         return new WP_Error( 'inrcy_' . self::ROUTE . '_' . $code, __( 'This widget change needs verification.', 'inrcy-site-companion' ), array( 'status' => $status ) );
@@ -51,28 +52,75 @@ trait INRCY_Widget_Overrides {
     }
 
     private static function valid_id( $id ) {
-        return is_string( $id ) && preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $id );
+        return is_string( $id ) && preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $id )
+            && ! in_array( $id, array( '__proto__', 'constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable',
+                'toString', 'toLocaleString', 'valueOf', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__' ), true );
     }
 
     private static function text_fields( $kind ) {
-        if ( 'heading' === $kind ) { return array( 'title' ); }
-        if ( 'text-editor' === $kind ) { return array( 'editor' ); }
-        if ( 'icon-box' === $kind || 'image-box' === $kind ) { return array( 'title_text', 'description_text' ); }
-        return array();
+        return match ( $kind ) {
+            'heading', 'counter', 'star-rating' => array( 'title' ),
+            'progress' => array( 'title', 'inner_text' ),
+            'text-editor' => array( 'editor' ),
+            'icon-box', 'image-box' => array( 'title_text', 'description_text' ),
+            'button', 'icon-list', 'divider' => array( 'text' ),
+            'testimonial' => array( 'testimonial_content', 'testimonial_name', 'testimonial_job' ),
+            'alert' => array( 'alert_title', 'alert_description' ),
+            'call-to-action' => array( 'title', 'description', 'button' ),
+            'flip-box' => array( 'title_text_a', 'description_text_a', 'title_text_b', 'description_text_b', 'button_text' ),
+            'accordion', 'tabs', 'toggle' => array( 'tab_title', 'tab_content' ),
+            'testimonial-carousel', 'reviews' => array( 'content', 'name', 'title' ),
+            'price-list' => array( 'title', 'description' ),
+            'slides' => array( 'heading', 'description', 'button_text' ),
+            default => array(),
+        };
     }
 
-    // Both fields share a single box. A static title must not make a
-    // dynamic description (or the reverse) eligible for a block override.
-    private static function static_text( $kind, $settings ) {
+    // Styles cover the whole widget. Refuse mixed static/dynamic content
+    // even if the selected label happens to be static. Never rewrite links.
+    private static function static_settings( $settings ) {
         if ( ! is_object( $settings ) || ! empty( (array) ( $settings->__dynamic__ ?? null ) ) ) { return false; }
+        foreach ( array( 'link', 'button_link', 'testimonial_link', 'title_link' ) as $key ) {
+            if ( isset( $settings->__globals__->$key ) ) { return false; }
+            if ( ! isset( $settings->$key ) ) { continue; }
+            $link = $settings->$key;
+            if ( is_object( $link ) && ( ! empty( (array) ( $link->__dynamic__ ?? null ) ) || isset( $link->__globals__->url ) ) ) { return false; }
+            $url = is_object( $link ) ? ( $link->url ?? '' ) : $link;
+            if ( ! is_string( $url ) || strlen( $url ) > 4096 || preg_match( '/[\x00-\x1f<>\[\]{}]|^#elementor-action/i', $url )
+                || ( '' !== $url && ! preg_match( '~^(?:https?://|mailto:|tel:|[#/?]|\.{1,2}/|[\w.%\~-]+(?:[/?#]|$))~iD', $url ) ) ) { return false; }
+        }
+        return true;
+    }
+
+    private static function static_text( $kind, $settings ) {
+        $fields = self::text_fields( $kind );
+        if ( ! $fields || ! self::static_settings( $settings ) ) { return false; }
+        if ( 'divider' === $kind && ( 'line_text' !== ( $settings->look ?? '' ) || isset( $settings->__globals__->look ) ) ) { return false; }
+        $list = match ( $kind ) {
+            'icon-list' => 'icon_list',
+            'tabs', 'accordion', 'toggle' => 'tabs',
+            'testimonial-carousel', 'reviews', 'slides' => 'slides',
+            'price-list' => 'price_list',
+            default => null,
+        };
+        $rows = null === $list ? array( $settings ) : ( $settings->$list ?? null );
+        if ( ! is_array( $rows ) || ! $rows || count( $rows ) > 100 || ( $list && isset( $settings->__globals__->$list ) ) ) { return false; }
+        $seen = array();
         $visible = false;
-        foreach ( self::text_fields( $kind ) as $field ) {
-            if ( isset( $settings->__globals__->$field ) ) { return false; }
-            if ( ! property_exists( $settings, $field ) ) { continue; }
-            $text = $settings->$field;
-            if ( ! is_string( $text ) || strlen( $text ) > 262144
-                || preg_match( '/[\[\]]|\{\{|\}\}|<(?:script|iframe|form|template|style)\b/i', $text ) ) { return false; }
-            if ( '' !== trim( wp_strip_all_tags( $text, true ) ) ) { $visible = true; }
+        foreach ( $rows as $row ) {
+            if ( $list ) {
+                if ( ! self::static_settings( $row ) || ! self::valid_id( $row->_id ?? null )
+                    || strlen( $row->_id ) > 32 || isset( $seen[ $row->_id ] ) ) { return false; }
+                $seen[ $row->_id ] = true;
+            }
+            foreach ( $fields as $field ) {
+                if ( isset( $row->__globals__->$field ) || isset( $settings->__globals__->$field ) ) { return false; }
+                if ( ! property_exists( $row, $field ) ) { continue; }
+                $text = $row->$field;
+                if ( ! is_string( $text ) || strlen( $text ) > 262144
+                    || preg_match( '/[\[\]]|\{\{|\}\}|<\s*(?:script|iframe|form|template|style|object|embed|svg)\b|<[^>]*\s(?:on\w+\s*=|href\s*=\s*["\x27]?\s*(?:data|javascript):)/i', $text ) ) { return false; }
+                if ( '' !== trim( wp_strip_all_tags( $text, true ) ) ) { $visible = true; }
+            }
         }
         return $visible;
     }
@@ -93,11 +141,12 @@ trait INRCY_Widget_Overrides {
                 $settings = $node->settings ?? null;
                 $kind = $node->widgetType ?? '';
                 $blocked = $locked || ! empty( $node->isLocked ) || ! empty( $settings->_elementor_lock )
-                    || in_array( $kind, array( 'template', 'global', 'loop-grid' ), true );
-                if ( ! $blocked && 'widget' === ( $node->elType ?? null ) && self::static_text( $kind, $settings ) ) {
+                    || in_array( $kind, array( 'template', 'global', 'loop-grid', 'loop-carousel' ), true );
+                $is_widget = 'widget' === ( $node->elType ?? null );
+                if ( ! $blocked && $is_widget && empty( $node->elements ) && self::static_text( $kind, $settings ) ) {
                     $widgets[ $id ] = $kind;
                 }
-                if ( isset( $node->elements ) && ! $walk( $node->elements, $blocked ) ) { return false; }
+                if ( isset( $node->elements ) && ! $walk( $node->elements, $blocked || $is_widget ) ) { return false; }
             }
             return true;
         };
@@ -185,7 +234,7 @@ trait INRCY_Widget_Overrides {
         $raw_value = $input[ self::FIELD ] ?? null;
         $value = self::normalize( $raw_value );
         if ( $undo ? 3 !== count( $input ) : ( 4 !== count( $input ) || ! self::valid_id( $widget )
-            || ! array_key_exists( self::FIELD, $input ) || ( self::RESET !== $raw_value && null === $value ) ) ) { return self::error( 'invalid_request' ); }
+            || ! array_key_exists( self::FIELD, $input ) || ( self::RESET !== $raw_value && ( null === $value || ! self::allowed_value( $value ) ) ) ) ) { return self::error( 'invalid_request' ); }
         if ( ! self::transactional() || false === $wpdb->query( 'START TRANSACTION' ) ) { return self::error( 'storage_failed', 503 ); }
         $committed = false;
         try {
@@ -250,7 +299,10 @@ trait INRCY_Widget_Overrides {
         foreach ( self::visible( $record['items'], $widgets ) as $widget => $value ) {
             // Exclude other Elementor documents embedded under this owner.
             $selector = $owner . ' .elementor-widget[data-id="' . $widget . '"]:not(' . $owner . ' [data-elementor-id] *)';
-            $css .= self::style_rule( $selector, $owner, $value );
+            if ( ! in_array( $widgets[ $widget ], array( 'heading', 'text-editor', 'icon-box', 'image-box' ), true ) ) {
+                $selector .= '.elementor-widget-' . $widgets[ $widget ] . ':not([data-elementor-id],' . $owner . ' .elementor-widget .elementor-widget)';
+            }
+            $css .= self::style_rule( $selector, $owner, $value, $widgets[ $widget ] );
         }
         if ( '' === $css ) { return; }
         $handle = 'inrcy-elementor-' . self::ROUTE;
@@ -274,7 +326,7 @@ final class INRCY_Spacing {
         return in_array( $value, self::GAPS, true ) ? $value : null;
     }
 
-    protected static function style_rule( $selector, $owner, $value ) {
+    protected static function style_rule( $selector, $owner, $value, $kind ) {
         // A negative top margin on the immediately following widget can
         // otherwise pull it back over the heading even with a large gap.
         return $selector . '{margin-bottom:' . $value . 'px!important;margin-block-end:' . $value . 'px!important;height:auto!important;max-height:none!important}'

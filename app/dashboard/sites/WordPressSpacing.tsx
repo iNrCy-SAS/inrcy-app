@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {confirmInrcy} from "@/lib/inrcyDialog";
-import {parseWidgetStyle,supportsWidgetFont,widgetFonts,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
+import {parseWidgetStyle,styleWidgetId,supportsWidgetFont,widgetFonts,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
 import {appearanceCommand,appearanceFields} from "@/lib/sites/wordpressAppearanceIntent";
 import {contrast,designOptions} from "@/lib/sites/wordpressDesign";
 import {designCopy} from "./wordPressDesignCopy";
@@ -15,22 +15,23 @@ import css from "./WordPressManagement.module.css";
 
 const gaps=[0,8,16,24,32,48,64];
 export type BlockSpace={widget:string;gap?:number;source?:"ai"|"local";appearance?:boolean;style?:WidgetStyle|null;before?:boolean;settingsRevision?:string};
-export type SpacingPreview={page:number;keys:string[];values?:Record<string,number>;styles?:Record<string,WidgetStyle>;widget?:string;gap?:number;style?:WidgetStyle|null};
+export type SpacingPreview={page:number;companion?:string;keys:string[];values?:Record<string,number>;styles?:Record<string,WidgetStyle>;widget?:string;gap?:number;style?:WidgetStyle|null};
 export type LayoutReport={widget?:string;gap?:number;current:"missing"|"ok"|"overlap";collisions:string[]};
 export type SpaceSuggestion={accountId:string;widget:string;settingsRevision:string;gap:number};
 export type LookSuggestion={accountId:string;widget:string;settingsRevision:string;style:WidgetStyle};
-export function spacingWidget(part?:TextPart){
-  const widget=/^([A-Za-z0-9_-]{1,64}):(?:title|editor|title_text|description_text):\d+$/u.exec(part?.elementorKey??"")?.[1];
-  return widget && !Object.hasOwn(Object.prototype,widget) ? widget : undefined;
+export function spacingWidget(part?:TextPart,companion?:string){
+  return styleWidgetId(part?.elementorKey??"",companion,part?.widgetType);
 }
-export function spacingBlocks(parts:TextPart[]){
-  const blocks=new Map<string,{index:number;text:string}>();
+export function spacingBlocks(parts:TextPart[],companion?:string){
+  const blocks=new Map<string,{index:number;text:string;fields:Map<string,string>}>();
   parts.forEach((part,index)=>{
-    const widget=spacingWidget(part);
+    const widget=spacingWidget(part,companion);
     if(!widget)return;
-    const block=blocks.get(widget);
-    if(block)block.text+=" "+part.text;
-    else blocks.set(widget,{index,text:part.text});
+    const block=blocks.get(widget)??{index,text:"",fields:new Map<string,string>()};
+    const field=part.elementorKey!.split(":")[1];
+    block.fields.set(field,[block.fields.get(field),part.text].filter(Boolean).join(" "));
+    block.text=[block.text,part.text].filter(Boolean).join(" ");
+    blocks.set(widget,block);
   });
   return blocks;
 }
@@ -45,7 +46,7 @@ export function visualRequest(instruction:string,selected:boolean){
   const theme=/\b(?:themes?|charte graphique|direction artistique|identite visuelle|ambiance|palette|design|relook\w*|refonte visuelle|look|habillage|style (?:du site|de (?:cette|la) page)|apparence|typographie|polices?|modernis\w*|dark mode|mode (?:clair|sombre)|tema|thema|estilo|farbpalette)\b|主题|ธีม/u.test(command);
   const site=/\b(?:tout (?:mon |le |ce )?site|(?:du|sur le|sur mon|pour le|de mon|de ce|mon|le) site|toutes (?:mes|les) pages|site entier|site[- ]wide|whole site|entire site|all pages|todo el sitio|tutto il sito|ganze website|gesamte website)\b|全站/u.test(command);
   const page=/\b(?:cette page|de la page|la page|this page|page background|toutes les sections|les sections|all sections)\b/u.test(command);
-  const single=/\b(?:ce|cet|un|le|this|the) (?:titre|texte|bloc|paragraphe|heading|paragraph|block)\b/u.test(command)
+  const single=/\b(?:ce|cet|cette|un|une|le|la|this|the) (?:titre|texte|bloc|paragraphe|heading|paragraph|block|bouton|button|liste|list|temoignage|testimonial|alerte|appel a l action|encadre|widget)\b/u.test(command)
     || (selected || /["“«「]/u.test(instruction)) && /\b(?:police|typographie)\b/u.test(command) && !/\b(?:theme|titres|textes|blocs|paragraphes|boutons|sections)\b/u.test(command);
   const broad=theme || mentionsStyle || /\b(?:espacement|espacer|spacing|aer[er]\w*|espace|rythme)\b/u.test(command);
   const design=!text && broad && (site || (page&&!single) || (theme&&!single) || (!selected && /\b(?:(?:les|des|mes) (?:boutons|titres|sections)|all buttons|all headings)\b/u.test(command)));
@@ -59,9 +60,11 @@ export function spacingIntent(instruction:string,blocks:ReturnType<typeof spacin
   const overlap=/\b(?:chevauch\w*|superpos\w*|empiet\w*|passe\w* (?:au |par )?dessus|se recouvr\w*|trop (?:haut|bas|pres|serre|colle)\w*|overlap\w*|superpon\w*|solap\w*|sovrapp\w*|sobrepo\w*|uberlapp\w*|ortus\w*)\b|重叠|ซ้อนทับ/u.test(command);
   if(!appearance && !overlap && !/\b(?:remont(?:e|ez|er|es)|espac(?:ez|er|ement\w*)|espace (?:un peu |davantage |sous |entre |apres |avant |le |les |ce |ces )|aere[rz]? |decal\w* (?:le |ce )?titre|marge\w*|spacing|margin|move (?:it |the title )?up|abstand|spaziatura|espaciado)\b/u.test(command))return null;
   const ids=[...blocks.keys()];
-  const matches=quotes.length?ids.filter(id=>quotes.every(quote=>quote.length>=5 && (" "+normalize(blocks.get(id)!.text)+" ").includes(" "+quote+" "))):[];
+  // Match a quoted label within one field, never across adjacent list rows.
+  const contains=(id:string,quote:string)=>[...blocks.get(id)!.fields.values()].some(text=>(" "+normalize(text)+" ").includes(" "+quote+" "));
+  const matches=quotes.length?ids.filter(id=>quotes.some(quote=>contains(id,quote))):[];
   const collision=!appearance && overlap && collisions.length===1 && blocks.has(collisions[0]) ? collisions[0] : undefined;
-  const widget=quotes.length ? (matches.length===1?matches[0]:undefined)
+  const widget=quotes.length ? (matches.length===1 && quotes.every(quote=>quote.length>=5 && contains(matches[0],quote))?matches[0]:undefined)
     :collision && (!selected || ids.indexOf(selected)===ids.indexOf(collision)+1)?collision:selected;
   const size=Number(/(?:^|\s)(\d{1,3})\s*px\b/u.exec(command)?.[1]);
   return {widget,quoted:quotes.length>0,gap:gaps.includes(size)&&size>0?size:16,appearance};
@@ -78,7 +81,7 @@ type Response={ok:true;accountId:string;documentRevision?:string;spacing?:Settin
 function checked(result:Response,accountId:string,appearance:boolean){
   const state=appearance?result.appearance:result.spacing;
   if(result.accountId!==accountId||state?.version!==1||!/^[a-f0-9]{64}$/u.test(state.revision)
-    ||typeof state.canUndo!=="boolean"||!state.values||Array.isArray(state.values)||typeof state.values!=="object"
+    ||typeof state.canUndo!=="boolean"||!state.values||Array.isArray(state.values)||typeof state.values!=="object"||Object.keys(state.values).length>100
     ||Object.entries(state.values).some(([id,value])=>!/^[A-Za-z0-9_-]{1,64}$/u.test(id)||Object.hasOwn(Object.prototype,id)
       || (appearance?!parseWidgetStyle(value):typeof value!=="number"||!gaps.includes(value)||!value)))
     throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
@@ -224,7 +227,7 @@ export default function SpacingPanel({accountId,context,page,block,label,report,
       {t("wpLookFont")} · iNrCy Site Companion 1.2.0
     </button>}
     {!siteCompanion?<><small>{t(appearance?"wpLookUpdate":"wpSpaceUpdate")}</small>
-      <button type="button" onClick={onCompanion} aria-haspopup="dialog">iNrCy Site Companion · 1.2.0</button></>
+      <button type="button" onClick={onCompanion} aria-haspopup="dialog">iNrCy Site Companion · 1.3.0</button></>
       :error?<><small role="alert">{t(error==="SITE_RECONCILIATION_REQUIRED"?(appearance?"wpLookVerify":"wpSpaceVerify"):error==="SITE_CONTENT_UNSUPPORTED"?"wpSpaceMissing":siteConnectionErrorKey(error))}</small>
         {!stale&&<button type="button" onClick={()=>setAttempt(value=>value+1)}>{t("connectionRetry")}</button>}</>
       :!state?<small role="status">{t("workspaceLoading")}</small>

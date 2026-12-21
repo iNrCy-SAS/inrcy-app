@@ -13,7 +13,7 @@ $style=['color'=>'#112233','background'=>'#abcdea','fontSize'=>24,'align'=>'cent
 if ($scenario==='schema') {
     $base=['revision'=>$initial['revision'],'widget'=>'heading1','confirm'=>true];
     foreach ([[],true,false,0,'#000000',['#abc'],['color'=>'#fff'],['color'=>'#ffffff'."\n"],['background'=>'#12345678'],
-        ['color'=>'#ff0000!important;'],['background'=>'url(https://example.invalid)'],['css'=>'color:blue'],['fontSize'=>null],
+        ['color'=>'#ff0000!important;'],['color'=>'#777777','background'=>'#ffffff'],['background'=>'url(https://example.invalid)'],['css'=>'color:blue'],['fontSize'=>null],
         ['fontSize'=>'24'],['fontSize'=>11],['fontSize'=>96.5],['fontSize'=>97],['align'=>'justify'],['align'=>['left']],
         ['font'=>'Arial'],['font'=>null],['font'=>''],['font'=>['sans']],['font'=>'serif;display:none'],['font'=>'url(https://example.invalid)'],
         ['lineHeight'=>99],['lineHeight'=>221],['lineHeight'=>'140'],['lineHeight'=>false],['gap'=>16]+$style] as $wrong) {

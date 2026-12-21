@@ -18,6 +18,7 @@ import { extractWordPressSeoContent } from "./wordpressPreviewDocument";
 import { buildSeoPatch, contentInstructions, editorialSource, isLegalNotice, legalIntroSource, legalNoticeIntroduction, optimizationScope, projectWordPressSeo, seoAlignmentHints, seoContentTargets, seoEditVariants, seoSectionHints, sourceMatchesFinding, wordPressSeoSources, type ContentFinding } from "./wordpressSeoOptimization";
 import { seoRepeatedTerms, seoWords } from "./seoPageQuality";
 import { normalizedText } from "./wordpressPreviewText";
+import { isRelevantHeadingRepair } from "./wordpressHeadingRelevance";
 import { wordPressElementorAiSnapshot, wordPressElementorAiTextSupported, type WordPressElementorAiItem } from "./wordpressElementorAiCapabilities";
 import { serializeElementorItems, elementorChanges } from "./wordpressElementor";
 import type { SiteWordPressPatch } from "./workspaceContracts";
@@ -190,6 +191,7 @@ type SeoSignals = {
   missingTerms?: ReturnType<typeof seoAlignmentHints>;
   repeatedTerms?: string[];
   sections?: ReturnType<typeof seoSectionHints>;
+  headingTopics?: { keys: string[]; topic: string[]; unsupported: string[] }[];
   legalIntroKey?: string;
   retry?: { reason: "unchanged" | "no_gain" | "regression"; checks: { code: string; status: string; evidence: string[] }[] };
   checks: { code: string; instruction: string; evidence: string[] }[];
@@ -319,7 +321,8 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
   const issues = audit.findings.filter(item => (code === "all" || item.code === code) && item.action?.kind === "ai"
     && item.action.automatic !== false && (item.status === "fail" || item.status === "warning")).sort((a,b) => priority(b) - priority(a));
   if (!issues.length || audit.score === null) throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
-  const sources = wordPressSeoSources(document, body, page?.headings ?? audit.metrics.headings, page?.links ?? []);
+  const issuesByHeading = audit.metrics.headingRelevance ?? [];
+  const sources = wordPressSeoSources(document, body, page?.headings ?? audit.metrics.headings, page?.links ?? [], issuesByHeading);
   const intro = legal ? legalIntroSource(sources, body, preview) : undefined;
   const noticeIntro = intro && code === "all" ? legalNoticeIntroduction(page) : null;
   const applicable = issues.filter(issue => !legal || intro && ["SEO_TOPIC_ALIGNMENT", "SEO_DESCRIPTION_ALIGNMENT"].includes(issue.code));
@@ -350,7 +353,8 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
       if (!targets.some(target => sourceMatchesFinding(target, finding))) continue;
     }
     // The remaining heading examples may belong to locked theme blocks.
-    checks.push({ code: issue.code, instruction, evidence: issue.evidence.slice(0, issue.code === "SEO_HEADING_ORDER" ? 1 : 4).map(value => value.slice(0,300)) });
+    checks.push({ code: issue.code, instruction, evidence: issue.code === "SEO_HEADING_RELEVANCE" ? [] :
+      issue.evidence.slice(0, issue.code === "SEO_HEADING_ORDER" ? 1 : 4).map(value => value.slice(0,300)) });
   }
   if (!targets.length || !checks.length) throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
   const editable = targets.map(({ key, text, tag, destination }) => ({ key, text, tag, destination }));
@@ -361,6 +365,10 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
     ...labels, code, pageLanguage: page?.lang, words: audit.metrics.wordCount, checks, legalIntroKey: intro?.key,
     repeatedTerms: vocabulary ? repeated.filter(term => vocabulary.has(term) && term.length <= 60 && !/\p{N}/u.test(term)) : undefined,
     sections,
+    headingTopics: checkCodes.has("SEO_HEADING_RELEVANCE") ? issuesByHeading.flatMap(({index, topic, unsupported}) => {
+      const keys = targets.filter(source => source.offTopic && source.index === index).map(source => source.key);
+      return keys.length ? [{keys, topic, unsupported}] : [];
+    }) : undefined,
     missingTerms: checks.some(check => check.code.endsWith("_ALIGNMENT")) ? seoAlignmentHints(labels, body, page?.lang)
       .filter(hint => checkCodes.has(hint.field === "description" ? "SEO_DESCRIPTION_ALIGNMENT" : "SEO_TOPIC_ALIGNMENT")) : undefined,
     contextText: noticeIntro ?? (targets.some(target => target.tag === "P") || sections?.length ? undefined : sources.filter(item => item.tag === "P").map(item => item.text).join(" ").slice(0,2000)),
@@ -371,7 +379,7 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
   const admit = async () => { await beforeProvider?.(); admitted = true; };
   const grade = { unknown: -1, fail: 0, warning: 1, pass: 2 };
   const regressed = (item: (typeof audit.findings)[number]) =>
-    item.weight > 0 && grade[item.status] < grade[audit.findings.find(old => old.code === item.code)!.status];
+    item.weight > 0 && grade[item.status] < grade[audit.findings.find(old => old.code === item.code)?.status ?? "pass"];
   const before = audit.score;
   const summaryLanguage = locale || profile.preferences.language;
   const measure = (edits: Map<string, string>) => {
@@ -382,6 +390,15 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
     const projected = projectWordPressSeo(page, body, targets, edits);
     if (!projected) return null;
     const after = auditWordPressSeo(document, projected.page, projected.content);
+    // A changed paragraph or a generic replacement can hide a contradiction
+    // from a lexical test. Require evidence in the repaired heading itself.
+    for (const issue of issuesByHeading) {
+      const changed = targets.some(item => item.offTopic && item.index === issue.index && edits.has(item.key));
+      if (changed) {
+        const label = projected.page?.headings[issue.index]?.text;
+        if (!label || !isRelevantHeadingRepair(issue, label)) return null;
+      } else if (!after.metrics.headingRelevance?.some(item => item.index === issue.index)) return null;
+    }
     const corrected = checks.filter(check => after.findings.some(item => item.code === check.code && item.status === "pass")).map(check => check.code);
     const regression = after.findings.some(regressed);
     const result = corrected.length && after.score !== null && after.score > before && !regression
@@ -456,7 +473,8 @@ async function optimizeAuditedPage(accountId: string, document: WordPressContent
     // One bounded refinement from the originals. Never reuse the previous
     // edits as input, bill twice or retry unsafe output or provider errors.
     signals.retry = { reason, checks: after.findings.filter(item => checkCodes.has(item.code) || regressed(item))
-      .map(item => ({ code: item.code, status: item.status, evidence: item.evidence.slice(0, item.code === "SEO_HEADING_ORDER" ? 1 : 2).map(text => clean(text, 160)) })) };
+      .map(item => ({ code: item.code, status: item.status, evidence: item.code === "SEO_HEADING_RELEVANCE" ? [] :
+        item.evidence.slice(0, item.code === "SEO_HEADING_ORDER" ? 1 : 2).map(text => clean(text, 160)) })) };
     progress?.(77);
   }
   throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);

@@ -1390,6 +1390,17 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/WordPressWidgetList.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La recherche et la sélection de champs Elementor se trouvent dans l’éditeur Site Web réservé au pilote et aux comptes Premium éligibles. Seuls les champs reconnus du WordPress connecté sont proposés.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "lib/sites/wordpressContent.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/WordPressSpacing.tsx": {
     "disposition": "out_of_pack",
     "reason": "Les réglages d’espacement et de style des blocs sont réservés au pilote ou aux comptes Premium éligibles après ouverture. Le serveur contrôle les droits WordPress et exige une confirmation avant écriture.",

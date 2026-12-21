@@ -15,8 +15,8 @@ export type WordPressSeoScore = {
 // Public metadata may change independently: retain the last result during a background check.
 const freshMs = 45_000, retentionMs = 7 * 24 * 60 * 60_000, maximumEntries = 80;
 const storageKey = "inrcy.wordpress-seo-scores.v2";
-// Previous summaries did not inspect generic image descriptions or ambiguous links.
-const checksRevision = 5;
+// Previous summaries did not check whether section headings match the activity.
+const checksRevision = 6;
 const cache = new Map<string, { savedAt: number; value: WordPressSeoScore }>();
 let hydrated = false;
 let generation = 0;

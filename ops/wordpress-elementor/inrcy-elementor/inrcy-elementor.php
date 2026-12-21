@@ -2,7 +2,7 @@
 /**
  * Plugin Name: iNrCy Site Companion
  * Description: Connect WordPress to iNrCy for content, visual styles, page management and SEO with scoped permissions and revision checks.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires PHP: 8.0
  * Requires at least: 6.5
  * Author: iNrCy
@@ -30,7 +30,7 @@ final class INRCY_Elementor {
                     || (int) $user['id'] !== get_current_user_id() || !current_user_can('edit_pages')) {
                     return null;
                 }
-                return '1.2.0';
+                return '1.3.0';
             },
             'schema' => array('type' => array('string', 'null'), 'context' => array('edit'), 'readonly' => true),
         ));
@@ -45,7 +45,7 @@ final class INRCY_Elementor {
         foreach (array('pages' => 'page', 'posts' => 'post') as $route => $type) {
             register_rest_route('inrcy-elementor/v1', '/' . $route . '/(?P<id>[1-9][0-9]{0,14})', array(
                 'methods' => 'POST',
-                'permission_callback' => function ($request) use ($type) { return self::assert_edit((int) $request['id'], true, $type); },
+                'permission_callback' => function ($request) use ($type) { return self::assert_edit((int) $request->get_url_params()['id'], true, $type); },
                 'callback' => function ($request) use ($type) { return self::update($request, $type); },
             ));
         }
@@ -83,13 +83,20 @@ final class INRCY_Elementor {
         $allowed = self::assert_edit($id); if (is_wp_error($allowed)) { return $allowed; }
         $state = self::internal_state($id); if (is_wp_error($state)) { return $state; }
         $leaves = self::leaves($state['data']); if (is_wp_error($leaves)) { return $leaves; }
-        return array('version' => 1, 'revision' => $state['revision'], 'items' => array_values(array_map(function ($leaf) { return array('key' => $leaf['key'], 'text' => $leaf['text']); }, $leaves)));
+        $items = array();
+        foreach ($leaves as $leaf) {
+            $item = array('key' => $leaf['key'], 'text' => $leaf['text'], 'widgetType' => $leaf['widgetType']);
+            if (isset($leaf['row'])) { $item['row'] = $leaf['row']; }
+            $items[] = $item;
+        }
+        return array('version' => 1, 'revision' => $state['revision'], 'items' => $items);
     }
     private static function trim_text($value) { return preg_replace('/^[\s\p{Z}\x{FEFF}]+|[\s\p{Z}\x{FEFF}]+$/u', '', $value); }
     /** Byte offsets keep every original tag, attribute, comment and edge space. */
     private static function text_spans($html) {
         if (!is_string($html) || strlen($html) > 262144 || !preg_match('//u', $html)
-            || preg_match('/<\s*(?:script|style|iframe|object|embed|form|input|textarea|svg|math|template)\b|\{\{|\}\}|\[[^\]]*\]/iu', $html)) { return array(); }
+            || preg_match('/<\s*(?:script|style|iframe|object|embed|form|input|textarea|svg|math|template)\b/iu', $html)
+            || preg_match('/\{\{|\}\}|\[[^\]]*\]/u', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) { return array(); }
         $segments = array(); $length = strlen($html); $start = 0; $pos = 0;
         while ($pos < $length) {
             if ($html[$pos] !== '<') { $pos++; continue; }
@@ -125,6 +132,69 @@ final class INRCY_Elementor {
         }
         return $spans;
     }
+    /** Ignore inherited values, including bindings on the containing repeater.
+     * Elementor normally stores repeater bindings on the individual row. */
+    private static function static_field($settings, $field) {
+        if (!is_object($settings) || !property_exists($settings, $field)) { return false; }
+        foreach (array('__dynamic__', '__globals__') as $marker) {
+            if (!property_exists($settings, $marker)) { continue; }
+            $bindings = $settings->$marker;
+            if ($bindings === array()) { continue; }
+            if (!is_object($bindings)) { return false; }
+            foreach ($bindings as $name => $ignored) {
+                if ($name === $field || str_starts_with($name, $field . '.') || str_starts_with($name, $field . '[')) { return false; }
+            }
+        }
+        return true;
+    }
+
+    /** Only explicit text controls. The client never supplies a JSON path,
+     * a row index, a field name or any nested Elementor settings to patch. */
+    private static function add_text_fields(&$leaves, $id, $widget, $settings, $path, $fields, $row = null) {
+        foreach ($fields as $field) {
+            if (!self::static_field($settings, $field)) { continue; }
+            $value = $settings->$field;
+            $value_path = array_merge($path, array($field));
+            if (is_object($value) && ($value->{'$$type'} ?? '') === 'string' && is_string($value->value ?? null) && empty($value->disabled)
+                && !array_diff(array_keys(get_object_vars($value)), array('$$type', 'value', 'disabled'))) {
+                $value_path[] = 'value'; $value = $value->value;
+            } elseif (is_object($value) && ($value->{'$$type'} ?? '') === 'html-v3' && empty($value->disabled)
+                && is_object($value->value ?? null) && count(get_object_vars($value->value)) === 1 && is_object($value->value->content ?? null)
+                && ($value->value->content->{'$$type'} ?? '') === 'string' && empty($value->value->content->disabled)
+                && !array_diff(array_keys(get_object_vars($value)), array('$$type', 'value', 'disabled'))
+                && !array_diff(array_keys(get_object_vars($value->value->content)), array('$$type', 'value', 'disabled'))) {
+                $value_path = array_merge($value_path, array('value', 'content', 'value')); $value = $value->value->content->value ?? null;
+            }
+            if (!is_string($value)) { continue; }
+            $control = $row === null ? $field : $field . '__' . $settings->_id;
+            foreach (self::text_spans($value) as $segment => $span) {
+                $key = $id . ':' . $control . ':' . $segment;
+                if (isset($leaves[$key]) || strlen($key) > 128 || count($leaves) >= self::MAX_ITEMS) { return false; }
+                $leaves[$key] = array_merge($span, array('key' => $key, 'widgetType' => $widget, 'row' => $row, 'path' => $value_path, 'value' => $value));
+            }
+        }
+        return true;
+    }
+
+    private static function add_repeater(&$leaves, $id, $widget, $settings, $path, $list, $fields) {
+        if (!self::static_field($settings, $list) || !is_array($settings->$list) || count($settings->$list) > self::MAX_ITEMS) { return true; }
+        $rows = $settings->$list;
+        $unique = array();
+        foreach ($rows as $item) {
+            $key = $item->_id ?? null;
+            if (!is_string($key) || !preg_match('/^[a-zA-Z0-9_-]{1,32}$/D', $key)) { continue; }
+            $unique[$key] = !isset($unique[$key]);
+        }
+        foreach ($rows as $index => $item) {
+            // The ID, never the translated label or the position, identifies a
+            // row. Skip both occurrences of a duplicate without losing siblings.
+            if (!self::static_field($item, '_id') || !is_string($item->_id) || empty($unique[$item->_id])
+                || !empty($item->isLocked) || !empty($item->_elementor_lock)) { continue; }
+            if (!self::add_text_fields($leaves, $id, $widget, $item, array_merge($path, array($list, $index)), $fields, $index + 1)) { return false; }
+        }
+        return true;
+    }
+
     private static function leaves($data) {
         $map = array(
             'heading' => array('title'), 'button' => array('text'), 'text-editor' => array('editor'),
@@ -133,64 +203,77 @@ final class INRCY_Elementor {
             'alert' => array('alert_title', 'alert_description'), 'counter' => array('title'),
             'call-to-action' => array('title', 'description', 'button'), 'flip-box' => array('title_text_a', 'description_text_a', 'title_text_b', 'description_text_b', 'button_text'),
             'e-heading' => array('title', 'text'), 'e-paragraph' => array('text', 'paragraph', 'editor'), 'e-button' => array('text'),
+            'progress' => array('title', 'inner_text'), 'star-rating' => array('title'),
+            'price-table' => array('heading', 'sub_heading', 'button_text', 'footer_additional_info'),
         );
-        $leaves = array(); $seen = array(); $visited = 0; $failed = false;
-        $walk = function ($nodes, $path, $depth) use (&$walk, &$leaves, &$seen, &$visited, &$failed, $map) {
-            if (!is_array($nodes) || $depth > 64) { $failed = true; return; }
+        $repeaters = array(
+            'icon-list' => array('icon_list', array('text')),
+            'tabs' => array('tabs', array('tab_title', 'tab_content')),
+            'accordion' => array('tabs', array('tab_title', 'tab_content')),
+            'toggle' => array('tabs', array('tab_title', 'tab_content')),
+            'nested-tabs' => array('tabs', array('tab_title')),
+            'nested-accordion' => array('items', array('item_title')),
+            'testimonial-carousel' => array('slides', array('content', 'name', 'title')),
+            'reviews' => array('slides', array('content', 'name', 'title')),
+            'slides' => array('slides', array('heading', 'description', 'button_text')),
+            'price-list' => array('price_list', array('title', 'description')),
+            'price-table' => array('features_list', array('item_text')),
+        );
+        $leaves = array(); $seen = array(); $visited = 0;
+        $walk = function ($nodes, $path, $depth, $locked) use (&$walk, &$leaves, &$seen, &$visited, $map, $repeaters) {
+            if (!is_array($nodes) || $depth > 64) { return false; }
             foreach ($nodes as $index => $node) {
-                if (++$visited > 10000 || !is_object($node)) { $failed = true; return; }
+                if (++$visited > 10000 || !is_object($node)) { return false; }
                 $node_path = array_merge($path, array($index));
                 $id = $node->id ?? null;
-                if (!is_string($id) || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $id) || isset($seen[$id])) { $failed = true; return; }
+                if (!is_string($id) || !preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $id) || isset($seen[$id])) { return false; }
                 $seen[$id] = true;
                 $widget = $node->widgetType ?? '';
-                if (($node->elType ?? '') === 'widget' && isset($map[$widget]) && is_object($node->settings ?? null)) {
-                    foreach ($map[$widget] as $field) {
-                        $settings = $node->settings;
-                        if (!property_exists($settings, $field) || isset($settings->__dynamic__->$field) || isset($settings->__globals__->$field)) { continue; }
-                        $value = $settings->$field; $value_path = array_merge($node_path, array('settings', $field));
-                        if (is_object($value) && ($value->{'$$type'} ?? '') === 'string' && is_string($value->value ?? null) && empty($value->disabled)
-                            && !array_diff(array_keys(get_object_vars($value)), array('$$type', 'value', 'disabled'))) { $value_path[] = 'value'; $value = $value->value; }
-                        elseif (is_object($value) && ($value->{'$$type'} ?? '') === 'html-v3' && empty($value->disabled)
-                            && is_object($value->value ?? null) && count(get_object_vars($value->value)) === 1 && is_object($value->value->content ?? null)
-                            && ($value->value->content->{'$$type'} ?? '') === 'string' && empty($value->value->content->disabled)
-                            && !array_diff(array_keys(get_object_vars($value)), array('$$type', 'value', 'disabled'))
-                            && !array_diff(array_keys(get_object_vars($value->value->content)), array('$$type', 'value', 'disabled'))) {
-                            $value_path = array_merge($value_path, array('value', 'content', 'value')); $value = $value->value->content->value ?? null;
-                        }
-                        if (!is_string($value)) { continue; }
-                        foreach (self::text_spans($value) as $segment => $span) {
-                            $key = $id . ':' . $field . ':' . $segment;
-                            if (count($leaves) >= self::MAX_ITEMS) { $failed = true; return; }
-                            $leaves[$key] = array_merge($span, array('key' => $key, 'path' => $value_path, 'value' => $value));
-                        }
-                    }
+                $settings = $node->settings ?? null;
+                $blocked = $locked || !is_string($widget) || !empty($node->isLocked) || !empty($settings->_elementor_lock)
+                    || in_array($widget, array('template', 'global', 'loop-grid', 'loop-carousel'), true);
+                if (!$blocked && ($node->elType ?? '') === 'widget' && is_object($settings)) {
+                    $settings_path = array_merge($node_path, array('settings'));
+                    $fields = $map[$widget] ?? array();
+                    if ($widget === 'divider' && self::static_field($settings, 'look') && $settings->look === 'line_text') { $fields[] = 'text'; }
+                    if ($widget === 'image' && self::static_field($settings, 'caption_source') && $settings->caption_source === 'custom') { $fields[] = 'caption'; }
+                    if (!self::add_text_fields($leaves, $id, $widget, $settings, $settings_path, $fields)) { return false; }
+                    if (isset($repeaters[$widget]) && !self::add_repeater($leaves, $id, $widget, $settings, $settings_path, ...$repeaters[$widget])) { return false; }
                 }
-                if (isset($node->elements)) { $walk($node->elements, array_merge($node_path, array('elements')), $depth + 1); }
+                if (isset($node->elements) && !$walk($node->elements, array_merge($node_path, array('elements')), $depth + 1, $blocked)) { return false; }
             }
+            return true;
         };
-        $walk($data, array(), 0);
-        return $failed ? self::error('ambiguous_data', 422) : $leaves;
+        return $walk($data, array(), 0, false) ? $leaves : self::error('ambiguous_data', 422);
     }
     /** Locate JSON string values without reserializing any unrelated data. */
     public static function string_locations($raw) {
-        $pos = 0; $length = strlen($raw); $result = array();
+        $pos = 0; $length = strlen($raw); $result = array(); $ambiguous = false;
         $space = function () use (&$pos, $raw, $length) { while ($pos < $length && strpos(" \t\r\n", $raw[$pos]) !== false) { $pos++; } };
         $string = function () use (&$pos, $raw, $length) { $start = $pos++; while ($pos < $length) { if ($raw[$pos] === '\\') { $pos += 2; continue; } if ($raw[$pos++] === '"') { break; } } return array($start, $pos - $start, json_decode(substr($raw, $start, $pos - $start))); };
-        $walk = function ($path, $depth) use (&$walk, &$pos, &$result, $raw, $length, $space, $string) {
-            $space(); if ($depth > 128 || $pos >= $length) { return; }
+        $walk = function ($path, $depth) use (&$walk, &$pos, &$result, &$ambiguous, $raw, $length, $space, $string) {
+            $space(); if ($depth > 128 || $pos >= $length) { $ambiguous = true; return; }
             if ($raw[$pos] === '"') { $value = $string(); $result[json_encode($path)] = $value; }
             elseif ($raw[$pos] === '{') {
-                $pos++; $space(); while ($pos < $length && $raw[$pos] !== '}') { $key = $string(); $space(); $pos++; $walk(array_merge($path, array($key[2])), $depth + 1); $space(); if ($raw[$pos] !== ',') { break; } $pos++; $space(); } $pos++;
+                $pos++; $space(); $keys = array();
+                while ($pos < $length && $raw[$pos] !== '}') {
+                    $key = $string();
+                    // json_decode would silently select the last duplicate.
+                    if (isset($keys[$key[2]])) { $ambiguous = true; return; }
+                    $keys[$key[2]] = true;
+                    $space(); $pos++; $walk(array_merge($path, array($key[2])), $depth + 1);
+                    $space(); if ($ambiguous || $pos >= $length || $raw[$pos] !== ',') { break; } $pos++; $space();
+                }
+                $pos++;
             } elseif ($raw[$pos] === '[') {
-                $pos++; $space(); $index = 0; while ($pos < $length && $raw[$pos] !== ']') { $walk(array_merge($path, array($index++)), $depth + 1); $space(); if ($raw[$pos] !== ',') { break; } $pos++; $space(); } $pos++;
+                $pos++; $space(); $index = 0; while ($pos < $length && $raw[$pos] !== ']') { $walk(array_merge($path, array($index++)), $depth + 1); $space(); if ($ambiguous || $pos >= $length || $raw[$pos] !== ',') { break; } $pos++; $space(); } $pos++;
             } else { while ($pos < $length && strpos(",]} \t\r\n", $raw[$pos]) === false) { $pos++; } }
         };
-        $walk(array(), 0); return $result;
+        $walk(array(), 0); return $ambiguous ? array() : $result;
     }
     public static function update($request, $type) {
         global $wpdb;
-        $id = (int) $request['id']; $allowed = self::assert_edit($id, true, $type); if (is_wp_error($allowed)) { return $allowed; }
+        $id = (int) $request->get_url_params()['id']; $allowed = self::assert_edit($id, true, $type); if (is_wp_error($allowed)) { return $allowed; }
         if (strlen($request->get_body()) > 524288) { return self::error('request_limit', 413); }
         $input = $request->get_json_params();
         if (!is_array($input) || array_diff(array_keys($input), array('revision', 'changes')) || !is_string($input['revision'] ?? null)

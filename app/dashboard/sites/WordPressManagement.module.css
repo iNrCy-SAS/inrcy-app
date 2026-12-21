@@ -503,8 +503,18 @@
 .partList b { color:var(--wp-accent); min-width:26px; font-size:11px; flex:none; white-space:nowrap; }
 .partList b.elementorBadge { display:inline-grid; place-items:center; min-width:20px; height:20px; border-radius:6px; background:#8b245f; color:#fff; line-height:1; font-weight:800; }
 .partList span { overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; }
+.partList span small { display:block; font-size:11px; color:var(--wp-accent); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
+.partList button[aria-pressed=true] { border-color:var(--wp-accent); background:var(--wp-tint); }
+.widgetSearch { display:flex; gap:6px; align-items:center; min-width:0; }
+.widgetSearch :is(input,select) { min-width:0; height:36px; border:1px solid var(--wp-line); border-radius:8px; padding:6px; background:var(--wp-inset); color:inherit; font-size:12px; }
+.widgetSearch input { flex:1; }
+.widgetSearch select { max-width:32%; }
+.widgetSearch select option { color:#142340; background:white; }
+.widgetSearch small { font-variant-numeric:tabular-nums; }
 @container wordpress (max-width:760px) {
-  .inspector .partList {display:none}
+  .inspector .partList[data-searchable=false] {display:none}
+  .inspector .partList[data-searchable=true] {min-height:64px; padding-top:4px;}
+  .widgetSearch :is(input,select) {font-size:16px;}
 }
 
 .canvasLoading {

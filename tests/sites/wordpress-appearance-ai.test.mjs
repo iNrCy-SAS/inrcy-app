@@ -10,6 +10,35 @@ const values={above:current,below:{color:'#567890'}};
 const fields={instruction:'Mets « Maçon à Saint-Saulve » en bleu.',collisions:[]};
 const appearance=(patch={},options={})=>suggest({...fields,...patch},{values,output,...options},'appearance');
 
+test('1.3 quoted list labels and calls to action target one widget without combining distinct rows',async()=>{
+  const items=[
+    {key:'list:text__first:0',widgetType:'icon-list',row:1,text:'Nos horaires'},
+    {key:'list:text__second:0',widgetType:'icon-list',row:2,text:'Nous contacter'},
+    {key:'cta:title:0',widgetType:'call-to-action',text:'Notre équipe'},
+    {key:'cta:button:0',widgetType:'call-to-action',text:'Prendre rendez-vous'},
+  ];
+  const document={siteCompanion:'1.3.0',elementor:{...doc.elementor,items}};
+  const {spacingBlocks,spacingIntent}=modules({'next-intl':{},'@/lib/inrcyDialog':{},'./wordPressReads':{},'./siteConnectionClient':{}})('app/dashboard/sites/WordPressSpacing.tsx');
+  const parts=items.map(item=>({...item,elementorKey:item.key}));
+  const blocks=spacingBlocks(parts,document.siteCompanion);
+  assert.deepEqual([...blocks.keys()],['list','cta']);
+  assert.equal(spacingBlocks(parts,'1.2.0').size,0);
+  const preview=name=>spacingIntent('Mets « '+name+' » en bleu.',blocks,'list',[],true).widget;
+  assert.equal(preview('horaires Nous contacter'),undefined);
+  const change=(name,widget,patch={})=>appearance({instruction:'Mets « '+name+' » en bleu.',selected:null},
+    {document:{...document,...patch},output:{...output,widget}});
+  for(const [name,widget] of [['Nous contacter','list'],['Prendre rendez-vous','cta']]){
+    assert.equal(preview(name),widget);
+    const result=await change(name,widget);
+    assert.deepEqual(result.events,['reserve','complete']);
+    assert.equal(result.body.widget,widget);
+    assert.equal(JSON.parse(result.calls[0].input).target.label,name);
+    assert.doesNotMatch(result.calls[0].input,/__first|__second|Nos horaires/);
+  }
+  rejected(await change('horaires Nous contacter','list'),'SITE_NOTHING_TO_APPLY');
+  rejected(await change('Nous contacter','list',{siteCompanion:'1.2.0'}),'SITE_CONTENT_UNSUPPORTED');
+});
+
 test('client and server recognise text colour, background, font, line height and alignment independently',()=>{
   for(const [command,expected] of [
     ['Mets ce titre en bleu',['color']],['Mets ce titre en rouge',['color']],['Mets ce titre en vert',['color']],

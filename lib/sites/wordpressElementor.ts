@@ -1,7 +1,7 @@
-import {wordPressElementorAiTextSupported} from "./wordpressElementorAiCapabilities";
+import { validElementorItemKey, wordPressElementorAiTextSupported, type WordPressElementorAiItem } from "./wordpressElementorAiCapabilities";
 // A reversible text projection for review and encrypted history only.
 // It is NEVER a WordPress post_content value or a replacement Elementor tree.
-export type ElementorItem = { key: string; text: string };
+export type ElementorItem = WordPressElementorAiItem;
 export type ElementorProjection = { revision: string; items: ElementorItem[] };
 const escapeText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 export function serializeElementorItems(items: readonly ElementorItem[]) {
@@ -17,10 +17,12 @@ export function readElementorProjection(value: unknown): ElementorProjection | u
     || !Array.isArray(data.items) || data.items.length > 1000) return;
   const seen = new Set<string>(), items: ElementorItem[] = [];
   for (const leaf of data.items) {
-    if (!leaf || typeof leaf.key !== "string" || leaf.key.length > 128 || !/^[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+:[0-9]+$/u.test(leaf.key)
+    if (!leaf || !validElementorItemKey(leaf)
       || seen.has(leaf.key) || !validLeaf(leaf.text)) return;
     seen.add(leaf.key);
-    items.push({key:leaf.key,text:leaf.text});
+    items.push({key: leaf.key, text: leaf.text,
+      ...(leaf.widgetType !== undefined ? {widgetType: leaf.widgetType} : {}),
+      ...(leaf.row !== undefined ? {row: leaf.row} : {})});
   }
   if (Buffer.byteLength(serializeElementorItems(items)) > 240 * 1024) return;
   return {revision:data.revision,items};

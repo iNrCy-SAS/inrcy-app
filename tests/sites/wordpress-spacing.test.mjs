@@ -9,6 +9,22 @@ const undo={...ref,revision:next,undo:true,confirm:true};
 const companion='inrcy-site/v1/pages/12/spacing';
 const {reset,get,post}=widgetFixture('spacing',initial,edit);
 
+test('the 1.3 icon list has one undoable spacing target, never a row identifier',async()=>{
+  const items=[
+    {key:'list:text__first:0',widgetType:'icon-list',row:1,text:'Téléphone'},
+    {key:'list:text__second:0',widgetType:'icon-list',row:2,text:'Courriel'},
+  ];
+  const document={...page,inrcy_site:'1.3.0',inrcy_elementor:{...page.inrcy_elementor,items}};
+  const state=reset({document});
+  assert.equal((await post({...edit,widget:'second'})).code,'SITE_CONTENT_UNSUPPORTED');
+  assert.equal((await post({...edit,widget:'list'})).spacing.values.list,32);
+  assert.deepEqual(state.writes,[{path:companion,body:{revision,widget:'list',gap:32,confirm:true}}]);
+  assert.deepEqual((await post(undo)).spacing.values,initial.values);
+  const legacy=reset({document:{...document,inrcy_site:'1.2.0'}});
+  assert.equal((await post({...edit,widget:'list'})).code,'SITE_CONTENT_UNSUPPORTED');
+  assert.deepEqual(legacy.writes,[]);
+});
+
 test('spacing GET reads a fresh published Elementor page for a professional or pilot, exposes no raw provider fields and never writes',async()=>{
   for(const pilot of [false,true]){
     const s=reset({pilot,denied:pilot,remote:{...initial,raw:'PRIVATE_TEST'}});

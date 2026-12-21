@@ -7,7 +7,7 @@ const php=process.env.INRCY_TEST_PHP_BINARY||process.env.INRCY_PHP_BIN||'php';
 const probe=spawnSync(php,['--version'],{encoding:'utf8'});
 const fixture=fileURLToPath(new URL('./wordpress-companion-appearance.fixture.php',import.meta.url));
 
-for(const scenario of ['schema','bounds','scope','boxes','css','undo','storage','public']){
+for(const scenario of ['schema','bounds','scope','boxes','extended','css','undo','storage','public']){
   test('Companion appearance – '+scenario,{skip:probe.error?.code==='ENOENT'?'Set INRCY_TEST_PHP_BINARY for PHP tests.':false},()=>{
     const data=JSON.parse(execFileSync(php,[fixture,scenario],{encoding:'utf8',timeout:15000}));
     assert.equal(data.ok,true);

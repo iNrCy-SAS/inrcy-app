@@ -2,7 +2,7 @@ import {wordPressElementorAiTextSupported} from "@/lib/sites/wordpressElementorA
 import {normalizedText} from "@/lib/sites/wordpressPreviewText";
 import type { SiteWordPressDocument, SiteWordPressPatch } from "@/lib/sites/workspaceContracts";
 
-export type TextPart = { field: keyof SiteWordPressPatch; start: number; end: number; text: string; tag: string; elementorKey?: string };
+export type TextPart = { field: keyof SiteWordPressPatch; start: number; end: number; text: string; tag: string; elementorKey?: string; widgetType?: string; row?: number };
 export {normalizedText};
 const VOID_TAGS = new Set(["AREA","BASE","BR","COL","EMBED","HR","IMG","INPUT","LINK","META","PARAM","SOURCE","TRACK","WBR"]);
 
@@ -16,14 +16,15 @@ export function editableTextParts(doc: SiteWordPressDocument): TextPart[] {
     const raw = doc[field].raw;
     if (!doc.editableFields.includes(field) || raw === null || doc[field].rawTruncated) continue;
     if (field === "content" && doc.editor.kind === "elementor") {
-      const entries = new Map((doc.elementor?.items ?? []).map(item => [item.key, item.text]));
+      const entries = new Map((doc.elementor?.items ?? []).map(item => [item.key, item]));
       const paragraph = /<p data-inrcy-elementor="([a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+:[0-9]+)">([^<]*)<\/p>/gu;
       for (const match of raw.matchAll(paragraph)) {
         const key = match[1]; if (key.length > 128 || !entries.has(key)) continue;
         decoder.innerHTML = match[2];
-        if (decoder.value !== entries.get(key) || !wordPressElementorAiTextSupported(decoder.value)) continue;
+        const item = entries.get(key);
+        if (!item || decoder.value !== item.text || !wordPressElementorAiTextSupported(decoder.value)) continue;
         const start = match.index! + match[0].indexOf(">") + 1;
-        parts.push({ field, start, end: start + match[2].length, text: decoder.value, tag: "Elementor", elementorKey: key });
+        parts.push({ field, start, end: start + match[2].length, text: decoder.value, tag: "Elementor", elementorKey: key, widgetType: item.widgetType, row: item.row });
       }
       continue;
     }

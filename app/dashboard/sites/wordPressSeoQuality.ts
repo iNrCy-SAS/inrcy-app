@@ -27,7 +27,7 @@ export function wordPressSeoQualityTone(level: WordPressSeoQualityLevel) {
 
 export function wordPressSeoFindingCategory(code: string): "technical" | "content" | "information" {
   if (["SEO_CONTENT_COMPLETE", "SEO_EDITOR_SUPPORT", "SEO_INDEXABILITY"].includes(code)) return "information";
-  return ["SEO_WORD_COUNT", "SEO_LINK_TEXT", "SEO_TOPIC_ALIGNMENT", "SEO_DESCRIPTION_ALIGNMENT", "SEO_TEXT_REPETITION", "SEO_PARAGRAPH_DUPLICATION", "SEO_INTERNAL_LINKS"].includes(code) ? "content" : "technical";
+  return ["SEO_WORD_COUNT", "SEO_LINK_TEXT", "SEO_TOPIC_ALIGNMENT", "SEO_HEADING_RELEVANCE", "SEO_DESCRIPTION_ALIGNMENT", "SEO_TEXT_REPETITION", "SEO_PARAGRAPH_DUPLICATION", "SEO_INTERNAL_LINKS"].includes(code) ? "content" : "technical";
 }
 
 /** Only verified, writable checks are eligible for automatic optimization. */

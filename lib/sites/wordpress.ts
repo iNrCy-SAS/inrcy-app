@@ -284,6 +284,7 @@ function editorReady(identity:Row) {
 /** Server-only callback scope. Authorization and passwords are never exposed. */
 export type WordPressRestSession = {
   companionReady?:boolean;
+  companionWidgetUpdate?:boolean;
   siteUrl: string;
   apiStyle: WordPressApiStyle;
   capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null; deletePages: boolean | null; deletePosts: boolean | null; unfilteredHtml: boolean | null };
@@ -318,6 +319,7 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
     };
     const session: WordPressRestSession = {
       siteUrl: normalized.siteUrl, apiStyle: style, companionReady,
+      companionWidgetUpdate: companionReady && String(identity.inrcy_site_companion).startsWith("1.2."),
       capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts"), deletePages: capability("delete_pages"), deletePosts: capability("delete_posts"), unfilteredHtml: capability("unfiltered_html") },
       get: (path, params) => { validatePath(path); return get(internal, style, path, params); },
       post: async (path, json, params) => {

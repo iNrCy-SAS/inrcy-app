@@ -17,9 +17,9 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact co
  try {
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const origin='http://127.0.0.1:'+server.address().port;
-  let action='manual';
+  let action='manual',widgetUpdate=false;
   const {page,requests,errors}=await openFixture(browser,{...site,siteUrl:'https://atelier.example/blog/'},req=>{
-   if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action,status:action==='active'?'active':'missing'};
+   if(req.path.endsWith('/companion'))return {ok:true,accountId:ACCOUNT,action,status:action==='active'?'active':'missing',widgetUpdate};
   },undefined,true,undefined,origin);
   const title='Extension iNrCy';
   const open=page.getByRole('button',{name:title,exact:true});
@@ -63,6 +63,14 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact co
    await page.keyboard.press('Escape');
    await dialog.waitFor({state:'hidden'});
   }
+  widgetUpdate=true;
+  await open.click();
+  const upgrade=page.getByRole('dialog',{name:title});
+  await upgrade.getByText('Mettre à jour iNrCy Site Companion',{exact:true}).waitFor();
+  await upgrade.getByRole('link',{name:new RegExp(copy.install)}).waitFor();
+  assert.equal(await upgrade.getByText(/1\.2\.0 ou une version plus récente/).count(),0);
+  await page.keyboard.press('Escape');
+  await upgrade.waitFor({state:'hidden'});
   await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
   await open.waitFor();
   assert.equal(requests.some(req=>req.method!=='GET'),false);
@@ -104,6 +112,36 @@ for(const engine of[chromium,webkit])test(engine.name()+' edits Elementor projec
   assert.deepEqual(Object.keys(write.body.patch),['content']);
   assert.equal(write.body.patch.content,'<p data-inrcy-elementor="widgetA:title:0">Nouveau &amp; précis</p>\n<p data-inrcy-elementor="widgetB:title:0">'+longText+'</p>');
   assert.equal(write.body.mode,'manual');assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+for(const engine of[chromium,webkit])test(engine.name()+' locates the right accordion row among repeated labels on desktop and mobile',async()=>{
+ const browser=await engine.launch();try{
+  const rows=[...items,...[1,2,3].map(row=>({key:'abc:tab_title__row'+row+':0',text:'Délais de réalisation',widgetType:'accordion',row})),
+    {key:'xyz:text:0',text:'Délais de réalisation',widgetType:'button'}];
+  const raw=rows.map(({key,text})=>'<p data-inrcy-elementor="'+key+'">'+text+'</p>').join('\n');
+  const source={...elementor,siteCompanion:'1.3.0',content:field(raw),elementor:{...elementor.elementor,items:rows}};
+  const {page,requests,errors}=await openFixture(browser,site,handler(source));
+  await page.setViewportSize(engine===webkit?{width:390,height:844}:{width:1400,height:850});
+  await page.getByRole('button',{name:/Accueil/}).click();
+  const search=page.getByRole('searchbox',{name:'Rechercher un élément'});
+  await search.fill('delais');
+  await page.getByRole('combobox',{name:'Type de widget'}).selectOption({label:'Accordéon'});
+  assert.equal(await page.getByRole('button',{name:/^Elementor .*Délais/}).count(),3);
+  await search.fill('inexistant');
+  await page.getByRole('button',{name:/Tout afficher/}).click();
+  assert.equal(await search.inputValue(),'');
+  await search.fill('accordeon 2');
+  const row=page.getByRole('button',{name:/^Elementor Accordéon 2/});
+  assert.equal(await row.count(),1);
+  assert.ok(await row.evaluate(node=>node.scrollWidth<=node.clientWidth));
+  await row.click();
+  await page.getByRole('textbox',{name:words.wpText,exact:true}).fill('Quels sont vos délais ?');
+  await page.getByRole('button',{name:words.workspaceReview,exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-wordpress-management]')?.getAttribute('data-view')==='review');
+  const write=requests.find(req=>req.path.endsWith('/proposals'));
+  assert.deepEqual(write.body.patch,{content:raw.replace('row2:0">Délais de réalisation','row2:0">Quels sont vos délais ?')});
+  assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 test('canvas targets duplicate Elementor text by verified key and starts a scoped AI instruction',async()=>{

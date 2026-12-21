@@ -15,6 +15,7 @@ import { clearWordPressReads, hydrateWordPressList, invalidatesWordPressRead, wo
 import { hydrateWordPressSeoScores, recentWordPressEditorQuality, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { matchesSeoDraft, seoDraftContext, type SeoDraft } from "./WordPressSeo";
+import WordPressWidgetList, {widgetFieldLabel} from "./WordPressWidgetList";
 import WordPressSeoOptimization, { WordPressSeoProjection, WordPressSeoEdits, WordPressRankReview, type RankReview, type RankSuggestion, type SeoProjection } from "./WordPressSeoOptimization";
 import { suggestWordPressDescription } from "./wordPressSeoSnippet";
 import { wordPressSeoOptimizationCopy } from "./wordPressSeoOptimizationCopy";
@@ -250,14 +251,14 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     if(appearance)setPublishedStyle({scope:spaceScope,values:values as Record<string,WidgetStyle>});
     else setPublishedSpace({scope:spaceScope,values:values as Record<string,number>});
   },[spaceScope]);
-  const blocks=useMemo(()=>spacingBlocks(parts),[parts]);
+  const blocks=useMemo(()=>spacingBlocks(parts,document?.siteCompanion),[parts,document?.siteCompanion]);
   const spacingPreview=useMemo(()=>document?.status==="publish" && document.editor.kind==="elementor" && blocks.size
-    ? {page:document.id,keys:[...blocks.keys()],values:publishedSpace?.scope===spaceScope?publishedSpace.values:undefined,
+    ? {page:document.id,companion:document.siteCompanion,keys:[...blocks.keys()],values:publishedSpace?.scope===spaceScope?publishedSpace.values:undefined,
         styles:publishedStyle?.scope===spaceScope?publishedStyle.values:undefined,...(spacing?.before?{widget:spacing.widget}:spacing)}
     : undefined,[document,blocks,publishedSpace,publishedStyle,spaceScope,spacing]);
   const spaceDirty=spacing?.appearance ? spacing.style!==undefined && !sameWidgetStyle(spacing.style,spacingPreview?.styles?.[spacing.widget])
     : spacing?.gap!==undefined && spacing.gap!==(spacingPreview?.values?.[spacing.widget]??0);
-  const spaceSelected=spacingWidget(selected===null?undefined:parts[selected]);
+  const spaceSelected=spacingWidget(selected===null?undefined:parts[selected],document?.siteCompanion);
   const collisions=layoutReport?.collisions??[];
   const editing = useRef({document,dirty:manualDirty});editing.current={document,dirty:manualDirty};
   const aiMarker = /^\[(?:ELEMENTOR:([^\]]+)|WP:(title|excerpt|content):(\d+):(\d+)|BLOCK:(\d+))\] /u.exec(instruction);
@@ -1200,7 +1201,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           {screen==="detail" && <div className={css.canvasBar} role="group" aria-label={t("wpDirect")}>
             <button type="button" aria-label={t("wpText")} title={t("wpText")} aria-pressed={inspector==="fields"} disabled={busy || !parts.length}
               onClick={()=>inspector==="fields"?setInspector(null):selectPart(selected ?? Math.max(0,parts.findIndex(p=>p.field==="content")),true)}>
-              <Icon name="text"/><span>{part && part.tag!=="P" ? part.tag || t(`workspaceField_${part.field}`) : part?t("wpParagraph"):t("wpSelect")}</span></button>
+              <Icon name="text"/><span>{part && part.tag!=="P" ? widgetFieldLabel(part,locale) || t(`workspaceField_${part.field}`) : part?t("wpParagraph"):t("wpSelect")}</span></button>
             {spacingPreview && spaceSelected && <button type="button" disabled={busy||manualDirty||!!recovery?.history}
               onClick={()=>showSpace(spaceSelected)}><Icon name="design"/>{t("wpSpaceAfter")}</button>}
             {spacingPreview && spaceSelected && <button type="button" disabled={busy||manualDirty||!!recovery?.history}
@@ -1227,7 +1228,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           </div>}
           {inspector==="fields" && part && selected!==null && <div className={css.inlineEditor}>
             <select aria-label={t("workspaceField")} value={selected} onChange={event=>selectPart(Number(event.target.value),true)} disabled={busy}>
-              {parts.map((p,i)=><option key={i} value={i}>{draft[i] !== undefined && draft[i]!==p.text ? "• " : ""}{p.tag || t(`workspaceField_${p.field}`)} · {p.text.slice(0,66) || t("workspaceField_excerpt")}</option>)}
+              {parts.map((p,i)=><option key={i} value={i}>{draft[i] !== undefined && draft[i]!==p.text ? "• " : ""}{widgetFieldLabel(p,locale) || t(`workspaceField_${p.field}`)} · {p.text.slice(0,66) || t("workspaceField_excerpt")}</option>)}
             </select>
             <textarea key={selected} aria-label={t("wpText")} disabled={busy} value={draft[selected] ?? part.text} onChange={e=>draftText(selected,e.target.value)} />
             <button type="button" title={t("wpDirect")} aria-label={t("wpDirect")} onClick={()=>setInspector(null)}><Icon name="clear"/></button>
@@ -1263,15 +1264,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
                 <option disabled value="">{t("wpImage")} · {map.media.length}</option>
                 {map.media.map((item,index)=><option value={item.start} key={item.start}>{index+1} · {item.alt || item.src.split("/").pop()?.slice(0,55)}</option>)}
               </select>}
-              {!inspector && !!parts.length && <div className={css.partList} aria-label={t("wpSelect")} role="group">
-                {parts.map((p,i)=><button type="button" key={i} aria-pressed={i===selected} disabled={busy}
-                  aria-label={p.elementorKey ? "Elementor " + (draft[i] ?? (p.text || t("wpEmptyField"))) : undefined}
-                  onClick={()=>selectPart(i,true)}>
-                  {p.elementorKey ? <b className={css.elementorBadge} title="Elementor" aria-hidden="true">E</b>
-                    : <b>{p.tag || t(`workspaceField_${p.field}`)}</b>}
-                  <span>{draft[i] ?? (p.text || t("wpEmptyField"))}</span>
-                </button>)}
-              </div>}
+              {!inspector && !!parts.length && <WordPressWidgetList key={document.id} parts={parts}
+                selected={selected} draft={draft} busy={busy} onSelect={selectPart}/>}
               </>}
             </aside>
           </div>

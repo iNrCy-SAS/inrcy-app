@@ -27,6 +27,7 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
   'app/dashboard/sites/WordPressSiteOverview.tsx','app/dashboard/sites/wordPressSitePlan.ts','lib/sites/wordpressSiteOverview.ts','app/dashboard/sites/WordPressSpacing.tsx',
   'lib/sites/wordpressWidgetStyle.ts','lib/sites/wordpressAppearanceIntent.ts',
+  'app/dashboard/sites/WordPressWidgetList.tsx',
   'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',
   'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressNewPage.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
