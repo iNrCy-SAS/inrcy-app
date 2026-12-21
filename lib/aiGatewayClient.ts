@@ -693,8 +693,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   const usageForGuard = usage.totalTokens > 0
     ? usage
     : estimatedUsage;
-  const manualTemplate = opts.feature === "templates.generate";
-  const contentText = extractAiGatewayResponseText(manualTemplate && Array.isArray(json?.output)
+  const requireCompleteMessage = opts.feature === "templates.generate" || opts.feature === "sites.domains.suggest";
+  const contentText = extractAiGatewayResponseText(requireCompleteMessage && Array.isArray(json?.output)
     ? { ...json, output: json.output.filter((item: { type?: string } | null) => item?.type === "message") }
     : json);
 
@@ -768,12 +768,12 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
 
   try {
     // A partial response can contain a valid-looking JSON object (for example
-    // in a reasoning block). Never salvage a fragment as an editable email.
-    if (manualTemplate && (json?.status === "incomplete" || json?.incomplete_details?.reason ||
+    // in a reasoning block). Never use a fragment as an email or domain batch.
+    if (requireCompleteMessage && (json?.status === "incomplete" || json?.incomplete_details?.reason ||
       (usage.outputTokens >= args.policyMaxOutputTokens && json?.status !== "completed"))) {
       throw new Error("Sortie JSON incomplète.");
     }
-    const parsed = manualTemplate ? JSON.parse(contentText) as T : parseAiGatewayJsonObject<T>(contentText);
+    const parsed = requireCompleteMessage ? JSON.parse(contentText) as T : parseAiGatewayJsonObject<T>(contentText);
     const normalized = normalizeAiJsonResponseBeforeValidation(
       parsed,
       opts.normalizeResponseBeforeValidation,
@@ -784,7 +784,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
     return normalized as T;
   } catch (error) {
     // JSON.parse and schema errors may include fragments of the professional's content.
-    const safeError = manualTemplate ? new Error("Sortie JSON incomplète ou invalide.") : error;
+    const safeError = requireCompleteMessage ? new Error("Sortie JSON incomplète ou invalide.") : error;
     console.error("[ai-generation] invalid structured output", {
       feature: opts.feature,
       model: target.accountingModel,

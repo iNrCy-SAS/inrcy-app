@@ -65,6 +65,12 @@ test('only measurable SEO fixes reach durable staging, while explicit metadata a
   await declined(photos,'imageAlt',alts);
   assert.ok((await run(photos,'imageAlt',alts.map(alt=>alt+' en détail'))).project);
   assert.equal(staged.length,3);
+  const dynamic=dynamicCommunication();
+  await declined(dynamic,'headings',['Pilotez vos outils depuis un seul endroit']);
+  const corrected=(await run(dynamic,'headings',['La création et la diffusion de vos contenus avec iNrCy'])).project;
+  assert.equal(score(corrected),100);
+  assert.equal(corrected.pages[0].title,dynamic.pages[0].title);
+  assert.equal(corrected.pages[0].sections[0].presentation.heroHeading,'La création et la diffusion de vos contenus avec iNrCy');
 });
 function native(){
   const p=compositionProject('graphic',true),recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
@@ -73,6 +79,56 @@ function native(){
   p.artDirection.sections=recipe.pages.map(({id})=>({...structuredClone(p.artDirection.sections.find(page=>page.pageId===id)??p.artDirection.sections[1]),pageId:id}));
   return p;
 }
+function dynamicCommunication(){
+ const p=native(),home=p.pages[0];
+ home.title='Votre communication multicanale, en un espace';
+ Object.assign(home.sections[0],{title:'Jusqu’à 14 canaux de visibilité pour les professionnels',
+   body:'Artisans, commerçants, indépendants, TPE et PME : vous voulez rester visibles sans y passer vos journées. iNrCy réunit la création, la diffusion et le suivi de vos contenus.',
+   presentation:{heroHeading:'Pilotez votre communication depuis un seul espace',headingAlign:'center'}});
+ Object.assign(home.sections[1],{title:'Ce que vous pouvez faire avec iNrCy',
+   body:'Préparez vos publications, puis organisez votre communication selon vos besoins et le temps disponible. Vous choisissez les dates et les formats. Vous pouvez créer, diffuser et suivre vos contenus sur les canaux de votre choix. Le calendrier vous aide à préparer la semaine.'});
+ Object.assign(home.sections[2],{title:'Une idée le matin, publiée le soir',
+   body:'Commencez par une photo de votre travail et un court texte. Adaptez votre message à chaque canal. Relisez le résultat avec votre équipe puis suivez les réactions des lecteurs.'});
+ return api.withGeneratedPageSeo(p,'home',{title:'Plateforme de communication multicanale pour pros | iNrCy',
+   description:'Artisans, commerçants, indépendants et PME : découvrez comment créer, diffuser et suivre vos contenus depuis un seul espace, sur les canaux de votre choix.'});
+}
+test('dynamic home page repairs the rendered hero H1 only, checks alternatives before staging and replays the chosen text',async()=>{
+ const source=dynamicCommunication(),before=api.auditGeneratedSiteSeo(source).pages[0];
+ const issue=before.findings.find(item=>item.code==='topicAlignment');
+ assert.equal(issue.value,'SEO 2/5 · H1 1/5');
+ assert.equal(issue.target,'headings');assert.equal(before.score,82);
+ const best='La création et la diffusion de vos contenus avec iNrCy';
+ const expected={values:[best]};
+ const {applyGeneratedSeoCorrection,selectGeneratedSeoH1}=load('lib/sites/generatedSeoCorrections.ts');
+ assert.equal(selectGeneratedSeoH1(source,'home',[before.h1[0],source.pages[0].sections[1].title,'Votre outil de pilotage']),null);
+ const pipeline={executeSitePipeline:async options=>{
+   const task=options.task('seo',{}),input=JSON.parse(task.input);
+   assert.deepEqual(input.current,before.h1);
+   assert.equal(input.page.title,before.h1[0]);
+   assert.equal(input.page.alignment,issue.value);
+   assert.equal(input.page.seoTitle,before.title.value);
+   assert.equal(input.page.sections[0].body,source.pages[0].sections[0].body);
+   assert.equal(task.schema.properties.values.maxItems,3);
+   assert.throws(()=>task.validate({values:['Votre outil de pilotage']}),{code:'SITE_AI_INVALID_RESPONSE'});
+   const validated=task.validate({values:['La diffusion de vos contenus sur 999 canaux','Votre outil de pilotage',best]});
+   assert.deepEqual(validated,expected);
+   assert.deepEqual(task.validate(validated),expected);
+ }};
+ const local=runtime({overrides:{'lib/sites/siteGenerationPipeline.ts':pipeline}});
+ const {generateSiteWithModels}=local.load('lib/sites/siteGenerationMultimodel.ts');
+ const {validateSiteTextFragments}=local.load('lib/sites/siteGeneration.ts');
+ const result=await generateSiteWithModels({source,mode:'seo',pageIds:source.pages.map(page=>page.id),brand:{colors:[]},
+   instruction:'[GENERATED_SEO:home:headings] Corrige cette page.',system:'',briefInput:'{"brief":{"language":"fr"}}',
+   validateFragments:values=>validateSiteTextFragments(values,STATE)});
+ assert.deepEqual(result.correction,{field:'headings',...expected});
+ const updated=applyGeneratedSeoCorrection(source,'home',result.correction);
+ const after=api.auditGeneratedSiteSeo(updated).pages[0];
+ assert.equal(after.score,100);
+ assert.deepEqual(after.h1,[best]);
+ const wanted=structuredClone(source);
+ wanted.pages[0].sections[0].presentation.heroHeading=best;
+ assert.deepEqual(updated,wanted);
+});
 function nodes(html){const all=[];const walk=node=>{if(node.tagName)all.push(node);for(const child of node.childNodes??[])walk(child);};walk(parse(html));return all;}
 const attr=(node,key)=>node.attrs.find(a=>a.name===key)?.value;
 const content=node=>(node.childNodes??[]).map(child=>child.value??content(child)).join('');

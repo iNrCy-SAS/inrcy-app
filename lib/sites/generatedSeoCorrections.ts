@@ -82,6 +82,13 @@ export function seoCorrectionSpec(project: SiteGeneratedProject, id: SiteGenerat
     }
     case "headings": {
       const visible=readGeneratedSiteSeo(project).pages.find(item=>item.id===id)!;
+      const topic=visible.findings.find(item=>item.code==="topicAlignment");
+      if (topic?.target==="headings" && visible.h1.length===1 && visible.findings.some(item=>item.code==="headingOrder" && item.status==="pass")) {
+        return {current:visible.h1,indices:[],max:80,h1Only:true,alignment:topic.value,seoTitle:visible.title.value,
+          guidance:"Seul le H1 manque de cohérence avec les paragraphes. Propose trois formulations alternatives du même H1, par ordre de préférence, dans values. "
+            +"Chaque formulation doit exprimer le sujet concret de la page, avec au moins deux termes significatifs présents tels quels dans les paragraphes (sections.body), sans répétition artificielle. "
+            +"Garde le sens et les chiffres du titre actuel, respecte les faits approuvés et la langue du site. Évite les titres vagues, les listes et les copies du surtitre ou des intertitres. 80 caractères maximum par formulation."};
+      }
       // Some layouts use their hero label as a paragraph or omit a heading
       // when it is identical to H1. Do not send these unrelated fields.
       const indices=visible.headingSections;
@@ -105,6 +112,28 @@ export function seoCorrectionSpec(project: SiteGeneratedProject, id: SiteGenerat
       return {current:pageImageDescriptions(project,id).map(([,alt])=>alt), max:200,
         guidance:"Clarifie chaque texte alternatif existant dans son ordre. Ne déduis aucun détail visuel supplémentaire. Ni mots-clés ajoutés ni publicité."};
   }
+}
+
+// Check each candidate on the actual rendering before checkpointing. If none
+// works, the existing pipeline can use its one repair attempt. Only the chosen
+// H1 is ever returned to the draft, with the normal final whole-site checks.
+export function selectGeneratedSeoH1(project:SiteGeneratedProject,id:SiteGeneratedPageId,candidates:string[]) {
+  const before=readGeneratedSiteSeo(project).pages.find(page=>page.id===id);
+  if (!before || before.score===null || !before.findings.some(item=>item.code==="topicAlignment" && item.target==="headings")) return null;
+  const grade={unknown:-1,fail:0,warning:1,pass:2};
+  const taken=new Set([...before.headings.map(heading=>heading.text),
+    ...project.pages.find(page=>page.id===id)!.sections.map(section=>section.title)].map(seoHeadingSignature));
+  for (const candidate of candidates) {
+    if (taken.has(seoHeadingSignature(candidate)) || isPlaceholderSeoHeading(candidate)) continue;
+    const updated=applyGeneratedSeoCorrection(project,id,{field:"headings",values:[candidate]});
+    if (!updated) continue;
+    const after=readGeneratedSiteSeo(updated).pages.find(page=>page.id===id);
+    if (!after || after.score===null || after.score<=before.score || after.h1.length!==1 ||
+        foldSeoText(after.h1[0])!==foldSeoText(candidate) ||
+        !after.findings.some(item=>item.code==="topicAlignment" && item.status==="pass")) continue;
+    if (before.findings.every(item=>!item.weight || after.findings.some(next=>next.code===item.code && grade[next.status]>=grade[item.status]))) return candidate;
+  }
+  return null;
 }
 
 // Recompute targets from the verified draft. The model never chooses a page,

@@ -101,10 +101,14 @@ export function withGeneratedPageHeadings(value: SiteGeneratedProject, pageId: S
       || !Number.isInteger(section.index) || section.index < 0 || section.index >= page.sections.length || changed.has(section.index) || !plain(section.title, 120)) return null;
     changed.set(section.index, section.title);
   }
+  // Renderer v2 reads the explicit hero heading instead of page.title. Keep
+  // the latter intact (it can still supply navigation labels or the kicker).
+  const hero=project.artDirection?.version===2 ? page.sections.find(section=>section.type==="hero") : undefined;
+  const hasOverride=hero?.presentation?.heroHeading!==undefined;
   return parseGeneratedSite({ ...project, seo: reviewedSeo(project), pages: project.pages.map(item => item !== page ? item : {
-    ...item, ...(patch.h1 !== undefined ? { title: patch.h1 } : {}), sections: item.sections.map((section, index) => ({
+    ...item, ...(patch.h1 !== undefined && !hasOverride ? { title: patch.h1 } : {}), sections: item.sections.map((section, index) => ({
       ...section, ...(changed.has(index) ? { title: changed.get(index)! } : {}),
-      ...(patch.h1 !== undefined && section.type === "hero" && section.presentation?.heroHeading !== undefined
+      ...(patch.h1 !== undefined && hasOverride && section===hero
         ? { presentation: { ...section.presentation, heroHeading: patch.h1 } } : {}),
     })),
   }) });

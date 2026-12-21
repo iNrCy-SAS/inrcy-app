@@ -189,6 +189,49 @@ test('a standard .fr creation remains available beside a disabled transfer, neve
   assert.equal(interpret([{...create,orderable:false}]).status,'unknown');
 });
 
+test('only the fixed offer GET uses the registrar identity, never an injected transport, a mutation or a retry',async t=>{
+  const {availability,request,options}=fixture();
+  const env={OVH_REGISTRAR_ENDPOINT:'ovh-eu',OVH_REGISTRAR_APPLICATION_KEY:'offers-'+randomUUID(),
+    OVH_REGISTRAR_APPLICATION_SECRET:'secret-'+randomUUID(),OVH_REGISTRAR_CONSUMER_KEY:'consumer-'+randomUUID(),
+    OVH_ENDPOINT:'ovh-eu',OVH_APPLICATION_KEY:'stock',OVH_APPLICATION_SECRET:'stock-secret',OVH_CONSUMER_KEY:'stock-consumer'};
+  const saved=new Map(Object.keys(env).map(key=>[key,process.env[key]]));
+  t.after(()=>{for(const [key,value] of saved){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
+  Object.assign(process.env,env);
+  const calls=[],cart=randomUUID();
+  t.mock.method(console,'warn',()=>{});
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    calls.push([url,init]);
+    if(url.endsWith('/order/cart'))return Response.json({cartId:cart,items:[],expire:new Date(Date.now()+900000).toISOString()});
+    if(url.endsWith('/auth/time'))return Response.json(Math.floor(Date.now()/1000));
+    if(url.endsWith('already.fr'))return new Response(null,{status:403});
+    return Response.json([{action:'create',orderable:true,pricingMode:'create-default',phase:'ga'}]);
+  });
+  const lookup=(payload,transport)=>availability.readSiteDomainAvailability(request(payload),transport);
+  const protectedResult=await lookup(undefined,{fetcher:options.fetcher});
+  assert.equal(protectedResult.results[0].status,'unknown');
+  delete process.env.OVH_REGISTRAR_CONSUMER_KEY;
+  assert.equal((await lookup()).results[0].status,'unknown');
+  assert.equal(calls.length,0);
+  Object.assign(process.env,env);
+  const result=await lookup();
+  assert.equal(result.results[0].status,'available');
+  assert.equal(result.results[0].registrationAllowed,false);
+  assert.equal((await lookup({domains:['already.fr']})).results[0].status,'unknown');
+  assert.equal(calls.length,5);
+  const root='https://api.eu.ovhcloud.com/1.0';
+  assert.deepEqual(calls.map(([url,init])=>[url,init.method]),[
+    [root+'/order/cart','POST'],[root+'/auth/time','GET'],
+    [root+'/order/cart/'+cart+'/domain?domain=atelier-preparation.fr','GET'],[root+'/auth/time','GET'],
+    [root+'/order/cart/'+cart+'/domain?domain=already.fr','GET']]);
+  for(const [,init] of calls.filter(([url])=>!url.includes('/domain?')))assert.equal(Object.keys(init.headers).some(key=>key.toLowerCase().startsWith('x-ovh-')),false);
+  for(const [,init] of calls.filter(([url])=>url.includes('/domain?'))){
+    assert.equal(init.headers['X-Ovh-Application'],env.OVH_REGISTRAR_APPLICATION_KEY);
+    assert.equal(init.headers['X-Ovh-Consumer'],env.OVH_REGISTRAR_CONSUMER_KEY);
+    assert.equal(init.redirect,'error');assert.equal(init.body,undefined);
+  }
+  for(const privateValue of [cart,env.OVH_REGISTRAR_APPLICATION_KEY,env.OVH_REGISTRAR_APPLICATION_SECRET,env.OVH_REGISTRAR_CONSUMER_KEY])assert.ok(!JSON.stringify(result).includes(privateValue));
+});
+
 test('availability diagnostics expose only a fixed step, cause, HTTP status and configuration flag on failures',async t=>{
   const {availability,options}=fixture();
   const logged=[];
@@ -221,6 +264,7 @@ test('availability diagnostics expose only a fixed step, cause, HTTP status and 
   await check('time',()=>Response.json(secret),'invalid_timestamp',200);
   await check('offers',()=>new Response(secret,{status:404}),'http',404,'unsupported');
   await check('offers',()=>new Response(secret,{status:403}),'http',403);
+  await check('time',()=>Response.json(Math.floor(options.now()/1000)-300),'invalid_timestamp',200);
   await check('offers',()=>new Response(secret),'invalid_json',200);
   await check('offers',()=>new Response(secret.repeat(1500)),'oversize',200);
   await check('offers',()=>{throw new Error(secret);},'network',null);

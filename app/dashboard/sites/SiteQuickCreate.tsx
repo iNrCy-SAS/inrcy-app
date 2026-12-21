@@ -1041,7 +1041,8 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
             if (canManageDomains) setStep("review");
             else { setWorkspace(null); setPhase("result"); setPreview(workspace.from); }
           }} onBusyChange={setMediaBusy} />
-        {canPublishTechnical && !domainLaunch && !draft.domainLaunchIntent && !publicationMatchesPreview &&
+        {/* Social links are published with the footer but aren't part of the draft hash. */}
+        {canPublishTechnical && !domainLaunch && !draft.domainLaunchIntent && (!publicationMatchesPreview || workspace.refreshId) &&
           <button type="button" className={css.technicalChoice} disabled={disabled} onClick={() => setStep("technical")}>{t("domainTechnicalChoice")}</button>}
       </> : registration && !cancel ? <DomainRegistrationPanel key={registration.id} accountId={accountId} launchId={registration.id}
         domain={registration.domain} active={active} enabled={enabled && !busy && !recoveryLoading} onBusyChange={setMediaBusy}
