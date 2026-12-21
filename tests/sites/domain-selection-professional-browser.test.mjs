@@ -27,6 +27,47 @@ root.render(react.createElement(load('app/dashboard/sites/SiteDomainLaunchStatus
 const output=path.resolve(process.env.INRCY_TRANSFER_SCREENSHOTS||'../preparation-qa');
 fs.mkdirSync(output,{recursive:true});
 
+test('eligible owner sees the text quota, can request different ideas and must verify before retaining',async()=>{
+ const browser=await require('@playwright/test').chromium.launch();try{
+  const page=await browser.newPage({viewport:{width:320,height:568}}),requests=[],errors=[];
+  page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
+  const names=['atelier-silex.fr','silex-deco.net','deco-silex.com'];
+  await page.route('**/*',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;padding:12px;max-width:100%}'+fs.readFileSync(choose('app/dashboard/sites/DomainSelection.module.css'),'utf8')+'</style><main></main>'});
+   const body=route.request().postDataJSON();requests.push({path,body});
+   if(path==='/api/sites/domains/suggest'){
+    const batch=body.previousDomains?['silex-nord.fr','silex-sud.fr','atelier-deco.org']:names;
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,registrationAllowed:false,
+     suggestions:batch.map(domain=>({domain,rationale:'Nom de votre atelier.'}))}});
+   }
+   if(path==='/api/sites/domains/lookup'){
+    const domain=body.domains[0],checkedAt=new Date().toISOString();
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,status:'available',reason:'registrable',checkedAt,expiresAt:new Date(Date.now()+300000).toISOString(),provider:'ovhcloud',evidence:'registrar_offer',premium:false,registrationAllowed:false}]}});
+   }
+   return route.abort();
+  });
+  await page.goto('https://studio.example.test/studio');await page.addScriptTag({content:bundle});
+  await page.evaluate(()=>show({aiEnabled:true,canPurchaseDomains:true,meteredSuggestions:true,preparationOnly:false}));
+  const suggest=page.getByRole('button',{name:dictionary.domainSuggest,exact:true});
+  await page.getByText(dictionary.domainAiQuota,{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await suggest.evaluate(button=>{button.click();button.click();});
+  await page.getByText(names[0],{exact:true}).waitFor();
+  assert.equal(requests.length,1);assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
+  await suggest.click();await page.getByText('silex-nord.fr',{exact:true}).waitFor();
+  assert.deepEqual(requests[1].body.previousDomains,names);
+  await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
+  await page.locator('[data-domain-retain]').click();
+  assert.deepEqual(await page.evaluate(()=>selected.map(item=>[item.domain,item.mode,item.registrationAllowed])),[['silex-nord.fr','ai',false]]);
+  assert.deepEqual(requests.map(r=>r.path),['/api/sites/domains/suggest','/api/sites/domains/suggest','/api/sites/domains/lookup']);
+  await page.evaluate(()=>show({aiEnabled:false,canPurchaseDomains:false,preparationOnly:false}));
+  await page.getByText(dictionary.domainConnectOnly).waitFor();
+  assert.equal(await page.locator('[data-domain-mode="ai"]').count(),0);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
 for(const engine of[require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' professional domain selection checks availability and retains locally without AI, ordering or infrastructure',{timeout:45000},async()=>{
  const browser=await engine.launch();try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),requests=[],errors=[];
@@ -36,7 +77,10 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;background:#0b1429;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;padding:12px;max-width:100%}'+fs.readFileSync(choose('app/dashboard/sites/DomainSelection.module.css'),'utf8')+'</style><main></main>'});
    if(pathname!=='/api/sites/domains/lookup')return route.abort();
    const domain=request.postDataJSON().domains[0],checkedAt=new Date().toISOString();
-   return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,status:'available',reason:'registrable',checkedAt,expiresAt:new Date(Date.now()+300000).toISOString(),provider:'ovhcloud',evidence:'registrar_offer',premium:false,registrationAllowed:false}]}});
+   const state=domain==='incertain.fr'?{status:'unknown',reason:'provider_unavailable',evidence:null,premium:null}
+     :domain==='indisponible.fr'?{status:'unavailable',reason:'already_registered',evidence:'registrar_offer',premium:false}
+     :{status:'available',reason:'registrable',evidence:'registrar_offer',premium:false};
+   return route.fulfill({json:{ok:true,accountId:ACCOUNT,registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,...state,checkedAt,expiresAt:new Date(Date.now()+(state.status==='unknown'?30000:300000)).toISOString(),provider:'ovhcloud',registrationAllowed:false}]}});
   });
   await page.goto('https://studio.example.test/studio');await page.addScriptTag({content:bundle});
   const capture=async name=>{
@@ -51,6 +95,15 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await page.locator('[data-domain-mode="ai"]').count(),0);
   assert.equal(await page.locator('[data-domain-selection]').getAttribute('data-mode'),'choose');
   assert.equal(await page.locator('[data-domain-commercial]').textContent(),dictionary.domainPreparationOnly);
+  for(const [domain,status,hint] of [['incertain.fr','unknown',dictionary.domainUnknownHint],['indisponible.fr','unavailable',dictionary.domainUnavailableHint]]){
+   await page.getByLabel(dictionary.domainName,{exact:true}).fill(domain);
+   await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
+   const result=page.locator(`[data-domain-result][data-availability="${status}"]`);
+   await result.getByText(dictionary['domainStatus_'+status],{exact:true}).waitFor();
+   assert.equal(await result.locator('p').textContent(),hint);
+   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
+   assert.deepEqual(await page.evaluate(()=>selected),[]);
+  }
   await page.getByLabel(dictionary.domainName,{exact:true}).fill('atelier-lorme.fr');
   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
   await page.getByRole('button',{name:dictionary.domainVerify,exact:true}).click();
@@ -113,7 +166,7 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   assert.equal(await page.evaluate(()=>selected[0].ownership),'unverified');
   assert.equal(await page.evaluate(()=>selected[0].registrationAllowed),false);
   assert.equal(await page.evaluate(()=>localStorage.getItem('test-a:transfer-guide:v1:'+selected[0].accountId)),null);
-  assert.deepEqual(requests.filter(item=>item.pathname.startsWith('/api/')),[{pathname:'/api/sites/domains/lookup',method:'POST',body:{domains:['atelier-lorme.fr']}}]);
+  assert.deepEqual(requests.filter(item=>item.pathname.startsWith('/api/')),['incertain.fr','indisponible.fr','atelier-lorme.fr'].map(domain=>({pathname:'/api/sites/domains/lookup',method:'POST',body:{domains:[domain]}})));
   await page.reload();
   await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')+'main{display:grid;place-items:center}details p{font-size:13px}'});
   await page.addScriptTag({content:dnsBundle});

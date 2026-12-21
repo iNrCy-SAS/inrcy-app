@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 import { SiteApiError, siteId, type SiteAccess } from "./access";
 import { requireSiteCreationAccess } from "./creationAccess";
 import { requireSiteDraftReadAccess } from "./preflightDrafts";
@@ -63,7 +64,15 @@ async function readFor(access: Pick<SiteAccess, "accountId" | "actorId">, draftK
   const value = await rpc("site_generation_journal_read", { p_account_id: access.accountId, p_actor_id: access.actorId, p_draft_key: draftKey });
   if (value === null) return null;
   const journal = parseSiteGenerationJournalSnapshot(value), project = journal.draft?.project ?? journal.stagedProject;
+  if (draftKey !== null && journal.recovery.draftKey !== draftKey.toLowerCase()) return invalid();
   return project && await publishedFileReference(access,project,signal) === null ? null : journal;
+}
+async function completeJournal(access: SiteAccess, recovery: SiteGenerationRecoveryEnvelope, version: number) {
+  const value = await rpc("site_generation_journal_complete", { p_account_id: access.accountId, p_actor_id: access.actorId,
+    p_draft_key: recovery.draftKey, p_input_hash: recovery.inputHash, p_expected_version: version });
+  const result = parseSiteGenerationJournalSnapshot(value);
+  if (result.recovery.draftKey !== recovery.draftKey || result.recovery.inputHash !== recovery.inputHash) return invalid();
+  return result;
 }
 export class SiteGenerationJournalExecution {
   readonly identity: SiteGenerationCreditIdentity;
@@ -120,8 +129,8 @@ export class SiteGenerationJournalExecution {
   async complete() {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const value = await rpc("site_generation_journal_complete", { p_account_id: this.access.accountId, p_actor_id: this.access.actorId, p_draft_key: this.lease.draftKey, p_input_hash: this.snapshot.recovery.inputHash, p_expected_version: this.lease.version });
-        this.snapshot = parseSiteGenerationJournalSnapshot(value); this.lease.version = this.snapshot.version; return this.snapshot;
+        this.snapshot = await completeJournal(this.access, this.snapshot.recovery, this.lease.version);
+        this.lease.version = this.snapshot.version; return this.snapshot;
       } catch (error) {
         const observed = await this.refresh().catch(() => null);
         if (observed?.status === "completed") return observed;
@@ -169,13 +178,28 @@ export async function readSiteGenerationJournal(request: Request) {
   return { ok: true as const, accountId: access.accountId, journal };
 }
 export async function reconcileSiteGenerationJournal(request: Request, draftKeyValue: unknown) {
-  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue), journal = await readFor(access, draftKey, request.signal);
-  if (!journal || !journal.reconcileAllowed) return { ok: true as const, accountId: access.accountId, journal };
-  const execution = await executionFor(access, journal);
-  await execution.settleExistingCredit();
-  const completed = await execution.complete(), current = await requireSiteCreationAccess(request);
+  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue);
+  let journal = await readFor(access, draftKey, request.signal);
+  if (journal?.reconcileAllowed) {
+    if (isSiteAdminPilotAccount(access.accountId)) {
+      const execution = await executionFor(access, journal);
+      await execution.settleExistingCredit();
+      journal = await execution.complete();
+    } else {
+      // Private professional tables are available only through scoped RPCs.
+      // The completion RPC verifies the receipt, version and immutable result.
+      // Studio already settled when the result was staged.
+      try { journal = await completeJournal(access, journal.recovery, journal.version); }
+      catch (error) {
+        const observed = await readFor(access, draftKey, request.signal).catch(() => null);
+        if (observed?.status !== "completed" || observed.recovery.inputHash !== journal.recovery.inputHash) throw error;
+        journal = observed;
+      }
+    }
+  }
+  const current = await requireSiteCreationAccess(request);
   if (current.accountId !== access.accountId || current.actorId !== access.actorId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
-  return { ok: true as const, accountId: access.accountId, journal: completed };
+  return { ok: true as const, accountId: access.accountId, journal };
 }
 async function executionFor(access: SiteAccess, journal: SiteGenerationJournalSnapshot) {
   const row = await supabaseAdmin.from("site_generation_journals").select("id,account_id,draft_key,worker_id,fence,version,attempt,input_hash").eq("account_id", access.accountId).eq("draft_key", journal.recovery.draftKey).maybeSingle();

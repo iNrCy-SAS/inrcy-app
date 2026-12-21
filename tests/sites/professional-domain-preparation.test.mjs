@@ -9,7 +9,7 @@ const flags = ['INRCY_SITE_RELEASE_AUDIENCE','INRCY_SITE_PREMIUM_ENABLED','INRCY
 const original = new Map(flags.map(key=>[key,process.env[key]]));
 test.afterEach(()=>{for(const [key,value] of original){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 
-function fixture(){
+function fixture(extra={}){
   process.env.INRCY_SITE_RELEASE_AUDIENCE='professional';
   process.env.INRCY_SITE_PREMIUM_ENABLED='true';process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED='true';
   const state={account:ACCOUNT,ready:true,active:true,member:true,limited:false,rate:[],rpc:[],provider:[],afterOffers:null};
@@ -20,6 +20,7 @@ function fixture(){
     rpc(name,args){state.rpc.push({name,args});assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,ACTOR);
       return{async abortSignal(signal){signal.throwIfAborted();
         if(name==='inrcy_pro_site_creation_ready')return{data:state.ready,error:null};
+        if(name==='inrcy_site_workspace_path')return{data:{ok:true,accountId:state.account,path:state.path,revision:1},error:null};
         if(name==='inrcy_site_workspace_generation_window')return{data:{accountId:state.account,available:true,pending:false,nextEligibleAt:null},error:null};
         if(name==='inrcy_site_workspace_edit_window')return{data:{accountId:state.account,limit:50,remaining:50,resetsAt:null},error:null};
         assert.fail('Unexpected write or paid operation: '+name);}};}};
@@ -31,6 +32,7 @@ function fixture(){
     '@/lib/rateLimit':{enforceRateLimit:async input=>{state.rate.push(input);return state.limited?Response.json({ok:false},{status:429}):null;}},
     'next/server':{NextResponse:{json:Response.json}},'./poolContracts':{WordPressPoolError:UnusedError},
     './publishingContracts':{SitePublishError:UnusedError},'./wordpress':{WordPressConnectorError:UnusedError},
+    ...extra,
   });
   const request=(body={domains:['atelier-preparation.fr']},route='/api/sites/domains/lookup',overrides={})=>new Request('https://app.example'+route,{method:'POST',
     headers:{origin:'https://app.example','content-type':'application/json','X-Inrcy-Account-Id':ACCOUNT,...overrides},body:JSON.stringify(body)});
@@ -119,6 +121,33 @@ test('order tracking still requires domain access and active Premium membership 
   assert.equal(state.provider.length,0);
 });
 
+test('only the Premium owner on the creation path gets AI domain ideas, with all purchase checks enabled',async()=>{
+  let owner=true, configured=true;
+  const {state,load,request}=fixture({
+    './siteAdminDatabase':{siteAdminDatabase:{rpc(name,args){
+      assert.equal(name,'site_domain_owner_ready');assert.deepEqual(args,{p_account_id:ACCOUNT,p_actor_id:ACTOR});
+      return {async abortSignal(){return {data:owner,error:null};}};
+    }}},
+    './domainRegistrationOperator':{readDomainOperator:()=>configured?{}:null},
+    './domainRegistrationPolicy':{readDomainRegistrationPolicy:()=>({version:2})},
+    './domainRegistrarClient':{createDomainRegistrarClient:()=>({})},
+  });
+  state.path='create';
+  for(const key of flags.slice(3))process.env[key]='true';
+  const ideas=()=>load('lib/sites/creationAccess.ts').requireSiteCreationAccess(request({},'/api/sites/domains/suggest'));
+  assert.deepEqual(await ideas(),{accountId:ACCOUNT,actorId:ACTOR,canManageInfrastructure:false});
+  for(const key of flags){
+    const active=process.env[key];process.env[key]='false';
+    await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'},key);
+    process.env[key]=active;
+  }
+  owner=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
+  owner=true;configured=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
+  configured=true;state.path='connect';await assert.rejects(ideas(),{code:'SITE_WORKSPACE_PATH_CONFLICT'});
+  state.path='create';state.ready=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
+  assert.equal(state.provider.length,0);
+});
+
 test('rollout, creation schema readiness, membership, subscription, account and origin are checked before any provider I/O',async()=>{
   for(const deny of [state=>{state.ready=false;},state=>{state.member=false;},state=>{state.active=false;},()=>{delete process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED;},()=>{delete process.env.INRCY_SITE_RELEASE_AUDIENCE;}]){
     const {state,availability,request,options}=fixture();deny(state);
@@ -138,6 +167,74 @@ test('malformed, over-budget or injected preparation never reaches the provider;
   const {availability,request,options}=fixture();
   const result=await availability.readSiteDomainAvailability(request(),{...options,fetcher:async()=>new Response(null,{status:503})});
   assert.equal(result.results[0].status,'unknown');assert.equal(result.results[0].registrationAllowed,false);
+});
+
+test('a standard .fr creation remains available beside a disabled transfer, never beside an active or ambiguous transfer',()=>{
+  const {availability}=fixture(),now=Date.now();
+  const domain={domain:'atelier-preparation.fr',asciiDomain:'atelier-preparation.fr'};
+  const create={action:'create',orderable:true,pricingMode:'create-default',phase:'ga'};
+  const disabled={action:'transfer',orderable:false,pricingMode:'transfer-default',phase:'ga'};
+  const active={...disabled,orderable:true};
+  const interpret=offers=>availability.interpretDomainRegistrarOffers(offers,domain,now);
+  for(const offers of [[create],[create,disabled],[disabled,create]]){
+    const result=interpret(offers);
+    assert.equal(result.status,'available');assert.equal(result.reason,'registrable');
+    assert.equal(result.evidence,'registrar_offer');assert.equal(result.registrationAllowed,false);
+  }
+  for(const offers of [[create,active],[create,disabled,active],[active,disabled,create],[create,{...active,orderable:null}]]){
+    const result=interpret(offers);
+    assert.equal(result.status,'unknown');assert.equal(result.evidence,null);
+  }
+  assert.equal(interpret([active]).status,'unavailable');
+  assert.equal(interpret([{...create,orderable:false}]).status,'unknown');
+});
+
+test('availability diagnostics expose only a fixed step, cause, HTTP status and configuration flag on failures',async t=>{
+  const {availability,options}=fixture();
+  const logged=[];
+  t.mock.method(console,'warn',(...args)=>logged.push(args));
+  const domain={domain:'atelier-preparation.fr',asciiDomain:'atelier-preparation.fr'};
+  const second={domain:'autre-atelier.fr',asciiDomain:'autre-atelier.fr'};
+  const secret='secret '+domain.asciiDomain+' '+randomUUID();
+  const create={action:'create',orderable:true,pricingMode:'create-default',phase:'ga'};
+  const transfer={action:'transfer',orderable:true,pricingMode:'transfer-default',phase:'ga'};
+  const check=async(step,reply,expectedCode,status,reason='provider_unavailable',domains=[domain])=>{
+    logged.length=0;
+    const configuration={...options.configuration,applicationKey:step==='configuration'?'':randomUUID()};
+    const runtime={...options,configuration,fetcher:async(url,init)=>{
+      const path=new URL(url).pathname;
+      const phase=path.endsWith('/cart')?'cart':path.endsWith('/time')?'time':'offers';
+      return phase===step?reply():options.fetcher(url,init);
+    }};
+    const results=await availability.lookupSiteDomains(domains,runtime);
+    assert.ok(results.every(item=>item.status==='unknown'&&item.reason===reason&&item.registrationAllowed===false));
+    assert.equal(logged.length,1);assert.equal(logged[0].length,1);
+    assert.deepEqual(JSON.parse(logged[0][0]),{event:'site_domain_availability_failure',step,status,code:expectedCode,configured:step!=='configuration'});
+    if(step!=='configuration'){
+      assert.deepEqual(await availability.lookupSiteDomains(domains,runtime),results);
+      assert.equal(logged.length,1,'returning a cached failure must not create another diagnostic');
+    }
+  };
+  await check('configuration',()=>assert.fail('provider called'),'configuration',null);
+  await check('cart',()=>new Response(secret,{status:403}),'http',403,'provider_unavailable',[domain,second]);
+  await check('cart',()=>Response.json({cartId:randomUUID(),items:[],expire:'expired'}),'cart_expiry',200);
+  await check('time',()=>Response.json(secret),'invalid_timestamp',200);
+  await check('offers',()=>new Response(secret,{status:404}),'http',404,'unsupported');
+  await check('offers',()=>new Response(secret,{status:403}),'http',403);
+  await check('offers',()=>new Response(secret),'invalid_json',200);
+  await check('offers',()=>new Response(secret.repeat(1500)),'oversize',200);
+  await check('offers',()=>{throw new Error(secret);},'network',null);
+  await check('offers',()=>Response.json([]),'no_offers',200,'unsupported');
+  await check('offers',()=>Response.json([create,transfer]),'conflicting_offers',200);
+  await check('offers',()=>Response.json([{...create,orderable:false}]),'not_orderable',200,'not_orderable');
+  await check('offers',()=>Response.json([{message:secret}]),'unknown_offer',200);
+  logged.length=0;
+  for(const [offer,status] of [[create,'available'],[transfer,'unavailable']]){
+    const result=await availability.lookupSiteDomains([domain],{...options,configuration:{...options.configuration,applicationKey:randomUUID()},
+      fetcher:(url,init)=>url.includes('/domain?')?Promise.resolve(Response.json([offer])):options.fetcher(url,init)});
+    assert.equal(result[0].status,status);
+  }
+  assert.deepEqual(logged,[],'ordinary available and taken results should remain silent');
 });
 
 test('revocation or changing establishment while registrar evidence is pending never discloses a previous account result',async()=>{

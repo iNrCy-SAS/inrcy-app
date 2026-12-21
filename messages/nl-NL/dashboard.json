@@ -2142,6 +2142,7 @@
     "domainVerify": "Controleren",
     "domainChecking": "Controleren…",
     "domainAiPrompt": "Ideeën op basis van uw project",
+    "domainAiQuota": "3 ideeën kosten 1 eenheid van uw algemene AI-quotum en geen iNrStudio-credits.",
     "domainSuggest": "Namen voorstellen",
     "domainSuggesting": "Ideeën zoeken…",
     "domainStatus_available": "Op dit moment beschikbaar",

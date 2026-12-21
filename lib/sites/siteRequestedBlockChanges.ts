@@ -26,8 +26,8 @@ function fieldsIn(text: string, hero: boolean) {
     if (name==="heading" && applySize) keys.add("headingSize");
     if (words || (!applyColor && !align && !(name==="heading" && applySize))) keys.add(label);
   }
-  if (/\b(?:bouton|appel a l['’]action|cta|button|boton|botao|pulsante|schaltflache|knop|dugme(?:yi|nin|si|sini)?|buton(?:u|un|unu)?)\b|按钮|ปุ่ม/u.test(rest)) element("cta","ctaLabel");
-  if (/\b(?:titre|h[12]|headline|title|heading|titulo|titolo|titel|baslik|basligi(?:ni|n)?)\b|标题|หัวข้อ/u.test(rest)) element("heading",hero?"heroHeading":"title");
+  if (/\b(?:boutons?|appel a l['’]action|cta|buttons?|boton|botao|pulsante|schaltflache|knop|dugme(?:yi|nin|si|sini)?|buton(?:u|un|unu)?)\b|按钮|ปุ่ม/u.test(rest)) element("cta","ctaLabel");
+  if (/\b(?:titres?|h[12]|headline|titles?|heading|titulo|titolo|titel|baslik|basligi(?:ni|n)?)\b|标题|หัวข้อ/u.test(rest)) element("heading",hero?"heroHeading":"title");
   if (/\b(?:paragraphe|texte|description|introduction|accroche|body|paragraph|copy|text|texto|testo|tekst|metin|metni(?:ni|n)?|metne|paragrafi?|yazi(?:yi|nin)?|aciklama(?:yi)?)\b|文字|ข้อความ/u.test(rest)) element("body","body");
   if (/\b(?:liste|puces?|points? cles|items|bullets?|list|listeyi|maddeleri?)\b/u.test(rest)) keys.add("items");
   if (background) keys.add("background");
@@ -57,18 +57,29 @@ export function requestedBlockChanges(instruction:string, hero:boolean, changes:
     .replace(/\b(metni|metne|basligi|dugmeyi|butonu|gorseli|arka plani)\s+(?:degistirmeden|degistirme|koru|dokunmadan|dokunma)\b/gu,", keep $1, ")
     .replace(/\b(?:ve|ama|sonra)\s+(?=(?:dugme\w*|buton\w*|metni|basligi|gorseli|arka plan\w*|paragrafi)\b)/gu,", ")
     .replace(/\b(?:et|and)\s+(?=(?:(?:la|le|the)\s+)?(?:position|couleur|taille|color|colour|size|alignement)\b)/gu,", ").replace(/\b(?:et|mais|and|but|puis|then)\s+(?=(?:change|modifie|raccourcis|ajoute|mets|applique|reecris|remplace|redige|reformule|simplifie|shorten|edit|add|rewrite|replace|set|make|update|centre|aligne|place|decale|agrandis|reduis|garde|conserve|center|align)\b)/gu,", ");
-  const request = clauses.replace(/\b(?:sans (?:toucher|modifier|changer|reecrire|retoucher)|ne (?:change|modifie|touche|reecris) (?:pas|plus)|garde|conserve|preserve|keep|without (?:changing|editing|touching)|do not (?:change|edit|touch))\b[^,.;!?\n]*/gu,
-    clause => {
-      const protectedKeys = fieldsIn(clause,hero);
-      for (const key of protectedKeys) protectedFields.add(key);
-      if (/\b(?:texte|text|copy|mots|words|metni|metne)\b/u.test(clause)) for (const key of contentKeys) protectedFields.add(key);
-      if (color.test(clause) && !protectedKeys.size) for (const key of ["background","headingColor","bodyColor","ctaColor"]) protectedFields.add(key);
-      return " ";
-    });
+  let protectedList = false, keepText = false;
+  const protect = (clause: string) => {
+    protectedList = true;
+    const protectedKeys = fieldsIn(clause,hero);
+    for (const key of protectedKeys) protectedFields.add(key);
+    if (/\b(?:texte|text)\b/u.test(clause)) keepText = true;
+    if (/\b(?:tout le texte|textes|all (?:the )?text|copy|mots|words|metni|metne)\b/u.test(clause)) {
+      for (const key of contentKeys) protectedFields.add(key);
+    }
+    if (color.test(clause) && !protectedKeys.size) for (const key of ["background","headingColor","bodyColor","ctaColor"]) protectedFields.add(key);
+    return " ";
+  };
+  // Continue a preservation list across commas, but stop at a new command.
+  const request = clauses.replace(/[^,.;!?\n]+|[.;!?\n]/gu, clause => {
+    if (protectedList && clause.trim().split(/\s+(?:et|ou|ni|and|or)\s+/u).every(label =>
+      /^(?:(?:les?|la|the)\s+|l['’])?(?:titres?|sur[- ]?titre|textes?|paragraphes?|boutons?|visuels?|images?|photos?|couleurs?|fond|titles?|headings?|text|paragraphs?|buttons?|pictures?|colou?rs?|background|cta)$/u.test(label))) return protect(clause);
+    protectedList = false;
+    return clause.replace(/\b(?:sans (?:toucher|modifier|changer|reecrire|retoucher)|ne (?:change|modifie|touche|reecris) (?:pas|plus)|garde|conserve|preserve|keep|without (?:changing|editing|touching)|do not (?:change|edit|touch))\b.*/u,protect);
+  });
   const requested = new Set<string>();
   const exact = new Map<string,string>();
   // An explicit replacement is still validated against the block schema and factual checks.
-  const quoted = /^(?:remplace[rz]?|change[rz]?|renomme[rz]?|modifie[rz]?|replace|set|change)\s+(?:(?:le|la|the)\s+)?(titre|title|heading|texte du bouton|libellé du bouton|bouton|button label|texte|paragraphe|paragraph|text)\s+(?:par|en|to|with)\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*[.!]?$/iu.exec(instruction.trim())
+  const quoted = /^(?:remplace[rz]?|change[rz]?|renomme[rz]?|modifie[rz]?|replace|set)\s+(?:(?:uniquement|seulement|juste|only)\s+)?(?:(?:le|la|the)\s+)?(titre(?: principal)?|title|heading|texte du bouton|libellé du bouton|bouton|button label|texte|paragraphe|paragraph|text)\s+(?:(?:de ce bloc|du bloc|de cette section|of this block|of this section)\s+)?(?:par|en|to|with)\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*[.,;!]?\s*(?:(?:conserve|garde|préserve|sans|ne|keep|preserve|without|do not)\b.*)?$/iu.exec(instruction.trim())
     ?? /^(başlığı|başlık|metni|paragrafı|düğme(?:nin)? metnini|buton(?:un)? metnini)\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*(?:olarak (?:değiştir|ayarla)|yap|ile değiştir)\s*[.!]?$/iu.exec(instruction.trim());
   if (quoted) {
     const label=quoted[1].toLowerCase();
@@ -87,8 +98,16 @@ export function requestedBlockChanges(instruction:string, hero:boolean, changes:
       }
     }
   }
+  const heading = hero ? "heroHeading" : "title";
+  const onlyHeading = requested.size === 1 && requested.has(heading);
+  // "Keep the text" protects all copy unless a distinct heading was explicitly
+  // requested. Explicit protection of the heading or all words still wins.
+  if (keepText) for (const key of contentKeys) if (key !== heading || !onlyHeading) protectedFields.add(key);
+  const hasHeading = changes.some(change => change.field === heading);
   return changes.flatMap(change=>{
-    const {field}=change;
+    // In a hero, title is the eyebrow. Some models use the generic title
+    // field even for a request explicitly limited to the main heading.
+    const field=hero && onlyHeading && !hasHeading && change.field==="title" ? heading : change.field;
     if (quoted && !exact.has(field)) return [];
     if (protectedFields.has(field) || (requested.size && !requested.has(field))) return [];
     return [{field,value:exact.get(field) ?? change.value}];

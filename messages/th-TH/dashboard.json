@@ -2142,6 +2142,7 @@
     "domainVerify": "ตรวจสอบ",
     "domainChecking": "กำลังตรวจสอบ…",
     "domainAiPrompt": "ไอเดียชื่อจากโครงการของคุณ",
+    "domainAiQuota": "3 ไอเดียใช้โควตา AI ทั่วไป 1 หน่วย โดยไม่ใช้เครดิต iNrStudio",
     "domainSuggest": "แนะนำชื่อ",
     "domainSuggesting": "กำลังหาไอเดีย…",
     "domainStatus_available": "จดทะเบียนได้ในขณะนี้",

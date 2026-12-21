@@ -12,17 +12,18 @@ import css from "./DomainSelection.module.css";
 export type DomainSelectionProps = {
   accountId: string; storageKey: string | null; dnaRevision: string; answers: CreationAnswers; active: boolean; enabled: boolean;
   initialDomain?: string | null; initialMode?: DomainSelectionMode; onClose: () => void;
-  aiEnabled?: boolean; preparationOnly?: boolean; canPurchaseDomains?: boolean; transferKey?: string | null;
+  aiEnabled?: boolean; meteredSuggestions?: boolean; preparationOnly?: boolean; canPurchaseDomains?: boolean; transferKey?: string | null;
   onSelect: (selection: RetainedDomainSelection) => void; onBusyChange?: (busy: boolean) => void;
 };
 type Pending = "lookup" | "suggest" | "guide" | null;
 
 /** A new account gets a fresh request scope even if its parent keeps the panel mounted. */
 export default function DomainSelection(props: DomainSelectionProps) {
-  return <ScopedDomainSelection key={JSON.stringify([props.accountId, props.storageKey, props.transferKey])} {...props} />;
+  const aiEnabled = props.aiEnabled !== false && !props.preparationOnly && props.canPurchaseDomains !== false;
+  return <ScopedDomainSelection key={JSON.stringify([props.accountId, props.storageKey, props.transferKey, aiEnabled])} {...props} aiEnabled={aiEnabled} />;
 }
 
-function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey, dnaRevision, answers, active, enabled, aiEnabled = true, preparationOnly = false, canPurchaseDomains = true, initialDomain, initialMode, onClose, onSelect, onBusyChange }: DomainSelectionProps) {
+function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey, dnaRevision, answers, active, enabled, aiEnabled, meteredSuggestions, preparationOnly = false, canPurchaseDomains = true, initialDomain, initialMode, onClose, onSelect, onBusyChange }: DomainSelectionProps) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), id = useId();
   const connectOnly = !preparationOnly && !canPurchaseDomains;
   const initial = useRef({ domain: normalizeDomainName(initialDomain), mode: connectOnly ? "existing" as const : initialMode === "ai" && !aiEnabled ? "choose" as const : initialMode });
@@ -141,7 +142,7 @@ function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey
     operation.current = true; const revision = ++sequence.current, request = new AbortController(); controller.current?.abort(); controller.current = request;
     setPending("suggest"); setError(null); setCheck(null); setLocalStatus(null);
     try {
-      const result = await suggestDomains(accountId, dnaRevision, answers, request.signal);
+      const result = await suggestDomains(accountId, dnaRevision, answers, request.signal, suggestions.map(item => item.domain));
       if (!alive.current || request.signal.aborted || revision !== sequence.current) return;
       setSuggestions(result.suggestions); setPage(0);
       if (result.suggestions[0]) { currentInput.current = result.suggestions[0].domain; setInput(result.suggestions[0].domain); }
@@ -164,7 +165,7 @@ function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey
   };
   const close = () => { controller.current?.abort(); sequence.current += 1; operation.current = false; setPending(null); onBusyChange?.(false); onClose(); };
   const checkedAt = matchingCheck ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(matchingCheck.checkedAt)) : null;
-  const hint = !fresh ? "domainUnknownHint" : status === "available" ? "domainAvailableHint" : mode === "existing" ? "domainRegisteredHint" : matchingCheck?.reason === "aftermarket" ? "domainAftermarketHint" : "domainUnavailableHint";
+  const hint = status === "unknown" ? "domainUnknownHint" : status === "available" ? "domainAvailableHint" : mode === "existing" ? "domainRegisteredHint" : matchingCheck?.reason === "aftermarket" ? "domainAftermarketHint" : "domainUnavailableHint";
 
   if (step && mode === "existing" && canonical && savedGuide?.domain === canonical) {
     const titles = ["domainTransferPrepare", "domainTransferOrder", "domainTransferReturn"] as const;
@@ -217,7 +218,7 @@ function ScopedDomainSelection({ accountId, storageKey, transferKey = storageKey
       {mode !== "existing" && <p className={css.commercial} data-domain-commercial>{t(preparationOnly ? "domainPreparationOnly" : "domainPurchaseBillingHint")}</p>}
       {preparationOnly && mode === "existing" ? <p className={css.intro}>{t("domainPreparationOnly")}</p> : null}
       {mode !== "ai" ? <form className={css.form} onSubmit={event => { event.preventDefault(); if (mode === "existing") { if (canRetain) retain(); else setError("domainInvalid"); } else void verify(); }}><div className={css.field}><label htmlFor={`${id}-name`}>{t("domainName")}</label><div className={css.inputRow}><input id={`${id}-name`} type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={253} value={input} placeholder={t("domainPlaceholder")} aria-describedby={`${id}-hint`} aria-invalid={error === "domainInvalid" || undefined} disabled={busy || !enabled} onChange={event => updateInput(event.target.value)} />{mode !== "existing" && <button className={css.secondary} type="submit" disabled={busy || !enabled || !input.trim()}>{t(pending === "lookup" ? "domainChecking" : "domainVerify")}</button>}</div></div></form> : <>
-        <div className={css.inputRow}><span className={css.intro}>{t("domainAiPrompt")}</span><button className={css.secondary} type="button" disabled={busy || !enabled} onClick={() => void suggest()}>{t(pending === "suggest" ? "domainSuggesting" : "domainSuggest")}</button></div>
+        <div className={css.inputRow}><span id={`${id}-ai`} className={css.intro}>{t(meteredSuggestions ? "domainAiQuota" : "domainAiPrompt")}</span><button className={css.secondary} type="button" aria-describedby={`${id}-ai`} disabled={busy || !enabled} onClick={() => void suggest()}>{t(pending === "suggest" ? "domainSuggesting" : "domainSuggest")}</button></div>
         {candidate ? <ul className={css.suggestions}><li className={css.suggestion}><div><strong>{candidate.domain}</strong><p className={css.evidence} title={candidate.rationale}>{candidate.rationale}</p></div><button className={css.secondary} type="button" disabled={busy || !enabled} onClick={() => void verify(candidate.domain)}>{t(pending === "lookup" ? "domainChecking" : "domainVerify")}</button></li></ul> : null}
       </>}
       {matchingCheck ? <div className={css.result} role="status" aria-live="polite" data-domain-result data-availability={status}><strong>{matchingCheck.asciiDomain}</strong><span className={css.status}>{t(`domainStatus_${status}`)}</span><p>{t(hint)}</p>{checkedAt ? <small className={css.evidence}>{t("domainCheckedAt")} · {checkedAt}</small> : null}</div> : null}

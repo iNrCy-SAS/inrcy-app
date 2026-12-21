@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {modules,require,project,ROOT,newOfflineSitePage} from './static-renderer.fixture.mjs';
+import {modules,require,project,ROOT,newOfflineSitePage,input} from './static-renderer.fixture.mjs';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 
 const load=modules({'next-intl':{useLocale:()=> 'fr-FR'}});
 const {default:GeneratedSiteSeo,generatedSeoInstruction,generatedSeoFindingInstruction}=load('app/dashboard/sites/GeneratedSiteSeo.tsx');
@@ -275,5 +276,82 @@ test('audit actions open the affected heading, image and duplicate paragraph rat
   assert.equal(await seo.locator('#generated-seo-photos textarea:visible').inputValue(),'IMG_1234.jpg');
   await edit('paragraphDuplication');
   assert.deepEqual(await page.evaluate(()=>[window.contentEdits,window.lastSection,window.requests.length,window.saves.length]),[1,2,0,0]);
+ }finally{await browser.close();}
+});
+
+function dynamicServicesWithPhotos(){
+ const source=compositionProject('graphic',true);
+ const program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ Object.assign(source,{creationProgram:{version:2,id:program.id},designIdentity:'dynamic',designSystem:'dynamique-4',editorialVolume:'long-form-v1'});
+ source.pages=program.pages.map(({id})=>source.pages.find(item=>item.id===id));
+ source.artDirection.sections=program.pages.map(({id})=>source.artDirection.sections.find(plan=>plan.pageId===id));
+ const services=source.pages.find(item=>item.id==='services');
+ services.title='Fonctionnalités';
+ services.sections=Array.from({length:4},(_,i)=>({...services.sections[1],type:'story',title:'Fonction '+(i+1),items:[],cta:null}));
+ Object.assign(source.artDirection.sections.find(plan=>plan.pageId==='services'),{layouts:Array(4).fill('split'),media:Array(4).fill('feature'),density:Array(4).fill('balanced')});
+ const slots=load('lib/sites/siteEditorialMedia.ts').siteEditorialPhotoSlots(source);
+ const pictures=slots.map(({pageId,sectionIndex},n)=>{
+  const id='40000000-0000-4000-8000-'+String(n+10).padStart(12,'0');
+  const alt=pageId==='services'&&sectionIndex===3?'photo-4.jpg':'Atelier '+pageId+' '+(sectionIndex+1);
+  return {...source.visuals.hero,id,url:source.visuals.hero.url.replace(source.visuals.hero.id,id),alt};
+ });
+ // A hand-picked image replaces the second automatic slot, in both the chapter and its thumbnail.
+ const manual={...source.visuals.gallery[0],alt:'IMG_1234.jpg'};
+ source.visuals={hero:pictures[0],gallery:[...pictures.slice(1),manual],blockOnlyIds:[manual.id]};
+ services.sections[1].presentation={imageIds:[manual.id]};
+ return source;
+}
+
+for(const engine of [require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' four-page Dynamique SEO edits all seven service images including the three chapter links',{timeout:60000},async()=>{
+ const source=dynamicServicesWithPhotos();
+ const audit=project=>load('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(project).pages.find(item=>item.id==='services');
+ const before=audit(source),finding=page=>page.findings.find(item=>item.code==='imageAlt');
+ assert.equal(before.images.length,7);
+ assert.deepEqual(before.images.map(image=>image.alt),['Atelier services 1','IMG_1234.jpg','Atelier services 3','Atelier services 1','IMG_1234.jpg','Atelier services 3','photo-4.jpg']);
+ assert.equal(finding(before).value,3);
+ const browser=await engine.launch();
+ try{
+  const page=await newOfflineSitePage(browser,{viewport:{width:engine.name()==='webkit'?390:1366,height:844}});
+  page.setDefaultTimeout(5000);
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});
+  await page.addScriptTag({content:browserBundle(source)});
+  const seo=page.locator('[data-generated-site-seo]');
+  await seo.getByRole('combobox').selectOption('services');
+  await revealFinding(seo,'imageAlt');
+  await seo.locator('article').filter({has:page.locator('[data-finding="imageAlt"]')}).getByRole('button',{name:'Modifier',exact:true}).click();
+  const photo=seo.locator('#generated-seo-photos textarea:visible');
+  assert.equal(await photo.inputValue(),'IMG_1234.jpg');
+  await seo.getByRole('button',{name:'Précédent · Images',exact:true}).click();
+  const descriptions=['Atelier & outils de menuiserie','Plateau en chêne "brut"','Détail des assemblages','Établi de finition'];
+  for(const [index,description] of descriptions.entries()){
+   if(index)await seo.getByRole('button',{name:'Suivant · Images',exact:true}).click();
+   assert.equal(await photo.inputValue(),before.images[index+3].alt);
+   const context=await photo.evaluate(node=>document.getElementById(node.getAttribute('aria-describedby'))?.textContent??null);
+   if(index<3)assert.ok(context?.includes(`${index+1}, ${index+4} sur 7`),context);
+   else assert.equal(context,null);
+   await photo.fill(description);
+  }
+  assert.equal(await seo.getByRole('button',{name:'Suivant · Images',exact:true}).isDisabled(),true);
+  await seo.locator('footer').getByRole('button',{name:'Enregistrer dans le brouillon',exact:true}).click();
+  await page.waitForFunction(()=>window.saves.length===1);
+  const next=await page.evaluate(()=>window.current);
+  assert.equal(await page.evaluate(()=>window.requests.length),0);
+  assert.deepEqual(next.pages,source.pages);
+  const after=audit(next);
+  assert.deepEqual(after.images.map(image=>image.src),before.images.map(image=>image.src));
+  assert.deepEqual(after.images.map(image=>image.alt),[...descriptions.slice(0,3),...descriptions]);
+  assert.equal(finding(after).status,'pass');
+  assert.equal(finding(after).value,0);
+  const expected=structuredClone(source.visuals);
+  for(const image of expected.gallery){
+   const position=before.images.slice(3).findIndex(photo=>photo.id===image.id);
+   if(position!==-1)image.alt=descriptions[position];
+  }
+  assert.deepEqual(next.visuals,expected,'manual selection, unrendered assets and original URLs must be preserved');
+  const {files}=load('lib/sites/siteStaticBundle.ts').buildStaticSiteBundle(input({project:next}));
+  const images=elements(files.find(file=>file.path==='services/index.html').content).filter(node=>node.tagName==='img');
+  assert.deepEqual(images.map(img=>[attr(img,'src'),attr(img,'alt')]),after.images.map(item=>[item.src,item.alt]));
+  assert.deepEqual(images.map(img=>attr(img,'aria-hidden')),['true','true','true',undefined,undefined,undefined,undefined]);
  }finally{await browser.close();}
 });

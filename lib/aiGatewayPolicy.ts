@@ -145,14 +145,15 @@ export const AI_FEATURE_POLICIES: Readonly<Record<AiGenerationFeature, AiFeature
     defaultOperationMaxDurationMs: 240000,
   },
   "sites.domains.suggest": {
-    maxOutputTokens: 1200,
+    // Reasoning and all three names share this single, non-retryable response.
+    maxOutputTokens: 2400,
     maxRetries: 0,
     maxTimeoutMs: 35000,
     maxInputChars: 12000,
     maxImages: 0,
     maxImageDataChars: 0,
     defaultOperationMaxCalls: 1,
-    defaultOperationMaxReservedOutputTokens: 1200,
+    defaultOperationMaxReservedOutputTokens: 2400,
     defaultOperationMaxDurationMs: 40000,
   },
   "sites.improve": {

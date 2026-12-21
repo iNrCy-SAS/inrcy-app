@@ -137,7 +137,18 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,
  const head=headings.base===headingBase?headings:{base:headingBase,h1:page.h1[0]??original.title,sections:original.sections.map(item=>item.title)};
  const [alts,setAlts]=useState<Record<string,{original:string;value:string}>>({});
  const [headingIndex,setHeadingIndex]=useState(0),[photoIndex,setPhotoIndex]=useState(0);
- const images=[...(project.visuals?.hero?[project.visuals.hero]:[]),...(project.visuals?.logo?[project.visuals.logo]:[]),...(project.visuals?.gallery??[])].filter((image,index,list)=>list.findIndex(other=>other.id===image.id)===index&&page.images.some(other=>other.id===image.id));
+ // A chapter thumbnail, a gallery control and the actual photo may all share
+ // one verified asset. Keep the rendered order and save its description once.
+ const images=useMemo(()=>{
+  const grouped=new Map<string,{id:string;url:string;alt:string;positions:number[]}>();
+  page.images.forEach(({id,src,alt},index)=>{
+   if(!id)return;
+   const photo=grouped.get(id);
+   if(photo)photo.positions.push(index+1);
+   else grouped.set(id,{id,url:src,alt:alt??"",positions:[index+1]});
+  });
+  return [...grouped.values()];
+ },[page.images]);
  const locked=busy||working||!enabled;
  const metaDirty=meta.title!==page.title.value||meta.description!==page.description.value;
  const headingsDirty=head.h1!==(page.h1[0]??original.title)||head.sections.some((title,index)=>title!==original.sections[index].title);
@@ -277,7 +288,20 @@ function PageEditor({project,page,copy:c,busy,enabled,canGenerate,onDirtyChange,
    <section className={css.card} id={`${panelId}-photos`} role="tabpanel" aria-labelledby={`${panelId}-photos-tab`} hidden={tab!=="photos"}>
     <div id="generated-seo-photos"><div className={css.panelHeading}><h3>{c.photos}</h3>{images.length>0&&<Pager index={Math.min(photoIndex,images.length-1)} total={images.length} label={c.photosTab} copy={c} onChange={setPhotoIndex} disabled={locked}/>}</div><p>{c.altHint}</p>{!images.length&&<p>{c.noPhotos}</p>}
      {images.some(image=>informativeImageAlt(image.alt))&&<div className={css.photoAi}><button type="button" disabled={locked||!canGenerate||unsaved} title={unsaved?c.save:c.imageAiHint} onClick={()=>void optimize("imageAlt","imageAlt")}>✦ {fixing==="imageAlt"?progressText:c.optimizeImages} <small>{c.oneCredit}</small></button><p>{c.imageAiHint}</p></div>}
-     {images.map((image,index)=>{const alt=alts[image.id]?.original===image.alt?alts[image.id].value:image.alt;return <div hidden={index!==Math.min(photoIndex,images.length-1)} key={image.id} className={css.photo}><div className={css.photoTop}><span aria-hidden="true" className={css.thumbnail} style={{backgroundImage:`url(${JSON.stringify(image.url)})`}}/><span>{image.alt}<small>{Array.from(alt).length}/200 {c.characters}</small></span></div><textarea aria-label={`${c.photos} ${image.alt}`} rows={3} maxLength={200} disabled={locked||!onSave} value={alt} aria-invalid={alt!==image.alt&&!valid(alt,200)} onChange={event=>setAlts({...alts,[image.id]:{original:image.alt,value:event.target.value}})}/></div>;})}
+     {images.map((image,index)=>{
+      const alt=alts[image.id]?.original===image.alt?alts[image.id].value:image.alt;
+      const sharedId=image.positions.length>1?`${panelId}-photo-positions-${index}`:undefined;
+      return <div hidden={index!==Math.min(photoIndex,images.length-1)} key={image.id} className={css.photo}>
+       <div className={css.photoTop}>
+        <span aria-hidden="true" className={css.thumbnail} style={{backgroundImage:`url(${JSON.stringify(image.url)})`}}/>
+        <span>{image.alt}
+         {sharedId&&<small id={sharedId}>{c.sharedPhoto.replace("{positions}",image.positions.join(", ")).replace("{total}",String(page.images.length))}</small>}
+         <small>{Array.from(alt).length}/200 {c.characters}</small>
+        </span>
+       </div>
+       <textarea aria-label={`${c.photos} ${image.alt}`} aria-describedby={sharedId} rows={3} maxLength={200} disabled={locked||!onSave} value={alt} aria-invalid={alt!==image.alt&&!valid(alt,200)} onChange={event=>setAlts({...alts,[image.id]:{original:image.alt,value:event.target.value}})}/>
+      </div>;
+     })}
     </div>
    </section>
   </div>

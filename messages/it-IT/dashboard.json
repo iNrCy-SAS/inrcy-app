@@ -2142,6 +2142,7 @@
     "domainVerify": "Verifica",
     "domainChecking": "Verifica in corso…",
     "domainAiPrompt": "Idee basate sul tuo progetto",
+    "domainAiQuota": "3 idee consumano 1 unità della quota IA generale e nessun credito iNrStudio.",
     "domainSuggest": "Proponi dei nomi",
     "domainSuggesting": "Ricerca di idee…",
     "domainStatus_available": "Disponibile in questo momento",
