@@ -150,7 +150,7 @@ export default function WordPressCompanionSetup({accountId,connection,design=fal
    <div className={css.elementorSetupActions}>{!installed&&download}{!checking&&!ready&&openInstaller}</div>
    {!checking&&!ready&&<>{upgrade?<p>{copy.update}</p>:!installed&&steps}
     <button type="button" onClick={()=>void onRefresh()}>{copy.check}</button></>}
-   <p>{copy.required}</p>
+   {!checking&&!ready&&!upgrade&&<p>{copy.required}</p>}
   </section>;
  }
  return <aside className={css.elementorSetup} data-wordpress-companion>

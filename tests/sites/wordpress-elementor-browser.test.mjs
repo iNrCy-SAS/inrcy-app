@@ -35,19 +35,22 @@ for (const engine of [chromium,webkit]) test(engine.name()+' offers the exact co
    const zip=dialog.getByRole('link',{name:copy.download,exact:true});
    assert.equal(await zip.getAttribute('href'),'/sites/inrcy-elementor.zip');
    assert.equal(await zip.getAttribute('download'),'inrcy-site-companion.zip');
-   assert.match(await dialog.innerText(),/activez iNrCy Site Companion 1\.2\.0 ou une version plus récente/);
+   const requirement=dialog.getByText(/activez iNrCy Site Companion 1\.2\.0 ou une version plus récente/);
    const install=dialog.getByRole('link',{name:new RegExp(copy.install)});
    if(action==='active'){
     await dialog.getByText('Extension activée',{exact:true}).waitFor();
+    assert.equal(await requirement.count(),0);
     assert.equal(await install.count(),0);
    }else{
     await install.waitFor();
+    assert.equal(await requirement.count(),1);
     assert.equal(await install.getAttribute('href'),'https://atelier.example/blog/wp-admin/plugin-install.php?tab=upload');
     assert.equal(await install.getAttribute('rel'),'noopener noreferrer');
     if(width===760){
      action='active';
      await dialog.getByRole('button',{name:'Vérifier l’activation'}).click();
      await dialog.getByText('Extension activée',{exact:true}).waitFor();
+     assert.equal(await requirement.count(),0);
      assert.equal(await install.count(),0);
     }
    }
