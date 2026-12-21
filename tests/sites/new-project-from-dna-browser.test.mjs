@@ -853,6 +853,12 @@ test('block AI examples adapt to the selected part and rendered buttons, with an
     return {height:node.clientHeight,screen:innerHeight,form:form.clientHeight,needed:form.scrollHeight,examples:form.querySelector('[data-site-edit-examples]').getBoundingClientRect().bottom};
    });
    assert.ok(exposed.height>=exposed.screen*.2,'visible preview at '+width+'px '+JSON.stringify(exposed));
+   if(width===320){
+    const wide=await page.addStyleTag({content:'.toolbar button {font-family:monospace!important;letter-spacing:.3px}'});
+    assert.ok(await preview.locator('[data-pick-block]').evaluate(node=>node.clientHeight>=innerHeight*.2),'wide font keeps the preview readable');
+    await expect(toolbar.getByRole('button',{name:dictionary.quickPublish})).toBeInViewport({ratio:.99});
+    await wide.evaluate(node=>node.remove());
+   }
    assert.ok(await group.evaluate(node=>{
     const form=node.closest('form'),bounds=form.getBoundingClientRect();
     return form.scrollWidth<=form.clientWidth+1&&[...node.querySelectorAll('button')].every(button=>{
