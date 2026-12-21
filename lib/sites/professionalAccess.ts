@@ -1,5 +1,5 @@
 import "server-only";
-import { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
+import { siteProfessionalAccountAllowed, siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
@@ -13,7 +13,7 @@ export { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 /** Re-read the current establishment's membership and exact payer contract, including on behalf of deferred work. */
 export async function siteProfessionalAccess(accountId: string, actorId: string, signal?: AbortSignal): Promise<boolean> {
   signal?.throwIfAborted();
-  if (!siteProfessionalRolloutEnabled() || !uuid(accountId) || !uuid(actorId) || isSiteAdminPilotAccount(accountId)) return false;
+  if (!siteProfessionalAccountAllowed(accountId) || !uuid(accountId) || !uuid(actorId) || isSiteAdminPilotAccount(accountId)) return false;
   const timeout = signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000);
   try {
     const membership = () => supabaseAdmin.from("inrcy_account_members").select("account_id,auth_user_id,role,is_default").eq("account_id", accountId);

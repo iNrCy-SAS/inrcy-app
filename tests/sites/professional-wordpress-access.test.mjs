@@ -7,12 +7,15 @@ import { ACCOUNT, choose, modules, require } from './page-selection.fixture.mjs'
 const pilot = '636340f6-2017-4b1c-b698-49b3e1c7c482';
 const owner = randomUUID(), member = randomUUID(), second = randomUUID();
 const flag = 'INRCY_SITE_PREMIUM_ENABLED', creationFlag = 'INRCY_SITE_PREMIUM_CREATION_ENABLED';
-const original = new Map([flag,creationFlag,"INRCY_SITE_RELEASE_AUDIENCE"].map(key=>[key,process.env[key]]));
+const target = 'INRCY_SITE_PREMIUM_PILOT_ACCOUNT_ID';
+const publication = 'INRCY_SITE_PREMIUM_PUBLICATION_ENABLED', domains = 'INRCY_SITE_PREMIUM_DOMAINS_ENABLED';
+const registration = 'INRCY_SITE_PREMIUM_REGISTRATION_ENABLED';
+const original = new Map([flag,creationFlag,target,publication,domains,registration,"INRCY_SITE_RELEASE_AUDIENCE"].map(key=>[key,process.env[key]]));
 test.afterEach(() => {
   for (const [key,value] of original) { if (value === undefined) delete process.env[key]; else process.env[key]=value; }
 });
 
-function fixture() {
+function fixture(stubs = {}) {
   process.env.INRCY_SITE_RELEASE_AUDIENCE = "professional";
   process.env[flag] = 'true'; delete process.env[creationFlag];
   const state = {
@@ -20,9 +23,13 @@ function fixture() {
       { account_id: ACCOUNT, auth_user_id: owner, role: 'owner', is_default: true },
       { account_id: ACCOUNT, auth_user_id: member, role: 'member', is_default: false },
       { account_id: second, auth_user_id: owner, role: 'owner', is_default: false },
-    ], legacy: [{user_id: owner, plan:'premium', status:'active'}], contracts: new Map(), reads: [],
+    ], legacy: [{user_id: owner, plan:'premium', status:'active'}], contracts: new Map(), reads: [], readiness: [], ready: false,
   };
   const db = { rpc(name,args) {
+    if (name==='inrcy_pro_site_creation_ready') {
+      state.readiness.push([args.p_account_id,args.p_actor_id]);
+      return {abortSignal:async()=>({data:state.ready,error:null})};
+    }
     if (name==='inrcy_site_workspace_edit_window') {
       assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,state.actor);
       return {abortSignal:async()=>({data:{accountId:state.account,limit:50,remaining:6,reserved:0,resetsAt:'2027-01-11T09:00:00+00:00'},error:null})};
@@ -47,10 +54,147 @@ function fixture() {
     '@/lib/supabaseAdmin': {supabaseAdmin: db}, '@/lib/rateLimit': {}, 'next/server': {NextResponse:{json:Response.json}},
     '@/lib/accountBillingSubscriptionServer': {getApprovedAccountSubscription:async(account,payer)=>state.contracts.get(account+':'+payer) ?? null},
     './poolContracts': {WordPressPoolError:FixtureError}, './publishingContracts': {SitePublishError:FixtureError}, './wordpress': {WordPressConnectorError:FixtureError},
+    ...stubs,
   });
   const req = (route='/api/sites/wordpress', account=state.account) => new Request('https://app.example'+route,{headers:{'X-Inrcy-Account-Id':account}});
   return {state,load,req,rights:load('lib/sites/professionalAccess.ts'), gate:load('lib/sites/access.ts').requireSiteAccess};
 }
+
+function enablePilot() {
+  process.env.INRCY_SITE_RELEASE_AUDIENCE = 'professional_pilot';
+  process.env[target] = ACCOUNT;
+  for (const key of [creationFlag, publication, domains, registration]) process.env[key] = 'true';
+}
+
+test('a professional pilot rejects missing, malformed, multiple and reserved establishment IDs before any Premium checks', async () => {
+  const {state,rights,gate,req,load} = fixture();
+  enablePilot();
+  const {requireSiteCreationRecoveryAccess: recover} = load('lib/sites/creationAccess.ts');
+  for (const id of [undefined, '', '*', ' '+ACCOUNT, ACCOUNT+'\n', ACCOUNT+','+second, '00000000-0000-0000-0000-000000000000',
+    '30000000-0000-4000-0000-000000000003', pilot]) {
+    if (id === undefined) delete process.env[target]; else process.env[target] = id;
+    assert.equal(rights.siteProfessionalRolloutEnabled(), false);
+    assert.equal(await rights.readCurrentSiteWorkspaceIdentity(), null);
+    await assert.rejects(gate(req()), {code:'SITE_ACCESS_DENIED'});
+    await assert.rejects(recover(ACCOUNT, member, {professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+  }
+  process.env[target] = ACCOUNT;
+  process.env[flag] = 'false';
+  assert.equal(rights.siteProfessionalRolloutEnabled(), false);
+  assert.equal(await rights.canOpenSiteWorkspace(ACCOUNT, member), false);
+  await assert.rejects(recover(ACCOUNT, member, {professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+  assert.deepEqual(state.reads, []);
+  assert.deepEqual(state.readiness, []);
+});
+
+test('the pilot targets one establishment, not the owner, and retains membership, contract, feature and recovery gates', async () => {
+  const {state,rights,gate,req,load} = fixture();
+  enablePilot();
+  state.actor = owner;
+  state.contracts.set(second+':'+owner,{plan:'premium',status:'active'});
+  const expected = {accountId:ACCOUNT, actorId:owner, canManageInfrastructure:false};
+  const {requireSiteCreationRecoveryAccess: recover} = load('lib/sites/creationAccess.ts');
+  const routes = ['/api/sites/wordpress','/api/sites/generate','/api/sites/direct','/api/sites/direct/domains','/api/sites/direct/domains/registration'];
+  assert.deepEqual(await rights.readCurrentSiteWorkspaceIdentity(), {accountId:ACCOUNT,actorId:owner});
+  for (const route of routes) assert.deepEqual(await gate(req(route)), expected);
+  await assert.rejects(gate(req(),true), {code:'SITE_ACCESS_DENIED'});
+  await assert.rejects(recover(ACCOUNT,owner,{professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+  state.ready = true;
+  assert.deepEqual(await recover(ACCOUNT,owner,{professionalCreation:true}), expected);
+  await assert.rejects(recover(ACCOUNT,owner,{infrastructureOnly:true}), {code:'SITE_ACCESS_DENIED'});
+  for (const [key,route] of [[creationFlag, routes[1]], [publication, routes[2]], [domains, routes[3]], [registration, '/api/sites/domains/suggest']]) {
+    delete process.env[key];
+    await assert.rejects(gate(req(route)), {code:'SITE_ACCESS_DENIED'});
+    if (key===creationFlag) await assert.rejects(recover(ACCOUNT,owner,{professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+    process.env[key] = 'true';
+  }
+  state.contracts.set(ACCOUNT+':'+owner,{plan:'premium',status:'canceled'});
+  await assert.rejects(gate(req()), {code:'SITE_ACCESS_DENIED'});
+  state.contracts.delete(ACCOUNT+':'+owner);
+  assert.equal(await rights.siteProfessionalAccess(ACCOUNT,randomUUID()), false);
+  state.account = second;
+  state.reads.length = 0;
+  assert.equal(await rights.readCurrentSiteWorkspaceIdentity(), null);
+  for (const route of routes) await assert.rejects(gate(req(route)), {code:'SITE_ACCESS_DENIED'});
+  await assert.rejects(gate(req(routes[0],ACCOUNT)), {code:'SITE_ACCOUNT_CHANGED'});
+  await assert.rejects(recover(second,owner,{professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+  assert.deepEqual(state.reads, []);
+  assert.deepEqual(state.readiness, [[ACCOUNT,owner],[ACCOUNT,owner]]);
+  process.env.INRCY_SITE_RELEASE_AUDIENCE = 'professional';
+  assert.equal((await gate(req())).accountId,second);
+  assert.equal((await recover(second,owner,{professionalCreation:true})).accountId,second);
+});
+
+test('pilot history restricts draft, generation journal and progress reads before SQL while preserving expired member access', async () => {
+  const reads = [], key = randomUUID();
+  const storage = {siteAdminDatabase:{rpc(name,args) {
+    reads.push([name,args.p_account_id,args.p_actor_id,args.p_draft_key]);
+    return {abortSignal:async()=>({data:name==='site_generation_progress' ? ['writing'] : null, error:null})};
+  }}};
+  const {load,state,req,gate} = fixture({
+    './siteAdminDatabase':storage, '@/lib/sites/siteAdminDatabase':storage,
+    './generatedProject':{}, './sitePublishedProjectGuard':{}, './siteGenerationJournalCredits':{},
+  });
+  enablePilot();
+  state.actor = owner;
+  state.legacy[0].status = 'canceled';
+  const endpoints = [['drafts','site_creation_draft_read'],['generation-journal','site_generation_journal_read'],['generation-progress','site_generation_progress']];
+  const read = (path, account=state.account) => load('app/api/sites/'+path+'/route.ts').GET(req('/api/sites/'+path+'?draftKey='+key,account));
+  await assert.rejects(gate(req('/api/sites/generate')), {code:'SITE_ACCESS_DENIED'});
+  state.account = second;
+  for (const [path] of endpoints) {
+    assert.equal((await read(path)).status,403);
+    assert.equal((await read(path,ACCOUNT)).status,409);
+  }
+  state.account = ACCOUNT;
+  delete process.env[creationFlag];
+  for (const [path] of endpoints) assert.equal((await read(path)).status,403);
+  assert.deepEqual(reads,[]);
+  process.env[creationFlag] = 'true';
+  for (const account of [ACCOUNT, second]) {
+    state.account = account;
+    if (account===second) process.env.INRCY_SITE_RELEASE_AUDIENCE = 'professional';
+    for (const [path,rpc] of endpoints) {
+      const response = await read(path);
+      assert.equal(response.status,200);
+      assert.equal((await response.json()).accountId,account);
+      assert.deepEqual(reads.pop(),[rpc,account,owner,key]);
+    }
+  }
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(state.readiness,[]);
+});
+
+test('sites-direct filters publication, DNS and order recovery by the pilot establishment before provider work', async () => {
+  const pending = ['inrcy_pro_site_static_pending','site_domain_professional_launch_pending','site_domain_professional_order_pending'];
+  const calls = [];
+  const {load,state} = fixture({
+    './adminPilotAccess': {readSiteAdminPilotConfig:()=>null},
+    './siteAdminDatabase': {siteAdminDatabase:{rpc(name) {
+      calls.push(name);
+      assert.ok(pending.includes(name));
+      return {abortSignal:async()=>({data:[ACCOUNT,second].map(account_id=>({
+        account_id, actor_id:owner, id:randomUUID(), launch_id:randomUUID(),
+      })),error:null})};
+    }}},
+    './siteStaticHost': {readStaticHosts:()=>[{}]},
+    './siteStaticStore': {}, './siteImages': {}, './siteStaticBundle': {}, './generatedProject': {}, './sitePublishedProjectGuard': {},
+    './ovhDomainRouting': {}, './domainLaunchNetwork': {}, './ovh': {}, './siteStaticAudit': {}, './siteStaticSsl': {},
+    './domainRegistrarClient': {}, './domainRegistrationBilling': {}, '@/lib/oauthCrypto': {},
+  });
+  enablePilot();
+  const {runStaticSiteCron} = load('lib/sites/siteStaticCron.ts');
+  // Both accounts have queued tasks. Only the selected one may reach the contract RPC.
+  // The fake RPC refuses that account to verify the final guard without any host or payment.
+  const result = await runStaticSiteCron(new AbortController().signal);
+  assert.deepEqual(result, {status:'processed', publications:2, domains:2, registrations:2, retryPending:6});
+  assert.deepEqual(calls.sort(), [...pending].sort());
+  assert.deepEqual(state.readiness, [[ACCOUNT,owner],[ACCOUNT,owner],[ACCOUNT,owner]]);
+  delete process.env[target];
+  calls.length = 0;
+  assert.deepEqual(await runStaticSiteCron(new AbortController().signal), {status:'disabled'});
+  assert.deepEqual(calls, []);
+});
 
 test('the retired site option can neither disclose receipts nor accept a new entitlement', async () => {
   const {load, req, state} = fixture();
