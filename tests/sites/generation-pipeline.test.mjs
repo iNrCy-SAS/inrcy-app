@@ -1401,7 +1401,9 @@ test('targeted SEO limits AI to one metadata pair and leaves other pages unchang
 });
 test('audit recommendation uses one scoped SEO call with one validated description, never an entire site',async()=>{
  const values=['Préparez vos projets de jardin et de terrasse avec les conseils de notre équipe et découvrez les services proposés.'];
- const f=harness({http:()=>({durationMs:1000,value:{values}})}), source=structuredClone(f.project);
+ const f=harness({http:()=>({durationMs:1000,value:{values}})});
+ const source={...structuredClone(f.project),id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',
+   contact:{email:null,phone:null},publicationAllowed:false};
  const result=await f.run({source,mode:'seo',instruction:'[GENERATED_SEO:home:description] Reformuler uniquement la description en double.'});
  assert.equal(f.h.requests.length,1);
  assert.deepEqual(result.correction,{field:'description',values});

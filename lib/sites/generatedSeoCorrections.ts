@@ -27,7 +27,6 @@ export function suggestGeneratedSeoListing(project:SiteGeneratedProject, id:Site
   const issue=page?.findings.find(item=>item.code===code);
   if (!source || !page || page.score===null || !issue || !["warning","fail"].includes(issue.status)) return null;
   const h1=page.h1[0]??source.title;
-  const avoid=new Set(before.map(item=>foldSeoText(item[field].value)));
   const pair=(a:string,b:string)=>foldSeoText(a).includes(foldSeoText(b)) || foldSeoText(b).includes(foldSeoText(a)) ? "" : a+" — "+b;
   const titles=page.headingSections.map(index=>source.sections[index].title).filter(title=>page.headings.some(item=>item.text===title)
     && !page.headingConflicts?.some(item=>item.text===title)
@@ -35,6 +34,18 @@ export function suggestGeneratedSeoListing(project:SiteGeneratedProject, id:Site
   const candidates=field==="title"
     ? [h1,...titles.map(title=>pair(h1,title)),pair(h1,project.title),...titles]
     : source.sections.flatMap(section=>sentences(section.body,project.language));
+  return selectGeneratedSeoListing(project,id,field,code,candidates,options);
+}
+
+// Use the same rendered-page checks for free suggestions and AI variants.
+// The caller supplies one source of candidates only. A paid request never
+// substitutes a free suggestion when the model fails to improve the page.
+export function selectGeneratedSeoListing(project:SiteGeneratedProject,id:SiteGeneratedPageId,
+  field:"title"|"description",code:GeneratedSeoFindingCode,candidates:string[],options:{baseUrl?:string;indexable?:boolean}={}) {
+  const before=readGeneratedSiteSeo(project,options).pages;
+  const page=before.find(item=>item.id===id);
+  if (!page || page.score===null || !page.findings.some(item=>item.code===code && (item.status==="warning"||item.status==="fail"))) return null;
+  const avoid=new Set(before.map(item=>foldSeoText(item[field].value)));
   const grade={unknown:-1,fail:0,warning:1,pass:2};
   let attempts=0;
   for (const value of new Set(candidates)) {
@@ -76,6 +87,16 @@ export function seoCorrectionSpec(project: SiteGeneratedProject, id: SiteGenerat
     case "description": {
       const current = staticSiteMetadata(project,id)[field];
       const avoid = project.pages.filter(item => item.id !== id).map(item => staticSiteMetadata(project,item.id)[field]);
+      const visible=readGeneratedSiteSeo(project).pages.find(item=>item.id===id);
+      const code=field==="title" ? "topicAlignment" : "descriptionAlignment";
+      const issue=visible?.findings.find(item=>item.code===code && item.target===field && item.status==="warning");
+      if (issue) {
+        return {current:[current],avoid,max:field==="title"?65:160,listingAlignment:issue.code,alignment:issue.value,
+          guidance:"Propose dans values trois variantes, par ordre de préférence, pour remplacer uniquement "+
+            (field==="title"?"le titre SEO (25 à 65 caractères, distinct du H1). ":"la méta-description (70 à 160 caractères). ")+
+            "Le texte actuel correspond trop peu aux paragraphes. Utilise dans chaque variante au moins deux termes significatifs tirés tels quels de sections.body. "+
+            "Décris le sujet précis de cette page de façon naturelle, sans liste de mots-clés. Respecte les faits et la langue du site. Évite les doublons avec avoid."};
+      }
       return {current:[current], avoid, max:field === "title" ? 65 : 160,
         guidance:(field === "title" ? "Rédige un seul titre SEO spécifique de 25 à 65 caractères." : "Rédige une seule méta-description claire et spécifique de 70 à 160 caractères.")
           +" Décris la page à partir du sujet et des faits présents dans les paragraphes. Ne reprends pas un métier ou un lieu non corroboré par le contenu."};

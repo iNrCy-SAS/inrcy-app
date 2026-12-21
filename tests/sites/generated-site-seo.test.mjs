@@ -129,6 +129,63 @@ test('dynamic home page repairs the rendered hero H1 only, checks alternatives b
  wanted.pages[0].sections[0].presentation.heroHeading=best;
  assert.deepEqual(updated,wanted);
 });
+for(const field of ['title','description'])test('agency '+field+' alignment selects the only safe measured AI gain and replays it without editing visible text',async()=>{
+ const project=native(),about=project.pages.find(page=>page.id==='about');
+ about.title='Les coulisses de notre activité';about.navLabel='L’agence';
+ Object.assign(about.sections[0],{title:'Notre métier au quotidien',presentation:{heroHeading:'Notre équipe de communication créative'},
+   body:'Notre équipe accompagne les professionnels dans la préparation de leur communication. Nous écoutons vos attentes puis nous définissons ensemble les sujets utiles pour présenter vos activités à vos clients.'});
+ Object.assign(about.sections[1],{title:'Préparer les publications',
+   body:'Nous préparons le calendrier de vos publications en fonction de vos événements et de votre actualité. Vous choisissez les dates et les formats. Nous adaptons les textes et les illustrations aux différents canaux de diffusion.'});
+ Object.assign(about.sections[2],{title:'Relire les textes ensemble',
+   body:'Avant chaque publication, nous partageons une version de travail avec vous. Vous pouvez nous envoyer vos remarques et préciser les éléments à ajouter. Nous vérifions les dernières corrections avant de mettre en ligne les contenus approuvés.'});
+ const relevant={title:'Notre équipe prépare vos publications et vos textes',
+   description:'Notre équipe accompagne les professionnels dans leur communication et prépare avec eux le calendrier de leurs publications.'};
+ const weak={title:'Communication numérique locale pour entreprises indépendantes',
+   description:'Le marketing numérique renforce la notoriété des entreprises indépendantes et de leurs marques dans les villes voisines.'};
+ const source=api.withGeneratedPageSeo(project,'about',{...relevant,[field]:weak[field]});
+ const snapshot=structuredClone(source),before=api.auditGeneratedSiteSeo(source).pages.find(page=>page.id==='about');
+ const issue=before.findings.find(item=>item.code===(field==='title'?'topicAlignment':'descriptionAlignment'));
+ assert.equal(issue.status,'warning');assert.equal(issue.target,field);
+ assert.deepEqual(before.h1,[about.sections[0].presentation.heroHeading]);
+ if(field==='title'){
+   assert.equal(issue.value,'SEO 1/5 · H1 2/3');
+   assert.equal(before.score,82);
+ }
+ const unsafe=relevant[field].replace('équipe','équipe de 999');
+ const ineffective=weak[field].replace('numérique','digital');
+ const expected={values:[relevant[field]]};
+ const pipeline={executeSitePipeline:async options=>{
+   const task=options.task('seo',{}),input=JSON.parse(task.input);
+   assert.equal(input.page.id,'about');
+   assert.equal(input.page.title,before.h1[0]);
+   assert.equal(input.page.alignment,issue.value);
+   assert.deepEqual(input.current,[weak[field]]);
+   assert.equal(task.schema.properties.values.minItems,1);
+   assert.equal(task.schema.properties.values.maxItems,3);
+   for(const candidate of [unsafe,ineffective,weak[field]]){
+     assert.throws(()=>task.validate({values:[candidate]}),{code:'SITE_AI_INVALID_RESPONSE'});
+   }
+   const selected=task.validate({values:[unsafe,ineffective,relevant[field]]});
+   assert.deepEqual(selected,expected);
+   assert.deepEqual(task.validate(selected),expected);
+ }};
+ const local=runtime({overrides:{'lib/sites/siteGenerationPipeline.ts':pipeline}});
+ const {generateSiteWithModels}=local.load('lib/sites/siteGenerationMultimodel.ts');
+ const {validateSiteTextFragments}=local.load('lib/sites/siteGeneration.ts');
+ const result=await generateSiteWithModels({source,mode:'seo',pageIds:source.pages.map(page=>page.id),brand:{colors:[]},
+   instruction:'[GENERATED_SEO:about:'+field+'] Corrige cette page.',system:'',briefInput:'{"brief":{"language":"fr"}}',
+   validateFragments:values=>validateSiteTextFragments(values,STATE)});
+ assert.deepEqual(result.correction,{field,...expected});
+ const {applyGeneratedSeoCorrection}=load('lib/sites/generatedSeoCorrections.ts');
+ const updated=applyGeneratedSeoCorrection(source,'about',result.correction);
+ const after=api.auditGeneratedSiteSeo(updated).pages.find(page=>page.id==='about');
+ assert.equal(after.findings.find(item=>item.code===issue.code).status,'pass');
+ assert.ok(after.score>before.score);assert.equal(after.score,100);
+ assert.deepEqual(source,snapshot);
+ const wanted=structuredClone(snapshot);
+ wanted.seo.pages.find(page=>page.id==='about')[field]=relevant[field];
+ assert.deepEqual(updated,wanted);
+});
 function nodes(html){const all=[];const walk=node=>{if(node.tagName)all.push(node);for(const child of node.childNodes??[])walk(child);};walk(parse(html));return all;}
 const attr=(node,key)=>node.attrs.find(a=>a.name===key)?.value;
 const content=node=>(node.childNodes??[]).map(child=>child.value??content(child)).join('');
