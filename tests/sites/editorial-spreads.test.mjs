@@ -24,14 +24,23 @@ test('a shared service page compares named offers only when all entries have a d
 
 test('a visual index links unique pictures to their original chapters and respects an empty media selection', () => {
   const section = {title:'Matière & lumière',type:'story',items:[]};
-  const picture = {url:'/photo.webp',width:800,height:550};
+  const picture = {url:'/photo.webp',width:800,height:550,alt:'Bois & lumière'};
   const chapters = [[],[picture],[picture],[{...picture,url:'/geste.webp'}]].map((images,index)=>({section,index,images}));
   const nav = parse(visualChapterIndex('services',chapters,'fr'));
   assert.deepEqual(nav.querySelectorAll('a').map(a=>a.getAttribute('href')),['#inrcy-section-services-2','#inrcy-section-services-4']);
   assert.equal(nav.querySelector('a').text.includes('Matière & lumière'),true);
+  assert.deepEqual(nav.querySelectorAll('img').map(img=>[img.getAttribute('alt'),img.getAttribute('aria-hidden')]),Array(2).fill([picture.alt,'true']));
   assert.equal(visualChapterIndex('services',chapters.slice(0,3),'fr'),'');
   assert.equal(visualChapterIndex('contact',chapters,'fr'),'');
   assert.equal(facingChapters('services',chapters),1);
   chapters[2].section = {...section,presentation:{layout:'carousel'}};
   assert.equal(facingChapters('services',chapters),-1);
+});
+
+test('six-page galleries keep the photo description on thumbnails and announce each control only once',()=>{
+  const {siteGalleryControls}=modules()('lib/sites/siteGalleryControls.ts');
+  const images=[{url:'/photo.webp',alt:'Bois & lumière'},{url:'/geste.webp',alt:'Détail du motif "Rose"'}];
+  const nav=parse(siteGalleryControls(images,index=>'photo-'+index,'Images',{pages:6}));
+  assert.deepEqual(nav.querySelectorAll('a').map(link=>link.getAttribute('aria-label')),images.map((image,index)=>'Images '+(index+1)+' — '+image.alt));
+  assert.deepEqual(nav.querySelectorAll('img').map(img=>[img.getAttribute('alt'),img.getAttribute('aria-hidden')]),images.map(image=>[image.alt,'true']));
 });

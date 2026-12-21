@@ -7,7 +7,7 @@ export function siteGalleryControls(images: SiteGeneratedImage[], target: (index
   const filmstrip = system?.pages === 6;
   const links = images.map((image, index) => {
     const name = label + " " + (index + 1);
-    const contents = filmstrip ? `<img src="${escape(image.url)}" alt="" width="68" height="48" loading="lazy" decoding="async">` : String(index + 1).padStart(2, "0");
+    const contents = filmstrip ? `<img src="${escape(image.url)}" alt="${escape(image.alt)}" aria-hidden="true" width="68" height="48" loading="lazy" decoding="async">` : String(index + 1).padStart(2, "0");
     const accessibleName = system ? name + " — " + image.alt : name;
     return `<a href="#${target(index)}" data-inrcy-unguarded-navigation="true" aria-label="${escape(accessibleName)}">${contents}</a>`;
   });

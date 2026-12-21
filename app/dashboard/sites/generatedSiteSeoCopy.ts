@@ -43,7 +43,19 @@ const reviewRows:Record<string,string[]>={
  zh:["免费建议","未找到可以提高分数的合适摘录。您可以手动编辑此字段。","保存前预估","修改前","修改后","分数不变","章节","请修正含糊、重复或与章节内容无关的标题。","请描述照片内容。仅提供文件名或通用词汇是不够的。","请手动编辑以保留原文结构。","发现的示例"],
  th:["คำแนะนำฟรี","ไม่พบข้อความที่ช่วยเพิ่มคะแนน คุณสามารถแก้ไขช่องนี้เองได้","ค่าประมาณก่อนบันทึก","ก่อน","หลัง","คะแนนไม่เปลี่ยน","ส่วน","แก้ไขหัวข้อที่คลุมเครือ ซ้ำกัน หรือไม่เกี่ยวข้องกับเนื้อหา","โปรดบรรยายภาพ ชื่อไฟล์หรือคำทั่วไปอย่างเดียวไม่เพียงพอ","แก้ไขด้วยตนเองเพื่อรักษาโครงสร้างของข้อความ","ตัวอย่างที่พบ"],
 };
-export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|(typeof editKeys)[number]|(typeof qualityKeys)[number]|(typeof assessmentKeys)[number]|(typeof reviewKeys)[number]|"reviewFix"|"scopeDetails", string>;
+export type GeneratedSiteSeoCopy = Record<(typeof keys)[number]|(typeof navigationKeys)[number]|(typeof actionKeys)[number]|(typeof editKeys)[number]|(typeof qualityKeys)[number]|(typeof assessmentKeys)[number]|(typeof reviewKeys)[number]|"reviewFix"|"scopeDetails"|"sharedPhoto", string>;
+const sharedPhotoLabels:Record<string,string>={
+ fr:"Même photo aux emplacements {positions} sur {total}. Un seul texte suffit.",
+ en:"Same photo in positions {positions} of {total}. One description covers them all.",
+ de:"Gleiches Foto an den Positionen {positions} von {total}. Eine Beschreibung genügt.",
+ es:"Misma foto en las posiciones {positions} de {total}. Basta con una descripción.",
+ it:"Stessa foto nelle posizioni {positions} su {total}. Basta una descrizione.",
+ nl:"Dezelfde foto op plaatsen {positions} van {total}. Eén beschrijving is genoeg.",
+ pt:"Mesma foto nas posições {positions} de {total}. Basta uma descrição.",
+ tr:"Aynı fotoğraf toplam {total} görsel içinde {positions} konumlarında yer alıyor. Tek açıklama yeterli.",
+ zh:"共 {total} 张图片，第 {positions} 张使用同一张照片。只需填写一次描述。",
+ th:"รูปภาพเดียวกันอยู่ในตำแหน่ง {positions} จากทั้งหมด {total} ตำแหน่ง กรอกคำอธิบายเพียงครั้งเดียว",
+};
 const reviewLabels:Record<string,string>={fr:"Relire la correction",en:"Review the change",de:"Änderung prüfen",es:"Revisar la corrección",it:"Rivedi la correzione",nl:"Wijziging bekijken",pt:"Rever a correção",tr:"Düzeltmeyi incele",zh:"审阅修改",th:"ตรวจทานการแก้ไข"};
 const actionRows:Record<string,string[]>={
  fr:["Optimiser avec l’IA","Modifier","Optimisation…","1 crédit","Corrige ce point dans le brouillon uniquement. Une retouche utilise 1 crédit. Relisez avant publication.","Brouillon mis à jour. Relisez la correction avant de publier votre site.","Optimiser les descriptifs de la page avec l’IA","L’IA améliore les descriptifs déjà renseignés des images de cette page. Elle n’analyse pas les photos et n’invente aucun détail. Les descriptifs absents se complètent manuellement."],
@@ -196,6 +208,7 @@ export function generatedSiteSeoCopy(locale:string):GeneratedSiteSeoCopy {
  const review=reviewRows[language]??reviewRows.en;
  const copy=Object.fromEntries([...keys.map((key,index)=>[key,values[index]]),...navigationKeys.map((key,index)=>[key,navigation[index]]),...actionKeys.map((key,index)=>[key,actions[index]]),...editKeys.map((key,index)=>[key,edits[index]]),...qualityKeys.map((key,index)=>[key,quality[index]]),["scopeDetails",scopeLabels[language]??scopeLabels.en],["reviewFix",reviewLabels[language]??reviewLabels.en]]) as GeneratedSiteSeoCopy;
  [copy.technicalScore,copy.contentScore]=categoryLabels[language]??categoryLabels.en;
+ copy.sharedPhoto=sharedPhotoLabels[language]??sharedPhotoLabels.en;
  copy.heuristicScope+=" "+(humanReviewLimits[language]??humanReviewLimits.en);
  return Object.assign(copy, seoAssessmentCopy(locale),Object.fromEntries(reviewKeys.map((key,index)=>[key,review[index]])));
 }

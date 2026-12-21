@@ -2142,6 +2142,7 @@
     "domainVerify": "Kontrol et",
     "domainChecking": "Kontrol ediliyor…",
     "domainAiPrompt": "Projenize uygun alan adları",
+    "domainAiQuota": "3 öneri için genel yapay zekâ kotanızdan 1 birim kullanılır. iNrStudio kredisi harcanmaz.",
     "domainSuggest": "Alan adı öner",
     "domainSuggesting": "Öneriler hazırlanıyor…",
     "domainStatus_available": "Şu anda uygun",

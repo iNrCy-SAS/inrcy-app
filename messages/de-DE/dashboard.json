@@ -2142,6 +2142,7 @@
     "domainVerify": "Prüfen",
     "domainChecking": "Wird geprüft…",
     "domainAiPrompt": "Ideen auf Basis Ihres Projekts",
+    "domainAiQuota": "3 Ideen kosten 1 Einheit Ihres allgemeinen KI-Kontingents und keine iNrStudio-Credits.",
     "domainSuggest": "Namen vorschlagen",
     "domainSuggesting": "Ideen werden gesucht…",
     "domainStatus_available": "Derzeit verfügbar",

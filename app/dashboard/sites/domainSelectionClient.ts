@@ -50,12 +50,12 @@ export function parseDomainLookupResult(value: unknown, accountId: string, expec
 export function parseDomainSuggestResult(value: unknown, accountId: string, dnaRevision: string): SiteDomainSuggestResult | null {
   const source = object(value);
   if (!source || source.ok !== true || source.accountId !== accountId || source.dnaRevision !== dnaRevision || source.persisted !== false
-    || source.registrationAllowed !== false || !Array.isArray(source.suggestions) || source.suggestions.length > 5) return null;
+    || source.registrationAllowed !== false || !Array.isArray(source.suggestions) || source.suggestions.length !== 3) return null;
   const suggestions: SiteDomainSuggestResult["suggestions"] = [], seen = new Set<string>();
   for (const raw of source.suggestions) {
     const item = object(raw), domain = normalizeDomainName(item?.domain);
-    if (!item || !domain || typeof item.rationale !== "string" || item.rationale.length > 400 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(item.rationale)) return null;
-    if (!seen.has(domain)) { seen.add(domain); suggestions.push({ domain, rationale: item.rationale }); }
+    if (!item || !domain || seen.has(domain) || typeof item.rationale !== "string" || !item.rationale.trim() || item.rationale.length > 240 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(item.rationale)) return null;
+    seen.add(domain); suggestions.push({ domain, rationale: item.rationale });
   }
   return { ok: true, accountId, dnaRevision, persisted: false, suggestions, registrationAllowed: false };
 }
@@ -67,8 +67,10 @@ export async function lookupDomain(accountId: string, domain: string, signal: Ab
   return parsed;
 }
 
-export async function suggestDomains(accountId: string, dnaRevision: string, answers: CreationAnswers, signal: AbortSignal): Promise<SiteDomainSuggestResult> {
-  const result = await requestSiteJson<SiteDomainSuggestResult>("/api/sites/domains/suggest", accountId, signal, "POST", { dnaRevision, answers });
+export async function suggestDomains(accountId: string, dnaRevision: string, answers: CreationAnswers, signal: AbortSignal, previousDomains: string[] = []): Promise<SiteDomainSuggestResult> {
+  const result = await requestSiteJson<SiteDomainSuggestResult>("/api/sites/domains/suggest", accountId, signal, "POST", {
+    dnaRevision, answers, ...(previousDomains.length ? { previousDomains } : {}),
+  });
   const parsed = parseDomainSuggestResult(result, accountId, dnaRevision);
   if (!parsed) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
   return parsed;

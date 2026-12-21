@@ -1032,7 +1032,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       </div> : picking ? <>
         <DomainSelection accountId={accountId} storageKey={draft.startedFromDna ? null : storageKey} transferKey={storageKey ? `${storageKey}:project:${result.project.id}` : null}
           dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy} aiEnabled={canManageDomains && canPurchaseDomains && canSuggestDomains}
-          canPurchaseDomains={canPurchaseDomains} preparationOnly={!canManageDomains}
+          canPurchaseDomains={canPurchaseDomains} preparationOnly={!canManageDomains} meteredSuggestions={!unlimited}
           initialDomain={domain?.domain || ""} initialMode={domain?.mode || "choose"} onClose={leaveDomain} onSelect={selection => {
             const parsed = parseStoredDomainSelection(selection, accountId);
             if (!parsed || domainLaunch) return;

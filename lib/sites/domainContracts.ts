@@ -23,7 +23,7 @@ export type SiteDomainLookupResult = {
   results: SiteDomainAvailability[];
   registrationAllowed: false;
 };
-export type SiteDomainSuggestRequest = SiteCreationProjectRequest;
+export type SiteDomainSuggestRequest = SiteCreationProjectRequest & { previousDomains?: string[] };
 export type SiteDomainSuggestion = { domain: string; rationale: string };
 export type SiteDomainSuggestResult = {
   ok: true;

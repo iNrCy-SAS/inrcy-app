@@ -9,7 +9,7 @@ const flags = ['INRCY_SITE_RELEASE_AUDIENCE','INRCY_SITE_PREMIUM_ENABLED','INRCY
 const original = new Map(flags.map(key=>[key,process.env[key]]));
 test.afterEach(()=>{for(const [key,value] of original){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 
-function fixture(){
+function fixture(extra={}){
   process.env.INRCY_SITE_RELEASE_AUDIENCE='professional';
   process.env.INRCY_SITE_PREMIUM_ENABLED='true';process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED='true';
   const state={account:ACCOUNT,ready:true,active:true,member:true,limited:false,rate:[],rpc:[],provider:[],afterOffers:null};
@@ -20,6 +20,7 @@ function fixture(){
     rpc(name,args){state.rpc.push({name,args});assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,ACTOR);
       return{async abortSignal(signal){signal.throwIfAborted();
         if(name==='inrcy_pro_site_creation_ready')return{data:state.ready,error:null};
+        if(name==='inrcy_site_workspace_path')return{data:{ok:true,accountId:state.account,path:state.path,revision:1},error:null};
         if(name==='inrcy_site_workspace_generation_window')return{data:{accountId:state.account,available:true,pending:false,nextEligibleAt:null},error:null};
         if(name==='inrcy_site_workspace_edit_window')return{data:{accountId:state.account,limit:50,remaining:50,resetsAt:null},error:null};
         assert.fail('Unexpected write or paid operation: '+name);}};}};
@@ -31,6 +32,7 @@ function fixture(){
     '@/lib/rateLimit':{enforceRateLimit:async input=>{state.rate.push(input);return state.limited?Response.json({ok:false},{status:429}):null;}},
     'next/server':{NextResponse:{json:Response.json}},'./poolContracts':{WordPressPoolError:UnusedError},
     './publishingContracts':{SitePublishError:UnusedError},'./wordpress':{WordPressConnectorError:UnusedError},
+    ...extra,
   });
   const request=(body={domains:['atelier-preparation.fr']},route='/api/sites/domains/lookup',overrides={})=>new Request('https://app.example'+route,{method:'POST',
     headers:{origin:'https://app.example','content-type':'application/json','X-Inrcy-Account-Id':ACCOUNT,...overrides},body:JSON.stringify(body)});
@@ -116,6 +118,33 @@ test('order tracking still requires domain access and active Premium membership 
   await assert.rejects(track(),{code:'SITE_ACCESS_DENIED'});
   state.member=true;process.env.INRCY_SITE_PREMIUM_DOMAINS_ENABLED='false';
   await assert.rejects(track(),{code:'SITE_ACCESS_DENIED'});
+  assert.equal(state.provider.length,0);
+});
+
+test('only the Premium owner on the creation path gets AI domain ideas, with all purchase checks enabled',async()=>{
+  let owner=true, configured=true;
+  const {state,load,request}=fixture({
+    './siteAdminDatabase':{siteAdminDatabase:{rpc(name,args){
+      assert.equal(name,'site_domain_owner_ready');assert.deepEqual(args,{p_account_id:ACCOUNT,p_actor_id:ACTOR});
+      return {async abortSignal(){return {data:owner,error:null};}};
+    }}},
+    './domainRegistrationOperator':{readDomainOperator:()=>configured?{}:null},
+    './domainRegistrationPolicy':{readDomainRegistrationPolicy:()=>({version:2})},
+    './domainRegistrarClient':{createDomainRegistrarClient:()=>({})},
+  });
+  state.path='create';
+  for(const key of flags.slice(3))process.env[key]='true';
+  const ideas=()=>load('lib/sites/creationAccess.ts').requireSiteCreationAccess(request({},'/api/sites/domains/suggest'));
+  assert.deepEqual(await ideas(),{accountId:ACCOUNT,actorId:ACTOR,canManageInfrastructure:false});
+  for(const key of flags){
+    const active=process.env[key];process.env[key]='false';
+    await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'},key);
+    process.env[key]=active;
+  }
+  owner=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
+  owner=true;configured=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
+  configured=true;state.path='connect';await assert.rejects(ideas(),{code:'SITE_WORKSPACE_PATH_CONFLICT'});
+  state.path='create';state.ready=false;await assert.rejects(ideas(),{code:'SITE_ACCESS_DENIED'});
   assert.equal(state.provider.length,0);
 });
 

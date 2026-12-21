@@ -1,7 +1,7 @@
 /* Actual pipeline + gateway/schema + validators. Only HTTP/account guard and SQL RPC boundary are synthetic. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {runtime, STATE, valid, compositionV2} from './generation-pipeline.fixture.mjs';
 import {samplePageCopy} from './long-form-writing.fixture.mjs';
 import {verifyTradeDesignMatrix} from './trade-design-matrix.fixture.mjs';
@@ -90,6 +90,73 @@ function targetedRefinementHarness(){
  };
  return {events,calls,failures,staged,run};
 }
+
+test('a hero text edit preserves the eyebrow, body, buttons and media on an illustrated four-page site',async()=>{
+ const f=targetedRefinementHarness(),load=refinementModules();
+ const sample=compositionProject('graphic',true),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ const selected=new Set(program.pages.map(page=>page.id));
+ sample.pages=sample.pages.filter(page=>selected.has(page.id));
+ sample.artDirection.sections=sample.artDirection.sections.filter(page=>selected.has(page.pageId));
+ Object.assign(sample,{creationProgram:{version:2,id:program.id},designIdentity:'dynamic',designSystem:'dynamique-4',editorialVolume:'long-form-v1'});
+ const gallery=sample.visuals.gallery[0];
+ sample.visuals.gallery=Array.from({length:13},()=>{
+  const id=randomUUID();
+  return {...gallery,id,url:gallery.url.replace(gallery.id,id)};
+ });
+ const page=sample.pages[0];
+ page.title='Votre communication multicanale, en un espace';
+ page.sections[0]={type:'hero',title:'Jusqu’à 14 canaux de visibilité pour les professionnels',
+  body:'Artisans, commerçants, indépendants, TPE et PME, vous voulez rester visibles sans y passer vos journées.',
+  cta:{label:'Voir les fonctionnalités',action:'services'},items:[]};
+ const project=load('lib/sites/generatedProject.ts').parseGeneratedSite(sample);
+ assert.ok(project);
+ const blockTarget={pageId:'home',sectionIndex:0,part:'text'};
+ const replacement='Pilotez votre communication depuis un seul espace';
+ const exact='Remplace uniquement le titre de ce bloc par « '+replacement+' ». Conserve le texte, les boutons et le visuel.';
+ const free='Réécris le titre de ce bloc avec un ton plus chaleureux. Garde le texte, les boutons et le visuel.';
+ const generated='Gardez le fil de vos projets';
+ const suggestions=[{field:'body',value:'Un autre texte'},{field:'ctaLabel',value:'En savoir plus'},{field:'items',value:['Autre']}];
+ for(const [instruction,changes,expected] of [
+  [exact,[{field:'heroHeading',value:replacement}],replacement],
+  [exact,[{field:'title',value:generated},...suggestions],replacement],
+  [free,[{field:'heroHeading',value:generated},{field:'title',value:'Surtitre'},...suggestions],generated],
+  [free,[{field:'title',value:generated}],generated],
+ ]){
+  const result=await f.run({project,blockTarget,instruction},{changes});
+  const wanted=structuredClone(project);
+  wanted.pages[0].sections[0].presentation={heroHeading:expected};
+  assert.deepEqual(result.project,wanted);
+  assert.equal(f.calls.length,1);assert.equal(f.staged.length,1);
+  assert.deepEqual(f.events,['authorize','external','reserve','provider','commit']);
+  const prompt=f.calls[0];
+  assert.equal(JSON.parse(prompt.input).block.heroHeading,page.title);
+  assert.match(prompt.system,/heroHeading/u);
+  assert.deepEqual(prompt.responseSchema.schema.properties.changes.items.anyOf.map(item=>item.properties.field.enum[0]),
+   ['title','body','items','heroHeading','ctaLabel']);
+ }
+ const revised='Présentez vos projets et informez vos clients avec des messages simples.';
+ const body=await f.run({project,blockTarget,instruction:'Reformule le paragraphe de ce bloc. Conserve le titre, le bouton et le visuel.'},
+  {changes:[{field:'body',value:revised},{field:'heroHeading',value:generated},{field:'ctaLabel',value:'Contact'}]});
+ const expected=structuredClone(project);expected.pages[0].sections[0].body=revised;
+ assert.deepEqual(body.project,expected);assert.equal(f.calls.length,1);
+ const unsafe='Remplace uniquement le titre de ce bloc par « Prix garanti 987654 € ». Conserve le texte.';
+ await assert.rejects(f.run({project,blockTarget,instruction:unsafe},{changes:[{field:'heroHeading',value:generated}]}),{code:'SITE_AI_INVALID_RESPONSE'});
+ assert.equal(f.staged.length,0);assert.equal(f.events.at(-1),'refund');
+ await assert.rejects(f.run({project,blockTarget,instruction:'Remplace le titre par « <script>test</script> ». Garde le reste.'}),{code:'SITE_INVALID_REQUEST'});
+ assert.equal(f.calls.length,0);assert.deepEqual(f.events,[]);
+});
+
+test('a preservation list is never an instruction to edit the remaining items',()=>{
+ const {requestedBlockChanges:limit}=runtime().load('lib/sites/siteRequestedBlockChanges.ts');
+ const all=['title','heroHeading','body','ctaLabel','photos','headingColor'].map(field=>({field,value:field==='photos'?[2]:'Autre'}));
+ assert.deepEqual(limit('Modifie seulement le titre. Conserve le texte, les boutons et le visuel.',true,all),[all[1]]);
+ assert.deepEqual(limit('Réécris le titre sans changer le texte, les photos ou le bouton.',false,all),[all[0]]);
+ assert.deepEqual(limit('Réécris le titre. Garde le texte, le titre et le bouton.',true,all),[]);
+ assert.deepEqual(limit('Réécris le titre sans changer les mots.',true,all),[]);
+ assert.deepEqual(limit('Conserve le texte, remplace le titre.',true,all),[all[1]]);
+ assert.deepEqual(limit('Replace only the title of this block with “Our work”. Keep the text, buttons and pictures.',true,all),
+  [{field:'heroHeading',value:'Our work'}]);
+});
 
 test('unchanged targeted edits never stage a draft or retry, and only a confirmed credit release settles the journal',async()=>{
  const f=targetedRefinementHarness(),project=compositionProject('graphic',true);

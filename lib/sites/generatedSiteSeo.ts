@@ -37,17 +37,23 @@ export function readGeneratedSiteSeo(project: SiteGeneratedProject, options: Aud
   return audit;
 }
 
-export function generatedSiteSeoSummary(project: SiteGeneratedProject, options: AuditOptions = {}) {
-  const {pages} = readGeneratedSiteSeo(project, options);
+export function summarizeGeneratedSeoPages(pages: GeneratedSiteSeoAudit["pages"]) {
   const issues = pages.map(page => page.findings.filter(item => item.weight > 0 && (item.status === "warning" || item.status === "fail")).length);
   const lowest = pages.reduce<GeneratedPageSeoAudit|null>((worst, page) =>
     !worst || (page.score ?? -1) < (worst.score ?? -1) ? page : worst,null);
-  const complete = pages.every(page => page.score !== null && page.quality.level !== "unknown");
+  const complete = pages.length > 0 && pages.every(page => page.score !== null && page.quality.level !== "unknown");
+  const mean = complete ? Math.round(pages.reduce((sum,page) => sum + page.score!, 0) / pages.length) : null;
+  const totalIssues = issues.reduce((sum,count) => sum + count, 0);
+  // A rounded mean of 99.75 still has a page to review.
+  const perfect = lowest?.score === 100 && !totalIssues;
   return {
-    score: complete ? Math.round(pages.reduce((sum,page) => sum + page.score!, 0) / pages.length) : null,
-    pages: pages.length, issues: issues.reduce((sum,count) => sum + count, 0), pagesWithIssues: issues.filter(Boolean).length,
+    score: mean === 100 && !perfect ? 99 : mean,
+    pages: pages.length, issues: totalIssues, pagesWithIssues: issues.filter(Boolean).length,
     lowestPageId: lowest?.id ?? null,
   };
+}
+export function generatedSiteSeoSummary(project: SiteGeneratedProject, options: AuditOptions = {}) {
+  return summarizeGeneratedSeoPages(readGeneratedSiteSeo(project, options).pages);
 }
 const plain = (value: unknown, maximum: number): value is string => typeof value === "string" && !!value.trim() && value.length <= maximum
   && value === value.trim() && !/[<>\p{C}\u202a-\u202e\u2066-\u2069]/u.test(value);

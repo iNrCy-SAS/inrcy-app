@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { ACCOUNT, modules } from './page-selection.fixture.mjs';
+
+const names = ['atelier-silex.fr', 'silex-deco.com', 'atelier-decoration.net'];
+const ideas = (domains = names) => ({ suggestions: domains.map(domain => ({ domain, rationale: 'Un nom court pour cet atelier.' })) });
+
+// Keep route, real brief/ADN verification, response schema, cursor and receipt control flow.
+// The provider and the two Redis operations are strictly local and account-scoped.
+async function fixture(pilot = false) {
+  const account = { accountId: ACCOUNT, actorId: randomUUID(), canManageInfrastructure: pilot };
+  const state = { allowed: true, quota: true, charged: 0, events: [], calls: [], next: ideas(), cache: new Map() };
+  const receipts = new Map();
+  const database = { from(table) {
+    const data = table === 'business_profiles' ? { company_name: 'Atelier Silex', business_description: 'Conseils en décoration.',
+      services: ['Conseil'], contact_email: 'private@example.test' } : {};
+    return { select() { return this; }, eq(_key, scope) { assert.equal(scope, ACCOUNT); return this; },
+      order() { return this; }, limit() { return this; }, async maybeSingle() { return { data, error: null }; } };
+  } };
+  const redis = {
+    async set(key, id, options) {
+      assert.deepEqual(options, { nx: true, ex: 120 });
+      if (state.cache.has(key)) return null;
+      state.cache.set(key, id);
+      return 'OK';
+    },
+    async get(key) { return state.cache.get(key); },
+    async eval(_script, [key], [id, payload]) {
+      if (state.cache.get(key) !== id) return 0;
+      if (payload) state.cache.set(key, JSON.parse(payload));
+      else state.cache.delete(key);
+      return 1;
+    },
+  };
+  class UnusedError extends Error {}
+  const load = modules({
+    'next/server': { NextResponse: { json: Response.json } },
+    './adminPilotAccess': {}, './professionalAccess': {}, './siteProfessionalCreation': {}, './siteProfessionalPublicationPolicy': {},
+    './poolContracts': { WordPressPoolError: UnusedError }, './publishingContracts': { SitePublishError: UnusedError },
+    './wordpress': { WordPressConnectorError: UnusedError }, '@/lib/multicompte/server': {},
+    '@/lib/rateLimit': { enforceRateLimit: async () => null }, '@/lib/supabaseAdmin': { supabaseAdmin: database },
+    './creationAccess': { requireSiteCreationAccess: async () => {
+      if (!state.allowed) throw new (load('lib/sites/access.ts').SiteApiError)('SITE_ACCESS_DENIED', 403);
+      return account;
+    } },
+    '@/lib/aiUsageQuota': { getRedis: () => { assert.equal(pilot, false); return redis; } },
+    './siteGenerationJournalCredits': { operateSiteGenerationCredits: async ({ accountId, journalId, attempt }, command) => {
+      assert.equal(accountId, ACCOUNT); assert.equal(attempt, 1);
+      state.events.push(command);
+      if (command === 'reserve') receipts.set(journalId, state.quota ? 'reserved' : 'denied');
+      if (command === 'rollback' && receipts.get(journalId) === 'reserved') receipts.set(journalId, 'rolled_back');
+      if (command === 'commit' && receipts.get(journalId) === 'reserved') {
+        receipts.set(journalId, 'committed'); state.charged++;
+        if (state.loseCommit) throw Error('lost acknowledgement');
+        if (state.revokeOnSettlement) state.allowed = false;
+      }
+      return { state: receipts.get(journalId) };
+    } },
+    '@/lib/aiGatewayClient': { aiGenerateJSON: async input => {
+      state.calls.push(input); await state.onProvider?.();
+      return state.next;
+    } },
+  });
+  const { POST } = load('app/api/sites/domains/suggest/route.ts');
+  const { readSiteCreationGenerationContext } = load('lib/sites/siteCreationProject.ts');
+  const url = 'https://studio.example.test/api/sites/domains/suggest';
+  const { state: { dnaRevision } } = await readSiteCreationGenerationContext(new Request(url), account);
+  const post = (body = {}) => POST(new Request(url, { method: 'POST', headers: {
+    'content-type': 'application/json', origin: 'https://studio.example.test', 'X-Inrcy-Account-Id': ACCOUNT,
+  }, body: JSON.stringify({ answers: {}, dnaRevision, ...body }) }));
+  return { state, post, account };
+}
+
+test('Premium names replay lost receipts without another AI call and a new batch excludes displayed names', async () => {
+  const { state, post, account } = await fixture();
+  state.loseCommit = true;
+  assert.equal((await post()).status, 503);
+  state.loseCommit = false;
+  const first = await (await post()).json();
+  assert.deepEqual(first.suggestions, ideas().suggestions);
+  assert.equal(first.persisted, false); assert.equal(first.registrationAllowed, false);
+  assert.equal(state.calls.length, 1); assert.equal(state.charged, 1);
+  assert.deepEqual(state.events, ['reserve', 'commit', 'commit']);
+  assert.equal(state.calls[0].feature, 'sites.domains.suggest');
+  assert.equal(state.calls[0].allowProviderFallback, false);
+  assert.doesNotMatch(state.calls[0].input, /private@example|phone|contact_email/u);
+  state.next = ideas(['silex-france.fr', 'decoration-silex.com', 'silex-atelier.org']);
+  assert.equal((await post({ previousDomains: names })).status, 200);
+  assert.deepEqual(JSON.parse(state.calls[1].input).previousDomains, [...names].sort());
+  assert.equal((await post({ previousDomains: [...names].reverse() })).status, 200);
+  assert.equal(state.calls.length, 2); assert.equal(state.charged, 2);
+  account.actorId = randomUUID();
+  assert.equal((await post()).status, 200);
+  assert.equal(state.calls.length, 3, 'a different actor never reuses a former owner’s result');
+});
+
+test('concurrent suggestions make one call and denied quotas do not send the brief', async () => {
+  const { state, post } = await fixture();
+  state.quota = false;
+  assert.equal((await post()).status, 429);
+  assert.equal(state.calls.length, 0); assert.equal(state.cache.size, 0);
+  state.quota = true;
+  state.onProvider = async () => { assert.equal((await post()).status, 503); };
+  assert.equal((await post()).status, 200);
+  assert.equal(state.calls.length, 1); assert.equal(state.charged, 1);
+});
+
+test('invalid names, unsupported TLDs, registration claims and repeated ideas release quota', async () => {
+  const { state, post } = await fixture();
+  for (const body of [{ previousDomains: [] }, { previousDomains: [names[0], names[0], names[2]] },
+    { previousDomains: ['https://site.test', names[1], names[2]] }, { checkout: true }]) {
+    assert.equal((await post(body)).status, 400);
+  }
+  assert.equal(state.events.length, 0);
+  for (const first of [{ domain: 'atelier.example.fr' }, { domain: 'atelier.xyz' }, { domain: 'ATELIER-SILEX.FR.' },
+    { rationale: 'Domaine disponible' }, { available: true }]) {
+    state.next = ideas(); Object.assign(state.next.suggestions[1], first);
+    assert.equal((await post()).status, 502);
+    assert.equal(state.events.at(-1), 'rollback');
+  }
+  state.next = ideas();
+  assert.equal((await post({ previousDomains: names })).status, 502);
+  assert.equal(state.charged, 0); assert.equal(state.cache.size, 0);
+});
+
+test('revocation blocks stale delivery before and after quota settlement, pilot remains exempt', async () => {
+  const { state, post } = await fixture();
+  state.onProvider = () => { state.allowed = false; };
+  assert.equal((await post()).status, 403);
+  assert.equal(state.charged, 0); assert.equal(state.cache.size, 0);
+  state.allowed = true; state.onProvider = null; state.revokeOnSettlement = true;
+  assert.equal((await post()).status, 403);
+  assert.equal(state.charged, 1);
+  state.allowed = true;
+  assert.equal((await post()).status, 200);
+  assert.equal(state.charged, 1, 'recovery does not cost another unit');
+  const pilot = await fixture(true);
+  assert.equal((await pilot.post()).status, 200);
+  assert.deepEqual(pilot.state.events, []);
+});

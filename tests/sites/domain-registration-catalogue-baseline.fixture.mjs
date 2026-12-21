@@ -7,6 +7,9 @@ export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) 
   // Verify new social strings separately, preserving the original hashes for
   // all other dashboard copy, site controls and prices.
   const { premiumSocial, ...previous } = structuredClone(catalogue);
+  const quota = previous.siteWorkspace.domainAiQuota;
+  assert.ok(typeof quota === 'string' && quota.includes('3') && quota.includes('1') && quota.includes('iNrStudio'), locale + ' domainAiQuota');
+  delete previous.siteWorkspace.domainAiQuota;
   const verifyKeys = (entry, keys) => {
     assert.deepEqual(Object.keys(entry).sort(), keys, locale);
     for (const key of keys) assert.ok(typeof entry[key] === 'string' && entry[key].trim(), locale + ' ' + key);

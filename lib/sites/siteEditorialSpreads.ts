@@ -24,7 +24,8 @@ export function visualChapterIndex(page: SiteGeneratedPageId, chapters: Chapter[
     pictures.add(image.url);
     const title = escape(section.title);
     const slideId = reel ? ` id="inrcy-spread-${page}-${entries.length + 1}"` : "";
-    entries.push(`<a${slideId} href="#inrcy-section-${page}-${index + 1}" data-inrcy-unguarded-navigation="true"><img src="${escape(image.url)}" alt="" width="${image.width}" height="${image.height}" loading="lazy" decoding="async"><span>${title}</span><b aria-hidden="true">↘</b></a>`);
+    // Keep the approved description on every copy. The visible title names the link.
+    entries.push(`<a${slideId} href="#inrcy-section-${page}-${index + 1}" data-inrcy-unguarded-navigation="true"><img src="${escape(image.url)}" alt="${escape(image.alt)}" aria-hidden="true" width="${image.width}" height="${image.height}" loading="lazy" decoding="async"><span>${title}</span><b aria-hidden="true">↘</b></a>`);
     if (entries.length === 3) break;
   }
   if (entries.length < 2) return "";

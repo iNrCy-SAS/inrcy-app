@@ -305,6 +305,20 @@ test('targeted AI corrections preserve unrelated metadata, pages, links and layo
  assert.deepEqual(p,old);
 });
 
+test('a remaining issue on one of four pages cannot round the whole site up to 100',()=>{
+ const pages=['home','services','about','contact'].map(id=>({id,score:100,quality:{level:'good'},findings:[]}));
+ assert.equal(api.summarizeGeneratedSeoPages([]).score,null);
+ assert.equal(api.summarizeGeneratedSeoPages(pages).score,100);
+ pages[1].findings=[{weight:1,status:'warning',code:'imageAlt'}];
+ pages[1].score=99;
+ const summary=api.summarizeGeneratedSeoPages(pages);
+ assert.equal(summary.score,99);
+ assert.equal(summary.lowestPageId,'services');
+ assert.equal(summary.issues,1);
+ pages[1].score=100;
+ assert.equal(api.summarizeGeneratedSeoPages(pages).score,99);
+});
+
 test('draft summary and editor reuse the same measured audit but a changed project, base URL or indexability invalidates the view',()=>{
  const p=legacy({media:true});
  const first=api.readGeneratedSiteSeo(p),summary=api.generatedSiteSeoSummary(p);

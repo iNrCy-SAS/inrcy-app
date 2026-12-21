@@ -2142,6 +2142,7 @@
     "domainVerify": "检查",
     "domainChecking": "正在检查…",
     "domainAiPrompt": "根据您的项目构思名称",
+    "domainAiQuota": "获取 3 个建议消耗 1 个通用 AI 配额单位，不消耗 iNrStudio 点数。",
     "domainSuggest": "推荐名称",
     "domainSuggesting": "正在构思…",
     "domainStatus_available": "目前可以注册",

@@ -15,7 +15,7 @@ import {editSiteSection} from "@/lib/sites/siteSectionEdit";
 import SiteManualBlockEditor, { useSiteSurfacePreview, type SectionColor } from "./SiteManualBlockEditor";
 import { blockAppearanceStyles } from "@/lib/sites/siteBlockAppearance";
 import { generatedAccentText } from "@/lib/sites/generatedProject";
-import { readGeneratedSiteSeo } from "@/lib/sites/generatedSiteSeo";
+import { generatedSiteSeoSummary, readGeneratedSiteSeo } from "@/lib/sites/generatedSiteSeo";
 import type { SiteUsageProps } from "./siteUsage";
 import SiteEditFeedback from "./SiteEditFeedback";
 import SiteLegalEditor from "./SiteLegalEditor";
@@ -49,7 +49,14 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  };
  const [feedback,setFeedback]=useState<{key:string;status:"working"|"verified"|"error"}|null>(null);
  const busy=working||dictating||feedback?.status==="working";
- const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(initialEditing),[instruction,setInstruction]=useState("");
+ const seoBaseUrl=(domainLaunch?.live?domainLaunch.publicUrl:verifiedPublicUrl||technicalUrl)??undefined;
+ const seoIndexable=Boolean(domainLaunch?.live&&domainMatchesPreview);
+ const [pageId,setPageId]=useState<SiteGeneratedPageId>(() => {
+   if (!initialSeo || !canRefine) return "home";
+   const summary=generatedSiteSeoSummary(project,{baseUrl:seoBaseUrl,indexable:seoIndexable});
+   return summary.issues && summary.lowestPageId ? summary.lowestPageId : "home";
+ });
+ const t=useTranslations("dashboard.siteWorkspace"),[editing,setEditing]=useState(initialEditing),[instruction,setInstruction]=useState("");
  const seoCopy=generatedSiteSeoCopy(useLocale()),[seoOpen,setSeoOpen]=useState(initialSeo);
  const [fieldsDirty,setUnsaved]=useState(false);
  const seoToolbar=useRef<HTMLElement>(null),[seoTop,setSeoTop]=useState(64);
@@ -66,8 +73,6 @@ export default function SiteFullPreview({comparison,initialEditing=false,initial
  const comparing=Boolean(editing && comparison && alternate===comparison.alternate);
  const collapsed=Boolean(comparing || comparison && !manual && expandedEdit!==project);
  const visibleProject=comparing && comparison ? comparison.alternate : project;
- const seoBaseUrl=(domainLaunch?.live?domainLaunch.publicUrl:verifiedPublicUrl||technicalUrl)??undefined;
- const seoIndexable=Boolean(domainLaunch?.live&&domainMatchesPreview);
  const seoAudit=useMemo(()=>editing && canRefine ? readGeneratedSiteSeo(visibleProject,{baseUrl:seoBaseUrl,indexable:seoIndexable}) : null,
    [editing,canRefine,visibleProject,seoBaseUrl,seoIndexable]);
  const seoPage=seoAudit?.pages.find(item=>item.id===pageId);
