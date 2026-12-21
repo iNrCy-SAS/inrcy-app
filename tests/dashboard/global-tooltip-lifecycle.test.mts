@@ -278,6 +278,14 @@ test("the Sites information button supports hover, focus, tap, dismissal and ano
   open();
   dom.doc.dispatch("keydown", button, {key:"Escape"});
   assert.equal(controller.changes.at(-1), null);
+  dom.doc.dispatch("focusin", button);
+  dom.doc.dispatch("click", button);
+  dom.doc.dispatch("scroll", dom.doc.body);
+  open();
+  const rect = button.getBoundingClientRect();
+  button.getBoundingClientRect = () => ({ ...rect, top: rect.top - 95, bottom: rect.bottom - 95 });
+  dom.doc.dispatch("scroll", dom.doc.body);
+  assert.equal(controller.changes.at(-1), null);
   tap(); open();
   tap(); assert.equal(controller.changes.at(-1), null);
   tap(); open();
