@@ -219,10 +219,15 @@ test('non-auto mode persists in the real canonical journal and survives a GET-on
  const bad = structuredClone(journal); bad.input.refinementMode = 'foreign'; assert.equal(client.parseSiteGenerationRequestJournal(bad, ACCOUNT), null);
 });
 
-test('all nine translated catalogues preserve every previous message and price while adding only the declared controls', () => {
+test('all translated catalogues preserve every previous message and price while adding only the declared controls', () => {
  const baseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/sites/page-selection-catalogue-baseline.json'), 'utf8'));
+ const locales = fs.readdirSync(choose('messages'), { withFileTypes: true }).filter(dir => dir.isDirectory() && choose('messages/' + dir.name + '/dashboard.json')).map(dir => dir.name);
+ assert.deepEqual(Object.keys(baseline.locales).sort(), locales.sort(), 'every dashboard catalogue has a baseline');
+ assert.equal(new Set(baseline.keys).size, baseline.keys.length, 'only unique control names');
  for (const [locale, expected] of Object.entries(baseline.locales)) {
   const data = JSON.parse(fs.readFileSync(choose('messages/' + locale + '/dashboard.json'), 'utf8'));
+  assert.deepEqual(data.siteWorkspace.wpOverviewWait.match(/\{\w+\}/gu), ['{seconds}'], locale + ' SEO wait duration');
+  assert.deepEqual(data.siteWorkspace.wpPagePublic.match(/\{\w+\}/gu)?.sort(), ['{site}', '{title}'], locale + ' publication confirmation');
   const { legalKeys } = baseline;
   assert.deepEqual(Object.keys(data.siteLegal).sort(), [...legalKeys].sort(), locale + ' legal editor');
   for (const key of legalKeys) assert.ok(typeof data.siteLegal[key] === 'string' && data.siteLegal[key].trim());

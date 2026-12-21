@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { modules } from './page-selection.fixture.mjs';
-import { ACCOUNT, chromium, webkit, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
+import { ACCOUNT, chromium, webkit, words, site, doc, field, proposal as titleProposal, openFixture } from './wordpress-connection.fixture.mjs';
 
 const load = modules();
 const title = 'Des intérieurs à votre mesure';
@@ -10,7 +10,9 @@ const intro = 'Notre atelier réunit architectes et menuisiers pour imaginer des
 const body = '<p>'+intro+'</p><h2>Nos réalisations</h2><p>Du dessin à la pose, nous suivons chaque étape de votre projet.</p>';
 const pageDoc = {...doc,url:site.siteUrl+'/',title:field(title),content:field(body),
   metadata:{seo:{source:'unavailable',title:null,description:null,canonicalUrl:null,robotsIndex:null}}};
-const theme = `<!doctype html><html lang="fr"><head><title>Atelier Lorme</title>
+// A long public title built from the editable WordPress title and a site suffix.
+// An unrelated theme title correctly offers only the Google snippet editor.
+const theme = `<!doctype html><html lang="fr"><head><title>${title} — Atelier Lorme, architecture intérieure et menuiserie</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#25332c;background:#fbf9f2;font:16px/1.6 Arial,sans-serif}
 header{margin:auto;padding:17px 6%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d5d7cf}
@@ -37,6 +39,7 @@ const reply = ({path,query}) => {
   if(path.endsWith('/pages/12'))return {...base,document:pageDoc};
   if(path.endsWith('/preview'))return {...base,preview};
   if(path.endsWith('/audit'))return {...base,audit};
+  if(path.endsWith('/proposals'))return {...base,change:{...titleProposal,before:{title}}};
 };
 
 for (const engine of [chromium, webkit]) test(engine.name() + ' keeps the reset label inside its own header button, with and without recharge', async () => {
@@ -132,6 +135,9 @@ test('WordPress full dashboard uses one compact header, a direct disconnect and 
     await page.getByRole('button',{name:words.workspaceAudit}).click();
     await focus.waitFor();
     assert.equal(await focus.inputValue(),'menuisiers');
+    const titleCheck=audit.findings.find(finding=>finding.code==='SEO_TITLE');
+    assert.equal(titleCheck.status,'warning');
+    assert.equal(titleCheck.action.automatic,true);
     await page.getByRole('button',{name:'Proposer un titre WordPress'}).click();
     await page.getByLabel(words.workspaceReviewed).waitFor();
     const proposal = requests.find(r=>r.path.endsWith('/proposals'));

@@ -1379,6 +1379,28 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/WordPressSiteOverview.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Le bilan et les corrections multi-pages sont accessibles dans le seul éditeur WordPress de Site Web. Le serveur vérifie l’accès au pilote ou l’éligibilité Premium après ouverture et les droits du compte sur chaque document.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "app/api/sites/wordpress/overview/route.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressSpacing.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Les réglages d’espacement et de style des blocs sont réservés au pilote ou aux comptes Premium éligibles après ouverture. Le serveur contrôle les droits WordPress et exige une confirmation avant écriture.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "lib/sites/wordpressWidgetSettings.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/WordPressSeoOptimization.tsx": {
     "disposition": "out_of_pack",
     "reason": "Le WordPress connecté de Site Web affiche la progression SEO, la note estimée et la comparaison avant et après. L’enregistrement dans Rank Math demande confirmation. Le serveur réserve cet écran aux comptes Premium éligibles et au pilote administrateur.",

@@ -43,12 +43,12 @@ export async function preparePageBrief(context: SiteWorkspaceContext, title: str
 }
 
 export async function generatePageDraft(accountId: string, brief: Awaited<ReturnType<typeof preparePageBrief>>): Promise<WordPressPageDraft> {
-  const feature = "sites.improve";
+  const pageFeature = "sites.improve";
   let result: { excerpt: string; introduction: string; sections: { heading: string; paragraph: string }[] };
   try {
     result = await aiGenerateJSON<typeof result>({
-      accountId, feature, engine: brief.engine, input: brief.input, system,
-      budget: createAiOperationBudget(feature), maxOutputTokens: getAiFeaturePolicy(feature).maxOutputTokens,
+      accountId, feature: pageFeature, engine: brief.engine, input: brief.input, system,
+      budget: createAiOperationBudget(pageFeature), maxOutputTokens: getAiFeaturePolicy(pageFeature).maxOutputTokens,
       responseSchema: { name: "inrcy_wordpress_page_v1", strict: true, schema: {
         type: "object", additionalProperties: false, required: ["excerpt", "introduction", "sections"],
         properties: {

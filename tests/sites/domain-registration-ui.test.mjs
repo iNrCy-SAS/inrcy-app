@@ -14,9 +14,10 @@ test('safe state binds account, launch, domain, quote hashes and real amounts wi
  const contradictory=state({quote:true,order:'registered'});contradictory.order.renewalState='pending';assert.throws(()=>client.parseDomainRegistrationState(contradictory,ACCOUNT,LAUNCH,DOMAIN),e=>e.code==='SITE_INVALID_RESPONSE');
  const leaked=state({quote:true,order:'registered'});leaked.order.receipt.contactId=7;assert.throws(()=>client.parseDomainRegistrationState(leaked,ACCOUNT,LAUNCH,DOMAIN),e=>e.code==='SITE_INVALID_RESPONSE');
 });
-test('nine catalogues keep all old messages and add the same localized registration vocabulary',()=>{
+test('all dashboard catalogues keep all old messages and add the same localized registration vocabulary',()=>{
  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
- const {keys: siteCreationKeys, legalKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
+ const {keys: siteCreationKeys, legalKeys, locales} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
+ assert.deepEqual(Object.keys(PRE_DOMAIN_UI_CATALOGUE_HASHES).sort(),Object.keys(locales).sort(),'registration and page selection cover the same locales');
  assert.equal(DOMAIN_REGISTRATION_KEYS.length,65);
  assert.equal(SITE_MEDIA_KEYS.length,3);
  const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...SITE_MEDIA_KEYS, ...siteCreationKeys]);
