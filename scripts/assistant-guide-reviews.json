@@ -198,7 +198,7 @@
       "guideDigest": "8ca56d78f5acdcfa75334c99e07ba1a40546eb0cf1a0c8c50ebb88985a53ef13",
       "sources": {
         "app/badge/[slug]/page.tsx": "11c2bcd690d4c1f4b599ac02a1e035c24890f89546db2ef83e7bea7c3eb3962f",
-        "app/dashboard/_hooks/useDashboardPreparationScores.ts": "f699a5c9f99a00af53e29e8952d4e7c383140183743d3104052a5fbcecaa0c67",
+        "app/dashboard/_hooks/useDashboardPreparationScores.ts": "f78b55709f1288d63e3ddcde0cf720268404b62fe104d06bc4b0dbee9483ebcf",
         "app/dashboard/personnalisation/PersonalizationWorkspace.tsx": "1ccf01b441493031123fec907bd919045c3f079dec3ab07b5f36a26e294d2b75",
         "app/dashboard/personnalisation/page.tsx": "4fea2826a38a6f08dc0ca666d8d6eb1579d164dc2e9db48f72226d7d7a40fc51",
         "app/dashboard/settings/_components/AiChannelCtaPanel.tsx": "7deeada87e0838bdfcc767a0630167f1f1bc229d749119d22b2c6f152951e636",
@@ -605,7 +605,7 @@
       "sources": {
         "app/api/ai-memory/route.ts": "aa09c4d5cfb49ba1bb30ece6617fdfd5f0c2788d57420ba1fc4f0d47dcf6dcfe",
         "app/dashboard/_hooks/useBusinessDnaExitChoice.ts": "2acbab7b1d5628f0db7205918ef978825703cc733541d73b9043a71fe63e8e54",
-        "app/dashboard/_hooks/useDashboardPreparationScores.ts": "f699a5c9f99a00af53e29e8952d4e7c383140183743d3104052a5fbcecaa0c67",
+        "app/dashboard/_hooks/useDashboardPreparationScores.ts": "f78b55709f1288d63e3ddcde0cf720268404b62fe104d06bc4b0dbee9483ebcf",
         "app/dashboard/mon-profil/page.tsx": "80ea32cd96b127097f3d7e74ba40665fef2ba13c505e294a5ed011d986423b84",
         "app/dashboard/personnalisation/PersonalizationWorkspace.tsx": "1ccf01b441493031123fec907bd919045c3f079dec3ab07b5f36a26e294d2b75",
         "app/dashboard/personnalisation/page.tsx": "4fea2826a38a6f08dc0ca666d8d6eb1579d164dc2e9db48f72226d7d7a40fc51",
