@@ -1107,7 +1107,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "851f8de20d5bc3b28dd06575078156a9075edebc0732f8e58db3695279e7f7e8",
+      "guideDigest": "560e96b6fe601f142d5254bdcae4c229aa3f89c9aa2f44701ddc902634310182",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/delete/route.ts": "7b57febc8fdf3b350af792369657730360b01d1c2aac93e3a45c2a61bb46c242",
@@ -1188,10 +1188,10 @@
         "lib/sites/siteRequestedBlockChanges.ts": "f843a800c764842478f781a1a2f640efa59ab99e957f58c6f96e3de721e248e3",
         "lib/sites/siteSocialChannels.ts": "c20403c7a7eb80e6c17f298b610e6ccf3ef2c77fbbc1760361c0bbe4a561fa7c",
         "lib/sites/siteSocialLinks.ts": "2a41e3213e3c308add7f77d6634cc665ad3e787382bf625d67bada397b6ea68e",
-        "lib/sites/siteStaticBundle.ts": "f3e5b63c4cf99e25fccdeb22cbbc0d283712b7a656d9decea13e9ba615236c9f",
+        "lib/sites/siteStaticBundle.ts": "5fdc3f55b62c0dfce6e3df9e3b587949c6467ec29dc4fc0b9a063c38f9c34faf",
         "lib/sites/siteStaticNews.ts": "f5bbf28bb014cb873411e197420a93aa67febd82b2a7969b8754638d2023a82a",
         "lib/sites/siteStaticPublicUrl.ts": "c56407526d5ab8b2c662c3fe6f4e7672610138e74d7fc08fded73069d7451a27",
-        "lib/sites/siteStaticPublishing.ts": "e689cd1a92430d905c71b5ec7eac29a15fea1e0cdd88e6c7120f5013d521e073",
+        "lib/sites/siteStaticPublishing.ts": "6bd35937e96afc809a047dc227a7d8b86b33baa9a5c46b6c6308dcca756762ad",
         "lib/sites/siteStaticRenderer.ts": "2c73c03afcb46687eca6ecb7c388fc03f1105faef5cba80f9f31bf349b503314",
         "lib/sites/siteStaticRendererV2.ts": "da805f286266f3edf8db6801dfd77bd20c7466f1cfee03db0a20d490c0c85e97",
         "lib/sites/siteStaticSeo.ts": "39ae13f624b25a5057f528b5b67373d13998b14b0a52061a7ae88ea7cc45f31d",
@@ -1203,12 +1203,13 @@
       }
     },
     "site-domain-existing": {
-      "guideDigest": "48b5fc391ec1323c63189fc5d87db99872ae50e0231fe31a73a8f05eb3962b04",
+      "guideDigest": "142f3343a932077fd6cba697ab07d1e68600ad2ad234b47d4d01d00a8929883c",
       "sources": {
         "app/dashboard/sites/DomainSelection.tsx": "64dc7ef51846b58eacd0efda77e4247511d27d5714883ce910a7470232bc674c",
         "app/dashboard/sites/SiteDomainLaunchStatus.tsx": "2bfc75b14378bb77f398337c890b376949564eeb2d1b9488a9cbaa66d302e0d9",
+        "lib/sites/sitePilotDemo.ts": "b8d49631b6a455432e9882c8bd3102643b33953a01b120a74de2b25fa2773b0f",
         "lib/sites/siteProfessionalDomains.ts": "65cb91e41bd50fea273e0a4788d6061631a3ba875a9adf0cb3001cbbd7a30622",
-        "lib/sites/siteStaticDomains.ts": "9dd2575f9e9cee7e95fd580416bbacd544238bd03db68e649983339996b31edb",
+        "lib/sites/siteStaticDomains.ts": "625664515842768d5ee6848a74cf686369288ce9f8fe3f652d6b1fff32d9c1d7",
         "messages/fr-FR/dashboard.json": "6603ba7479c8b834cb49bd01b1388f4d949540a703c7a9adf10c31ede060aa38"
       }
     },

@@ -8,7 +8,7 @@ const signal=new AbortController().signal;
 const request=new Request('https://studio.example.test/api/sites/direct');
 const scope=[ACCOUNT,ACCOUNT];
 
-function publisher({client}) {
+function publisher({client},socialLinks=[]) {
   const ops=new Map(),files=[];
   const flags={enabled:true,owner:true,losePrepare:true};
   const host={
@@ -37,7 +37,7 @@ function publisher({client}) {
   const load=modules({
     './siteAdminDatabase':{siteAdminDatabase:client},
     './siteImages':{assertSiteProjectImages:async()=>{}},
-    './siteSocialChannels':{readSiteSocialChannels:async()=>[]},
+    './siteSocialChannels':{readSiteSocialChannels:async()=>socialLinks},
     './creationAccess':{requireSiteCreationAccess:async()=>access,requireSiteCreationRecoveryAccess:async()=>access},
     './siteProfessionalDomains':{siteProfessionalDomainsEnabled:()=>flags.enabled,requireSiteDomainOwner:async a=>{
       if(!flags.owner||a.actorId!==ACCOUNT||a.canManageInfrastructure)throw Error('SITE_ACCESS_DENIED');
@@ -139,4 +139,97 @@ test('Premium domains require the verified owner and two distinct releases befor
     await assert.rejects(call('inrcy_pro_site_static_state',scope),/SITE_ACCESS_DENIED/);
     assert.equal(files.length,3);
   } finally {await db.close();}
+});
+
+test('a pinned Premium demo retains its verified live release without exposing account profiles or advertising pages to search engines',{timeout:90000},async()=>{
+  const f=await database();
+  const {db,call}=f;
+  const previous=new Map();
+  try {
+    const {siteId,project,launch}=await f.seed();
+    const read=async()=> (await db.query('SELECT * FROM site_admin_pilot.site_static_domain_launches WHERE id=$1',[launch])).rows[0];
+    const update=async patch=>call('site_static_domain_save',[...scope,launch,(await read()).version,patch]);
+    const l=await read();
+    for(const [key,value] of Object.entries({
+      INRCY_SITE_PREMIUM_ENABLED:'true',INRCY_SITE_RELEASE_AUDIENCE:'professional_pilot',
+      INRCY_SITE_PREMIUM_PILOT_ACCOUNT_ID:ACCOUNT,INRCY_SITE_PREMIUM_PILOT_DEMO_DOMAIN:'atelier-premium.fr',
+      INRCY_SITE_PREMIUM_PILOT_DEMO_HASH:l.project_hash,
+    })){
+      previous.set(key,process.env[key]);process.env[key]=value;
+    }
+    const {api,files,ops}=publisher(f,[{channel:'instagram',url:'https://www.instagram.com/privateatelier'}]);
+    const stage={siteId,project,idempotencyKey:l.stage_key,baseUrl:l.public_url,expectedVersion:1,indexable:false};
+    const activate={...stage,idempotencyKey:l.activate_key,expectedVersion:2,indexable:true};
+    const release=input=>api.publishStaticDomainRelease(access,input,signal,async()=>{});
+    // Audit the bytes actually received by the simulated host, including the
+    // manifest and immutable assets. Only the HTTPS transport is substituted.
+    const audit=async(publication,contents)=>{
+      const row=(await db.query('SELECT * FROM public.inrcy_pro_site_static_publications WHERE id=$1',[publication.id])).rows[0];
+      const manifest=JSON.parse(contents['inrcy-manifest.json']);
+      assert.equal(row.receipt.manifestHash,sha(contents['inrcy-manifest.json']));
+      assert.equal(row.receipt.indexable,publication.indexable);
+      assert.equal(manifest.indexable,publication.indexable);
+      const urls=new Map(manifest.pages.map(page=>[page.url,page.path]));
+      for(const path of Object.keys(contents)){
+        if(path.startsWith('assets/'))urls.set(manifest.assetsBaseUrl+path.slice('assets/'.length),path);
+        else urls.set(l.public_url+path,path);
+      }
+      const get=async url=>{
+        assert.ok(urls.has(url),url);
+        return {status:200,text:contents[urls.get(url)],headers:new Headers({'x-robots-tag':publication.indexable?'index, follow':'noindex, nofollow'})};
+      };
+      const {auditStaticDomainPublication}=modules({'./remoteHttp':{
+        requestPublicHttpsText:get,requestPublicHttpsJsonText:get,requestPublicHttpsCssText:get,
+      }})('lib/sites/siteStaticAudit.ts');
+      return auditStaticDomainPublication(l.public_url,row,signal);
+    };
+    await update({ownership_verified_at:new Date().toISOString(),safe_status:'preparing'});
+    await update({phase:'routing_requested',route_plan:{fingerprint:sha('route')}});
+    await update({phase:'routing_verified'});
+    await update({phase:'staging'});
+    await assert.rejects(release({...stage,baseUrl:'https://autre-atelier.fr/'}),/SITE_STATIC_CONFLICT/);
+    // Keep the valid SQL launch URL and vary only the server-side restriction.
+    process.env.INRCY_SITE_PREMIUM_PILOT_DEMO_DOMAIN='autre-atelier.fr';
+    await assert.rejects(release(stage),/SITE_STATIC_CONFLICT/);
+    process.env.INRCY_SITE_PREMIUM_PILOT_DEMO_DOMAIN='atelier-premium.fr';
+    assert.equal(ops.size,0);
+    const interrupted=(await release(stage)).publication;
+    assert.equal(interrupted.status,'pending');
+    assert.equal(files.length,0);
+    const staged=(await release(stage)).publication;
+    assert.equal(staged.status,'applied');
+    assert.equal(staged.id,interrupted.id);
+    assert.equal(staged.manifestHash,interrupted.manifestHash);
+    await update({phase:'staged',stage_publication_id:staged.id});
+    const stageProof=await audit(staged,files[0]);
+    await update({phase:'activating',stage_verification_hash:stageProof});
+    const active=(await release(activate)).publication;
+    assert.equal(active.status,'applied');
+    assert.equal(active.indexable,true);
+    assert.equal(active.projectHash,l.project_hash);
+    const proof=await audit(active,files[1]);
+    assert.notEqual(proof,stageProof);
+    await update({phase:'live',safe_status:'live',activation_publication_id:active.id,verification_hash:proof});
+    const site=(await db.query('SELECT * FROM public.inrcy_pro_site_static_sites WHERE id=$1',[siteId])).rows[0];
+    assert.equal(site.domain_state,'live');
+    assert.equal(site.current_publication_id,active.id);
+    assert.equal(site.domain_proof_hash,proof);
+    assert.equal(site.public_url,l.public_url);
+    for(const contents of files){
+      for(const {path,url} of active.pages){
+        assert.deepEqual(contents[path].match(/<meta name="robots"[^>]*>/gu),['<meta name="robots" content="noindex, nofollow">']);
+        assert.ok(contents[path].includes('rel="canonical" href="'+url+'"'));
+        assert.doesNotMatch(contents[path],/privateatelier|"sameAs"/u);
+      }
+      assert.doesNotMatch(contents['robots.txt'],/sitemap:/iu);
+      assert.doesNotMatch(contents['sitemap.xml'],/<loc>/u);
+    }
+    await assert.rejects(api.publishStaticSite(request,{project:{...project,title:'Autre projet'},expectedVersion:3,idempotencyKey:randomUUID()}),/SITE_STATIC_CONFLICT/);
+    assert.equal((await api.readStaticSiteState(request)).publication.id,active.id);
+    assert.equal(ops.size,2);
+    assert.equal(files.length,2);
+  } finally {
+    for(const [key,value] of previous)if(value===undefined)delete process.env[key];else process.env[key]=value;
+    await db.close();
+  }
 });

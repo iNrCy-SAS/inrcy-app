@@ -14,6 +14,7 @@ import { createStaticNewsWidget } from "./siteStaticNewsIssuer";
 import { createSiteContactAction } from "./siteContactEndpoint";
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
+import { pilotDemo } from "./sitePilotDemo";
 import type { readSiteSocialChannels } from "./siteSocialChannels";
 
 const digest = (v: string) => createHash("sha256").update(v, "utf8").digest("hex");
@@ -89,6 +90,9 @@ export function verifyStaticHostReceipt(value: unknown, site: StaticSiteRow, row
 export async function executeStaticPublication(input: { access: SiteAccess; site: StaticSiteRow; publication: StaticPublicationRow; signal: AbortSignal; revalidate(): Promise<void> }, deps: StaticPublishingDependencies = dependencies): Promise<void> {
   const { access, site, signal, revalidate } = input;
   if (input.publication.status === "applied") return;
+  const demo = pilotDemo(access.accountId, input.publication.project_hash);
+  if (demo && input.publication.base_url !== site.technical_url && input.publication.base_url !== demo.url)
+    throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const observedOnly = await publishedFileReference(access,input.publication.project,signal) === null;
   if (observedOnly && !input.publication.publish_started) throw new StaticSiteError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
   await revalidate();
@@ -110,15 +114,16 @@ export async function executeStaticPublication(input: { access: SiteAccess; site
     // An old transport may have applied before the acknowledgement was lost.
     // Only read its exact receipt. A missing receipt never authorizes a retry.
     if (observedOnly) { await reconcile(); return; }
-    if (!row.bundle_files) {
+    if (!row.bundle_files || demo) {
       await deps.images(access.accountId, row.project, { signal }); await revalidate();
-      const newsWidget = row.project.artDirection?.version === 2
+      const newsWidget = !demo && row.project.artDirection?.version === 2
         ? (deps.newsWidget ?? createStaticNewsWidget)({ siteId: site.id, accountId: access.accountId, accent: row.project.palette.accent, language: row.project.language }) : undefined;
-      const contactAction = row.project.designSystem ? createSiteContactAction(site.id, access.accountId) : undefined;
-      const socialLinks = await deps.socialLinks?.(access.accountId, signal);
+      const contactAction = !demo && row.project.designSystem ? createSiteContactAction(site.id, access.accountId) : undefined;
+      const socialLinks = demo ? undefined : await deps.socialLinks?.(access.accountId, signal);
       const bundle = deps.bundle({ project: row.project, baseUrl: row.base_url, indexable: row.indexable, siteId: site.id, publicationId: row.id, version: row.version, ...(contactAction ? { contactAction } : {}),
-        assetsBaseUrl: deps.assetsBaseUrl(site, row.id), ...(newsWidget ? { newsWidget } : {}), socialLinks });
-      await step("bundle", { manifestHash: bundle.manifestHash, pages: bundle.pages, files: bundle.files });
+        assetsBaseUrl: deps.assetsBaseUrl(site, row.id), ...(demo ? { demo: true } : {}), ...(newsWidget ? { newsWidget } : {}), socialLinks });
+      if (!row.bundle_files) await step("bundle", { manifestHash: bundle.manifestHash, pages: bundle.pages, files: bundle.files });
+      else if (row.manifest_hash !== bundle.manifestHash) fail();
     }
     const files = filesFor(row);
     await revalidate(); let state = hostState(await host.read(scope), site, row);
@@ -190,8 +195,10 @@ export async function readStaticSiteState(request: Request) {
 export async function publishStaticSite(request: Request, body: Record<string, unknown>) {
   if (Object.keys(body).some(k => !["project", "idempotencyKey", "expectedVersion"].includes(k))) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
   const access = await requireSiteCreationAccess(request), input = { ...parsedProject(body.project), ...keyVersion(body.idempotencyKey, body.expectedVersion) }, signal = AbortSignal.any([request.signal, AbortSignal.timeout(100000)]);
+  const demo = pilotDemo(access.accountId, input.hash);
   const validate = async () => { const current = await requireSiteCreationAccess(request); if (current.accountId !== access.accountId || current.actorId !== access.actorId) throw new StaticSiteError("SITE_STATIC_CONFLICT"); };
   await validate(); const state = await store.readStaticState(access, signal, null, input.key); let site = state.site;
+  if (demo && site?.domain_state === "live" && site.public_url !== demo.url) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   if (state.publication) {
     if (state.publication.project_hash !== input.hash || state.publication.expected_version !== input.expectedVersion) throw new StaticSiteError("SITE_STATIC_CONFLICT");
     return execute(access, site!, state.publication, signal, validate);
@@ -238,6 +245,8 @@ export async function publishStaticDomainRelease(access: SiteAccess, input: { si
     await requireSiteDomainOwner(access, signal);
   }
   const parsed = { ...parsedProject(input.project), ...keyVersion(input.idempotencyKey, input.expectedVersion) };
+  const demo = pilotDemo(access.accountId, parsed.hash);
+  if (demo && input.baseUrl !== demo.url) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   await requirePublishedFileReference(access,parsed.project,signal);
   await freshAccess(access, signal, revalidate); const state = await store.readStaticState(access, signal);
   if (!state.site || state.site.id !== input.siteId || !store.staticHttpsUrl(input.baseUrl) || typeof input.indexable !== "boolean") throw new StaticSiteError("SITE_STATIC_CONFLICT");
