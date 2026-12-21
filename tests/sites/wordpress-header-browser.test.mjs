@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { modules } from './page-selection.fixture.mjs';
-import { ACCOUNT, chromium, words, site, doc, field, openFixture } from './wordpress-connection.fixture.mjs';
+import { ACCOUNT, chromium, webkit, words, site, doc, field, proposal as titleProposal, openFixture } from './wordpress-connection.fixture.mjs';
 
 const load = modules();
 const title = 'Des intérieurs à votre mesure';
@@ -10,7 +10,9 @@ const intro = 'Notre atelier réunit architectes et menuisiers pour imaginer des
 const body = '<p>'+intro+'</p><h2>Nos réalisations</h2><p>Du dessin à la pose, nous suivons chaque étape de votre projet.</p>';
 const pageDoc = {...doc,url:site.siteUrl+'/',title:field(title),content:field(body),
   metadata:{seo:{source:'unavailable',title:null,description:null,canonicalUrl:null,robotsIndex:null}}};
-const theme = `<!doctype html><html lang="fr"><head><title>Atelier Lorme</title>
+// A long public title built from the editable WordPress title and a site suffix.
+// An unrelated theme title correctly offers only the Google snippet editor.
+const theme = `<!doctype html><html lang="fr"><head><title>${title} — Atelier Lorme, architecture intérieure et menuiserie</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#25332c;background:#fbf9f2;font:16px/1.6 Arial,sans-serif}
 header{margin:auto;padding:17px 6%;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d5d7cf}
@@ -37,7 +39,57 @@ const reply = ({path,query}) => {
   if(path.endsWith('/pages/12'))return {...base,document:pageDoc};
   if(path.endsWith('/preview'))return {...base,preview};
   if(path.endsWith('/audit'))return {...base,audit};
+  if(path.endsWith('/proposals'))return {...base,change:{...titleProposal,before:{title}}};
 };
+
+for (const engine of [chromium, webkit]) test(engine.name() + ' keeps the reset label inside its own header button, with and without recharge', async () => {
+  const browser = await engine.launch({headless:true});
+  try {
+    for (const unlimited of [true, false]) {
+      const {page,errors} = await openFixture(browser, {...site,siteName:'Atelier Lorme'}, reply,
+        {wallet:'studio',remaining:207,limit:500,unlimited,nextEligibleAt:null}, true);
+      const header = page.locator('header[data-dashboard-workspace-header]');
+      const reset = header.locator('[data-reset-site-path]');
+      await header.locator('[data-wp-rail]').waitFor({state:'attached'});
+      await reset.waitFor();
+      assert.equal(await reset.getAttribute('aria-label'), words.sitePathReset);
+      assert.equal(await reset.locator('span').textContent(), words.sitePathReset);
+      if (!unlimited) await header.locator('button[data-media-kind]').waitFor();
+      assert.equal(await header.locator('button[data-media-kind]').count(), unlimited ? 0 : 1);
+      for (const width of [320,390,520,1024,1199,1200,1440,1707,1920,390]) {
+        await page.setViewportSize({width,height:900});
+        const layout = await header.evaluate(el => {
+          const buttons = [...el.querySelectorAll(':scope > nav > button')];
+          const reset = el.querySelector('button[data-reset-site-path]');
+          const label = reset.querySelector('span').getBoundingClientRect();
+          const icon = reset.querySelector('svg').getBoundingClientRect();
+          const dna = el.querySelector('[data-business-dna-icon]').closest('button');
+          const box = reset.getBoundingClientRect(), header = el.getBoundingClientRect();
+          const inside = child => child.left >= box.left - 1 && child.right <= box.right + 1
+            && child.top >= box.top - 1 && child.bottom <= box.bottom + 1;
+          const clickable = buttons.every((button, index) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width >= 28 && rect.height >= 30 && rect.left >= header.left && rect.right <= header.right
+              && rect.top >= header.top && rect.bottom <= header.bottom && button.scrollWidth <= button.clientWidth + 1
+              && (!index || buttons[index - 1].getBoundingClientRect().right + 3 <= rect.left)
+              && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          });
+          return {
+            clickable, overflow:el.scrollWidth - el.clientWidth, gap:dna.getBoundingClientRect().left - box.right,
+            iconInside:inside(icon) && icon.width >= 18, labelled:label.width > 0,
+            labelInside:!label.width || inside(label) && icon.right + 3 <= label.left,
+          };
+        });
+        const context = JSON.stringify({width,unlimited,...layout});
+        assert.ok(layout.clickable && layout.overflow <= 1 && layout.gap >= 3, context);
+        assert.ok(layout.iconInside && layout.labelInside, context);
+        assert.equal(layout.labelled, width >= 1200, context);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
 
 test('WordPress full dashboard uses one compact header, a direct disconnect and no analytics integration', {timeout:60000}, async()=>{
   const browser=await chromium.launch({headless:true});
@@ -83,6 +135,9 @@ test('WordPress full dashboard uses one compact header, a direct disconnect and 
     await page.getByRole('button',{name:words.workspaceAudit}).click();
     await focus.waitFor();
     assert.equal(await focus.inputValue(),'menuisiers');
+    const titleCheck=audit.findings.find(finding=>finding.code==='SEO_TITLE');
+    assert.equal(titleCheck.status,'warning');
+    assert.equal(titleCheck.action.automatic,true);
     await page.getByRole('button',{name:'Proposer un titre WordPress'}).click();
     await page.getByLabel(words.workspaceReviewed).waitFor();
     const proposal = requests.find(r=>r.path.endsWith('/proposals'));

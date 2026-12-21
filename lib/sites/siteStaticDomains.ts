@@ -189,18 +189,21 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
     await update({ route_plan: plan, phase: "routing_requested", safe_status: "preparing" });
   }
   const plan = parseDomainRoutingPlan(row.route_plan!, target);
+  const waitingForDns = async () => {
+    await update({ safe_status: "waiting_dns", instructions: plan.zone ? [] : [
+      ...(plan.externalControl ? [{ type: "TXT", ...plan.externalControl }] : []),
+      { type: "A", name: row!.domain, value: plan.ipv4 }, ...(plan.ipv6 ? [{ type: "AAAA", name: row!.domain, value: plan.ipv6 }] : []),
+    ] });
+    return dto(access, row!, signal);
+  };
   if (row.phase === "routing_requested") {
-    if (!plan.zone && !await resolveDomainRouting(plan, signal)) {
-      await update({ safe_status: "waiting_dns", instructions: [...(plan.externalControl ? [{ type: "TXT", ...plan.externalControl }] : []),
-        { type: "A", name: row.domain, value: plan.ipv4 }, ...(plan.ipv6 ? [{ type: "AAAA", name: row.domain, value: plan.ipv6 }] : [])] });
-      return dto(access, row, signal);
-    }
+    if (!plan.zone && !await resolveDomainRouting(plan, signal)) return waitingForDns();
     for (const action of plan.actions) {
       const requestHash = domainHash(action), step = row.routing_steps.find(item => item.key === action.key);
       if (step && step.requestHash !== requestHash) conflict();
       if (step?.status === "applied") continue;
       if (["attachment", "ssl"].includes(action.key)) {
-        if (!await resolveDomainRouting(plan, signal)) return pending("waiting_dns");
+        if (!await resolveDomainRouting(plan, signal)) return waitingForDns();
         if (!step) await update({ routing_steps: [...row.routing_steps, { key: action.key, requestHash, status: "requested" }] });
         const freshProof = async () => {
           await revalidate(); const ownershipVerified = await own(), routingVerified = await resolveDomainRouting(plan, signal);
@@ -230,26 +233,31 @@ async function advance(access: SiteAccess, id: string, signal: AbortSignal, reva
     await update({ phase: "routing_verified", instructions: [], safe_status: "preparing" });
   }
   if (row.phase === "routing_verified") await update({ phase: "staging", safe_status: "preparing" });
+  // An interrupted publication may resume much later. HTTPS on one address
+  // cannot establish that the full DNS route still matches the approved plan.
+  if ((row.phase === "staging" || row.phase === "staged") && !await resolveDomainRouting(plan, signal)) return waitingForDns();
   if (row.phase === "staging") {
     const staged = await publishStaticDomainRelease(access, { siteId: site.id, project: publication.project, idempotencyKey: row.stage_key,
       expectedVersion: publication.version, baseUrl: row.public_url, indexable: false }, signal, revalidate);
     if (staged.publication?.status !== "applied") return pending("preparing");
-    await update({ phase: "staged", stage_publication_id: staged.publication.id });
+    await update({ phase: "staged", stage_publication_id: staged.publication.id, instructions: [], safe_status: "preparing" });
   }
   if (row.phase === "staged") {
     if (!row.stage_publication_id) conflict();
     const staged = await currentPublication(row.stage_publication_id);
     const proof = await auditStaticDomainPublication(row.public_url, staged, signal);
-    await update({ phase: "activating", stage_verification_hash: proof });
+    await update({ phase: "activating", stage_verification_hash: proof, instructions: [], safe_status: "preparing" });
   }
   if (row.phase === "activating") {
     if (!row.stage_publication_id) conflict();
     const staged = await currentPublication(row.stage_publication_id);
+    if (!await own()) return pending("needs_attention");
+    if (!await resolveDomainRouting(plan, signal)) return waitingForDns();
     const activated = await publishStaticDomainRelease(access, { siteId: site.id, project: publication.project, idempotencyKey: row.activate_key,
       expectedVersion: staged.version, baseUrl: row.public_url, indexable: true }, signal, revalidate);
     if (activated.publication?.status !== "applied") return pending("preparing");
     const proof = await auditStaticDomainPublication(row.public_url, await currentPublication(activated.publication.id), signal);
-    await update({ phase: "live", safe_status: "live", activation_publication_id: activated.publication.id, verification_hash: proof });
+    await update({ phase: "live", safe_status: "live", instructions: [], activation_publication_id: activated.publication.id, verification_hash: proof });
   }
   return dto(access, row, signal);
 }

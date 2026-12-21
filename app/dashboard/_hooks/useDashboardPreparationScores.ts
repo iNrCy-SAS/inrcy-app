@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabaseClient";
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import {
@@ -108,6 +108,10 @@ function writeCachedPreparationScores(state: PreparationScoreState) {
   writeAccountCacheValue(DASHBOARD_PREPARATION_SCORES_CACHE_KEY, JSON.stringify(cached), state.accountId);
 }
 
+// React reads the server snapshot during hydration and the client snapshot
+// immediately afterwards. Client-only navigations can show cached scores at once.
+const subscribeToHydration = () => () => {};
+
 export function useDashboardPreparationScores({
   accountId,
 }: {
@@ -203,7 +207,10 @@ export function useDashboardPreparationScores({
     };
   }, [refresh]);
 
-  const visible = scoreState.accountId === currentAccountId && scoreState.metaPilotEnabled === metaPilotEnabled && scoreState.premiumSocialAccess === premiumSocialAccess && scoreState.xChannelAccess === xChannelAccess && scoreState.snapchatAccess === snapchatAccess
+  const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  const visible = !hydrated
+    ? createPreparationScoreState(null, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)
+    : scoreState.accountId === currentAccountId && scoreState.metaPilotEnabled === metaPilotEnabled && scoreState.premiumSocialAccess === premiumSocialAccess && scoreState.xChannelAccess === xChannelAccess && scoreState.snapchatAccess === snapchatAccess
     ? scoreState : createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   const companyScore = Math.round(visible.companyPercent);
   const ctaScore = Math.round(visible.ctaPercent);

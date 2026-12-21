@@ -29,3 +29,14 @@ export function wordPressSeoFindingCategory(code: string): "technical" | "conten
   if (["SEO_CONTENT_COMPLETE", "SEO_EDITOR_SUPPORT", "SEO_INDEXABILITY"].includes(code)) return "information";
   return ["SEO_WORD_COUNT", "SEO_LINK_TEXT", "SEO_TOPIC_ALIGNMENT", "SEO_DESCRIPTION_ALIGNMENT", "SEO_TEXT_REPETITION", "SEO_PARAGRAPH_DUPLICATION", "SEO_INTERNAL_LINKS"].includes(code) ? "content" : "technical";
 }
+
+/** Only verified, writable checks are eligible for automatic optimization. */
+export function automaticWordPressSeoActions(audit: SiteWordPressSeoAudit, rankMath: boolean) {
+  return audit.findings.filter(f => (f.status === "fail" || f.status === "warning") && f.action?.kind === "ai"
+    && f.action.instruction && f.action.automatic !== false && !(rankMath && (f.code === "SEO_TITLE" || f.code === "SEO_DESCRIPTION")))
+    .sort((a,b) => b.weight - a.weight);
+}
+
+export function primaryWordPressSeoAction(audit: SiteWordPressSeoAudit, rankMath: boolean) {
+  return automaticWordPressSeoActions(audit, rankMath)[0];
+}

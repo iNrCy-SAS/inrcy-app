@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { modules } from './page-selection.fixture.mjs';
+import * as faq from './wordpress-seo-faq.fixture.mjs';
 
 const original='<!-- wp:heading {"level":2} -->\n<h2 class="wp-block-heading">Nos prestations</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Nous réalisons vos meubles.</p>\n<!-- /wp:paragraph -->';
 const revised=original.replace('Nous réalisons vos meubles.','Nous réalisons vos meubles sur mesure.');
@@ -45,7 +46,7 @@ function fixture(){
     if(previous&&(previous.hash!==args.p_input_hash||previous.actor!==args.p_actor_id))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
     if(event==='reserve'&&previous)return {data:{state:previous.state,claimed:false}};
     const status=event==='reserve'?'reserved':event==='complete'?'completed':'released';
-    assert.equal(args.p_cost,20);
+    assert.equal(args.p_cost,30);
     if(event==='reserve')state.remaining-=args.p_cost;
     if(event==='release'&&previous?.state==='reserved')state.remaining+=args.p_cost;
     operations.set(args.p_key,{state:status,hash:args.p_input_hash,actor:args.p_actor_id});return {data:{state:status,claimed:true}};
@@ -55,9 +56,10 @@ function fixture(){
     workspaceError:error=>Response.json({ok:false,code:error.code},{status:error.status??422}),workspaceErrorCode:error=>error.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':error.code};
   const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_options,operation)=>operation(session)};
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
+    '@/lib/sites/wordpressPreview':{loadWordPressPublicPage:async()=>({metadata:state.publicPage})},
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/supabaseAdmin':{supabaseAdmin:db},
     '@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
-    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);return state.answer;}}});
+    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);return typeof state.answer==='function'?state.answer(state.prompt):state.answer;}}});
   const proposals=load('app/api/sites/wordpress/proposals/route.ts'),review=load('app/api/sites/wordpress/changes/[id]/route.ts'),apply=load('app/api/sites/wordpress/changes/[id]/apply/route.ts'),content=load('lib/sites/wordpressContent.ts');
   const request=(body,path='proposals')=>new Request('https://app.example/api/sites/wordpress/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const route=id=>({params:Promise.resolve({id})});
@@ -69,6 +71,172 @@ function fixture(){
   };
 }
 function encryption(t){const old=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');t.after(()=>{if(old===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=old;});}
+
+test('one global SEO attempt and its refinement charge once on a verified gain, or release the hold when both fail',async t=>{
+  encryption(t);
+  const request={mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'};
+  for(const scenario of ['gain','regression','unchanged','provider-error']){
+    const f=fixture();
+    Object.assign(f.stored,{content:field(faq.raw),title:field(faq.title),link:faq.url});
+    f.state.publicPage=faq.metadata();
+    f.state.answer=({pageSignals})=>{
+      if(pageSignals.retry && scenario==='provider-error')throw Error('Unavailable');
+      const text=scenario==='regression'?faq.improved+' iNrCy'.repeat(50)
+        :pageSignals.retry && scenario==='gain'?faq.improved:faq.intro.replace('accompagne','aide');
+      return {outcome:'ready',summary:'Introduction clarifiée.',edits:[{key:'p'+faq.raw.indexOf(faq.intro),text}]};
+    };
+    const result=await f.propose(request);
+    assert.equal(f.state.models,2);
+    assert.equal(f.state.prompt.pageSignals.retry.reason,scenario==='regression'?'regression':'no_gain');
+    if(scenario==='regression')assert.ok(f.state.prompt.pageSignals.retry.checks.some(c=>c.code==='SEO_TEXT_REPETITION'&&c.status!=='pass'));
+    assert.deepEqual(f.writes,[]);
+    if(scenario==='gain'){
+      assert.equal(result.ok,true,JSON.stringify(result));
+      assert.deepEqual(result.seoProjection,{before:80,after:100,corrected:['SEO_TOPIC_ALIGNMENT']});
+      assert.deepEqual(result.change.patch,{content:faq.raw.replace(faq.intro,faq.improved)});
+      assert.equal((await f.propose(request)).replayed,true);
+      assert.equal(f.state.models,2);assert.equal(f.state.remaining,20);assert.equal(f.rows.size,1);
+    }else{
+      assert.equal(result.code,'SITE_NOTHING_TO_APPLY');
+      assert.equal(f.state.remaining,50);assert.equal(f.rows.size,0);
+    }
+  }
+});
+
+test('one verified SEO repair survives a regressive or unnecessary change, never an unsafe provider response',async t=>{
+  encryption(t);
+  const second=faq.raw.match(/<p>(Présentez votre entreprise[^<]+)<\/p>/u)[1];
+  for(const scenario of ['irrelevant','regression','unsafe','bad-title']){
+    const f=fixture();
+    Object.assign(f.stored,{content:field(faq.raw),title:field(faq.title),link:faq.url});
+    f.state.publicPage=faq.metadata();
+    const text=scenario==='irrelevant'?second.replace('votre entreprise','votre activité'):scenario==='regression'?second+' iNrCy'.repeat(50):second+' 59 €';
+    const other=scenario==='bad-title'?{key:'title',text:'Aide'}:{key:'p'+faq.raw.indexOf(second),text};
+    if(scenario==='bad-title'){
+      Object.assign(f.stored,{title:field('Aide iNrCy'),meta:{}});
+      f.state.publicPage.title='Aide iNrCy';
+    }
+    f.state.answer={outcome:'ready',summary:'Plusieurs textes changés.',edits:[other,{key:'p'+faq.raw.indexOf(faq.intro),text:faq.improved}]};
+    const result=await f.propose({mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'});
+    assert.equal(f.state.models,1,scenario);assert.deepEqual(f.writes,[]);
+    if(scenario==='unsafe'){
+      assert.equal(result.code,'SITE_AI_INVALID_RESPONSE');assert.equal(f.state.remaining,50);assert.equal(f.rows.size,0);
+      continue;
+    }
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.deepEqual(result.seoProjection.corrected,['SEO_TOPIC_ALIGNMENT']);
+    assert.ok(result.seoProjection.after>result.seoProjection.before);
+    if(scenario!=='bad-title')assert.deepEqual(result.seoProjection,{before:80,after:100,corrected:['SEO_TOPIC_ALIGNMENT']});
+    assert.deepEqual(result.change.patch,{content:faq.raw.replace(faq.intro,faq.improved)});
+    assert.match(result.change.summary,/vérification/);
+    assert.equal(f.state.remaining,20);assert.equal(f.rows.size,1);
+  }
+});
+
+test('a fresh click after a released SEO attempt can recover, then replays one saved change at most once',async t=>{
+  encryption(t);
+  const f=fixture();
+  Object.assign(f.stored,{content:field(faq.raw),title:field(faq.title),link:faq.url});
+  f.state.publicPage=faq.metadata();
+  const request={mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'};
+  f.state.answer={outcome:'unchanged',summary:'Texte inchangé.',edits:[]};
+  assert.equal((await f.propose(request)).code,'SITE_NOTHING_TO_APPLY');
+  assert.equal(f.state.remaining,50);
+  assert.equal(f.state.models,2);
+  f.state.answer={outcome:'ready',summary:'Introduction précisée.',edits:[{key:'p'+faq.raw.indexOf(faq.intro),text:faq.improved}]};
+  const next=await f.propose(request);
+  assert.equal(next.ok,true,JSON.stringify(next));
+  assert.equal(next.seoProjection.after,100);
+  const replay=await f.propose(request);
+  assert.equal(replay.replayed,true);
+  assert.equal(replay.change.id,next.change.id);
+  assert.equal(f.state.remaining,20);
+  assert.equal(f.state.models,3);
+  assert.equal(f.rows.size,1);
+  assert.deepEqual(f.writes,[]);
+});
+
+test('the visible-heading recheck recovers from two old releases without double spending or unbounded retries',async t=>{
+  encryption(t);
+  const request={mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'};
+  for(const improve of [true,false]){
+    const f=fixture();
+    Object.assign(f.stored,{content:field(faq.raw),title:field(faq.title),link:faq.url});
+    f.state.publicPage=faq.metadata();
+    f.state.answer={outcome:'unchanged',summary:'',edits:[]};
+    for(let i=0;i<2;i++)assert.equal((await f.propose(request)).code,'SITE_NOTHING_TO_APPLY');
+    assert.equal(f.state.remaining,50);
+    if(improve)f.state.answer={outcome:'ready',summary:'Sujet précisé.',edits:[{key:'p'+faq.raw.indexOf(faq.intro),text:faq.improved}]};
+    const last=await f.propose(request),replayed=await f.propose(request);
+    if(improve){
+      assert.equal(last.seoProjection.after,100);
+      assert.equal(replayed.replayed,true);assert.equal(replayed.change.id,last.change.id);
+    }else{
+      assert.equal(last.code,'SITE_NOTHING_TO_APPLY');assert.equal(replayed.code,last.code);
+    }
+    assert.equal(f.state.models,improve?5:6);
+    assert.equal(f.state.remaining,improve?20:50);
+    assert.equal(f.rows.size,improve?1:0);assert.deepEqual(f.writes,[]);
+  }
+});
+
+test('one global SEO request repairs compatible title, excerpt, visible body and duplicate paragraphs together with one reviewed publication',async t=>{
+  encryption(t);
+  const f=fixture(), title='Aide iNrCy', excerpt='Préparez vos contenus.';
+  const more='Le tableau de bord regroupe les outils de création et de suivi. Vous pouvez sélectionner les réseaux qui correspondent aux habitudes de vos clients et adapter les publications aux particularités de chaque support. Pour préparer vos prochaines campagnes, conservez vos visuels, classez vos idées et définissez un calendrier éditorial adapté à votre rythme.';
+  const body=faq.raw.replace('<a href=', '<p>'+more+'</p><a href=');
+  Object.assign(f.stored,{content:field(body),title:field(title),excerpt:field(excerpt),link:faq.url,meta:{}});
+  f.state.publicPage={...faq.metadata(body),title,description:excerpt};
+  const updatedTitle='Préparer ses contenus et ses publications avec iNrCy';
+  const updatedExcerpt='Organisez vos publications, préparez vos contenus et choisissez les réseaux adaptés à vos clients avec iNrCy.';
+  const replacement='Pour planifier une campagne, conservez les visuels que vous souhaitez publier et classez les idées par sujet. Le calendrier éditorial vous aide ensuite à choisir le moment de diffusion de chaque texte.';
+  const bodyEdit=body.replace(faq.intro,faq.improved).replace('<p>'+more+'</p><a','<p>'+replacement+'</p><a');
+  f.state.answer={outcome:'ready',summary:'Titre, extrait, introduction et conseils précisés.',edits:[
+    {key:'title',text:updatedTitle},{key:'excerpt',text:updatedExcerpt},
+    {key:'p'+body.indexOf(faq.intro),text:faq.improved},{key:'p'+body.lastIndexOf(more),text:replacement},
+  ]};
+  const request={mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'};
+  const result=await f.propose(request);
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.deepEqual(new Set(f.state.prompt.pageSignals.checks.map(item=>item.code)),new Set(['SEO_TITLE','SEO_DESCRIPTION','SEO_TOPIC_ALIGNMENT','SEO_PARAGRAPH_DUPLICATION']));
+  assert.deepEqual(result.change.patch,{title:updatedTitle,excerpt:updatedExcerpt,content:bodyEdit});
+  assert.deepEqual(f.writes,[]);
+  assert.equal((await f.propose(request)).change.id,result.change.id);
+  assert.equal(f.state.remaining,20);
+  assert.equal(f.state.models,1);
+  assert.equal((await f.apply(result.change,false)).code,'SITE_PUBLISHED_CONFIRMATION_REQUIRED');
+  const applied=await f.apply(result.change,true);
+  assert.deepEqual(f.writes,[result.change.patch]);
+  assert.equal(applied.ok,true);
+  assert.equal((await f.restore(applied.change)).ok,true);
+  assert.deepEqual(f.writes[1],{title,excerpt,content:body});
+  assert.equal(f.state.remaining,20);
+});
+
+test('one SEO proposal repairs generic links and duplicate headings alongside a paragraph, preserving the destination and SEO plugin data',async t=>{
+  encryption(t);
+  const f=fixture(),meta=structuredClone(f.stored.meta);
+  const heading='Par où débuter ?', label='En savoir plus';
+  const body=faq.raw.replace('<p>Le tableau','<h2>'+heading+'</h2><p>Le tableau')
+    .replace('Contacter notre équipe<span aria-hidden="true">↗</span>',label);
+  Object.assign(f.stored,{content:field(body),link:faq.url});
+  f.state.publicPage={...faq.metadata(body),title:'Aide iNrCy'};
+  f.state.answer={outcome:'ready',summary:'Présentation des outils et lien de contact précisés.',edits:[
+    {key:'h2'+body.lastIndexOf(heading),text:'Quels outils pour vos campagnes ?'},
+    {key:'a'+body.indexOf(label),text:'Contacter notre équipe'},
+    {key:'p'+body.indexOf(faq.intro),text:faq.improved},
+  ]};
+  const result=await f.propose({mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'});
+  assert.equal(result.ok,true,JSON.stringify({result,signals:f.state.prompt?.pageSignals,allowed:f.state.prompt?.allowedKeys}));
+  assert.deepEqual(new Set(f.state.prompt.pageSignals.checks.map(item=>item.code)),new Set(['SEO_HEADING_ORDER','SEO_LINK_TEXT','SEO_TOPIC_ALIGNMENT']));
+  assert.equal(f.state.prompt.texts.find(item=>item.tag==='A').destination,'/contact/');
+  assert.equal(f.state.prompt.allowedKeys.includes('title'),false);
+  assert.deepEqual(result.change.patch,{content:body.replace(heading+'</h2><p>Le tableau','Quels outils pour vos campagnes ?</h2><p>Le tableau')
+    .replace(label,'Contacter notre équipe').replace(faq.intro,faq.improved)});
+  assert.equal((await f.apply(result.change,true)).ok,true);
+  assert.deepEqual(f.stored.meta,meta);
+  assert.equal(f.state.remaining,20);
+});
 
 test('a manual Gutenberg text edit remains a review proposal until confirmation, then publishes and verifies by independent readback',async t=>{
   encryption(t);const f=fixture(),meta=structuredClone(f.stored.meta);
@@ -94,8 +262,22 @@ test('targeted AI SEO [SEO:title] publishes only the reviewed editorial title an
   f.events.length=0;const applied=await f.apply(change,true);assert.equal(applied.ok,true);assert.equal(applied.change.status,'applied');
   assert.equal(applied.document.title.raw,f.state.answer.patch.title);assert.equal(applied.document.content.raw,original);assert.deepEqual(f.stored.meta,meta);
   assert.deepEqual(f.writes,[{title:f.state.answer.patch.title}]);assert.deepEqual(f.events,['WP_GET','WP_POST','WP_GET']);
-  assert.equal(f.state.models,1);assert.equal(f.state.remaining,30);assert.equal((await f.content.readWordPressContent({},ref)).title.raw,f.state.answer.patch.title);
-  await f.apply(change,true);assert.equal(f.writes.length,1);assert.equal(f.state.models,1);assert.equal(f.state.remaining,30);
+  assert.equal(f.state.models,1);assert.equal(f.state.remaining,20);assert.equal((await f.content.readWordPressContent({},ref)).title.raw,f.state.answer.patch.title);
+  await f.apply(change,true);assert.equal(f.writes.length,1);assert.equal(f.state.models,1);assert.equal(f.state.remaining,20);
+});
+
+test('identical WordPress editorial SEO suggestions release the hold, even when the provider marks them ready',async t=>{
+  encryption(t);
+  for(const field of ['title','excerpt','content']){
+    const f=fixture();
+    f.state.answer.patch={title:null,excerpt:null,content:null,[field]:f.stored[field].raw};
+    const response=await f.propose({mode:'ai',objective:'seo',instruction:'[SEO:'+field+'] Précise le texte de la page.'});
+    assert.equal(response.code,'SITE_NOTHING_TO_APPLY');
+    assert.equal(f.state.models,1);
+    assert.equal(f.state.remaining,50);
+    assert.equal(f.rows.size,0);
+    assert.deepEqual(f.writes,[]);
+  }
 });
 
 test('a title-only SEO request rejects a provider content patch, leaves no publishable proposal and releases its credit',async t=>{
@@ -165,4 +347,56 @@ test('Elementor changes require readback from WordPress even when companion POST
   const page=await f.content.readWordPressContent({},ref);
   f.session.post=async()=>({status:200,data:{id:21,ok:true}});
   await assert.rejects(f.content.updateWordPressContent({},{...ref,expectedRevision:page.revision,patch:{content:page.content.raw.replace('Avant','Après')},allowPublishedUpdate:true}),{code:'WP_CONTENT_VERIFICATION_FAILED',outcome:'applied-unverified'});
+});
+
+test('one reviewed SEO batch fixes styled Gutenberg headings, a paragraph and all three ambiguous destinations, preserving protected text and URLs',async t=>{
+  encryption(t);
+  const f=fixture(), title='Ajoutez votre titre ici', label='Découvrir les outils';
+  const links=[['calendrier','Voir le calendrier éditorial'],['publications','Préparer mes publications'],['suivi','Suivre mes publications']];
+  const directions=links.map(([name])=>'<a href="/'+name+'/?tracking=private">'+label+'</a>').join(' ');
+  const raw=faq.raw.replace('Par où débuter ?','<span><strong>'+title+'</strong></span>')
+    .replace(faq.intro,'<em>'+faq.intro+'</em>').replace('</section>',directions+'</section>')
+    .replace('<p>Texte protégé.</p>', '<h2>Section confidentielle</h2><p>Texte protégé.</p>');
+  Object.assign(f.stored,{content:field(raw),link:faq.url});
+  f.state.publicPage=faq.metadata(raw);
+  const newTitle='Choisir ses canaux de communication';
+  let expected=raw.replace(title,newTitle).replace(faq.intro,faq.improved);
+  f.state.answer=({texts})=>({outcome:'ready',summary:'Titre, introduction et liens précisés.',edits:texts.flatMap(source=>{
+    if(source.tag==='A'){
+      const text=links.find(([name])=>source.destination==='/'+name+'/')?.[1];
+      expected=expected.replace(label,text);
+      return [{key:source.key,text}];
+    }
+    if(source.text===title||source.text===faq.intro)return [{key:source.key,text:source.text===title?newTitle:faq.improved}];
+    return [];
+  })});
+  const result=await f.propose({mode:'ai',objective:'seo',instruction:'[SEO:all] Optimise cette page.'});
+  assert.equal(result.ok,true,JSON.stringify({result,signals:f.state.prompt?.pageSignals}));
+  const prompt=f.state.prompt;
+  assert.deepEqual(prompt.pageSignals.sections,[{headingKey:'h2'+raw.indexOf(title),paragraphKey:'p'+raw.indexOf(faq.intro)}]);
+  assert.deepEqual(prompt.texts.filter(item=>item.tag==='A').map(item=>item.destination),links.map(([name])=>'/'+name+'/'));
+  assert.doesNotMatch(JSON.stringify(prompt),/tracking=|Texte protégé|Section confidentielle|<strong>/u);
+  assert.deepEqual(new Set(result.seoProjection.corrected),new Set(['SEO_HEADING_ORDER','SEO_LINK_TEXT','SEO_TOPIC_ALIGNMENT']));
+  assert.deepEqual(result.change.patch,{content:expected});
+  assert.equal(f.state.models,1);
+  assert.deepEqual(f.writes,[]);
+  assert.equal(f.state.remaining,20);
+  const applied=await f.apply(result.change,true);
+  assert.equal(applied.ok,true);
+  assert.equal(faq.inspect(applied.document,expected).score,result.seoProjection.after);
+  assert.equal((await f.restore(applied.change)).ok,true);
+  assert.deepEqual(f.writes,[{content:expected},{content:raw}]);
+});
+
+test('global SEO leaves room for late headings and links on large pages while retaining a strict source budget',()=>{
+  const {seoContentTargets}=modules()('lib/sites/wordpressSeoOptimization.ts');
+  const paragraphs=Array.from({length:110},(_,index)=>({tag:'P',key:'p'+index,index,text:'Paragraphe utile. '.repeat(15)+index}));
+  const heading={tag:'H2',key:'h2',index:0,text:'Votre titre ici'},link={tag:'A',key:'a',index:0,text:'Ici'};
+  const last={tag:'P',key:'last',index:110,text:'Ébénisterie à Roubaix. '.repeat(6)};
+  const targets=seoContentTargets([...paragraphs,heading,last,link],['SEO_TOPIC_ALIGNMENT','SEO_TEXT_REPETITION','SEO_HEADING_ORDER','SEO_LINK_TEXT'],['roubaix'],12000);
+  assert.deepEqual(targets.slice(-3),[heading,last,link]);
+  assert.equal(targets[0],paragraphs[0]);
+  assert.ok(targets.length<=98);
+  assert.ok(targets.reduce((sum,source)=>sum+source.text.length,0)<=12000);
+  assert.deepEqual(seoContentTargets([...paragraphs,heading,last,link],['SEO_LINK_TEXT'],[],12000),[link]);
 });

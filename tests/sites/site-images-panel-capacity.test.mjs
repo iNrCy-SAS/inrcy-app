@@ -37,12 +37,12 @@ test('the actual thirty-photo editor can add, replace and remove photos while re
   assert.ok(await prompt.isEnabled());
   assert.equal(await page.evaluate(()=>imageEvents.paid),0);
   const prepare=page.getByRole('button',{name:dictionary.siteImagePrepare,exact:true});
-  for(const remaining of [4,5]){
-   await page.evaluate(remaining=>{window.siteAllowance={wallet:'studio',remaining,editCost:5};mountImages(imageProject);},remaining);
+  for(const remaining of [9,10]){
+   await page.evaluate(remaining=>{window.siteAllowance={wallet:'studio',remaining,editCost:10};mountImages(imageProject);},remaining);
    await page.getByText(dictionary.studioBalance.replace('{remaining}',String(remaining)),{exact:false}).waitFor();
-   assert.ok((await page.locator('[role="tabpanel"]').innerText()).includes(dictionary.studioCost.replace('{cost}','5')));
+   assert.ok((await page.locator('[role="tabpanel"]').innerText()).includes(dictionary.studioCost.replace('{cost}','10')));
    assert.doesNotMatch(await page.locator('[role="tabpanel"]').innerText(),/crédits? Site Web|crédits? média/iu);
-   assert.equal(await prepare.isDisabled(),remaining<5);
+   assert.equal(await prepare.isDisabled(),remaining<10);
   }
   await page.evaluate(()=>{window.siteAllowance=undefined;mountImages(imageProject);});
   await page.getByRole('button',{name:dictionary.imagesPrepare,exact:true}).waitFor();

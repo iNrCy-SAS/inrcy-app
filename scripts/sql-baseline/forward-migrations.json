@@ -214,6 +214,18 @@
     {
       "name": "20261218095723_bluesky_all_plans.sql",
       "sha256": "be48c7448c9a730f6a2f9079fb4b196d0724c3fd561932b18ffffd21145e2403"
+    },
+    {
+      "name": "20261220195500_site_web_credit_pricing.sql",
+      "sha256": "592a46ca64b778281ee5c88a01b95425ae118bf08185f0ec663fcdbd5c15e063"
+    },
+    {
+      "name": "20261220205416_retain_admin_pilot_https_receipt_on_site_retirement.sql",
+      "sha256": "7a343ef01dc9ac2876ed55c39a2d6be97cb8e62b7254c9f908f1f2610b491f95"
+    },
+    {
+      "name": "20261220210207_site_generated_deletion.sql",
+      "sha256": "edeff91ecebd39d37b03c9bf392bdbdbac7ea7a44f3369acad7e9fab7c83e353"
     }
   ],
   "gitAttributesAppend": [
@@ -270,6 +282,13 @@
     "supabase/migrations/20261215135805_subscription_verified_net_charge.sql text eol=lf",
     "supabase/migrations/20261215151609_retire_founder_subscription_plan.sql text eol=lf",
     "supabase/migrations/20261217121500_inr_agent_daily_option.sql text eol=lf",
-    "supabase/migrations/20261218095723_bluesky_all_plans.sql text eol=lf"
+    "supabase/migrations/20261218095723_bluesky_all_plans.sql text eol=lf",
+    "supabase/migrations/20261220195500_site_web_credit_pricing.sql text eol=lf",
+    "supabase/migrations/20261220205416_retain_admin_pilot_https_receipt_on_site_retirement.sql text eol=lf",
+    "supabase/migrations/20261220210207_site_generated_deletion.sql text eol=lf",
+    "ops/sites-static-host/private/*.php text eol=lf",
+    "# The frozen Site Web renderer files are checked against byte-exact release hashes.",
+    "lib/sites/siteStaticRendererV1.ts text eol=lf",
+    "lib/sites/siteStaticStylesV1.ts text eol=lf"
   ]
 }

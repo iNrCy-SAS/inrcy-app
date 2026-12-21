@@ -24,7 +24,7 @@ function fixture({bridge=true,failWrite=false,status='publish'}={}) {
   }
  };
 }
-async function open(browser,options={},quota){const state=await openFixture(browser,site,fixture(options),quota,true);await button(state.page,words.wpOptimize).first().click();await state.page.locator('#wordpress-rank-math-snippet').waitFor();return state;}
+async function open(browser,options={},quota){const state=await openFixture(browser,site,fixture(options),quota,true);await button(state.page,words.wpOptimize).first().click();await button(state.page,options.bridge===false?'Google':'Rank Math').click();await state.page.locator('#wordpress-rank-math-snippet').waitFor();return state;}
 for(const engine of [chromium,webkit])test(engine.name()+' Rank Math suggests without writing, compares, confirms and reloads exact page after apply/undo',async()=>{
  const browser=await engine.launch();
  try{
@@ -54,14 +54,15 @@ for(const engine of [chromium,webkit])test(engine.name()+' Rank Math suggests wi
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
-test('iNrStudio Rank Math uses 20 credits only for suggestion, preserving manual publication at zero balance',async()=>{
+test('iNrStudio Rank Math uses 30 credits only for suggestion, preserving manual publication at zero balance',async()=>{
  const browser=await chromium.launch();
  try {
-  const {page,requests,errors}=await openFixture(browser,site,fixture(),{wallet:'studio',remaining:20,limit:500,nextEligibleAt:null});
+  const {page,requests,errors}=await openFixture(browser,site,fixture(),{wallet:'studio',remaining:30,limit:500,nextEligibleAt:null});
   await button(page,words.wpOptimize).first().click();
+  await button(page,'Rank Math').click();
   const panel=page.locator('[data-rank-math-controls]');
-  const price=n=>words.studioCost.replace('{cost}','20')+' · '+words.studioBalance.replace('{remaining}',String(n));
-  await panel.getByText(price(20),{exact:true}).waitFor();
+  const price=n=>words.studioCost.replace('{cost}','30')+' · '+words.studioBalance.replace('{remaining}',String(n));
+  await panel.getByText(price(30),{exact:true}).waitFor();
   const suggest=button(page,'✦ '+c.suggest);
   await suggest.click();
   await panel.getByText(price(0),{exact:true}).waitFor();
@@ -94,10 +95,14 @@ test('zero AI credit keeps manual Rank Math apply available for drafts, with 70/
   await fields.nth(0).fill('Nouveau titre manuel');assert.ok(await button(page,c.apply).isEnabled());assert.equal(requests.filter(req=>req.path.endsWith('/rank-math')).length,0);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
-test('without compatible bridge Rank Math has no direct write and offers companion installation through Design',async()=>{
+test('without compatible bridge Rank Math has no direct write and opens the plugin download inside SEO',async()=>{
  const browser=await chromium.launch();try{
   const {page,requests,errors}=await open(browser,{bridge:false});assert.equal(await page.locator('[data-rank-math-controls]').count(),0);
-  await button(page,load('app/dashboard/sites/wordPressRankMathCopy.ts').wordPressRankMathInstallLabel('fr')+' ↗').click();await page.locator('[data-wordpress-companion]').waitFor();assert.equal(requests.filter(req=>req.path.endsWith('/rank-math')).length,0);assert.deepEqual(errors,[]);
+  await button(page,load('app/dashboard/sites/wordPressRankMathCopy.ts').wordPressRankMathInstallLabel('fr')+' ↗').click();
+  await page.locator('[data-wordpress-download] a[download]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#wordpress-rank-math-snippet').waitFor();
+  assert.equal(requests.filter(req=>req.path.endsWith('/rank-math')).length,0);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 test('Rank Math translations cover all ten locales and lengths reject markup/empty fields',()=>{

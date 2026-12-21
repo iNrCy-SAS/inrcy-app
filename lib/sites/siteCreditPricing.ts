@@ -1,8 +1,9 @@
 /** Public iNrStudio quote for Site Web. Server admission rederives the charge
  * from the frozen journal or the authenticated WordPress action. */
-export const SITE_EDIT_CREDITS = 5;
-export const SITE_SEO_CREDITS = 20;
-export const SITE_GENERATION_PRICES = {4:500, 6:800, 8:1000} as const;
+export const SITE_EDIT_CREDITS = 10;
+export const SITE_SEO_CREDITS = 30;
+export const SITE_PAGE_CREDITS = 200;
+export const SITE_GENERATION_PRICES = {4:800, 6:1200, 8:1500} as const;
 
 export function siteGenerationCredits(pageCount: number): number {
   if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > 8) throw new RangeError("SITE_INVALID_REQUEST");

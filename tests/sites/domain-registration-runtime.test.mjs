@@ -26,6 +26,26 @@ test('OVH optional zone fields and automatic domain stay read-only and bound to 
   }finally{await f.db.close();}
  }
 });
+test('a suspended or unidentified service cannot change renewal settings after delivery',async()=>{
+ const f=await fixture({automatic:true});
+ try{
+   const q=await f.quote(),read=f.p.serviceInfo;
+   f.p.serviceInfo=async (...args)=>({...await read(...args),status:'suspended'});
+   const initial=await f.service.approveDomainRegistration(access,f.launch,q.quote.id,approval(q),f.signal,f.runtime);
+   assert.equal(initial.order.phase,'registered');
+   assert.equal(initial.order.renewalReady,false);
+   const resume=()=>f.service.resumeDomainRegistrationOrder(access,f.launch,initial.order.id,f.signal,f.runtime);
+   f.p.serviceInfo=async (...args)=>({...await read(...args),serviceId:undefined});
+   assert.equal((await resume()).order.renewalReady,false);
+   assert.ok(!f.p.events.includes('manualRenew'));
+   f.p.serviceInfo=read;
+   assert.equal((await resume()).order.renewalReady,true);
+   assert.equal(f.p.events.filter(x=>x==='checkout').length,1);
+   assert.equal(f.p.events.filter(x=>x==='manualRenew').length,1);
+   assert.equal(f.sent.length,1);
+ }finally{await f.db.close();}
+});
+
 test('a per-domain OVH contact must match the approved company before billing, renewal and DNS',async()=>{
  for(const valid of [true,false]){
   const f=await fixture({automatic:true});

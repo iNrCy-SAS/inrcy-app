@@ -25,7 +25,7 @@ function browserApp() {
  compile('@/lib/sites/siteDesignSystems',asset('lib/sites/siteDesignSystems.ts'));
  const pickers=ast.statements.filter(node=>ts.isFunctionDeclaration(node)&&['SitePageCountPicker','SiteDirectionPicker'].includes(node.name?.text));
  compile('./SiteCreationWorkspace',`import {useId,useState} from 'react'; import css from './SiteQuickCreate.module.css';import {siteDesignSystemFor} from '@/lib/sites/siteDesignSystems';import {useTranslations} from 'next-intl'; const SITE_NEW_PAGE_COUNTS=[4,6,8], SITE_DIRECTION_PRESETS=['Luxury','Dynamic','Authentic'];`+pickers.map(node=>node.getText(ast)).join('\n')+`
- export default function Choices(){const t=useTranslations(),[count,setCount]=useState(4),[choice,setChoice]=useState('authentic');return <section className={css.quick}><SitePageCountPicker count={count} disabled={false} onChange={setCount} t={t}/><SiteDirectionPicker count={count} choice={choice} disabled={false} t={t} onChange={v=>setChoice(v.toLowerCase())}/></section>}`);
+ export default function Choices({onDeleted}){window.completeDeletion=onDeleted;const t=useTranslations(),[count,setCount]=useState(4),[choice,setChoice]=useState('authentic');return <section className={css.quick}><SitePageCountPicker count={count} disabled={false} onChange={setCount} t={t}/><SiteDirectionPicker count={count} choice={choice} disabled={false} t={t} onChange={v=>setChoice(v.toLowerCase())}/></section>}`);
  const fixtures={
   '../_components/VideoCreditRecharge':"exports.MediaCreditRechargeButton=()=>null;",
   'next/navigation':"exports.useRouter=()=>({replace(){},push(){}});",
@@ -37,7 +37,7 @@ function browserApp() {
   '../personnalisation/PersonalizationOverlay':"exports.default=()=>null;",
   '../_hooks/useUnsavedExitGuard':"exports.useUnsavedExitGuard=()=>({confirmExit:async()=>true});",
   '@/lib/inrcyDialog':"exports.confirmInrcy=async()=>window.confirmReset!==false;",
-  './siteConnectionClient':"exports.requestSiteJson=async(url,account,signal,method,body)=>{if(url==='/api/sites/creation-access')return {accountId:account,allowed:true};if(url!=='/api/sites/workspace-path')throw Error('Unexpected request');const key='server.path.'+account,current=JSON.parse(localStorage.getItem(key))||{accountId:account,path:null,revision:0};if(method!=='POST')return current;if(current.revision!==body.expectedRevision)throw Error('conflict');const next={...current,path:body.action==='reset'?null:body.path,revision:current.revision+1};localStorage.setItem(key,JSON.stringify(next));return next;};",
+  './siteConnectionClient':"exports.requestSiteJson=async(url,account,signal,method,body)=>{(window.pathCalls??=[]).push([url,method||'GET']);if(url==='/api/sites/creation-access')return {accountId:account,allowed:true};if(url!=='/api/sites/workspace-path')throw Error('Unexpected request');const key='server.path.'+account,current=JSON.parse(localStorage.getItem(key))||{accountId:account,path:null,revision:0};if(method!=='POST')return current;if(current.revision!==body.expectedRevision)throw Error('conflict');const next={...current,path:body.action==='reset'?null:body.path,revision:current.revision+1};localStorage.setItem(key,JSON.stringify(next));return next;};",
  };
  for(const name of ['../_components/HelpModal','./DashboardAssistantTrigger','./WordPressConnectionPanel'])fixtures[name]='module.exports=()=>null;';
  return `const dictionary=${JSON.stringify(dictionary)},sources=${JSON.stringify({...sources,...fixtures})},cache={};const styles=${JSON.stringify(styles)};function load(id){if(id.endsWith('.css'))return {__esModule:true,default:styles[id].classes};if(cache[id])return cache[id].exports;if(!sources[id])throw Error(id);const m=cache[id]={exports:{}};new Function('module','exports','require','process','dictionary',sources[id])(m,m.exports,load,{env:{NODE_ENV:'production'}},dictionary);return m.exports;}load('react-dom/client').createRoot(document.querySelector('#root')).render(load('react').createElement(load('./SitesClient').default));`;
@@ -79,6 +79,18 @@ test('studio path cards, formats and artistic samples remain reachable within a 
      for(const style of ['Luxury','Dynamic','Authentic']){const radio=page.locator('[data-preset="'+style+'"] input');await radio.check();assert.equal(await radio.isChecked(),true);}
      await page.locator('[data-site-page-picker]').scrollIntoViewIfNeeded();await screenshot('formats');
      await page.locator('[data-site-direction-picker]').scrollIntoViewIfNeeded();await screenshot('themes');
+     // SQL has already reset the selected path. A receipt must trigger only
+     // fresh reads of the account path and the generation window.
+     await page.evaluate(()=>{
+       const key='server.path.local-a',current=JSON.parse(localStorage.getItem(key));
+       localStorage.setItem(key,JSON.stringify({...current,path:null,revision:current.revision+1}));
+       window.pathCalls=[];window.completeDeletion();
+     });
+     await overview.waitFor();await page.getByText(dictionary.siteDeleteDone,{exact:true}).waitFor();
+     await page.waitForFunction(()=>document.activeElement?.id==='site-overview-title');
+     assert.deepEqual(await page.evaluate(()=>window.pathCalls),[['/api/sites/workspace-path','GET'],['/api/sites/creation-access','GET']]);
+     assert.deepEqual(await cards.evaluateAll(elements=>elements.map(el=>el.dataset.siteChoice)),['connect','create']);
+     assert.equal(await page.locator('[data-site-path]').count(),0);
     } else {
       await page.reload();await page.addScriptTag({content:code});
       await page.locator('[data-site-path="connect"]').waitFor();assert.equal(await overview.count(),0);

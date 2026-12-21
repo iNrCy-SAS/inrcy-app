@@ -54,6 +54,36 @@ function fixture(){
   return{state,load,request,options,availability:load('lib/sites/domainAvailability.ts')};
 }
 
+test('Premium can prepare, generate and select funded photos only while creation access is active', async () => {
+  const {state,load,request}=fixture();
+  const {requireSiteCreationAccess}=load('lib/sites/creationAccess.ts');
+  const photo=(headers={})=>requireSiteCreationAccess(request({},'/api/sites/images/generate',headers));
+  for (const route of ['/api/sites/images/prepare','/api/sites/images/generate','/api/sites/images']) {
+    assert.deepEqual(await requireSiteCreationAccess(request({},route)),{accountId:ACCOUNT,actorId:ACTOR,canManageInfrastructure:false});
+  }
+  await assert.rejects(photo({'X-Inrcy-Account-Id':OTHER}),{code:'SITE_ACCOUNT_CHANGED'});
+  await assert.rejects(requireSiteCreationAccess(request({},'/api/sites/images/generate/other')),{code:'SITE_ACCESS_DENIED'});
+  for (const field of ['member','active','ready']) {
+    state[field]=false;
+    await assert.rejects(photo(),{code:'SITE_ACCESS_DENIED'});
+    state[field]=true;
+  }
+  delete process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED;
+  await assert.rejects(photo(),{code:'SITE_ACCESS_DENIED'});
+  assert.ok(state.rpc.every(call=>call.name==='inrcy_pro_site_creation_ready'));
+});
+
+test('the existing mutation guard distinguishes pre-admission refusals from lost generation responses',async()=>{
+  const {state,load,request}=fixture();
+  const {requireSiteMutation}=load('lib/sites/access.ts');
+  const access={accountId:ACCOUNT,actorId:ACTOR,canManageInfrastructure:false};
+  for(const path of ['/api/sites/generate','/api/sites/refine']){
+    await requireSiteMutation(request({},path),access);
+    assert.deepEqual(state.rate.at(-1),{name:'site_connection_mutation',identifier:ACTOR+':'+ACCOUNT,
+      limit:8,window:'1 m',fallbackLimit:4,code:'SITE_GENERATION_RATE_LIMITED'});
+  }
+});
+
 test('Premium can verify and retain preparation only; all domain infrastructure, AI suggestion and ordering endpoints remain denied',async()=>{
   const {state,load,request,options,availability}=fixture();
   const access=await load('lib/sites/creationAccess.ts').readSiteCreationAccessState(request({},'/api/sites/creation-access'));

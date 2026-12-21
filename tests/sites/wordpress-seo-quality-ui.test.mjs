@@ -20,8 +20,11 @@ const render=(value=audit)=>renderToStaticMarkup(React.createElement(Seo,{audit:
 test('SEO status and limits explain measured quality rather than treating a raw number as green',()=>{
   const good=render();
   assert.match(good,/data-quality="good"/);assert.match(good,/Qualité de la page/);assert.match(good,/Contrôles techniques/);assert.match(good,/Contrôles du contenu/);
-  assert.match(good,/16\/18/);assert.match(good,/Core Web Vitals/);assert.match(good,/sans IA/);
-  assert.match(good,/poids différents/);assert.match(good,/ne recalcule pas l’audit/);
+  assert.match(good,/16\/18/);assert.match(good,/data-seo-report/);assert.match(good,/ne recalcule pas l’audit/);
+  // The detailed explanation mounts on the report tab, exercised in both browser engines.
+  const report=wordPressSeoQualityCopy(language);
+  assert.match(report.limits,/Core Web Vitals/);assert.match(report.limits,/sans IA/);
+  assert.match(report.criteria,/poids différents/);
   const legacy=render({...audit,quality:undefined,score:100});
   assert.match(legacy,/data-quality="unknown"/);assert.match(legacy,/Non évalué/);assert.doesNotMatch(legacy,/>100<\/strong>/);
   const stale=render({...audit,contentRevision:'b'.repeat(64)});
@@ -35,11 +38,39 @@ test('all supported languages have named grades, honest limits and explanations 
   for(const locale of ['fr-FR','en-US','de-DE','es-ES','it-IT','nl-NL','pt-PT','tr-TR','zh-CN','th-TH']){
     const copy=wordPressSeoQualityCopy(locale);
     for(const [key,value] of Object.entries(copy)) if(key!=='findings') assert.ok(typeof value==='string'&&value.length>0,`${locale}.${key}`);
-    assert.equal(Object.keys(copy.findings).length,8);
+    assert.equal(Object.keys(copy.findings).length,11);
+    for (const code of ['SEO_MOBILE_VIEWPORT','SEO_INSECURE_RESOURCES','SEO_FRAGMENT_TARGETS']) assert.ok(copy.findings[code],code);
     for(const [code,item] of Object.entries(copy.findings)) assert.ok(item.title.length>2&&item.advice.length>20,`${locale}.${code}`);
     assert.notEqual(copy.good,copy.blocked);
     assert.notEqual(copy.unknown,copy.good);
   }
+});
+
+test('link labels report generic and missing names with their destinations, independently of target validity',()=>{
+  const {auditWordPressSeo}=load('lib/sites/wordpressSeo.ts');
+  const {sanitizeWordPressPreview}=load('lib/sites/wordpressPreviewDocument.ts');
+  const readable={...document,metadata:{seo:{source:'unavailable',title:null,description:null,canonicalUrl:null,robotsIndex:null}}};
+  const check=links=>auditWordPressSeo(readable,sanitizeWordPressPreview('<html><body><main>'+links+'</main></body></html>',document.url).metadata);
+  const only=(value,code='SEO_LINK_TEXT')=>render({...value,findings:value.findings.filter(f=>f.code===code)});
+  const generic='<a href="/maconnerie-a-valenciennes/?source=private-query#private-fragment">En savoir plus</a>';
+  const named='<a href="/atelier/">Notre atelier</a>';
+  const external='<a href="https://partner.example/">Nos partenaires</a>';
+  const home=check(generic+named.repeat(102)+external.repeat(7)+'<a href="tel:123">Appeler notre équipe</a>'.repeat(11));
+  assert.equal(home.metrics.links.emptyText,0);
+  const html=only(home);
+  assert.match(html,/Liens · À améliorer/);
+  assert.match(html,/>1 \/ 121</);
+  assert.match(html,/En savoir plus<small>\/maconnerie-a-valenciennes\/<\/small>/);
+  assert.doesNotMatch(html,/0 \/ 121|103 internes|7 externes|private-query|private-fragment/);
+  assert.match(only({...home,metrics:{...home.metrics,linkLabels:undefined}}),/>1 \/ 121</,'older reports still account for generic labels');
+  const many=check('<a href="/services/"></a>'+generic.repeat(12)+named);
+  assert.equal(many.metrics.linkLabels.examples.length,10);
+  assert.match(only(many),/>13 \/ 14</,'the issue count includes missing labels and goes beyond the example limit');
+  assert.match(only(many),/<small>\/services\/<\/small>/);
+  assert.doesNotMatch(only({...many,metrics:{...many.metrics,linkLabels:undefined}}),/11 \/ 14/,'a truncated legacy sample is not an exact total');
+  const broken=only(check(named+external+'<a href="">Nos actualités</a>'),'SEO_LINK_TARGET');
+  assert.match(broken,/1 internes · 1 externes/);
+  assert.match(broken,/1 invalides/);
 });
 
 test('a public HTTP 403 without a Google noindex instruction stays unconfirmed and preserves the HTTP evidence',()=>{

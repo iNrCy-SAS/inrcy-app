@@ -6,7 +6,7 @@ export type StaticHostFile = { path: string; content: string };
 export type StaticHostFileEvidence = { path: string; sha256: string; bytes: number };
 export type StaticHostReceipt = { version: number; operationId: string; siteId: string; accountId: string; hostId: string; manifestHash: string; technicalUrl: string; projectHash: string; baseUrl: string; indexable: boolean; pages: { key: string; path: string; url: string }[]; files: StaticHostFileEvidence[]; observedAt: string };
 export type StaticHostState = { status: "absent" | "prepared" | "published" | "unknown"; siteId: string; accountId: string; operationId: string; version: number; currentVersion: number; manifestHash: string | null; receipt: StaticHostReceipt | null; retryPublishSafe: boolean; notApplied: boolean; retryProof: Record<string, unknown> | null };
-export type StaticHostConfiguration = { id: string; hostingKey: string; endpoint: string; key: string; publicRoot: string; documentRoot: string; verified: true };
+export type StaticHostConfiguration = { id: string; hostingKey: string; endpoint: string; key: string; publicRoot: string; documentRoot: string; verified: true; deletionEnabled?: true };
 export class StaticHostError extends Error { constructor(readonly code = "SITE_STATIC_HOST_UNAVAILABLE") { super(code); } }
 export const STATIC_HOST_LIMITS = { maximumFiles: 64, maximumFileBytes: 262144, maximumTotalBytes: 1048576, maximumBodyBytes: 2097152 } as const;
 const bindings = [
@@ -28,7 +28,7 @@ export function readStaticHostConfiguration(environment: Record<string, string |
       if (!object(r)) return []; const expected = bindings.find(b => b.id === r.id);
       if (!expected || r.verified !== true || Object.entries(expected).some(([k, v]) => r[k] !== v) || typeof r.key !== "string") return [];
       const key = Buffer.from(r.key, "base64"); if (key.length !== 32 || key.toString("base64") !== r.key || seen.has(expected.id) || keys.has(r.key) || r.key === environment.INRCY_CREDENTIALS_SECRET) return [];
-      seen.add(expected.id); keys.add(r.key); result.push({ ...expected, key: r.key, verified: true });
+      seen.add(expected.id); keys.add(r.key); result.push({ ...expected, key: r.key, verified: true, ...(r.deletionEnabled === true ? { deletionEnabled: true as const } : {}) });
     }
     return result.sort((a, b) => a.id.localeCompare(b.id));
   } catch { return []; }
@@ -72,11 +72,19 @@ export function validateStaticFiles(files: StaticHostFile[]) {
 }
 export const staticManifestHash = (files: StaticHostFile[]) => validateStaticFiles(files).manifestHash;
 function scope(value: StaticHostScope) { if (!object(value) || !uuid(value.siteId) || !uuid(value.accountId) || !uuid(value.operationId) || !Number.isSafeInteger(value.expectedVersion) || value.expectedVersion < 0 || Object.keys(value).some(k => !["siteId", "accountId", "operationId", "expectedVersion"].includes(k))) fail(); }
+export function canDeleteStaticSite(hostId: string, environment: Record<string, string | undefined> = process.env) {
+  return readStaticHostConfiguration(environment).some(row => row.id === hostId && row.deletionEnabled === true);
+}
+type DeleteRequest = StaticHostScope & { publicationId: string; manifestHash: string };
+export function deleteStaticSiteFiles(hostId: string, selected: DeleteRequest, signal: AbortSignal) {
+  return createStaticHostClient(hostId, signal).remove(selected);
+}
+
 export function createStaticHostClient(hostId: string, signal: AbortSignal, options: { environment?: Record<string, string | undefined>; fetcher?: typeof fetch; now?: () => number; nonce?: () => string } = {}) {
   const found = readStaticHostConfiguration(options.environment).find(h => h.id === hostId); if (!found) fail("SITE_STATIC_HOST_NOT_CONFIGURED"); const host: StaticHostConfiguration = found;
   const key = Buffer.from(host.key, "base64"), fetcher = options.fetcher ?? fetch, now = options.now ?? Date.now;
   const mac = (s: string) => createHmac("sha256", key).update(s).digest("hex");
-  async function call(operation: "prepare" | "read" | "publish", selected: StaticHostScope, extra: Record<string, unknown> = {}): Promise<StaticHostState> {
+  async function exchange(operation: "prepare" | "read" | "publish" | "remove", selected: StaticHostScope, extra: Record<string, unknown>) {
     scope(selected); signal.throwIfAborted(); const requestId = options.nonce?.() ?? randomBytes(16).toString("hex"), timestamp = String(Math.floor(now() / 1000)); if (!/^[a-f0-9]{32}$/u.test(requestId)) fail();
     const body = JSON.stringify({ version: 1, hostId: host.id, requestId, operation, payload: { ...selected, ...extra } }), requestHash = hash(body); if (Buffer.byteLength(body) > STATIC_HOST_LIMITS.maximumBodyBytes) fail();
     const unknown = operation === "read" ? "SITE_STATIC_HOST_UNAVAILABLE" : "SITE_STATIC_HOST_OUTCOME_UNKNOWN";
@@ -89,7 +97,22 @@ export function createStaticHostClient(hostId: string, signal: AbortSignal, opti
     let envelope: unknown; try { envelope = JSON.parse(text); } catch { fail(unknown); }
     if (!object(envelope) || envelope.version !== 1 || envelope.requestId !== requestId || envelope.requestHash !== requestHash) fail(unknown);
     if (envelope.ok !== true) { if (["SITE_STATIC_HOST_CONFLICT", "SITE_STATIC_HOST_INVALID_REQUEST"].includes(String(envelope.code))) fail(String(envelope.code)); fail(unknown); }
-    const r = envelope.result; if (!response.ok || !object(r) || !["absent", "prepared", "published", "unknown"].includes(String(r.status)) || r.siteId !== selected.siteId || r.accountId !== selected.accountId || r.operationId !== selected.operationId || !Number.isSafeInteger(r.version) || !Number.isSafeInteger(r.currentVersion) || r.manifestHash !== null && !hex(r.manifestHash)) fail(unknown);
+    if (!response.ok || !object(envelope.result)) fail(unknown);
+    return envelope.result;
+  }
+  async function remove({ publicationId, manifestHash, ...selected }: DeleteRequest) {
+    if (host.deletionEnabled !== true) fail("SITE_STATIC_HOST_NOT_CONFIGURED");
+    if (!uuid(publicationId) || !hex(manifestHash) || selected.expectedVersion < 1 || selected.operationId === publicationId) fail();
+    const r = await exchange("remove", selected, { publicationId, manifestHash });
+    if (r.deleted !== true || r.hostId !== host.id || r.siteId !== selected.siteId || r.accountId !== selected.accountId
+      || r.operationId !== selected.operationId || r.version !== selected.expectedVersion || r.publicationId !== publicationId
+      || r.manifestHash !== manifestHash) fail("SITE_STATIC_HOST_OUTCOME_UNKNOWN");
+    return { deleted: true as const, siteId: selected.siteId, accountId: selected.accountId, operationId: selected.operationId, version: selected.expectedVersion };
+  }
+  async function call(operation: "prepare" | "read" | "publish", selected: StaticHostScope, extra: Record<string, unknown> = {}): Promise<StaticHostState> {
+    const unknown = operation === "read" ? "SITE_STATIC_HOST_UNAVAILABLE" : "SITE_STATIC_HOST_OUTCOME_UNKNOWN";
+    const r = await exchange(operation, selected, extra);
+    if (!["absent", "prepared", "published", "unknown"].includes(String(r.status)) || r.siteId !== selected.siteId || r.accountId !== selected.accountId || r.operationId !== selected.operationId || !Number.isSafeInteger(r.version) || !Number.isSafeInteger(r.currentVersion) || r.manifestHash !== null && !hex(r.manifestHash)) fail(unknown);
     if (["publish", "prepare"].includes(operation) && r.manifestHash !== extra.manifestHash) fail(unknown);
     if (r.retryPublishSafe === true) {
       const proof = r.retryProof;
@@ -102,5 +125,5 @@ export function createStaticHostClient(hostId: string, signal: AbortSignal, opti
     else if (r.receipt !== null) fail(unknown);
     return r as unknown as StaticHostState;
   }
-  return { prepare: (s: StaticHostScope & { manifestHash: string }) => { const { manifestHash, ...selected } = s; if (!hex(manifestHash)) fail(); return call("prepare", selected, { manifestHash }); }, read: (s: StaticHostScope) => call("read", s), publish: (s: StaticHostScope & { manifestHash: string; files: StaticHostFile[] }) => { const { manifestHash, files, ...selected } = s; const checked = validateStaticFiles(files); if (manifestHash !== checked.manifestHash || checked.manifest.siteId !== selected.siteId || checked.manifest.publicationId !== selected.operationId || checked.manifest.version !== selected.expectedVersion + 1 || checked.manifest.assetsBaseUrl !== `${metadata(host, selected.siteId).assetsBaseUrl}${selected.operationId}/`) fail(); return call("publish", selected, { manifestHash, files }); } };
+  return { remove, prepare: (s: StaticHostScope & { manifestHash: string }) => { const { manifestHash, ...selected } = s; if (!hex(manifestHash)) fail(); return call("prepare", selected, { manifestHash }); }, read: (s: StaticHostScope) => call("read", s), publish: (s: StaticHostScope & { manifestHash: string; files: StaticHostFile[] }) => { const { manifestHash, files, ...selected } = s; const checked = validateStaticFiles(files); if (manifestHash !== checked.manifestHash || checked.manifest.siteId !== selected.siteId || checked.manifest.publicationId !== selected.operationId || checked.manifest.version !== selected.expectedVersion + 1 || checked.manifest.assetsBaseUrl !== `${metadata(host, selected.siteId).assetsBaseUrl}${selected.operationId}/`) fail(); return call("publish", selected, { manifestHash, files }); } };
 }

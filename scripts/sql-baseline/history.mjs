@@ -37,7 +37,11 @@ export function assertReviewedGitAttributes(bytes, historicalSha256, declaration
   assert.deepEqual(declaration.gitAttributesAppend, [
     "# Keep the new forward migration and its guarded function definition stable.",
     ...declaration.files.map(pin => "supabase/migrations/" + pin.name + " text eol=lf"),
-  ], "Forward attributes must only pin the declared migration paths to LF");
+    "ops/sites-static-host/private/*.php text eol=lf",
+    "# The frozen Site Web renderer files are checked against byte-exact release hashes.",
+    "lib/sites/siteStaticRendererV1.ts text eol=lf",
+    "lib/sites/siteStaticStylesV1.ts text eol=lf",
+  ], "Forward attributes must only pin the declared migrations, private host PHP and frozen renderer files to LF");
 }
 export async function verifyHistoryPins(repositoryRoot) {
   const manifest = JSON.parse(await readFile(new URL("history-pins.json", BASELINE_URL), "utf8"));

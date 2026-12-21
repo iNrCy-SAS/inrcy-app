@@ -42,7 +42,7 @@ export type SiteGenerationWindow = { available: boolean; nextEligibleAt: string 
 export type SiteCreationAccessState = SiteCreationAccessDecision & { ok: true; accountId: string; entitled: boolean; canPublishTechnical: boolean; canSelectDomain: boolean; canManageDomains: boolean; canPurchaseDomains: boolean; offer: typeof SITE_CREATION_OFFER; generationWindow: SiteGenerationWindow | null; aiEdits: SiteAiEditWindow | null };
 
 /** Availability is advisory in the studio. The database enforces it in journal admission. */
-async function readGenerationWindow(access: SiteAccess, signal: AbortSignal): Promise<Omit<SiteGenerationWindow,"reason"> | null> {
+export async function readGenerationWindow(access: SiteAccess, signal: AbortSignal): Promise<Omit<SiteGenerationWindow,"reason"> | null> {
   const {data: row,error} = await supabaseAdmin.rpc("inrcy_site_workspace_generation_window",{
     p_account_id:access.accountId,p_actor_id:access.actorId,
   }).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(8000)]));

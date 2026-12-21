@@ -49,7 +49,7 @@ export function siteError(error: unknown) {
 }
 export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
 const creationPaths = new Set(["/api/sites/creation-plan","/api/sites/generate","/api/sites/refine","/api/sites/generation-journal",
-  "/api/sites/drafts","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
+  "/api/sites/drafts","/api/sites/delete","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/images/generate","/api/sites/media",
   "/api/sites/page-subscription","/api/sites/direct/news-widget","/api/sites/legal-profile","/api/sites/domains/lookup"]);
 const publicationPaths = new Set(["/api/sites/direct","/api/sites/direct/resume","/api/sites/direct/verify"]);
 export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
@@ -85,7 +85,9 @@ export async function requireSiteMutation(request: Request, access: SiteAccess, 
   }
   const identifier = `${access.actorId}:${access.accountId}`;
   if (scope === "site_images") return enforceRateLimit({ name: "site_image_mutation", identifier, limit: 100, window: "10 m", fallbackLimit: 80, failClosed: true });
-  return enforceRateLimit({ name: "site_connection_mutation", identifier, limit: 8, window: "1 m", fallbackLimit: 4 });
+  const generation = path === "/api/sites/generate" || path === "/api/sites/refine";
+  return enforceRateLimit({ name: "site_connection_mutation", identifier, limit: 8, window: "1 m", fallbackLimit: 4,
+    ...(generation && { code: "SITE_GENERATION_RATE_LIMITED" }) });
 }
 export async function readSiteBody(request: Request, maxBytes = 16_384): Promise<Record<string, unknown>> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > SITE_PROJECT_HTTP_MAX_BYTES) throw new SiteApiError("SITE_INVALID_REQUEST");

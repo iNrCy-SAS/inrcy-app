@@ -77,15 +77,18 @@ export function quickInputSignature(accountId: string, dnaRevision: string, answ
   return JSON.stringify([accountId, dnaRevision, quickPreferenceAnswers(answers), instructions.trim()]);
 }
 export const quickMediaSignature = (media: SiteCreateMediaSelection) => JSON.stringify([media.images.map(image => [image.id, image.url, image.alt]), media.video ? [media.video.id, media.video.url, media.video.alt] : null, media.useAi]);
-export function projectMediaSelection(project: SiteGeneratedProject, useAi = true): SiteCreateMediaSelection {
-  return { images: [...(project.visuals?.hero ? [project.visuals.hero] : []), ...(project.visuals?.gallery ?? [])], video: project.video ?? null, useAi };
+export function projectMediaSelection(project: SiteGeneratedProject, useAi = true, includeBlockPhotos = false): SiteCreateMediaSelection {
+  const { hero, gallery = [], blockOnlyIds } = project.visuals ?? {};
+  const collection = blockOnlyIds && !includeBlockPhotos ? gallery.filter(image => !blockOnlyIds.includes(image.id)) : gallery;
+  return { images: [...(hero ? [hero] : []), ...collection], video: project.video ?? null, useAi };
 }
 export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuickDraft | null {
   const source = object(value); if (!source || source.accountId !== accountId || ![undefined, 1, 2].includes(source.version as number | undefined) || !instruction(source.instructions ?? "")) return null;
   if (source.pageCount !== undefined && !validPageCount(source.pageCount)) return null;
   const result = source.result === null || source.result === undefined ? null : parseSiteGenerationResult(source.result, accountId);
   if (source.result && !result) return null;
-  if (result && !parseSiteCreateMediaSelection(projectMediaSelection(result.project), accountId)) return null;
+  // Validate ownership of the entire project, including photos reserved for a single block.
+  if (result && !parseSiteCreateMediaSelection(projectMediaSelection(result.project, true, true), accountId)) return null;
   const legacy = source.version !== 2, media = parseSiteCreateMediaSelection(source.media ?? (legacy && result ? projectMediaSelection(result.project) : emptySiteCreateMedia()), accountId);
   if (!media) return null;
   const answers = quickPreferenceAnswers(source.answers), instructions = String(source.instructions ?? ""), generatedInstructions = instruction(source.generatedInstructions) ? source.generatedInstructions : instructions;

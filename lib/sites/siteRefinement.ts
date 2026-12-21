@@ -1,7 +1,7 @@
 import "server-only";
 import { requireSiteCreationAccess } from "./creationAccess";
 import { applyGeneratedSeoCorrection, seoCorrectionSpec } from "./generatedSeoCorrections";
-import { withGeneratedPageSeo } from "./generatedSiteSeo";
+import { auditGeneratedSiteSeo, withGeneratedPageSeo, type GeneratedSeoFindingCode } from "./generatedSiteSeo";
 import { generateSiteWithModels, selectedSeoPage } from "./siteGenerationMultimodel";
 import { requestsSiteBlockInsertion, siteBlockInsertion } from "./siteBlockRefinement";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
@@ -17,9 +17,56 @@ import { parseGeneratedSite } from "./generatedProject";
 import { mentionsSiteContactForm } from "./siteGenerationFactualSafety";
 import { assertSiteProjectImages } from "./siteImages";
 import { parseSitePersonalization, siteGenerationPreferenceAnswers, siteGenerationPrompt, validateSiteTextFragments, validateSiteGeneratedText } from "./siteGeneration";
-import type { SiteBlockTarget, SiteDurableGenerationResult, SiteRefinementMode } from "./generationContracts";
+import type { SiteBlockTarget, SiteDurableGenerationResult, SiteGeneratedProject, SiteRefinementMode } from "./generationContracts";
 import { verifySiteImport, siteImportModelFacts, siteImportModelReference, siteImportProjectFacts } from "./siteImportProvenance";
 import { requirePublishedFileReference } from "./sitePublishedProjectGuard";
+
+const correctionChecks: Record<"title" | "description" | "headings" | "content", GeneratedSeoFindingCode[]> = {
+  title: ["title", "duplicateTitle", "topicAlignment"],
+  description: ["description", "duplicateDescription", "descriptionAlignment"],
+  headings: ["h1", "headingOrder", "topicAlignment"],
+  content: ["wordCount", "textRepetition", "paragraphDuplication", "duplicateContent", "topicAlignment", "descriptionAlignment"],
+};
+const seoText = (value: string) => value.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+
+/** Validate the actual rendered page before staging the durable result. The
+ * journal treats an invalid response as a definitive failure and releases the hold. */
+function checkedSeoResult(source: SiteGeneratedProject, result: SiteGeneratedProject, selected: ReturnType<typeof selectedSeoPage>) {
+  const before = auditGeneratedSiteSeo(source).pages;
+  const after = auditGeneratedSiteSeo(result).pages;
+  const invalid = () => { throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502); };
+  // The metadata and photo editors explicitly request alternate wording, even
+  // on a page already at 100. A version marker or whitespace is not a new text.
+  if (!selected || selected.field === "metadata" || selected.field === "imageAlt") {
+    const changed = before.some(page => {
+      if (selected && page.id !== selected.id) return false;
+      const next = after.find(item => item.id === page.id);
+      if (!next) return false;
+      if (selected?.field === "imageAlt") return page.images.some((image,index) =>
+        image.id && next.images[index]?.id === image.id && seoText(image.alt ?? "") !== seoText(next.images[index].alt ?? ""));
+      return seoText(page.title.value) !== seoText(next.title.value) || seoText(page.description.value) !== seoText(next.description.value);
+    });
+    return changed ? result : invalid();
+  }
+  const criteria = correctionChecks[selected.field];
+  const grade = { unknown: -1, fail: 0, warning: 1, pass: 2 };
+  let repaired = false;
+  for (const page of before) {
+    const next = after.find(item => item.id === page.id);
+    if (!next || next.score === null || page.score === null || next.score < page.score) return invalid();
+    if (page.id === selected.id && next.score === page.score) return invalid();
+    // A changed title or paragraph can also create a duplicate on another page.
+    for (const prior of page.findings) {
+      if (!prior.weight) continue;
+      const current = next.findings.find(item => item.code === prior.code);
+      if (!current || grade[current.status] < grade[prior.status]) return invalid();
+      if (page.id === selected.id && criteria.includes(prior.code) && (prior.status === "fail" || prior.status === "warning")
+        && grade[current.status] > grade[prior.status]) repaired = true;
+    }
+  }
+  return repaired ? result : invalid();
+}
+
 export async function refineSiteProject(request: Request): Promise<SiteDurableGenerationResult | Response> {
   const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access); if (limited) return limited;
   const body = await readSiteBody(request, 524288);
@@ -89,14 +136,14 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
           const patch = generated.correction;
           const result = patch?.field === selected.field && applyGeneratedSeoCorrection(project,selected.id,patch);
           if (!result) throw new SiteApiError("SITE_AI_INVALID_RESPONSE",502);
-          return result;
+          return checkedSeoResult(project,result,selected);
         }
         if (!generated.seo) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
         const entry = generated.seo.pages.find(item => item.id === selected?.id);
         const refined = selected ? entry && withGeneratedPageSeo(project, selected.id, {title:entry.title, description:entry.description})
           : parseGeneratedSite({ ...project, seo: { ...generated.seo, version: 2 } });
         if (!refined) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
-        return refined;
+        return checkedSeoResult(project,refined,selected);
       }
       const fields = state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;

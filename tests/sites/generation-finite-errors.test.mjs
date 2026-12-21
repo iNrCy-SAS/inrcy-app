@@ -43,6 +43,21 @@ test('a direct allowance refusal before journal admission clears only the local 
  }
 });
 
+test('a pre-admission rate refusal stops polling a fresh submission and keeps earlier uncertain operations recoverable',async()=>{
+ for(const status of ['prepared','submitted','unknown']){
+  const {saved,options,persisted}=fixture(null),methods=[];
+  const client=modules({'./siteConnectionClient':{SiteConnectionRequestError:RequestError,requestSiteJson:async(url,account,signal,method='GET')=>{
+   assert.equal(account,ACCOUNT);methods.push(method);
+   if(method==='POST')throw new RequestError('SITE_GENERATION_RATE_LIMITED');
+   return {accountId:ACCOUNT,journal:null};
+  }}})('app/dashboard/sites/siteGenerationRecoveryClient.ts');
+  await assert.rejects(client.resumeSiteGeneration({...options,wait:()=>assert.fail('explicit denial cannot require polling')},{...saved,status}),{code:'SITE_GENERATION_RATE_LIMITED'});
+  assert.deepEqual(methods,['GET','POST']);
+  if(status==='prepared')assert.equal(persisted.at(-1),null);
+  else assert.deepEqual(persisted.at(-1).recovery,saved.recovery);
+ }
+});
+
 test('a different requested input cannot bypass a server refusal to replace the previous failed journal',async()=>{
  for(const code of['SITE_SERVICES_DETAILS_REQUIRED','SITE_REFINEMENT_MODE_REQUIRED','SITE_PROVIDER_ARBITRARY']){
   const f=fixture(code,false);await assert.rejects(f.client.requestRecoverableSiteGeneration({...f.options,operation:'generate',dnaRevision:REVISION,preferences:{pages:['home','services','contact']},instruction:'Une autre demande',intent:{version:1,accountId:ACCOUNT,prepareKey:f.saved.recovery.prepareKey,publicationKey:f.saved.recovery.publicationKey,publicationExpectedVersion:null,preparation:null,publication:null},previous:f.saved}),error=>error.code===(code==='SITE_PROVIDER_ARBITRARY'?'SITE_GENERATION_ATTEMPT_FAILED':code));

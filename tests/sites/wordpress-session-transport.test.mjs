@@ -77,6 +77,235 @@ async function fixture(t,{lookup,respond,invalidCertificate=false}={}){
   };
 }
 
+const credentials={siteUrl:origin+'/',username:'editor',applicationPassword:'a'.repeat(24)};
+const proofPath='/wp-json/wp/v2/users/me/application-passwords/introspect', identityPath='/wp-json/wp/v2/users/me';
+const documentPath='/wp-json/wp/v2/pages/42';
+const identity={id:1,capabilities:{edit_pages:true,publish_pages:true}};
+const proof={uuid:'10000000-0000-4000-8000-000000000001'};
+
+function editorFixture(remote,apiStyle){
+  const events=[];
+  const load=modules({
+    '@/lib/sites/remoteHttp':remote,'./remoteHttp':remote,
+    '@/lib/sites/access':{
+      async requireSiteAccess(){events.push('access');return {accountId:'account'};},
+      siteJson:value=>value,
+    },
+    '@/lib/sites/workspaceAccess':{
+      siteContentKind:value=>value,siteContentId:Number,workspaceQueryTarget:()=>({connectionVersion:2}),
+      workspacePage:(value,fallback=1)=>Number(value)||fallback,
+      async resolveWorkspaceConnection(){events.push('connection');return {credentials,connection:{snapshot:{apiStyle}}};},
+      async revalidateWorkspaceContext(){events.push('checked');},
+      workspaceError:error=>{throw error;},
+    },
+    '@/lib/sites/wordpressPageReceipt':{},'@/lib/sites/siteWordPressStorage':{},
+  });
+  const route=load('app/api/sites/wordpress/content/[kind]/[id]/route.ts');
+  return {events,load,open:({prefetch=false,signal}={})=>route.GET(
+    new Request('https://app.example.test/api/sites/wordpress/content/pages/42?includePreview=1',{
+      headers:prefetch?{purpose:'prefetch'}:{},signal,
+    }),{params:Promise.resolve({kind:'pages',id:'42'})})};
+}
+
+function respondToPage(path,response,status='publish'){
+  if(path==='/wp-json/')return json(response,{namespaces:['wp/v2']});
+  if(path===documentPath){
+    const field=raw=>({raw,rendered:raw});
+    return json(response,{id:42,type:'page',status,title:field('Atelier'),excerpt:field('Bienvenue'),
+      content:field('<p>Nos services</p>'),link:origin+'/atelier/',modified_gmt:'2026-01-02T03:04:05'});
+  }
+  assert.equal(path,'/atelier/');
+  response.writeHead(200,{'content-type':'text/html'});
+  response.end('<!doctype html><main><h1>Atelier</h1><p>Nos services</p></main>');
+}
+
+test('slow interactive identity headers get 15s without retrying or extending prefetch and write verification',async()=>{
+  const {SitesRemoteHttpError,validatePublicHttpsUrl}=modules()('lib/sites/remoteHttp.ts');
+  const calls=[];
+  let identityDelay=8_018;
+  const requestJson=async(input,{method='GET',timeoutMs})=>{
+    const path=new URL(input).pathname;
+    calls.push([method,path,timeoutMs]);
+    if(path===identityPath && identityDelay>=timeoutMs)throw new SitesRemoteHttpError('REMOTE_TIMEOUT',{phase:'headers',durationMs:timeoutMs});
+    const field=raw=>({raw,rendered:raw});
+    const data=path==='/wp-json/'?{namespaces:['wp/v2']}:path===identityPath?identity:path===proofPath?proof:
+      {id:42,type:'page',status:'draft',title:field('Atelier'),excerpt:field('Bienvenue'),content:field('<p>Nos services</p>')};
+    return {status:200,data,headers:new Headers()};
+  };
+  const editor=editorFixture({SitesRemoteHttpError,validatePublicHttpsUrl,requestPublicHttpsJson:requestJson,
+    createPublicHttpsJsonSession:()=>({requestJson,close(){}})},'pretty');
+  assert.equal((await editor.open()).document.id,42);
+  assert.deepEqual(calls.splice(0),[identityPath,proofPath,documentPath].map(path=>['GET',path,15_000]));
+  identityDelay=15_001;
+  await assert.rejects(editor.open(),{code:'WP_TIMEOUT'});
+  assert.deepEqual(calls.splice(0),[identityPath,proofPath].map(path=>['GET',path,15_000]));
+  identityDelay=0;
+  const ordinary=['/wp-json/',identityPath,proofPath,documentPath].map(path=>['GET',path,8_000]);
+  await editor.open({prefetch:true});
+  assert.deepEqual(calls.splice(0),ordinary);
+  const {withWordPressRestSession}=editor.load('lib/sites/wordpress.ts');
+  await withWordPressRestSession(credentials,{},async session=>{
+    await session.get('wp/v2/pages/42');
+    await session.post('wp/v2/pages/42',{title:'Atelier'});
+    await session.get('wp/v2/pages/42');
+  });
+  assert.deepEqual(calls,[...ordinary,['POST',documentPath,8_000],['GET',documentPath,8_000]]);
+});
+
+nodeTest('cold editor overlaps the two authenticated checks on actual TLS sockets and keeps the bound public preview anonymous',{timeout:30000},async t=>{
+  const first=deferred(),second=deferred();
+  const f=await fixture(t,{respond:(request,response)=>{
+    const path=new URL(request.url,origin).pathname;
+    if(path===identityPath)return first.resolve(response);
+    if(path===proofPath)return second.resolve(response);
+    respondToPage(path,response);
+  }});
+  const editor=editorFixture(f.api),result=editor.open();
+  const [user,token]=await Promise.all([first.promise,second.promise]);
+  assert.deepEqual(editor.events,['access','connection']);
+  assert.equal(f.received.length,3,'no private document or public HTML until both checks succeed');
+  assert.equal(f.connectionCount,2);
+  assert.notEqual(user.socket,token.socket);
+  json(user,identity);
+  await once(user,'finish');
+  assert.equal(f.received.length,3);
+  json(token,proof);
+  const {document,preview}=await result;
+  assert.equal(document.id,42);
+  assert.equal(preview.revision,document.revision);
+  assert.equal(preview.scriptsDisabled,true);
+  assert.match(preview.html,/Nos services/);
+  const {auditWordPressSeo}=editor.load('lib/sites/wordpressSeo.ts');
+  const {sanitizeWordPressPreview}=editor.load('lib/sites/wordpressPreviewDocument.ts');
+  const {metadata}=sanitizeWordPressPreview('<!doctype html><main><h1>Atelier</h1><p>Nos services</p></main>',document.url,
+    {status:200,title:'Atelier',editableHtml:document.content.rendered,rawHtml:document.content.raw});
+  assert.deepEqual(preview.quality,auditWordPressSeo(document,metadata).quality);
+  assert.deepEqual(editor.events,['access','connection','checked']);
+  assert.equal(f.queries,5);
+  assert.equal(f.received.length,5);
+  assert.ok(f.received.every(value=>value.method==='GET'&&value.host===hostname));
+  assert.ok(f.received.slice(0,4).every(value=>value.authorization?.startsWith('Basic ')));
+  assert.equal(f.received[3].socket,f.received[0].socket);
+  assert.equal(f.received[4].path,'/atelier/');
+  assert.equal(f.received[4].authorization,undefined);
+  assert.equal(f.requests[4].options.headers.Cookie,undefined);
+  assert.equal(f.requests[4].options.agent,false);
+});
+
+for(const style of ['pretty','query'])nodeTest('an inspected '+style+' endpoint saves the discovery request but rechecks both proofs for each document',{timeout:30000},async t=>{
+  let revoked=false;
+  const f=await fixture(t,{respond:(request,response)=>{
+    const url=new URL(request.url,origin);
+    if(url.pathname==='/atelier/')return respondToPage(url.pathname,response);
+    const path=style==='query'?'/wp-json'+url.searchParams.get('rest_route'):url.pathname;
+    if(path===identityPath)return json(response,identity);
+    if(path===proofPath){
+      if(!revoked)return json(response,proof);
+      response.writeHead(401,{'content-type':'application/json'});return response.end('{}');
+    }
+    respondToPage(path,response);
+  }});
+  const editor=editorFixture(f.api,style);
+  assert.equal((await editor.open()).document.id,42);
+  assert.equal(f.received.length,4);
+  assert.ok(f.received.slice(0,3).every(row=>row.authorization?.startsWith('Basic ')));
+  assert.equal(f.received[3].authorization,undefined);
+  revoked=true;
+  await assert.rejects(editor.open(),{code:'WP_AUTH_FAILED'});
+  assert.equal(f.received.length,6,'revocation stops reads before the document and does not trigger discovery');
+  assert.deepEqual(editor.events,['access','connection','checked','access','connection']);
+});
+
+nodeTest('changed permalinks require discovery and both proofs on the new REST layout',{timeout:30000},async t=>{
+  const f=await fixture(t,{respond:(request,response)=>{
+    const url=new URL(request.url,origin);
+    if(url.pathname==='/atelier/')return respondToPage(url.pathname,response);
+    if(url.pathname.startsWith('/wp-json/')){
+      response.writeHead(404,{'content-type':'application/json'});return response.end('{}');
+    }
+    const path='/wp-json'+url.searchParams.get('rest_route');
+    if(path===identityPath)return json(response,identity);
+    if(path===proofPath)return json(response,proof);
+    respondToPage(path,response);
+  }});
+  const editor=editorFixture(f.api,'pretty');
+  assert.equal((await editor.open()).document.id,42);
+  const routes=f.received.map(r=>new URL(r.path,origin).searchParams.get('rest_route')).filter(Boolean);
+  assert.equal(routes[0],'/');
+  assert.deepEqual(routes.slice(1,3).sort(),['/wp/v2/users/me','/wp/v2/users/me/application-passwords/introspect']);
+  assert.equal(routes[3],'/wp/v2/pages/42');
+  assert.equal(f.received.at(-1).authorization,undefined);
+  assert.deepEqual(editor.events,['access','connection','checked']);
+});
+
+nodeTest('a revoked application password still prevents both document and public reads on a cold editor open',{timeout:30000},async t=>{
+  const f=await fixture(t,{respond:(request,response)=>{
+    const path=new URL(request.url,origin).pathname;
+    if(path===identityPath)return json(response,identity);
+    if(path===proofPath){response.writeHead(401,{'content-type':'application/json'});return response.end('{}');}
+    respondToPage(path,response);
+  }});
+  const editor=editorFixture(f.api);
+  await assert.rejects(editor.open(),{code:'WP_AUTH_FAILED'});
+  assert.equal(f.received.length,3);
+  assert.deepEqual(editor.events,['access','connection']);
+});
+
+nodeTest('cancelling an interactive open aborts both authentication channels before any page is read',{timeout:30000},async t=>{
+  const first=deferred(),second=deferred(),controller=new AbortController();
+  const f=await fixture(t,{respond:(request,response)=>{
+    const path=new URL(request.url,origin).pathname;
+    if(path===identityPath)return first.resolve();
+    if(path===proofPath)return second.resolve();
+    respondToPage(path,response);
+  }});
+  const editor=editorFixture(f.api);
+  const result=assert.rejects(editor.open({signal:controller.signal}),{code:'WP_ABORTED'});
+  await Promise.all([first.promise,second.promise]);
+  controller.abort();
+  await result;
+  assert.equal(f.received.length,3);
+  assert.ok(f.requests.slice(1).every(row=>row.options.signal.aborted));
+  assert.deepEqual(editor.events,['access','connection']);
+});
+
+nodeTest('interactive authentication is also used on initial list and direct SEO open, not pagination, searches or background audits',{timeout:30000},async t=>{
+  const f=await fixture(t,{respond:(request,response)=>{
+    const path=new URL(request.url,origin).pathname;
+    if(path===identityPath)return json(response,identity);
+    if(path===proofPath)return json(response,proof);
+    if(path==='/wp-json/wp/v2/pages')return json(response,[]);
+    respondToPage(path,response,'draft');
+  }});
+  const editor=editorFixture(f.api),list=editor.load('app/api/sites/wordpress/content/route.ts');
+  const audit=editor.load('app/api/sites/wordpress/content/[kind]/[id]/audit/route.ts');
+  const base='https://app.example.test/api/sites/wordpress/content';
+  for(const [suffix,interactive] of [['?page=1',true],['?page=2',false],['?search=Nos',false],['/pages/42/audit?includeDocument=1',true],['/pages/42/audit',false]]){
+    const initial=f.connectionCount,index=f.received.length,request=new Request(base+suffix);
+    const result=suffix.startsWith('?')?await list.GET(request):await audit.GET(request,{params:Promise.resolve({kind:'pages',id:'42'})});
+    assert.equal(result.ok,true);
+    assert.equal(f.received.length-index,4);
+    assert.equal(f.connectionCount-initial,interactive?2:1,suffix);
+    assert.equal(editor.events.at(-1),'checked');
+  }
+});
+
+nodeTest('prefetch still uses one connection and never fetches a draft as a public preview',{timeout:30000},async t=>{
+  const f=await fixture(t,{respond:(request,response)=>{
+    const path=new URL(request.url,origin).pathname;
+    if(path===identityPath)return json(response,identity);
+    if(path===proofPath)return json(response,proof);
+    respondToPage(path,response,'draft');
+  }});
+  const editor=editorFixture(f.api);
+  const {document,preview}=await editor.open({prefetch:true});
+  assert.equal(document.status,'draft');
+  assert.equal(preview,undefined);
+  assert.equal(f.received.length,4);
+  assert.equal(f.connectionCount,1);
+  assert.deepEqual(editor.events,['access','connection','checked']);
+});
+
 test('four fresh authenticated JSON GETs really reuse one TLS connection and still resolve every destination',async t=>{
   const f=await fixture(t),session=f.session();
   for(let index=0;index<4;index++){

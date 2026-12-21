@@ -1,5 +1,5 @@
 import { requireSiteAccess, requireSiteMutation, readSiteBody, siteJson, SiteApiError } from "@/lib/sites/access";
-import { inspectWordPressCompanion, enableWordPressCompanion } from "@/lib/sites/wordpressCompanion";
+import { wordPressCompanionStatus, enableWordPressCompanion } from "@/lib/sites/wordpressCompanion";
 import { resolveWorkspaceConnection, workspaceTarget, workspaceQueryTarget, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
 
 export const runtime = "nodejs";
@@ -10,9 +10,9 @@ export async function GET(request: Request) {
   try {
     const access = await requireSiteAccess(request);
     const context = await resolveWorkspaceConnection(access, workspaceQueryTarget(request));
-    const action = await inspectWordPressCompanion(context.credentials, { signal: request.signal });
+    const result = await wordPressCompanionStatus(context.credentials, { signal: request.signal });
     await revalidateWorkspaceContext(request, context);
-    return siteJson({ ok: true, accountId: access.accountId, action });
+    return siteJson({ ok: true, accountId: access.accountId, ...result });
   } catch (error) { return workspaceError(error); }
 }
 

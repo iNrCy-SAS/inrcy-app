@@ -55,7 +55,9 @@ const USER_CONTENT_CALLS = new Map<string, number>([
   // block operations, Elementor texts and full editorial requests are separate.
   ["lib/sites/siteImprovementAi.ts", 4],
   ["lib/sites/wordpressDesignServer.ts", 1],
-  ["lib/sites/wordpressRankMath.ts", 1],
+  ["lib/sites/wordpressPageAi.ts", 1],
+  // Both the manual and the audited suggestions write SEO copy.
+  ["lib/sites/wordpressRankMath.ts", 2],
 ]);
 
 const TECHNICAL_CALLS = new Map<string, number>([
@@ -63,6 +65,8 @@ const TECHNICAL_CALLS = new Map<string, number>([
   ["app/api/booster/transcribe/route.ts", 1],
   ["lib/aiAttachmentContext.ts", 2],
   ["lib/aiMediaUnderstanding.ts", 1],
+  // Converts a layout request into bounded widget settings, without writing copy.
+  ["lib/sites/wordpressWidgetAi.ts", 1],
 ]);
 
 test("every aiGenerateJSON call is exhaustively classified as user content or technical analysis", () => {
@@ -71,6 +75,22 @@ test("every aiGenerateJSON call is exhaustively classified as user content or te
     [...aiGenerateJsonCallsByFile()].sort(([left], [right]) => left.localeCompare(right)),
     [...expected].sort(([left], [right]) => left.localeCompare(right)),
   );
+});
+
+test("WordPress page and SEO copy use the scoped engine and only page drafting uses the writing memory", () => {
+  const page = read("lib/sites/wordpressPageAi.ts");
+  assert.match(page, /loadWordPressAiProfile\(context\.accountId\)/);
+  assert.match(page, /preferredWords:\s*list\(memory\.preferredVocabulary\)/);
+  assert.match(page, /forbiddenWords:\s*list\(memory\.forbiddenVocabulary\)/);
+  assert.match(page, /engine:\s*preferences\.engine/);
+  assert.match(page, /engine:\s*brief\.engine,\s*input:\s*brief\.input/);
+  const seo = read("lib/sites/wordpressRankMath.ts");
+  assert.equal([...seo.matchAll(/loadWordPressAiProfile\(accountId\)/g)].length, 2);
+  assert.equal([...seo.matchAll(/engine:\s*profile\.preferences\.engine/g)].length, 2);
+  const widget = read("lib/sites/wordpressWidgetAi.ts");
+  assert.match(widget, /loadWordPressAiProfile\(accountId\)/);
+  assert.match(widget, /engine:\s*preferences\.engine/);
+  for (const source of [seo, widget]) assert.doesNotMatch(source, /\bmemory\b|buildAiWritingProfilePromptSection/);
 });
 
 test("direct text writers use the shared server context, normalized profile and writing prompt", () => {

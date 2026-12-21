@@ -30,6 +30,9 @@ for(const engine of [chromium,webkit])test(engine.name()+' WordPress badges show
     assert.equal(await good.getAttribute('data-tone'),'good');assert.equal(await good.textContent(),'94/100');
     assert.equal(await blocked.textContent(),`${audit.score}/100`);assert.notEqual(await blocked.getAttribute('data-quality'),'blocked');
     assert.equal(await legacy.getAttribute('data-tone'),'unknown');assert.equal(await legacy.textContent(),'—');
+    const average = page.locator('[data-seo-average]');
+    assert.equal(await average.locator('strong').innerText(),Math.round((94+audit.score)/2)+'/100');
+    assert.match(await average.innerText(),/2\/3/);
     for(const badge of [good,blocked,legacy]){assert.equal(await badge.getAttribute('title'),null);assert.equal(await badge.getAttribute('aria-label'),await badge.textContent());}
     await blocked.locator('..').getByRole('button',{name:words.wpOptimize,exact:true}).click();
     const overview=page.locator('[data-wordpress-seo-quality]');await overview.waitFor();
@@ -40,14 +43,17 @@ for(const engine of [chromium,webkit])test(engine.name()+' WordPress badges show
     await overview.getByRole('button',{name:/Tous les contrôles/}).click();
     assert.ok(await overview.getByRole('heading',{name:'Cohérence du sujet',exact:true}).count()>0);
     assert.ok(await overview.getByRole('heading',{name:'Données structurées',exact:true}).count()>0);
+    await overview.locator('button[data-seo-report]').click();
     for(const viewport of [{width:1440,height:1050},{width:390,height:844}]){
       await page.setViewportSize(viewport);
       const limits=overview.getByRole('region',{name:'Périmètre et limites'});await limits.scrollIntoViewIfNeeded();
       assert.equal(await limits.isVisible(),true);assert.match(await limits.textContent(),/Core Web Vitals/);
+      assert.match(await limits.innerText(),/sans IA/);assert.match(await limits.innerText(),/poids différents/);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'the layout must fit the viewport');
     }
     const posts=()=>requests.filter(request=>request.method!=='GET');
     assert.equal(posts().length,0);
+    await overview.getByRole('button',{name:/Tous les contrôles/}).click();
     await overview.getByRole('textbox',{name:'Expression cible',exact:true}).fill('atelier local');
     assert.equal(posts().length,0,'typing a phrase must not trigger AI or a paid change');
     assert.deepEqual(errors,[]);

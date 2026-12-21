@@ -12,7 +12,40 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 const NO_PROPOSAL = new Set(["SITE_WORDPRESS_REQUEST_UNCLEAR","SITE_WORDPRESS_REQUEST_UNSUPPORTED","SITE_NOTHING_TO_APPLY",
   "SITE_AI_INVALID_RESPONSE","SITE_INVALID_PATCH","SITE_CONTENT_CHANGED","SITE_CONTENT_UNSUPPORTED"]);
+function proposalKey(hash: string) {
+  return [hash.slice(0,8),hash.slice(8,12),"8"+hash.slice(13,16),"8"+hash.slice(17,20),hash.slice(20,32)].join("-");
+}
+
+// The provider admission callback can discover a saved retry. End generation
+// before dispatching or re-reading the public page.
+class SavedSeoProposal extends Error {
+  constructor(readonly response: Response) { super("Saved SEO proposal"); }
+}
 export async function POST(request: Request) {
+  if (request.headers?.get?.("accept") !== "application/x-ndjson") return propose(request);
+  const encoder = new TextEncoder();
+  let closed = false;
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() { closed = true; },
+    async start(controller) {
+      const send = (payload: unknown) => {
+        if (!closed) controller.enqueue(encoder.encode(JSON.stringify(payload) + "\n"));
+      };
+      try {
+        const response = await propose(request, progress => send({ progress }));
+        send({ result: await response.json() });
+      } catch {
+        send({ result: { ok: false, code: "SITE_REQUEST_FAILED" } });
+      } finally { if (!closed) controller.close(); }
+    },
+  });
+  return new Response(stream, { headers: {
+    "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "private, no-store, no-transform",
+    "X-Accel-Buffering": "no", "Vary": "Accept, Cookie",
+  } });
+}
+
+async function propose(request: Request, progress?: (percent: number) => void) {
   let releaseUnwritten: (() => Promise<unknown>) | undefined;
   try {
     const access = await requireSiteAccess(request);
@@ -42,12 +75,13 @@ export async function POST(request: Request) {
     const context = await resolveWorkspaceConnection(access, workspaceTarget(body));
     // Verify persistence before attempting a paid generation or preparing an external write.
     await listSiteChanges(context, ref.kind, ref.id, 1, 1);
+    progress?.(12);
     const instruction = typeof body.instruction === "string" && body.instruction.trim() ? body.instruction.trim().slice(0,2000) : "Améliore la clarté et la précision des textes, sans changer les faits ni la structure.";
     const locale = typeof body.locale === "string" ? body.locale.slice(0,12) : undefined;
-    const inputHash = createHash("sha256").update(JSON.stringify([seo ? "wp-proposal-seo-v1" : "wp-proposal-v1",access.accountId,context.connection.id,context.connection.version,context.siteUrl,ref.kind,ref.id,revision,locale,instruction])).digest("hex");
+    let inputHash = createHash("sha256").update(JSON.stringify([seo ? "wp-proposal-seo-v1" : "wp-proposal-v1",access.accountId,context.connection.id,context.connection.version,context.siteUrl,ref.kind,ref.id,revision,locale,instruction])).digest("hex");
     // The same reviewed request gets one proposal id across tabs and lost HTTP responses.
-    const proposalId = [inputHash.slice(0,8),inputHash.slice(8,12),"8"+inputHash.slice(13,16),"8"+inputHash.slice(17,20),inputHash.slice(20,32)].join("-");
-    if (body.mode === "ai") {
+    let proposalId = proposalKey(inputHash);
+    const replay = async () => {
       try {
         const previous = await readSiteChange(context,proposalId);
         if (previous.source !== "ai" || previous.base_revision !== revision || previous.connection_id !== context.connection.id
@@ -60,23 +94,45 @@ export async function POST(request: Request) {
       } catch (error) {
         if (!(error instanceof SiteApiError) || error.code !== "SITE_CHANGE_NOT_FOUND") throw error;
       }
+    };
+    if (body.mode === "ai") {
+      const previous = await replay();
+      if (previous) return previous;
     }
     const document = await readWordPressContent(context.credentials, ref, { signal: request.signal });
     if (document.revision !== revision) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
+    progress?.(24);
     let patch, alignment: AlignmentProof | undefined, summary = typeof body.instruction === "string" ? body.instruction.slice(0, 800) : "";
+    let seoProjection: {before: number; after: number; corrected: string[]} | undefined;
     if (body.mode === "ai") {
       const generated = await generateSiteImprovement(access.accountId, document,instruction,locale,
         block => readWordPressAlignmentFormat(context.credentials, block, AbortSignal.timeout(10000)),async () => {
           await revalidateWorkspaceContext(request,context);
           request.signal.throwIfAborted();
-          const reservation = await siteEditOperation(access,proposalId,inputHash,"reserve",cost);
+          let reservation = await siteEditOperation(access,proposalId,inputHash,"reserve",cost);
+          // Keep the original and recheck IDs recoverable. A new measurement
+          // after the heading/Elementor fix is safe only when BOTH old attempts
+          // were definitively released. Never skip a pending or paid request.
+          for (const prefix of ["wp-seo-recheck:", "wp-seo-visible-text-v2:"]) {
+            if (!seo || reservation.state !== "released" || !instruction.startsWith("[SEO:all]")) break;
+            inputHash = createHash("sha256").update(prefix + inputHash).digest("hex");
+            proposalId = proposalKey(inputHash);
+            const previous = await replay();
+            if (previous) throw new SavedSeoProposal(previous);
+            request.signal.throwIfAborted();
+            reservation = await siteEditOperation(access,proposalId,inputHash,"reserve",cost);
+          }
+          if (seo && reservation.state === "released") throw new SiteApiError("SITE_NOTHING_TO_APPLY",422);
           if (!reservation.claimed || reservation.state !== "reserved") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
+          progress?.(48);
           releaseUnwritten = () => siteEditOperation(access,proposalId,inputHash,"release",cost);
           if (request.signal.aborted) {
             await siteEditOperation(access,proposalId,inputHash,"release",cost);
             request.signal.throwIfAborted();
           }
-        },seo ? "seo" : undefined);
+        },seo ? "seo" : undefined,request.signal,progress);
+      progress?.(84);
+      seoProjection = generated.seoProjection;
       patch = generated.patch; summary = generated.summary; alignment = generated.alignment; blockProof = generated.blockProof;
     } else patch = normalizeSitePatch(body.patch);
     // A disconnected tab can still retrieve its paid proposal. Saving this
@@ -86,13 +142,16 @@ export async function POST(request: Request) {
     await revalidateWorkspaceContext(finish, context);
     const current = await readWordPressContent(context.credentials, ref, { signal: finish.signal });
     if (current.revision !== revision) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
+    progress?.(92);
     await revalidateWorkspaceContext(finish, context);
     const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment,
       body.mode === "ai" ? proposalId : undefined, blockProof);
     releaseUnwritten = undefined;
+    progress?.(97);
     if (body.mode === "ai") await siteEditOperation(access,proposalId,inputHash,"complete",cost);
-    return siteJson({ ok: true, accountId: access.accountId, change: siteChangeDto(row) });
+    return siteJson({ ok: true, accountId: access.accountId, change: siteChangeDto(row), ...(seoProjection ? {seoProjection} : {}) });
   } catch (error) {
+    if (error instanceof SavedSeoProposal) return error.response;
     if (releaseUnwritten && error instanceof SiteApiError && NO_PROPOSAL.has(error.code)) {
       try { await releaseUnwritten(); } catch (accountingError) { return workspaceError(accountingError); }
     }

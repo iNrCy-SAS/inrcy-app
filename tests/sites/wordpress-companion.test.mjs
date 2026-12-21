@@ -74,6 +74,31 @@ test('failed or uncertain writes are never retried and unverified installations 
  await optIn(SLUG,async()=>{const forged=fixture({onPost:()=>({status:201,data:plugin('inactive',{author:'Unknown'})})});await assert.rejects(forged.helper.enableWordPressCompanion({},'install'),{code:'SITE_RECONCILIATION_REQUIRED'});assert.equal(forged.calls.filter(c=>c[0]==='POST').length,1);});
 });
 
+test('companion inspection separates activation, upgrade and absent states without serializing plugin metadata',async()=>{
+ for(const [installed,status] of [
+   [[], 'missing'], [[plugin('inactive',{version:'1.1.0'})],'inactive'],
+   [[plugin('active',{version:'1.0.1'})],'update'], [[plugin('network-active',{version:'1.1.0'})],'active'],
+   [[plugin('active',{version:'1.10.0'})],'active'], [[plugin('active',{version:'untrusted version'})],'unverified'],
+   [[plugin('active',{author:'Unknown'})],'unverified'],
+ ]){
+   const f=fixture({installed});
+   const response=await f.helper.wordPressCompanionStatus({});
+   assert.equal(response.status,status);
+   assert.deepEqual(Object.keys(response).sort(),['action','status']);
+   assert.ok(f.calls.every(call=>call[0]==='GET'));
+ }
+});
+test('an editor can verify the companion REST capability without gaining installation privileges',async()=>{
+ const native='/inrcy-elementor/v1/native-seo/(?P<id>[1-9][0-9]{0,14})';
+ for(const [namespace,methods,status] of [['inrcy-elementor/v1',['POST'],'detected'],['other',['POST'],'unverified'],['inrcy-elementor/v1',['GET'],'unverified']]){
+   const f=fixture({caps:{edit_pages:true},onGet(path){
+     if(path==='inrcy-elementor/v1')return {status:200,data:{namespace,routes:{[native]:{methods}}}};
+   }});
+   assert.deepEqual(await f.helper.wordPressCompanionStatus({}),{action:'manual',status});
+   assert.deepEqual(f.calls.map(call=>call.slice(0,2)),[['GET','wp/v2/users/me'],['GET','inrcy-elementor/v1']]);
+ }
+});
+
 function routeFixture({stale=false}={}){
  const calls=[];let authorityChecks=0;
  const access={accountId:'account',actorId:'actor'},context={...access,connection:{id:'connection',version:1},credentials:{}};
@@ -81,10 +106,18 @@ function routeFixture({stale=false}={}){
  const load=modules({
   '@/lib/sites/access':{SiteApiError,requireSiteAccess:async()=>access,requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteJson:json},
   '@/lib/sites/workspaceAccess':{resolveWorkspaceConnection:async(_access,target)=>{if(target.connectionVersion!==1)throw new SiteApiError('SITE_CONNECTION_CHANGED',409);return context;},workspaceTarget:body=>body,workspaceQueryTarget:request=>({connectionVersion:Number(new URL(request.url).searchParams.get('connectionVersion'))}),revalidateWorkspaceContext:async()=>{authorityChecks++;if(stale)throw new SiteApiError('SITE_ACCOUNT_CHANGED',409);},workspaceError:error=>Response.json({ok:false,code:error.code},{status:error.status??500})},
-  '@/lib/sites/wordpressCompanion':{inspectWordPressCompanion:async()=>{calls.push('inspect');return 'manual';},enableWordPressCompanion:async(_credentials,action,options)=>{await options.beforeWrite();calls.push(action);return 'active';}},
+  '@/lib/sites/wordpressCompanion':{wordPressCompanionStatus:async()=>{calls.push('inspect');return {action:'manual',status:'detected'};},enableWordPressCompanion:async(_credentials,action,options)=>{await options.beforeWrite();calls.push(action);return 'active';}},
  });
  return {route:load('app/api/sites/wordpress/companion/route.ts'),calls,checks:()=>authorityChecks};
 }
+test('the read-only status endpoint checks the active account after inspecting the companion',async()=>{
+ const request=new Request('https://app.example/api/sites/wordpress/companion?connectionVersion=1');
+ const ok=routeFixture();
+ assert.deepEqual(await (await ok.route.GET(request)).json(),{ok:true,accountId:'account',action:'manual',status:'detected'});
+ assert.deepEqual(ok.calls,['inspect']);assert.equal(ok.checks(),1);
+ const stale=routeFixture({stale:true});
+ assert.equal((await stale.route.GET(request)).status,409);
+});
 test('route requires explicit confirmation, rejects arbitrary slugs/URLs and rechecks account before writes',async()=>{
  const request=body=>new Request('https://app.example/api/sites/wordpress/companion',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
  for(const body of [{action:'activate'}, {action:'activate',confirm:false},{action:'activate',confirm:true,slug:'other'},{action:'install',confirm:true,url:'https://evil.example/x.zip'},{action:'delete',confirm:true}]){

@@ -6,17 +6,28 @@ export type WordPressPublicSeoSnapshot = {
   headings: { level: number; text: string }[]; images: { src: string; alt: string | null }[];
   links: { href: string; text: string }[]; lang: string | null; status: number; finalUrl: string; xRobotsTag: string | null;
   canonicalUrls?: string[];
+  headCounts?: { title: number; description: number; canonical: number };
   xRobotsTagLines?: string[];
   xRobotsTagTruncated?: boolean;
   content?: { text: string; paragraphs: string[]; source: "main" | "article" | "body"; truncated: boolean };
   structuredData?: { present: number; valid: number; invalid: number; types: string[]; truncated: boolean };
+  publicChecks?: {
+    viewport: { count: number; adaptive: boolean | null };
+    resources: { checked: number; insecure: number; examples: string[] };
+    fragments: { checked: number; missing: number; examples: string[] };
+  };
 };
 export type WordPressPreviewElement = { id: string; text: string; field?: "title" | "content"; elementorKey?: string; sourceStart?:number };
+// In a lazy-loaded WordPress heading, parse5 exposes the fallback image inside
+// <noscript> as a literal string. Its URL and attributes are not heading terms.
+const NON_LABEL_TAGS = new Set(["noscript", "script", "style", "template", "iframe", "svg", "canvas"]);
 const textOf = (node: Tree.Node): string => {
   const pending = [node]; let text = "", visited = 0;
   while (pending.length && text.length < 8000 && visited++ < 50000) {
     const current = pending.pop()!;
-    if (current.nodeName === "#text") text += (current as Tree.TextNode).value;
+    if (element(current) && (NON_LABEL_TAGS.has(current.tagName) || attr(current,"hidden") !== null || attr(current,"aria-hidden") === "true")) continue;
+    if (current.nodeName === "br") text += " ";
+    else if (current.nodeName === "#text") text += (current as Tree.TextNode).value;
     else if ("childNodes" in current) for (let i = current.childNodes.length - 1; i >= 0; i--) pending.push(current.childNodes[i]);
   }
   return text.slice(0, 8000);
@@ -181,11 +192,13 @@ function safeCss(input: string, source: URL): string {
 }
 
 const SEO_TEXT_SKIP = new Set(["script", "style", "template", "noscript", "head", "nav", "header", "footer", "aside", "form", "button", "svg", "canvas", "iframe"]);
+const hiddenFromSeo = (node: Tree.Element) => attr(node, "hidden") !== null || attr(node, "aria-hidden")?.trim().toLowerCase() === "true";
 function mainSeoContent(tree: Tree.Node): NonNullable<WordPressPublicSeoSnapshot["content"]> {
   let main: Tree.Element | undefined, article: Tree.Element | undefined, body: Tree.Element | undefined;
   const locate = (node: Tree.Node, depth = 0) => {
     if (depth > 128) return;
     if (element(node)) {
+      if (hiddenFromSeo(node)) return;
       if (node.tagName === "main" || attr(node, "role") === "main") main ??= node;
       if (node.tagName === "article") article ??= node;
       if (node.tagName === "body") body ??= node;
@@ -199,7 +212,7 @@ function mainSeoContent(tree: Tree.Node): NonNullable<WordPressPublicSeoSnapshot
   let size = 0, visited = 0, truncated = false;
   const collect = (node: Tree.Node, depth = 0) => {
     if (depth > 128 || size >= 150_000 || visited++ >= 50_000) { truncated = true; return; }
-    if (element(node) && (SEO_TEXT_SKIP.has(node.tagName) || attr(node, "hidden") !== null || attr(node, "aria-hidden") === "true")) return;
+    if (element(node) && (SEO_TEXT_SKIP.has(node.tagName) || hiddenFromSeo(node))) return;
     if (node.nodeName === "#text") {
       const value = (node as Tree.TextNode).value;
       const bounded = value.slice(0, 150_000 - size);
@@ -222,10 +235,102 @@ function mainSeoContent(tree: Tree.Node): NonNullable<WordPressPublicSeoSnapshot
 
 export const extractWordPressSeoContent = (html: string) => mainSeoContent(parse(html));
 
+// Inspect the parsed public document BEFORE preview sanitization removes scripts,
+// frames, cross-origin resources and hyperlinks. This collector performs no I/O.
+function publicPageChecks(tree: Tree.Document, source: URL) {
+  const root = tree.childNodes.find(node => element(node) && node.tagName === "html");
+  if (!root || !element(root) || !root.sourceCodeLocation?.endTag) return;
+  const head = root.childNodes.find(node => element(node) && node.tagName === "head");
+  const body = root.childNodes.find(node => element(node) && node.tagName === "body");
+  // parse5 also synthesizes these elements for a fragment or interrupted HTML.
+  if (!head || !element(head) || !head.sourceCodeLocation?.endTag || !body || !element(body) || !body.sourceCodeLocation?.endTag) return;
+  const baseTag = head.childNodes.find(node => element(node) && node.tagName === "base" && attr(node,"href") !== null);
+  let base = source;
+  if (baseTag && element(baseTag)) {
+    try { base = new URL(attr(baseTag,"href")!,source); } catch { return; }
+    if (!["http:","https:"].includes(base.protocol)) return;
+  }
+  const checks: NonNullable<WordPressPublicSeoSnapshot["publicChecks"]> = {
+    viewport: { count: 0, adaptive: false },
+    resources: { checked: 0, insecure: 0, examples: [] },
+    fragments: { checked: 0, missing: 0, examples: [] },
+  };
+  const { viewport, resources, fragments } = checks;
+  const targets = new Set<string>(), anchors = new Set<string>();
+  const page = source.href.split("#")[0];
+  const resource = (tag: string, value: string | null) => {
+    if (source.protocol !== "https:" || !value?.trim() || value.trim().startsWith("#")) return;
+    try {
+      const url = new URL(value, base);
+      if (url.protocol !== "http:" && url.protocol !== "https:") return;
+      resources.checked++;
+      if (url.protocol === "http:") {
+        resources.insecure++;
+        if (resources.examples.length < 5) resources.examples.push(tag + " · " + url.hostname.slice(0,120));
+      }
+    } catch { /* An unreadable URL is not evidence of an HTTP resource. */ }
+  };
+  const visit = (node: Tree.Element, tag: string) => {
+    const id = attr(node,"id");
+    if (id) targets.add(id);
+    if (tag === "a") {
+      const name = attr(node,"name");
+      if (name) targets.add(name);
+      const href = attr(node,"href");
+      if (href?.includes("#") && !/^(?:button|tab|menuitem)$/iu.test(attr(node,"role") ?? "")
+        && !node.attrs.some(a => ["onclick","download","aria-controls","data-toggle","data-bs-toggle"].includes(a.name))) {
+        try {
+          const target = new URL(href, base);
+          const fragment = decodeURIComponent(target.hash.slice(1));
+          // Skip top, JS routes, hashbangs, media/text directives, Elementor
+          // actions and ambiguous fragments. IDs and legacy names are case-sensitive.
+          if (target.href.split("#")[0] === page && !/^top$/iu.test(fragment)
+            && /^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_.~-]{0,255}$/u.test(fragment)) anchors.add(fragment);
+        } catch { /* Malformed percent encoding or an invalid URL. */ }
+      }
+    }
+    if (tag === "meta" && node.parentNode === head && attr(node,"name")?.trim().toLowerCase() === "viewport") {
+      const config = attr(node,"content")?.toLowerCase() ?? "";
+      const width = /(?:^|[,;\s])width\s*=\s*([^,;\s]+)/u.exec(config)?.[1];
+      const adaptive = width ? width === "device-width" : /(?:^|[,;\s])initial-scale\s*=\s*1(?:\.0+)?(?:[,;\s]|$)/u.test(config);
+      viewport.adaptive = viewport.count && viewport.adaptive !== adaptive ? null : adaptive;
+      viewport.count++;
+    }
+    if (["img","video","audio","source","script","iframe","embed","track"].includes(tag)
+      || tag === "input" && attr(node,"type")?.toLowerCase() === "image") resource(tag,attr(node,"src"));
+    if (tag === "object") resource(tag,attr(node,"data"));
+    if (tag === "video") resource(tag,attr(node,"poster"));
+    if (tag === "link" && /(?:^|\s)(?:stylesheet|preload|modulepreload|icon)(?:\s|$)/iu.test(attr(node,"rel") ?? "")) resource(tag,attr(node,"href"));
+    if (tag === "img" || tag === "source") {
+      // Commas inside data: URLs belong to the URL, not to another candidate.
+      const list = attr(node,"srcset") ?? "";
+      let cursor = 0;
+      while (cursor < list.length) {
+        while (cursor < list.length && /[\s,]/u.test(list[cursor])) cursor++;
+        const start = cursor;
+        while (cursor < list.length && !/\s/u.test(list[cursor])) cursor++;
+        let end = cursor;
+        while (end > start && list[end - 1] === ",") end--;
+        if (end > start) resource(tag + "[srcset]",list.slice(start,end));
+        if (end === cursor) while (cursor < list.length && list[cursor] !== ",") cursor++;
+      }
+    }
+  };
+  const finish = () => {
+    fragments.checked = anchors.size;
+    for (const anchor of anchors) if (!targets.has(anchor)) {
+      fragments.missing++;
+      if (fragments.examples.length < 5) fragments.examples.push("#" + anchor.slice(0,100));
+    }
+    return checks;
+  };
+  return { visit, finish };
+}
+
 /** Parse and rebuild the full public document, retaining the theme's CSS/layout.
  * It must still be rendered inside an opaque-origin sandboxed iframe. */
 export function sanitizeWordPressPreview(html: string, sourceUrl: string, options: PreviewSource & { status?: number; xRobotsTag?: string | null; xRobotsTagLines?: string[]; xRobotsTagTruncated?: boolean } = {}) {
-  const source = new URL(sourceUrl), tree = parse(html);
+  const source = new URL(sourceUrl), tree = parse(html,{sourceCodeLocationInfo:true});
   const structuredData = { present: 0, valid: 0, invalid: 0, types: [] as string[], truncated: false };
   const metadata: WordPressPublicSeoSnapshot = { title: null, description: null, robots: null, canonicalUrl: null, canonicalUrls: [], headings: [], images: [], links: [], lang: null, status: options.status ?? 200, finalUrl: sourceUrl, xRobotsTag: options.xRobotsTag ?? null, content: mainSeoContent(tree), structuredData };
   if (options.xRobotsTagLines) { metadata.xRobotsTagLines = options.xRobotsTagLines; metadata.xRobotsTagTruncated = options.xRobotsTagTruncated === true; }
@@ -237,15 +342,28 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
     for (const type of types) if (typeof type === "string" && /^[a-z][a-z0-9:/._-]{0,100}$/iu.test(type) && !structuredData.types.includes(type)) structuredData.types.push(type);
     if (record["@graph"]) collectSchemaTypes(record["@graph"], depth + 1);
   };
-  const visit = (node: Tree.Node, depth = 0) => {
-    if (depth > 128) return;
-    if (!element(node)) { if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1)); return; }
+  const checks = metadata.status === 200 && !metadata.content?.truncated ? publicPageChecks(tree,source) : undefined;
+  let incomplete = false, visited = 0;
+  const visit = (node: Tree.Node, depth = 0, hidden = false) => {
+    if (depth > 128) { incomplete = true; return; }
+    if (++visited > 50_000) incomplete = true;
+    if (!element(node)) { if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1, hidden)); return; }
+    const excluded = hidden || hiddenFromSeo(node);
     const tag = node.tagName.toLowerCase(), text = tag === "title" || tag === "a" || /^h[1-6]$/u.test(tag) ? plain(node) : "";
+    if (!incomplete) checks?.visit(node,tag);
     if (tag === "html") metadata.lang = attr(node, "lang");
-    if (tag === "title" && metadata.title === null) metadata.title = text;
+    const head = node.parentNode && "tagName" in node.parentNode && node.parentNode.tagName === "head";
+    const counts = metadata.headCounts ??= { title: 0, description: 0, canonical: 0 };
+    if (tag === "title" && head) {
+      counts.title++;
+      metadata.title ??= text;
+    }
     if (tag === "meta") {
       const name = attr(node, "name")?.trim().toLowerCase();
-      if (name === "description" && metadata.description === null) metadata.description = attr(node, "content");
+      if (name === "description" && head) {
+        counts.description++;
+        metadata.description ??= attr(node, "content");
+      }
       if (["robots", "googlebot"].includes(name ?? "")) {
         const directives = attr(node, "content");
         if (directives) metadata.robots = [metadata.robots, directives].filter(Boolean).join(",");
@@ -264,23 +382,27 @@ export function sanitizeWordPressPreview(html: string, sourceUrl: string, option
         } catch { structuredData.invalid++; }
       }
     }
-    if (/^h[1-6]$/u.test(tag) && metadata.headings.length < 500) metadata.headings.push({ level: Number(tag[1]), text });
-    if (tag === "img" && metadata.images.length < 1000) metadata.images.push({ src: safeLink(attr(node, "src") ?? "", source) ?? "", alt: attr(node, "alt") });
-    if (tag === "a" && metadata.links.length < 1000) {
+    if (!excluded && /^h[1-6]$/u.test(tag) && metadata.headings.length < 500) metadata.headings.push({ level: Number(tag[1]), text });
+    if (!excluded && tag === "img" && metadata.images.length < 1000 && !/^(?:presentation|none)$/iu.test(attr(node, "role")?.trim() ?? "")) {
+      metadata.images.push({ src: safeLink(attr(node, "src") ?? "", source) ?? "", alt: attr(node, "alt") });
+    }
+    if (!excluded && tag === "a" && attr(node, "href") !== null && metadata.links.length < 1000) {
       // Preserve a diagnostic for empty/unsupported targets, without ever
       // sending executable URLs or private contact details to the client.
       const raw = attr(node, "href")?.trim() ?? "";
       const href = /^(mailto|tel):./iu.test(raw) ? raw.slice(0, raw.indexOf(":") + 1) : safeLink(raw, source) ?? "";
       metadata.links.push({ href, text: linkLabel(node, text) });
     }
-    if (tag === "link" && attr(node, "rel")?.toLowerCase().split(/\s/u).includes("canonical")) {
+    if (tag === "link" && head && attr(node, "rel")?.toLowerCase().split(/\s/u).includes("canonical")) {
+      counts.canonical++;
       const canonical = safeLink(attr(node, "href") ?? "", source);
       metadata.canonicalUrl ??= canonical;
       if (canonical && metadata.canonicalUrls!.length < 20) metadata.canonicalUrls!.push(canonical);
     }
-    if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1));
+    if ("childNodes" in node) node.childNodes.forEach(child => visit(child, depth + 1, excluded));
   };
   visit(tree);
+  if (checks && !incomplete) metadata.publicChecks = checks.finish();
   const forms = new WeakSet<Tree.Element>();
   const clean = (parent: Tree.ParentNode, depth = 0) => {
     if (depth > 128) { parent.childNodes = []; return; }

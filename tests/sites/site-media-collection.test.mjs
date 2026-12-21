@@ -44,7 +44,7 @@ function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
  const prepare=async(account,p,slot,direction,_signal,requestId,index,funding,printVersion)=>{
   assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p,printVersion,index]);
-  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?(options.studio?5:1):internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
+  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?(options.studio?10:1):internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
   const prompt=options.prompt?options.prompt(p,slot,direction,printVersion?index:undefined,printVersion):'Approved image brief';
   return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:prompt,useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
@@ -63,6 +63,37 @@ function fixture(options={}){
  return{client,events,checkpoints,supplier,generated,ledger:{assets,supplier,generated},get logoCalls(){return logoCalls;},get peak(){return peak;},get current(){return current;},set current(value){current=value;},run,persist};
 }
 function validProject(count=8){const load=modules(),p=compositionV2(artisticProject('editorial',{media:false})),template=p.pages[0],art=p.artDirection.sections[0],ids=load('lib/sites/sitePagePlanning.ts').planSitePagesForCount(count).pageIds;p.pages=ids.map((id,index)=>({...structuredClone(template),id,title:`Page ${index+1}`,navLabel:`Page ${index+1}`}));p.artDirection.sections=ids.map(id=>({...structuredClone(art),pageId:id}));p.seo.pages=ids.map((id,index)=>({...p.seo.pages[0],id,title:`Page ${index+1}`}));assert.ok(load('lib/sites/generatedProject.ts').parseGeneratedSite(p));return p;}
+test('a block photo stays attached when reordering the collection and a reviewed alt survives the next media edit',async()=>{
+ const f=fixture(),load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts');
+ const {withSiteBlockImage,parseGeneratedSite}=load('lib/sites/generatedProject.ts');
+ const source=validProject(4),blockPhoto=asset(3,'upload');
+ source.visuals={hero:asset(1),gallery:[asset(2)]};
+ const project=withSiteBlockImage(source,{pageId:'home',sectionIndex:0},blockPhoto);
+ assert.ok(project);
+ const media=api.projectMediaSelection(project,false);
+ assert.deepEqual(media.images.map(photo=>photo.id),[uuid(1),uuid(2)]);
+ const revised=structuredClone(project);
+ revised.visuals.hero.alt='Porte du cabinet à Lyon';
+ const draftRef={current:{...api.emptySiteQuickDraft(ACCOUNT),result:{project},enrichmentComplete:true,
+  media,enrichedMediaSignature:api.quickMediaSignature(media)}};
+ const update=action('update',{draftRef,scopeReady:true,scopeRef:{current:'key'},cacheKey:'key',
+  observedDraft:{current:null},store:()=>true,setDraft(){},projectMediaSelection:api.projectMediaSelection,quickMediaSignature:api.quickMediaSignature});
+ update({result:{project:revised}});
+ const selected=draftRef.current.media;
+ assert.equal(selected.images[0].alt,revised.visuals.hero.alt);
+ assert.equal(draftRef.current.enrichedMediaSignature,api.quickMediaSignature(selected));
+ const moved=await f.run(revised,selection([...selected.images].reverse(),false));
+ assert.ok(parseGeneratedSite(moved));
+ assert.deepEqual(moved.visuals.hero,asset(2));
+ assert.deepEqual(moved.visuals.gallery,[revised.visuals.hero,blockPhoto]);
+ assert.deepEqual(moved.visuals.blockOnlyIds,[blockPhoto.id]);
+ assert.deepEqual(moved.pages,project.pages);
+ const promoted=await f.run(moved,selection([blockPhoto],false));
+ assert.ok(parseGeneratedSite(promoted));
+ assert.deepEqual(promoted.visuals.hero,blockPhoto);
+ assert.equal(promoted.visuals.blockOnlyIds,undefined);
+ assert.equal(f.generated.size,0);
+});
 test('new collections preserve explicit positions, fill only missing slots with originals and retain a legacy quote on replay',async()=>{
  const f=fixture(),p=validProject(8),screens=selection([asset(1,'upload'),{...asset(3,'upload'),alt:'Capture écran du module Jardin'},asset(2,'upload')]);
  p.creationProgram={version:2,id:'magazine'};p.title='Logiciel de gestion';p.tagline='Tableaux de bord pour les métiers du jardin.';
@@ -261,6 +292,11 @@ test('a verified eight-page rebuild keeps three voluntary photos, resumes 27 inc
  const saved=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);
  assert.equal(saved.imagePending.photoFunding,'included');assert.equal(saved.imagePending.completed.length,5);assert.equal(saved.mediaRecoveryBlocked,false);
  assert.deepEqual(saved.media.images.map(p=>p.id),chosen.images.map(p=>p.id));assert.equal(saved.result.project.tagline,canonical.tagline);
+ const phases=[],finishingRebuild=action('finishingRebuild',{draft:saved,result:saved.result});
+ assert.equal(finishingRebuild,true);
+ action('returnFromConstruction',{...runtime.scope,constructionRevision:mode,finishingRebuild,controller:{current:options.controller},
+  sequence:{current:1},locked:{current:false},setBusy(){},setPhase:value=>phases.push(value)})();
+ assert.deepEqual(phases,['form'],'return to the media step after a paid rebuild, never to the full rebuild purchase');
  options.controller=undefined;const next=actionRuntime(saved,f);action('generate',next.scope)();await Promise.all(next.pending);
  assert.equal(textCalls,1);assert.equal(f.generated.size,27);assert.ok([...f.supplier.values()].every(count=>count===1));
  const calls=f.events.filter(e=>e[0]==='prepare');assert.equal(calls.length,27);assert.ok(calls.every(e=>e[3]==='included'&&e[4].tagline===canonical.tagline));
@@ -275,13 +311,13 @@ test('3 to 8 page collections have 10 to 30 images and exact credits after chose
  for(let pages=3;pages<=8;pages++){const target=pages*4-2,empty=client.siteCreationMediaPlan(pages,selection());assert.equal(empty.targetCount,target);assert.equal(empty.imageCount,target);assert.equal(empty.totalCredits,target*5);const chosen=client.siteCreationMediaPlan(pages,selection([asset(1,'upload'),asset(2,'upload')]));assert.equal(chosen.totalCredits,(target-2)*5);assert.equal(client.siteCreationMediaPlan(pages,selection([],false)).totalCredits,0);}
  assert.equal(client.siteCreationMediaPlan(8,selection(Array.from({length:40},(_,i)=>asset(i+1,'upload')))).imageCount,0);
 });
-test('Studio photo edits persist the five-credit quote and resume only at the accepted price',async()=>{
+test('Studio photo edits persist the ten-credit quote and resume only at the accepted price',async()=>{
  const f=fixture({studio:true,loseGenerationAck:1}),p=validProject(4),chosen=selection();
  const run=(pending,studio=true)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,
   signal:AbortSignal.timeout(10000),persistPending:f.persist,pending,photoFunding:'edits',studio});
  await assert.rejects(run(),/acknowledgment lost/);
  const saved=structuredClone(f.current),original=saved.preparation.request.requestId;
- assert.equal(saved.unitCredits,5);assert.equal(saved.preparation.quote.credits,5);
+ assert.equal(saved.unitCredits,10);assert.equal(saved.preparation.quote.credits,10);
  assert.ok(real.parseSiteImagePreparation(saved.preparation,ACCOUNT));
  assert.equal(real.parseSiteImagePreparation({...saved.preparation,quote:{...saved.preparation.quote,credits:3}},ACCOUNT),null);
  const before=f.events.length;
@@ -290,7 +326,7 @@ test('Studio photo edits persist the five-credit quote and resume only at the ac
  await run(saved);
  assert.equal(f.current.completed.length,14);
  assert.equal(f.supplier.get(original),1);
- assert.ok(f.checkpoints.every(cp=>!cp||cp.unitCredits===5));
+ assert.ok(f.checkpoints.every(cp=>!cp||cp.unitCredits===10));
 });
 test('a partially spent collection resumes the same paid request, then uses verified free quotes, and never raises a free price',async()=>{
  const options={loseGenerationAck:2},f=fixture(options),p=validProject(4),chosen=selection();

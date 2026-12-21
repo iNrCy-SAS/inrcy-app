@@ -1,5 +1,13 @@
 import type { SiteContentList } from "@/lib/sites/workspaceContracts";
 
+// Keep in-memory documents, rendered previews and retained summaries in sync.
+const invalidatingErrors = new Set([
+  "SITE_AUTH_REQUIRED","SITE_AUTH_FAILED","SITE_INVALID_CREDENTIALS","SITE_APP_PASSWORD_REQUIRED",
+  "SITE_PERMISSION_DENIED","SITE_ACCESS_DENIED","SITE_ACCOUNT_CHANGED","SITE_CONNECTION_CHANGED",
+  "SITE_NOT_CONNECTED","SITE_WORKSPACE_PATH_CONFLICT","SITE_CONTENT_UNAVAILABLE","SITE_INVALID_RESPONSE","SITE_CONTENT_CHANGED",
+]);
+export function invalidatesWordPressRead(code:string) { return invalidatingErrors.has(code); }
+
 const storageKey = "inrcy.wordpress-list-summaries.v1";
 const retentionMs = 7 * 24 * 60 * 60_000;
 type Entry = { key: string; savedAt: number; list: SiteContentList };

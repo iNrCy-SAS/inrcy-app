@@ -103,6 +103,26 @@ function reviewSide(raw:string,siteUrl:string) {
   return {body:doc.body,blocks};
 }
 
+// Measured SEO replacements preserve the markup and order of all text nodes.
+// Extract inert text only. If the structure differs, leave comparison to the full preview.
+export function seoTextChanges(before:string, after:string) {
+  const texts = (html:string) => {
+    const source = document.createElement("template");
+    source.innerHTML = html;
+    for (const node of source.content.querySelectorAll([...reviewSkip].join(","))) node.remove();
+    const walker = document.createTreeWalker(source.content, NodeFilter.SHOW_TEXT);
+    const runs: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim();
+      if (text) runs.push(text);
+    }
+    return runs;
+  };
+  const oldRuns = texts(before), newRuns = texts(after);
+  if (oldRuns.length !== newRuns.length) return [];
+  return oldRuns.flatMap((text,i) => text === newRuns[i] ? [] : [{ before:text, after:newRuns[i] }]);
+}
+
 function comparisonMarkup(html:string,siteUrl:string,emptyLabel:string,compare:Comparison) {
   const {body,blocks}=reviewSide(html,siteUrl);
   const other=reviewSide(compare.other,siteUrl).blocks;

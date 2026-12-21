@@ -1,0 +1,123 @@
+.overview {
+  min-height:0;min-width:0;display:flex;flex-direction:column;gap:12px;
+  padding:14px;border:1px solid var(--wp-line);border-radius:16px;background:var(--wp-layer);
+  container: overview / inline-size;overflow:auto;--grade:var(--site-success, #6ee1c2);
+}
+.header,.tabs,.info,.note,.row,.summary,.summary>div,.card label,.footer,.footer>div,.progress {
+  display:flex;gap:10px;align-items:center;min-width:0;flex-wrap:wrap;
+}
+.header .name>strong {font-size:17px}
+.header button:first-child {font-size:18px;padding:4px 12px}
+.name {flex:1 1 155px;display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.overview small,.overview p,.note,.info {font-size:12px;line-height:1.55;color:var(--wp-muted);overflow-wrap:anywhere}
+.overview p {margin:0 0 8px}
+.overview .primary {background:linear-gradient(112deg,#0864ad,#4e46c9 62%,#8727a5);color:white;border-color:#94bfff85;min-height:42px}
+.summary {
+  padding:12px 16px;justify-content:space-between;border:1px solid var(--wp-line);border-radius:14px;
+  background:linear-gradient(105deg,#3888de20,#9676fd1a 52%,transparent);
+}
+.summary>div:first-child {flex:1 1 245px}
+.summary .name strong {font-size:15px}
+.ring {display:grid;place-items:center;flex:none;width:70px;height:70px;border-radius:50%}
+.ring strong {display:grid;place-items:center;align-content:center;border-radius:50%;width:62px;height:62px;font-size:23px;line-height:1.12;background:var(--wp-layer)}
+.ring small {font-size:11px}
+.summary .stat {flex:1 1 145px;gap:10px}
+.stat strong {font-size:23px;color:var(--wp-accent)}
+.tabs {gap:4px;padding:4px;border-radius:12px;background:var(--wp-inset);flex-shrink:0}
+.tabs button {flex:1 1 auto;border-color:transparent;padding-inline:8px}
+.tabs button span,.pill,.score {font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:7px;background:var(--wp-tint);color:var(--wp-accent)}
+.info {border-inline-start:3px solid #eeae73;padding-inline:10px}
+.body {flex:1;min-height:120px;min-width:0;overflow:auto;scrollbar-width:thin;padding-inline-end:4px}
+.row,.card {padding:12px 14px;border:1px solid var(--wp-line);background:var(--wp-inset);border-radius:12px;margin-bottom:8px;overflow-wrap:anywhere}
+.row:last-child,.card:last-child {margin:0}
+.row button {max-width:100%;max-inline-size:min(280px,100%)}
+.score {font-size:14px;min-width:78px;text-align:center;padding:6px;color:var(--wp-accent)}
+.score[data-good=true] {background:#0bab8514;color:var(--grade)}
+.note {margin-block:0 10px;justify-content:space-between}
+.note label,.card label {display:flex;gap:8px;align-items:center;cursor:pointer}
+.card label>strong {flex:1 1 130px}
+.card .extra {margin-top:16px}
+.card[data-selected=true] {border-color:#8fafff80}
+.card small {display:block;margin:5px 0 0 25px}
+.overview input[type=checkbox] {width:17px;height:17px;margin:0;accent-color:#5886eb;flex:none}
+.pair {margin-top:8px;padding:8px 10px;border-top:1px solid var(--wp-line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pair strong {flex:1 1 160px}
+.pair>div {display:flex;flex:3 1 380px;gap:10px;align-items:center}
+.pair del,.pair ins {flex:1;min-width:0;text-decoration:none}
+.pair del {color:var(--wp-muted)}
+.pair ins {color:var(--grade)}
+.footer {justify-content:flex-end}
+.footer:empty {display:none}
+.footer>div {margin-inline-end:auto}
+.progress {margin:auto;justify-content:center;flex-direction:column;max-width:100%;text-align:center}
+.progress strong {font-size:18px}
+.progress progress {width:min(360px,92cqw);accent-color:#62d3e6;height:10px}
+.overview .empty {text-align:center;padding:30px 12px;font-size:14px}
+@container overview (max-width:720px) {
+  .header .name {flex:1 1 120px}
+  .summary {padding:9px;gap:6px}
+  .summary .stat {flex-basis:40%}
+  .summary .stat strong {font-size:18px}
+  .summary>div:first-child {flex-basis:100%}
+  .summary .primary {flex:1 1 100%}
+  .tabs button {flex:1 1 30%;font-size:12px;padding:4px}
+  .row,.card {padding:10px}
+  .row .name {flex-basis:50%}
+  .pair {gap:6px;padding:8px 0}
+  .footer .primary {flex:1 1 150px}
+  .note label {min-height:30px}
+}
+@container (max-width:520px) {
+  .overview {padding:8px;gap:7px;border-radius:12px}
+}
+@container overview (max-width:510px) {
+  .header,.row,.note,.footer {gap:6px}
+  .header .name {flex:1 1 92px;gap:0}
+  .header .name small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .header .name>strong {font-size:14px}
+  .overview .header button,.overview .footer button,.overview .row button {font-size:12px;padding:5px 8px}
+  .header button:first-child {padding-inline:9px}
+  .overview small,.overview p,.note,.info {line-height:1.35}
+  .overview .primary {min-height:36px;font-size:12px;padding:6px 8px}
+  .summary {display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:3px 8px;padding:7px 9px;border-radius:10px}
+  .summary>div:first-child {grid-row:span 2;flex-wrap:nowrap;gap:7px}
+  .summary .name {gap:1px}
+  .summary .name strong {font-size:13px}
+  .summary .stat {flex-wrap:nowrap;gap:5px}
+  .summary .stat strong {font-size:16px;line-height:1.15}
+  .summary .primary {grid-column:1/-1;margin-top:3px}
+  .ring {width:48px;height:48px}
+  .ring strong {width:42px;height:42px;font-size:17px}
+  .ring small {font-size:10px}
+  .tabs {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;padding:3px}
+  .overview .tabs button {grid-column:span 4;min-width:0;gap:4px;padding:3px 1px;line-height:1.2;font-size:12px}
+  .tabs button:first-child:nth-last-child(5) {grid-column:span 3}
+  .tabs button:nth-child(3):nth-last-child(3) {grid-column:span 5}
+  .tabs button:nth-child(n+4) {grid-column:span 6}
+  .tabs button span,.pill {font-size:11px;padding:2px 5px}
+  .body {min-height:125px;padding-inline-end:2px}
+  .row,.card {padding:8px 9px;margin-bottom:6px}
+  .row button {flex:1 1 auto;max-inline-size:100%}
+  .row .name {gap:2px}
+  .score+.name {flex-basis:calc(100% - 70px)}
+  .score {min-width:62px;padding:5px;font-size:13px}
+  .pair {gap:4px 8px;margin-top:6px;padding:6px 0 0}
+  .pair strong {flex:1 1 145px}
+  .pair>div {display:block;flex:0 1 auto;min-width:0;max-width:100%}
+  .pair>div span {margin-inline:6px}
+  .note {margin-bottom:7px}
+  .footer {font-size:12px}
+  .footer>span {flex:1 1 100px;min-width:0;overflow-wrap:anywhere}
+  .footer .primary {flex:1 1 auto}
+}
+@container overview (max-width:330px) {
+  .summary {padding:6px;gap:3px 6px}
+  .summary .name strong {font-size:12px;line-height:1.2}
+  .summary small,.overview .tabs button {font-size:11px}
+  .summary>div:first-child {gap:5px}
+  .ring {width:42px;height:42px}
+  .ring strong {width:36px;height:36px;font-size:15px}
+  .summary .ring small {font-size:9px}
+  .overview .tabs button {gap:3px}
+  .tabs button span {padding-inline:4px}
+}

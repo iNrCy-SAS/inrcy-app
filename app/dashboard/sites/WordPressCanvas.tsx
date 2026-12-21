@@ -3,16 +3,21 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useTranslations} from "next-intl";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
-import {recentWordPressTheme,readWordPressTheme, type WordPressTheme as Theme} from "./wordPressReads";
+import {invalidatesWordPressRead,recentWordPressTheme,readWordPressTheme,wordPressThemeUnavailable, type WordPressPreviewQualityHandler, type WordPressTheme as Theme} from "./wordPressReads";
+import {siteRequestErrorCode} from "./siteConnectionClient";
 import {sitePreviewDocument} from "./sitePreview";
 import {previewMatches, type TextPart} from "./wordPressText";
+import type {LayoutReport, SpacingPreview} from "./WordPressSpacing";
 import css from "./WordPressManagement.module.css";
 
 type Props = {
   accountId:string; target:string; page:SiteWordPressDocument; parts:TextPart[];
   selection:number | null; draft:Record<number,string>; onSelect:(index:number)=>void;
   onText:(index:number,value:string)=>void; onImage:(start:number)=>void; image:number|null;
-  disabled:boolean; lockedField?:"content"|"meta";
+  disabled:boolean; lockedField?:"content"|"meta"; zoom?:number;
+  onPreviewQuality?:WordPressPreviewQualityHandler;
+  spacing?:SpacingPreview;
+  onLayoutReport?:(report:LayoutReport)=>void;
 };
 
 // A draft or blocked public page still gets editable text. Start from the
@@ -60,6 +65,90 @@ function connectCanvas(html:string) {
       const nodes = [...document.querySelectorAll("[data-inrcy-wp-id]")];
       const images = [...document.images].filter(el=>!el.closest("nav,header,footer,aside"));
       const send = (kind,id,value) => parent.postMessage({kind,id,value},"*");
+      // Measure rendered text in the opaque frame. Report only known widget
+      // identifiers and geometry, never markup or commands to the parent.
+      const sheet=document.createElement("style");
+      document.head.append(sheet);
+      let spacing=null, tracked=[], lastLayout="", tick=0;
+      const widgetId=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+      const readLayout=()=>{
+        tick=0;
+        if(!spacing)return;
+        let current="missing";
+        const collisions=[];
+        for(const [id,element] of tracked){
+          const currentWidget=id===spacing.widget;
+          if(!element.getClientRects().length)continue;
+          if(currentWidget)current="ok";
+          const next=element.nextElementSibling;
+          if(!next?.matches(".elementor-widget:not([data-elementor-id])"))continue;
+          const title=element.querySelector(".elementor-heading-title,h1,h2,h3,h4,h5,h6")||element;
+          const after=next.querySelector(".elementor-icon-box-title,.elementor-heading-title,h1,h2,h3,h4,h5,h6,p")||next;
+          const r=title.getBoundingClientRect(),s=after.getBoundingClientRect();
+          if(r.width && s.width && r.height && s.height && Math.min(r.right,s.right)>Math.max(r.left,s.left)+2
+            && Math.min(r.bottom,s.bottom)>Math.max(r.top,s.top)+2){
+            if(currentWidget)current="overlap";
+            if(collisions.length<12)collisions.push(id);
+          }
+        }
+        const report={widget:spacing.widget,gap:spacing.gap,current,collisions};
+        const stamp=JSON.stringify(report);
+        if(stamp!==lastLayout){lastLayout=stamp;send("inrcy-wp-layout",String(spacing.page),report);}
+      };
+      const measure=()=>{if(!tick)tick=requestAnimationFrame(readLayout);};
+      const observer=typeof ResizeObserver==="function"?new ResizeObserver(measure):null;
+      addEventListener("resize",measure);
+      document.fonts?.ready.then(measure);
+      const layout=value=>{
+        if(!value||!Number.isSafeInteger(value.page)||value.page<1)return;
+        const owner='[data-elementor-id="'+value.page+'"]';
+        const selector=id=>owner+' .elementor-widget[data-id="'+id+'"]:not('+owner+' [data-elementor-id] *)';
+        if(!spacing||spacing.page!==value.page||spacing.keys.join(",")!==value.keys.join(",")){
+          const allow=new Set(value.keys.filter(widgetId)), found=new Map();
+          const match=owner+" .elementor-widget:is(.elementor-widget-heading,.elementor-widget-text-editor,.elementor-widget-icon-box,.elementor-widget-image-box):not("+owner+" [data-elementor-id] *)";
+          for(const node of document.querySelectorAll(match)){
+            const id=node.getAttribute("data-id");
+            if(allow.has(id))found.set(id,found.has(id)?null:node);
+          }
+          tracked=[...found].filter(pair=>pair[1]);
+          observer?.disconnect();
+          observer?.observe(document.body);
+          for(const [,element] of tracked)observer?.observe(element);
+        }
+        const rules={...value.values};
+        if(widgetId(value.widget)&&value.gap!==undefined)rules[value.widget]=value.gap;
+        const published=document.querySelector("style#inrcy-elementor-spacing-inline-css");
+        if(published?.sheet)published.sheet.disabled=!!value.values;
+        const appearance=document.querySelector("style#inrcy-elementor-appearance-inline-css");
+        if(appearance?.sheet)appearance.sheet.disabled=!!value.styles;
+        // Keep these rules identical to INRCY_Spacing::enqueue. Replacing
+        // the verified map also previews reset/undo of a published rule.
+        let css="";
+        for(const [id,gap] of Object.entries(rules)){
+          if(!widgetId(id)||![8,16,24,32,48,64].includes(gap))continue;
+          const s=selector(id);
+          css+=s+"{margin-bottom:"+gap+"px!important;margin-block-end:"+gap+"px!important;height:auto!important;max-height:none!important}";
+          css+=s+">.elementor-widget-container{height:auto!important;max-height:none!important}";
+          css+=s+"+.elementor-widget:not([data-elementor-id]){margin-top:0!important;margin-block-start:0!important}";
+        }
+        const styles={...value.styles};
+        if(widgetId(value.widget)&&value.style!==undefined)styles[value.widget]=value.style;
+        for(const [id,style] of Object.entries(styles)){
+          if(!widgetId(id)||!style)continue;
+          const s=selector(id),color=/^#[a-fA-F0-9]{6}$/;
+          if(color.test(style.background))css+=s+","+s+">.elementor-widget-container{background-color:"+style.background+"!important}";
+          let text="";
+          if(color.test(style.color))text+="color:"+style.color+"!important;";
+          if(Number.isInteger(style.fontSize)&&style.fontSize>=12&&style.fontSize<=96)text+="font-size:"+style.fontSize+"px!important;";
+          if(["left","center","right"].includes(style.align))text+="text-align:"+style.align+"!important;";
+          if(Number.isInteger(style.lineHeight)&&style.lineHeight>=100&&style.lineHeight<=220)text+="line-height:"+style.lineHeight+"%!important;";
+          if(text)css+=s+","+s+" :is(.elementor-widget-container,.elementor-heading-title,.elementor-icon-box-title,.elementor-icon-box-description,.elementor-image-box-title,.elementor-image-box-description,p,h1,h2,h3,h4,h5,h6,li,ul,ol,blockquote,span,a,strong,b,em,u,small,mark):not(.elementor-icon-box-icon,.elementor-icon-box-icon *,.elementor-image-box-img,.elementor-image-box-img *):not("+owner+" [data-elementor-id] *){"+text+"}";
+        }
+        if(sheet.textContent!==css)sheet.textContent=css;
+        if(value.widget && value.widget!==spacing?.widget)tracked.find(pair=>pair[0]===value.widget)?.[1].scrollIntoView({block:"center"});
+        spacing=value;
+        measure();
+      };
       let selected = null, composing = false, pickedImage=null;
       const select = node => {
         if (!node.hasAttribute("data-inrcy-ready")) return;
@@ -128,33 +217,79 @@ function connectCanvas(html:string) {
           chosen?.scrollIntoView({block:"center"});
         }
         selected=id; pickedImage=image;
+        layout(event.data.spacing);
       });
-      send("inrcy-wp-ready");
+      // Reveal the themed frame as soon as styles settle, without waiting
+      // for every offscreen image or indefinitely blocking on a remote CSS.
+      const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].filter(el=>!el.sheet);
+      if (!styles.length) send("inrcy-wp-ready");
+      else {
+        const ready=()=>send("inrcy-wp-ready");
+        Promise.race([
+          Promise.all(styles.map(el=>new Promise(done=>{
+            el.addEventListener("load",done,{once:true});
+            el.addEventListener("error",done,{once:true});
+          }))),
+          new Promise(done=>setTimeout(done,1500))
+        ]).then(ready);
+      }
     });
   ` + '</script><style>[data-inrcy-ready],[data-inrcy-image]{pointer-events:auto!important;cursor:text!important;user-select:text!important;-webkit-user-select:text!important;caret-color:currentColor!important;outline:1px dashed #7160de77!important;outline-offset:3px;border-radius:3px}[data-inrcy-ready]:empty{display:inline-block;min-width:2em;min-height:1em}[data-inrcy-image]{cursor:pointer!important}[data-inrcy-ready]:hover,[data-inrcy-image]:hover,[data-inrcy-selected],[data-inrcy-ready]:focus{outline:2px solid #7762f8!important;outline-offset:4px;background-color:#776afa14!important}[data-inrcy-ready]::selection{background:#7565ed;color:#fff}</style>';
   return source.replace('content="no-referrer">', match=>match+script);
 }
 
-export default function WordPressCanvas({accountId,target,page,parts,selection,draft,onSelect,onText,onImage,image,disabled,lockedField}:Props) {
+export function WordPressCanvasLoading() {
+  const t = useTranslations("dashboard.siteWorkspace");
+  const [slow,setSlow]=useState(false);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setSlow(true),3000);
+    return ()=>window.clearTimeout(timer);
+  },[]);
+  return <div className={css.canvasLoading} data-wordpress-canvas-loading role="status" aria-label={t("workspaceLoading")}>
+    <div aria-hidden="true"><span/></div>
+    {slow && <p>WordPress · {t("workspaceLoading")}</p>}
+  </div>;
+}
+
+export default function WordPressCanvas(props:Props) {
+  const {accountId,target,page}=props;
+  return <Canvas key={JSON.stringify([accountId,target,page.kind,page.id,page.revision,page.status,page.url])} {...props}/>;
+}
+
+function Canvas({accountId,target,page,parts,selection,draft,onSelect,onText,onImage,image,disabled,lockedField,zoom=1,onPreviewQuality,spacing,onLayoutReport}:Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const frame = useRef<HTMLIFrameElement>(null);
-  const [theme,setTheme] = useState<Theme | null>(()=>recentWordPressTheme(page,target,accountId));
+  const published=Boolean(page.url && page.status==="publish");
+  // undefined = still loading, null = private page or confirmed theme failure.
+  // Never construct the simplified document as a temporary public preview.
+  const [theme,setTheme] = useState<Theme | null | undefined>(()=>!published ? null
+    : recentWordPressTheme(page,target,accountId) ?? (wordPressThemeUnavailable(page,target,accountId) ? null : undefined));
+  const [attempt,setAttempt] = useState(0);
+  const [blocked,setBlocked] = useState(false);
   const [ready,setReady] = useState(false);
   const draftInProgress=selection!==null || image!==null || Object.entries(draft).some(([index,value])=>value!==parts[Number(index)]?.text);
   const editing=useRef(draftInProgress);
   useLayoutEffect(()=>{editing.current=draftInProgress;},[draftInProgress]);
   useEffect(()=>{
-    if (!page.url || page.status !== "publish") return;
+    if (!published || !attempt && wordPressThemeUnavailable(page,target,accountId)) return;
     const controller = new AbortController();
-    readWordPressTheme(page,target,accountId,controller.signal).then(preview=>{
-      if (!controller.signal.aborted && !editing.current) setTheme(preview);
-    }).catch(()=>{if (!controller.signal.aborted && !recentWordPressTheme(page,target,accountId)) setTheme(null);});
+    readWordPressTheme(page,target,accountId,controller.signal,false,onPreviewQuality).then(preview=>{
+      if (!controller.signal.aborted) setTheme(previous => previous !== undefined && editing.current ? previous : preview);
+    }).catch(error=>{
+      if (controller.signal.aborted) return;
+      if (invalidatesWordPressRead(siteRequestErrorCode(error))) {
+        setBlocked(true);
+      } else if (!recentWordPressTheme(page,target,accountId)) {
+        setTheme(previous => previous && editing.current ? previous : null);
+      }
+    });
     return ()=>controller.abort();
-  },[accountId,page,target]);
+  },[accountId,page,target,published,attempt,onPreviewQuality]);
   const emptyLabel=t("wpEmptyField"), label=t("wpText");
-  const preview=useMemo(()=>theme ?? fallback(page,emptyLabel),[theme,page,emptyLabel]);
-  const matches = useMemo(()=>previewMatches(parts,preview.elements),[parts,preview]);
-  const source = useMemo(()=>connectCanvas(preview.html),[preview.html]);
+  const preview=useMemo(()=>theme === null ? fallback(page,emptyLabel) : theme,[theme,page,emptyLabel]);
+  const matches = useMemo(()=>previewMatches(parts,preview?.elements ?? []),[parts,preview]);
+  const html=preview?.html;
+  const source = useMemo(()=>html ? connectCanvas(html) : "",[html]);
   useLayoutEffect(()=>setReady(false),[source]);
 
   const media=useMemo(()=>{
@@ -164,11 +299,17 @@ export default function WordPressCanvas({accountId,target,page,parts,selection,d
     });
     return images.filter(i=>images.filter(j=>j.src===i.src).length===1);
   },[page]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const handle = (event:MessageEvent)=>{
       if (event.source !== frame.current?.contentWindow || event.origin !== "null") return;
       const {kind,id,value}=event.data ?? {};
       if(kind==="inrcy-wp-ready") setReady(true);
+      if(kind==="inrcy-wp-layout" && spacing && id===String(page.id) && value && Array.isArray(value.collisions)
+        && value.collisions.length<=12 && value.collisions.every((key:unknown)=>typeof key==="string" && spacing.keys.includes(key))
+        && value.widget===spacing.widget && value.gap===spacing.gap && ["missing","ok","overlap"].includes(value.current)){
+        onLayoutReport?.({widget:value.widget,gap:value.gap,current:value.current,collisions:value.collisions});
+        return;
+      }
       if(disabled || typeof id!=="string") return;
       if(kind==="inrcy-wp-image" && media.some(i=>String(i.start)===id)) { onImage(Number(id)); return; }
       const index = matches.get(id);
@@ -178,7 +319,7 @@ export default function WordPressCanvas({accountId,target,page,parts,selection,d
     };
     window.addEventListener("message",handle);
     return ()=>window.removeEventListener("message",handle);
-  },[matches,onSelect,onText,onImage,disabled,parts,media,lockedField]);
+  },[matches,onSelect,onText,onImage,disabled,parts,media,lockedField,page.id,spacing,onLayoutReport]);
   useEffect(()=>{
     if (!ready) return;
     const values:Record<string,string> = {};
@@ -187,14 +328,30 @@ export default function WordPressCanvas({accountId,target,page,parts,selection,d
       if (selection === index) id = key;
       if(lockedField!==(parts[index].field==="content"?"content":"meta")) values[key] = draft[index] ?? parts[index].text;
     }
-    frame.current?.contentWindow?.postMessage({kind:"inrcy-wp-select",id,values,media,image,disabled,label},"*");
-  },[selection,draft,ready,matches,parts,media,image,disabled,label,lockedField]);
+    frame.current?.contentWindow?.postMessage({kind:"inrcy-wp-select",id,values,media,image,disabled,label,spacing},"*");
+  },[selection,draft,ready,matches,parts,media,image,disabled,label,lockedField,spacing]);
   const nativeBody = !page.editableFields.includes("content");
-  return <div className={css.reader}>
-    <iframe key={theme ? "theme" : "content"} ref={frame} title={t("workspacePreviewCurrent")} sandbox="allow-scripts"
-      referrerPolicy="no-referrer" {...{credentialless:""}} srcDoc={source} onLoad={()=>setReady(true)} />
-    <span className={css.canvasHint}>
+  if (blocked) return <p className={css.workspaceEmpty} role="alert">{t("workspaceErrorChanged")}</p>;
+  if (!preview) return <WordPressCanvasLoading/>;
+  const simplified=published && !theme;
+  // Keep the frame and its editing session alive. Its document reflows to
+  // the inverse viewport before the browser scales painting and hit testing.
+  const scale=Number.isFinite(zoom) ? Math.min(1.25,Math.max(.5,zoom)) : 1;
+  const extent=(100/scale)+"%";
+  return <div className={css.reader} data-wordpress-canvas={theme?"theme":"content"} aria-busy={!ready}>
+    {!ready && <WordPressCanvasLoading/>}
+    <div className={css.canvasViewport} data-wordpress-viewport>
+      <iframe key={theme ? "theme" : "content"} ref={frame} title={t("workspacePreviewCurrent")} sandbox="allow-scripts"
+        style={{width:extent,height:extent,transform:"scale("+scale+")"}}
+        referrerPolicy="no-referrer" {...{credentialless:""}} srcDoc={source} onLoad={()=>setReady(true)} />
+    </div>
+    {simplified ? <div className={css.canvasFallback}>
+      <span>{t("workspacePreviewHint")}</span>
+      <button type="button" disabled={disabled || draftInProgress} onClick={()=>{
+        setTheme(undefined);setAttempt(current=>current+1);
+      }}>{t("connectionRetry")}</button>
+    </div> : <span className={css.canvasHint}>
       {nativeBody && page.editor.kind!=="elementor" && <><strong>WordPress</strong> · {t("wordpressProtectedBody")} </>}
-      {matches.size ? t("wpCanvasHint") : theme ? t("wpThemeHint") : t("workspacePreviewHint")}</span>
+      {matches.size ? t("wpCanvasHint") : theme ? t("wpThemeHint") : t("workspacePreviewHint")}</span>}
   </div>;
 }

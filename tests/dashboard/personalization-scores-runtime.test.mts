@@ -39,7 +39,7 @@ function deferred<T>() {
 }
 
 /** Small deterministic hook host; production hook, policy and async flow execute unchanged. */
-function harness(options: { pilot?: boolean; premium?: boolean; cache?: Array<[string, string, unknown]> } = {}) {
+function harness(options: { pilot?: boolean; premium?: boolean; hydrating?: boolean; cache?: Array<[string, string, unknown]> } = {}) {
   type Cell = { value?: unknown; dependencies?: readonly unknown[]; cleanup?: () => void };
   const cells: Cell[] = [], effects: Array<() => void> = [], cache = new Map<string, string>();
   const cacheReads: Array<{ key: string; account: string }> = [], cacheWrites: Array<{ key: string; account: string; value: unknown }> = [];
@@ -52,6 +52,9 @@ function harness(options: { pilot?: boolean; premium?: boolean; cache?: Array<[s
   const changed = (previous: readonly unknown[] | undefined, next: readonly unknown[] | undefined) =>
     !previous || !next || previous.length !== next.length || previous.some((value, index) => !Object.is(value, next[index]));
   const react = {
+    useSyncExternalStore(_subscribe: unknown, client: () => boolean, server: () => boolean) {
+      return options.hydrating ? server() : client();
+    },
     useState(initial: unknown) {
       const index = cursor++;
       if (!cells[index]) cells[index] = { value: typeof initial === "function" ? initial() : initial };
@@ -118,6 +121,7 @@ function harness(options: { pilot?: boolean; premium?: boolean; cache?: Array<[s
   render();
   return {
     current: () => scores, render, flush, reads, cacheReads, cacheWrites, cache,
+    finishHydration() { options.hydrating = false; return render(); },
     memory(reader: typeof readMemory) { readMemory = reader; },
     business(reader: typeof readBusiness) { readBusiness = reader; },
     destinations(reader: typeof readDestinations) { readDestinations = reader; },
@@ -128,6 +132,17 @@ function harness(options: { pilot?: boolean; premium?: boolean; cache?: Array<[s
     dispatch(name: string) { listeners.get(name)?.(); },
   };
 }
+
+test("a full page load matches server markup even when the previous dashboard populated the cache", () => {
+  const cached = { companyPercent: 80, ctaPercent: 50, strategyPercent: 20, metaPilotEnabled: true };
+  const h = harness({ hydrating: true, cache: [[KEY, ACCOUNT, cached]] });
+  const server = harness({ hydrating: true }).current();
+  assert.equal(h.current().scoresKnown, false);
+  assert.equal(h.current().personalizationScore, server.personalizationScore);
+  assert.equal(h.finishHydration().personalizationScore, 70);
+  assert.equal(h.current().scoresKnown, true);
+  assert.equal(h.reads.length, 0);
+});
 
 test("the native score hook hydrates only its version 2 account cache before refreshing", async () => {
   const h = harness({ cache: [["inrcy_dashboard_preparation_scores_v1", ACCOUNT, { dnaScore: 91, aiScore: 82 }],

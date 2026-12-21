@@ -9,7 +9,7 @@ for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
       const {page, requests, errors} = await openFixture(browser, site, () => undefined,
-        {wallet:'studio', remaining:4, limit:2530, generationCost:500, editCost:5, nextEligibleAt:null}, true);
+        {wallet:'studio', remaining:4, limit:2530, generationCost:800, editCost:10, nextEligibleAt:null}, true);
       const trigger = page.getByRole('button',{name:words.studioRecharge,exact:true});
       const dialog = page.getByRole('dialog',{name:words.media_credit_recharge_title});
       const list = page.locator('[data-wordpress-list]');

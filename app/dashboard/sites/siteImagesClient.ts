@@ -139,8 +139,15 @@ export async function prepareSiteImageClient(accountId: string, project: SiteGen
 }
 /** Same immutable Studio request ID on a retry: the existing server owns quota and replay. */
 export async function generateSiteImageClient(accountId: string, preparation: SiteImagePreparationResult, signal: AbortSignal, requireUnlimited = false): Promise<string> {
-  const response = await siteImageFetch(preparation.quote.funding ? "/api/sites/images/generate" : "/api/media-generation/generate", { method: "POST", credentials: "include", cache: "no-store", signal,
-    headers: { ...headers(accountId), Accept: "application/json", ...(requireUnlimited && preparation.quote.funding === "edits" ? { "X-Inrcy-Site-Photo-Unlimited": "1" } : {}), ...(!preparation.quote.funding ? { "X-Inrcy-Site-Image-Recovery": "1" } : {}), ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) }, body: JSON.stringify({ ...preparation.request, contractVersion: 4 }) },signal,"ai_media_generation_burst");
+  const funding = preparation.quote.funding;
+  const response = await siteImageFetch(funding ? "/api/sites/images/generate" : "/api/media-generation/generate", {
+    method: "POST", credentials: "include", cache: "no-store", signal,
+    headers: { ...headers(accountId), Accept: "application/json",
+      ...(requireUnlimited && funding === "edits" ? { "X-Inrcy-Site-Photo-Unlimited": "1" } : {}),
+      ...(!funding ? { "X-Inrcy-Site-Image-Recovery": "1" } : {}),
+      ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) },
+    body: JSON.stringify({ ...preparation.request, contractVersion: 4 })
+  },signal,funding ? "rate_limit_burst" : "ai_media_generation_burst");
   const result = await readAiMediaGenerationResponse(response, () => undefined), body = object(result.payload), item = object(body?.item);
   if (!result.ok || body?.ok !== true) failure(result.payload);
   if (!item || item.media_type !== "image" || typeof item.id !== "string" || !SITE_IMAGE_UUID.test(item.id)) failure(null);

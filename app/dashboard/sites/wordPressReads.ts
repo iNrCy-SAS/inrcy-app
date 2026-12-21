@@ -3,7 +3,8 @@ import type { SiteWordPressState } from "@/lib/sites/contracts";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
 import { clearWordPressSeoScores } from "./wordPressSeoScores";
 import { siteReadDeadline } from "./siteReadDeadline";
-import { clearWordPressListSummaries, rememberWordPressListSummary, retainedWordPressListSummary } from "./wordPressListSummaries";
+import { clearWordPressListSummaries, invalidatesWordPressRead, rememberWordPressListSummary, retainedWordPressListSummary } from "./wordPressListSummaries";
+export { invalidatesWordPressRead };
 
 // Bodies, audits, previews and connection proofs stay in this tab's memory.
 // A bounded whitelist of list metadata can survive reload; server checks still
@@ -11,7 +12,7 @@ import { clearWordPressListSummaries, rememberWordPressListSummary, retainedWord
 const lifetimeMs = 45_000;
 const retentionMs = 30 * 60_000;
 const lists = new Map<string, { expires: number; freshUntil: number; list: SiteContentList }>();
-const documents = new Map<string, { expires: number; document: SiteWordPressDocument }>();
+const documents = new Map<string, { expires: number; freshUntil: number; document: SiteWordPressDocument }>();
 const connections = new Map<string, { expires: number; state: SiteWordPressState }>();
 const audits = new Map<string, { expires: number; audit: SiteWordPressSeoAudit }>();
 let scope: string | null = null;
@@ -46,7 +47,7 @@ export function rememberWordPressDocument(key: string | null, document: SiteWord
   if (!key) return;
   documents.delete(key);
   if (documents.size >= 12) documents.delete(documents.keys().next().value!);
-  documents.set(key, { expires: Date.now() + retentionMs, document });
+  documents.set(key, { expires: Date.now() + retentionMs, freshUntil: Date.now() + lifetimeMs, document });
 }
 
 export function recentWordPressList(key: string) {
@@ -89,20 +90,31 @@ export function rememberWordPressAudit(documentKey:string|null,document:SiteWord
 
 export type WordPressTheme = {
   html: string; revision: string; scriptsDisabled: boolean;
+  quality?: SiteWordPressSeoAudit["quality"];
   elements: { id: string; text: string; elementorKey?: string; sourceStart?: number; field?: "title" | "content" }[];
 };
 
 // Include the revision, connection/version path, account and current identity.
 // A short TTL also catches theme changes made directly in WordPress.
 const themes = new Map<string, { expires: number; freshUntil: number; theme: WordPressTheme }>();
+const unavailableThemes = new WeakMap<SiteWordPressDocument, string>();
 function themeKey(page: SiteWordPressDocument, path: string, accountId: string) {
-  return JSON.stringify([scope,generation,accountId,path,page.kind,page.id,page.revision]);
+  return JSON.stringify([scope,generation,accountId,path,page.kind,page.id,page.revision,page.status,page.url]);
 }
 export function recentWordPressTheme(page: SiteWordPressDocument, path: string, accountId: string) {
   const key = themeKey(page,path,accountId), entry = themes.get(key);
   if (entry && entry.expires > Date.now()) return entry.theme;
   themes.delete(key);
   return null;
+}
+
+// Only a complete, recently verified pair can skip a network round trip.
+// The list-only warmup never primes the theme. Hits don't extend freshness.
+export function freshWordPressEditor(key:string | null, page:SiteWordPressDocument, path:string, accountId:string) {
+  const entry = key ? documents.get(key) : undefined;
+  const theme = themes.get(themeKey(page,path,accountId));
+  const now = Date.now();
+  return entry?.document === page && entry.freshUntil > now && Boolean(theme && theme.freshUntil > now);
 }
 
 export function clearWordPressReads({ preserveSeoSummaries = false, preserveListSummaries = false } = {}) {
@@ -116,32 +128,59 @@ export function clearWordPressReads({ preserveSeoSummaries = false, preserveList
   if (!preserveListSummaries) clearWordPressListSummaries();
 }
 
-export async function requestWordPressJson<T>(path: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, prefetch = false) {
+export async function requestWordPressJson<T>(path: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, prefetch = false, onProgress?: (percent: number) => void) {
   // Invalidate before sending, including when a write's response is lost.
   if (method !== "GET") clearWordPressReads();
   const deadline = method === "GET" ? siteReadDeadline(signal,25_000) : null;
   try {
-    return await requestSiteJson<T>(path, accountId, deadline?.signal ?? signal, method, body, prefetch ? {Purpose:"prefetch"} : undefined);
+    return await requestSiteJson<T>(path, accountId, deadline?.signal ?? signal, method, body, prefetch ? {Purpose:"prefetch"} : undefined, onProgress);
   } catch (error) {
     if (!signal.aborted && deadline?.didTimeout()) throw new SiteConnectionRequestError("SITE_TIMEOUT");
-    if (!signal.aborted && error instanceof SiteConnectionRequestError && ["SITE_AUTH_REQUIRED","SITE_AUTH_FAILED","SITE_INVALID_CREDENTIALS","SITE_PERMISSION_DENIED","SITE_ACCESS_DENIED","SITE_ACCOUNT_CHANGED","SITE_CONNECTION_CHANGED","SITE_NOT_CONNECTED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(error.code)) clearWordPressReads();
+    if (!signal.aborted && error instanceof SiteConnectionRequestError && invalidatesWordPressRead(error.code)) clearWordPressReads();
     throw error;
   } finally { deadline?.dispose(); }
 }
 
-export async function readWordPressTheme(page: SiteWordPressDocument, path: string, accountId: string, signal: AbortSignal, prefetch = false) {
-  const key = themeKey(page,path,accountId), cached = recentWordPressTheme(page,path,accountId);
-  if (cached && (themes.get(key)?.freshUntil ?? 0)>Date.now()) return cached;
-  const { preview } = await requestWordPressJson<{ preview: WordPressTheme }>(path, accountId, signal,"GET",undefined,prefetch);
+export function rememberWordPressTheme(page: SiteWordPressDocument, path: string, accountId: string, preview: WordPressTheme | null) {
+  const key = themeKey(page,path,accountId);
+  if (preview === null) {
+    // An explicit failure from the combined response is already a completed
+    // attempt. Don't immediately repeat the same slow public request.
+    themes.delete(key);
+    unavailableThemes.set(page,key);
+    return;
+  }
   if (preview?.scriptsDisabled !== true || preview.revision !== page.revision
-    || !Array.isArray(preview.elements) || !preview.html?.includes('http-equiv="Content-Security-Policy"')
+    || !Array.isArray(preview.elements) || typeof preview.html !== "string" || !preview.html.includes('http-equiv="Content-Security-Policy"')
     || !preview.html.includes("script-src 'nonce-__INRCY_INTERNAL_NONCE__'")) {
     clearWordPressReads();
-    throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+    throw new SiteConnectionRequestError(preview?.revision !== page.revision ? "SITE_CONTENT_CHANGED" : "SITE_INVALID_RESPONSE");
   }
-  if (!signal.aborted && key === themeKey(page,path,accountId)) {
-    if (themes.size >= 12) themes.delete(themes.keys().next().value!);
-    themes.set(key, { expires: Date.now() + retentionMs, freshUntil: Date.now() + lifetimeMs, theme: preview });
-  }
+  unavailableThemes.delete(page);
+  themes.delete(key);
+  if (themes.size >= 12) themes.delete(themes.keys().next().value!);
+  themes.set(key, { expires: Date.now() + retentionMs, freshUntil: Date.now() + lifetimeMs, theme: preview });
+}
+
+export function wordPressThemeUnavailable(page: SiteWordPressDocument, path: string, accountId: string) {
+  return unavailableThemes.get(page) === themeKey(page,path,accountId);
+}
+
+export type WordPressPreviewQualityHandler = (page: SiteWordPressDocument, quality: SiteWordPressSeoAudit["quality"]) => void;
+
+export async function readWordPressTheme(page: SiteWordPressDocument, path: string, accountId: string, signal: AbortSignal, prefetch = false, onPreviewQuality?: WordPressPreviewQualityHandler) {
+  const key = themeKey(page,path,accountId), cached = recentWordPressTheme(page,path,accountId);
+  if (cached && (themes.get(key)?.freshUntil ?? 0)>Date.now()) return cached;
+  // Allow a discarded Strict Mode mount to cancel before dispatching a GET.
+  await Promise.resolve();
+  signal.throwIfAborted();
+  if (key !== themeKey(page,path,accountId)) throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+  const { preview } = await requestWordPressJson<{ preview: WordPressTheme }>(path, accountId, signal,"GET",undefined,prefetch);
+  if (signal.aborted || key !== themeKey(page,path,accountId)) throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+  if (!preview) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+  rememberWordPressTheme(page,path,accountId,preview);
+  // Only a new, checked response can update the score. Mounting a cached
+  // preview must never overwrite a later audit or renew a stale score.
+  if (preview.quality) onPreviewQuality?.(page,preview.quality);
   return preview;
 }

@@ -2,21 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import {ACCOUNT,REVISION,choose,modules,require,ts} from './page-selection.fixture.mjs';
 import {compositionProject} from './composition-renderer.fixture.mjs';
+import {BILLING_AT,DOMAIN,LAUNCH,state} from './domain-registration-ui.fixture.mjs';
 
 const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
 const fixture=fs.readFileSync(choose('tests/sites/new-project-from-dna-browser.test.mjs'),'utf8');
 const harness=fixture.slice(fixture.indexOf('function workspaceBundle('),fixture.indexOf("\ntest('the recovered dashboard"))
- .replace("else if (target.endsWith('.tsx'))", "else if (target.endsWith('/DomainSelection.tsx')) collect(target); else if (target.endsWith('.tsx'))")
+ .replace("else if (target.endsWith('.tsx'))", "else if (['/DomainSelection.tsx','/DomainRegistrationPanel.tsx','/SiteDomainLaunchStatus.tsx'].some(name=>target.endsWith(name))) collect(target); else if (target.endsWith('.tsx'))")
  .replace('aliases[file][id] = target;', "aliases[file][id] = sheets[base] ? base : target;");
 const sheets={};
-for(const name of ['SiteQuickCreate','DomainSelection']){
+for(const name of ['SiteQuickCreate','DomainSelection','DomainRegistrationPanel','SiteCreateMedia','SiteConstructionProgress','SitePageSubscription']){
  const file='app/dashboard/sites/'+name+'.module.css';
  const css=require('lightningcss').transform({filename:file,code:fs.readFileSync(choose(file)),cssModules:true});
  sheets[file]={text:css.code.toString(),classes:Object.fromEntries(Object.entries(css.exports).map(([k,v])=>[k,v.name]))};
 }
-const compiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require','sheets',harness+';return workspaceBundle();')(
+const compiled=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require','sheets',harness+';return workspaceBundle(false,false,true);')(
   choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/SiteQuickCreate.tsx',require,sheets);
 const extras=Object.fromEntries(Object.entries(sheets).map(([key,v])=>[key,'module.exports={__esModule:true,default:'+JSON.stringify(v.classes)+'};']));
 extras.tldts=fs.readFileSync(choose('node_modules/tldts/dist/index.cjs.min.js'),'utf8');
@@ -51,6 +53,7 @@ for(const engine of [chromium,webkit])test(engine.name()+' generated site opens 
     if(url.origin==='https://studio.example.test'&&req.method()==='GET'){
      if(p==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+'</style></head><body><main></main></body></html>'});
      const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},
+      '/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null},
       '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},
       '/api/sites/direct/news-widget':{widget:null},'/api/sites/media':{items:[],nextOffset:null}}[p];
      if(data)return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
@@ -120,3 +123,166 @@ for(const engine of [chromium,webkit])test(engine.name()+' generated site opens 
   }
  }finally{await browser.close();}
 });
+
+// The full creator, publication client and registrar panel run on the same page.
+// Every request is intercepted, including the deliberately lost approval reply.
+const projectHash = project => createHash('sha256').update(JSON.stringify(project)).digest('hex');
+function directRelease({project,idempotencyKey}) {
+  const siteId='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000002';
+  const url='https://s-native-001.inrcy.fr/direct/sites/'+siteId+'/current/';
+  return {
+    site:{id:siteId,accountId:ACCOUNT,provider:'ovh_static',hostId:'ovh-static-001',version:1,publicationId:id,technicalUrl:url,
+      state:'ready',publicDomain:null,publicUrl:null,domainState:'unconfigured'},
+    publication:{id,siteId,idempotencyKey,projectHash:projectHash(project),expectedVersion:0,version:1,projectSnapshot:project,
+      status:'applied',phase:'applied',manifestHash:'a'.repeat(64),technicalUrl:url,baseUrl:url,indexable:false,
+      pages:project.pages.map(page=>({key:page.id,path:page.id==='home'?'index.html':page.id+'/index.html',url:url+(page.id==='home'?'':page.id+'/')}))},
+  };
+}
+
+for (const [engine,width] of [[chromium,1400],[webkit,390]]) {
+  test(engine.name()+' creates four pages, rejects a taken domain, recovers one approved order and opens the live site without reloading',{timeout:120000},async()=>{
+    const browser=await engine.launch();
+    try {
+      const page=await browser.newPage({viewport:{width,height:width===390?844:900},locale:'fr-FR'});
+      const errors=[],posts=[],unexpected=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      page.setDefaultTimeout(12000);
+      const project=JSON.parse(draft()).result.project;
+      const fields=Object.fromEntries(Object.entries({companyName:project.title,description:'Mobilier sur mesure',services:['Création','Conseil','Pose'],
+        language:'fr',tone:'serious',goal:'generate_contacts',callToAction:'contact',visualDirection:'',pages:project.pages.map(item=>item.id)})
+        .map(([key,value])=>[key,{value}]));
+      const dates={createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:01Z'};
+      const registration='/api/sites/direct/domains/registration';
+      let saved=null,journal=null,launch=null,release={site:null,publication:null},order=state();
+      await page.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();
+        if(request.resourceType()==='image')return route.fulfill({contentType:'image/png',body:fs.readFileSync(choose('public/agent/terrasse-preview.png'))});
+        if(url.origin!=='https://studio.example.test'){unexpected.push(url.origin);return route.abort();}
+        if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+'</style><main></main>'});
+        const send=data=>route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+        if(method==='GET'){
+          const {site,publication}=release;
+          const data={
+            '/api/sites/drafts':{draft:saved},'/api/sites/direct':release,'/api/sites/direct/domains':{launch,launchAllowed:true},
+            '/api/sites/generation-journal':{journal},'/api/sites/direct/news-widget':{widget:null},'/api/sites/media':{items:[],nextOffset:null},
+            '/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null},
+            '/api/sites/creation-plan':{questionnaire:{fields},dnaRevision:REVISION},[registration]:order,
+            '/api/sites/generation-progress':{draftKey:url.searchParams.get('draftKey'),completedStages:[]},
+            '/api/sites/direct/verify':{publicVerified:true,siteId:site?.id,publicationId:publication?.id,projectHash:publication?.projectHash,
+              version:1,manifestHash:publication?.manifestHash,baseUrl:publication?.baseUrl},
+          }[path];
+          if(data)return send(data);
+        }
+        if(method==='POST'){
+          const body=request.postDataJSON();
+          posts.push({path,body});
+          if(path==='/api/sites/generate'){
+            const {recovery}=body;
+            saved={id:ACCOUNT,draftKey:recovery.draftKey,prepareKey:recovery.prepareKey,publicationKey:recovery.publicationKey,
+              publicationExpectedVersion:null,domainContext:null,version:1,project,projectHash:projectHash(project),...dates};
+            journal={recovery,version:2,status:'completed',resultAvailable:true,projectHash:saved.projectHash,draft:saved,stagedProject:null,
+              errorCode:null,retryAllowed:false,newAttemptAllowed:false,reconcileAllowed:false,abandonAllowed:false,leaseExpiresAt:null,creditState:'committed'};
+            return send({recovery:journal});
+          }
+          if(path==='/api/sites/creation/logo')return send({logo:null});
+          if(path==='/api/sites/drafts'){
+            saved={...body,id:ACCOUNT,version:body.expectedDraftVersion+1,...dates};
+            return send({draft:saved});
+          }
+          if(path==='/api/sites/domains/lookup'){
+            const domain=body.domains[0],checkedAt=new Date().toISOString(),available=domain===DOMAIN;
+            return send({registrationAllowed:false,checkedAt,results:[{domain,asciiDomain:domain,status:available?'available':'unavailable',
+              reason:available?'registrable':'already_registered',checkedAt,expiresAt:new Date(Date.now()+300000).toISOString(),
+              provider:'ovhcloud',evidence:available?'registrar_offer':null,premium:false,registrationAllowed:false}]});
+          }
+          if(path==='/api/sites/direct'){
+            release=directRelease(body);
+            return send(release);
+          }
+          if(path==='/api/sites/direct/domains'){
+            if(body.action==='prepare'){
+              launch={id:LAUNCH,mode:'choose',domain:DOMAIN,publicUrl:'https://'+DOMAIN+'/',status:'needs_verification',ownership:'unverified',
+                updatedAt:new Date().toISOString(),verification:null,instructions:[],projectHash:release.publication.projectHash,
+                publicationId:release.publication.id,live:false,canCancel:true};
+            }else if(body.action==='advance'&&order.order?.phase==='registered'){
+              const status=launch.status==='waiting_dns'?'waiting_tls':launch.status==='waiting_tls'?'live':'waiting_dns';
+              launch={...launch,status,ownership:'verified',canCancel:false,live:status==='live',
+                publicationId:status==='live'?'90000000-0000-4000-8000-000000000009':launch.publicationId,
+                instructions:status==='waiting_dns'?[{type:'A',name:'@',value:'192.0.2.1'}]:[]};
+            }else unexpected.push(body.action);
+            return send({launch,launchAllowed:true});
+          }
+          if(path===registration){
+            if(body.action==='quote'){
+              order=state({quote:true});
+              order.quote.idempotencyKey=body.idempotencyKey;
+            }else if(body.action==='approve'){
+              order=state({quote:true,order:'unknown'});
+              return route.abort();
+            }else if(body.action==='refresh')order=state({quote:true,order:'registered'});
+            else unexpected.push(body.action);
+            return send(order);
+          }
+        }
+        unexpected.push(method+' '+path);
+        return route.abort();
+      });
+      const button=(name,exact=true)=>page.getByRole('button',{name,exact});
+      const sent=path=>posts.filter(item=>item.path===path).map(item=>item.body);
+      await page.goto('https://studio.example.test/studio');
+      await page.evaluate(()=>{
+        window.siteAllowance={wallet:'studio',remaining:1530,limit:2530,nextEligibleAt:null,generationCost:800,editCost:10};
+        window.siteGenerationWindow={available:true,pending:false,nextEligibleAt:null,reason:null};
+      });
+      await page.addScriptTag({content:bundle});
+      await button('4 pages').click();
+      await button(dictionary.creationNext).click();
+      await page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true}).check();
+      await button(dictionary.creationNext).click();
+      await page.getByRole('checkbox',{name:dictionary.mediaAiCollection}).uncheck();
+      await button(dictionary.quickGenerate,false).click();
+      await button(dictionary.domainPublishTitle).click();
+
+      const field=page.getByLabel(dictionary.domainName,{exact:true});
+      await field.fill('deja-pris.fr');
+      await button(dictionary.domainVerify).click();
+      await page.locator('[data-availability="unavailable"]').waitFor();
+      assert.equal(await page.locator('[data-domain-retain]').isEnabled(),false);
+      await field.fill(DOMAIN);
+      await button(dictionary.domainVerify).click();
+      await page.locator('[data-availability="available"]').waitFor();
+      await page.locator('[data-domain-retain]').click();
+      assert.equal(sent('/api/sites/direct').length,0);
+      assert.equal(sent(registration).length,0);
+      await button(dictionary.domainConfirmSelection.replace('{domain}',DOMAIN)).click();
+      await button(dictionary.registrationGetQuote).waitFor();
+      assert.equal(sent(registration).length,0);
+      await button(dictionary.registrationGetQuote).click();
+      assert.equal(await button(dictionary.registrationApprove).isEnabled(),false);
+      await page.getByRole('checkbox').check();
+      await button(dictionary.registrationApprove).click();
+      await page.getByRole('alert').first().waitFor();
+
+      await button(dictionary.registrationReadState).click();
+      await button(dictionary.registrationReviewOrder).waitFor();
+      assert.equal(await button(dictionary.registrationApprove).count(),0);
+      await button(dictionary.registrationReviewOrder).click();
+      const proceed=button(dictionary.domainLaunchContinue);
+      for(const status of ['waiting_dns','waiting_tls','live']){
+        await proceed.click();
+        await page.locator('[data-site-domain-status="'+status+'"]').waitFor();
+        if(status!=='live')assert.equal(await page.getByRole('link').count(),0);
+      }
+      const link=page.getByRole('link',{name:dictionary.domainLaunchOpen,exact:false});
+      assert.equal(await link.getAttribute('href'),'https://'+DOMAIN+'/');
+      assert.equal(await page.getByText(dictionary.domainLaunchDraftDiffers).count(),0);
+      assert.equal(sent('/api/sites/generate').length,1);
+      assert.equal(sent('/api/sites/direct').length,1);
+      assert.deepEqual(sent('/api/sites/direct/domains').map(item=>item.action),['prepare','advance','advance','advance']);
+      assert.deepEqual(sent(registration).map(item=>item.action),['quote','approve','refresh']);
+      assert.deepEqual(sent(registration)[1].approval,{quoteHash:'e'.repeat(64),policyHash:'a'.repeat(64),billingAccepted:true,nextBillingAt:BILLING_AT,amountCents:1200});
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(unexpected,[]);
+    }finally{await browser.close();}
+  });
+}

@@ -4,6 +4,7 @@ import { createPublicHttpsJsonSession, requestPublicHttpsJson, SitesRemoteHttpEr
 export type WordPressCredentials = { siteUrl: string; username: string; applicationPassword: string };
 export type WordPressApiStyle = "pretty" | "query";
 export type WordPressConnectorOptions = { signal?: AbortSignal; page?: number; perPage?: number };
+export type WordPressReadOptions = { signal?: AbortSignal; interactiveRead?: boolean; knownApiStyle?: WordPressApiStyle };
 export type WordPressCapabilities = {
   readPages: boolean | null; readPosts: boolean | null; readMedia: boolean | null;
   editPages: boolean | null; editPosts: boolean | null; uploadMedia: boolean | null;
@@ -48,7 +49,7 @@ export class WordPressConnectorError extends Error {
 }
 
 type Row = Record<string, unknown>;
-type Session = { base: URL; authorization: string; secrets: string[]; signal: AbortSignal; readJson: ReturnType<typeof createPublicHttpsJsonSession>["requestJson"] };
+type Session = { base: URL; authorization: string; secrets: string[]; signal: AbortSignal; interactiveRead?: boolean; readJson: ReturnType<typeof createPublicHttpsJsonSession>["requestJson"] };
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const PAGE_SIZE = 10;
 const MAX_PAGE = 100;
@@ -143,7 +144,10 @@ function connectorError(error: unknown, operation?: TransportOperation): WordPre
 async function get(session: Session, style: WordPressApiStyle, path: string, params?: Record<string, string>): Promise<SitesRemoteJsonResponse> {
   try {
     return await session.readJson(apiUrl(session, style, path, params), {
-      signal: session.signal, authorization: session.authorization, timeoutMs: 8_000,
+      signal: session.signal, authorization: session.authorization,
+      // Slow WordPress installations may take over 8s to return identity headers.
+      // The caller's abort signal still bounds the whole foreground read.
+      timeoutMs: session.interactiveRead ? 15_000 : 8_000,
     });
   } catch (error) { throw connectorError(error, transportOperation(path)); }
 }
@@ -228,10 +232,13 @@ async function readCollection<T>(session: Session, style: WordPressApiStyle, kin
  * request is implemented by this connector. Caller owns auth and persistence. */
 async function authenticate(session: Session, style: WordPressApiStyle): Promise<Row> {
   // Both independent reads must pass before exposing any capability or content.
-  // Sharing their network wait avoids an extra round trip on every initial read.
+  // The reusable transport has one socket, so Promise.all alone queues the
+  // second GET. For foreground reads only, use the same DNS-pinned, single-use
+  // transport as connection inspection, with the same origin and deadline.
+  const proof = session.interactiveRead ? { ...session, readJson: requestPublicHttpsJson } : session;
   const [identityResponse, introspection] = await Promise.all([
     get(session, style, "wp/v2/users/me", { context: "edit", _fields: "id,name,roles,capabilities" }),
-    get(session, style, "wp/v2/users/me/application-passwords/introspect", { _fields: "uuid" }),
+    get(proof, style, "wp/v2/users/me/application-passwords/introspect", { _fields: "uuid" }),
   ]);
   if (identityResponse.status < 200 || identityResponse.status >= 300) throw httpFailure(identityResponse.status);
   const identity = row(identityResponse.data);
@@ -242,6 +249,27 @@ async function authenticate(session: Session, style: WordPressApiStyle): Promise
     throw new WordPressConnectorError("WP_APP_PASSWORD_UNVERIFIED");
   }
   return identity;
+}
+
+// Only the two relative REST layouts recorded by connection inspection are
+// usable here. Neither a URL nor an authentication result comes from the UI.
+async function authenticateSession(session: Session, knownApiStyle?: WordPressApiStyle) {
+  if (session.interactiveRead && (knownApiStyle === "pretty" || knownApiStyle === "query")) {
+    try {
+      return { style:knownApiStyle, identity:await authenticate(session,knownApiStyle) };
+    } catch (error) {
+      // Changing permalink settings may remove the old route or return HTML.
+      // A refused credential, missing proof or network error is always final.
+      if (!(error instanceof WordPressConnectorError) ||
+        (error.code !== "WP_REST_UNAVAILABLE" && error.code !== "WP_INVALID_RESPONSE")) throw error;
+      session.signal.throwIfAborted();
+      const { style } = await discover(session);
+      if (style === knownApiStyle) throw error;
+      return { style, identity:await authenticate(session,style) };
+    }
+  }
+  const { style } = await discover(session);
+  return { style, identity:await authenticate(session,style) };
 }
 
 /** Server-only callback scope. Authorization and passwords are never exposed. */
@@ -259,18 +287,18 @@ export type WordPressRestSession = {
 
 /** Re-authenticate the actual application password for every content operation.
  * One total deadline includes identity, reads, write and verification. No retry. */
-export async function withWordPressRestSession<T>(credentials: WordPressCredentials, options: { signal?: AbortSignal }, operation: (session: WordPressRestSession) => Promise<T>): Promise<T> {
+export async function withWordPressRestSession<T>(credentials: WordPressCredentials, options: WordPressReadOptions, operation: (session: WordPressRestSession) => Promise<T>): Promise<T> {
   const normalized = normalizedCredentials(credentials);
   const transport = createPublicHttpsJsonSession();
   const deadline = new AbortController();
   let expired = false;
   const timer = setTimeout(() => { expired = true; deadline.abort(); }, 45_000);
   const signal = options.signal ? AbortSignal.any([deadline.signal, options.signal]) : deadline.signal;
-  const internal: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets, signal, readJson: transport.requestJson };
+  const internal: Session = { base: new URL(normalized.siteUrl), authorization: normalized.authorization, secrets: normalized.secrets,
+    signal, interactiveRead: options.interactiveRead === true, readJson: transport.requestJson };
   try {
     signal.throwIfAborted();
-    const { style } = await discover(internal);
-    const identity = await authenticate(internal, style);
+    const { style, identity } = await authenticateSession(internal, options.knownApiStyle);
     const source = identity.capabilities && typeof identity.capabilities === "object" && !Array.isArray(identity.capabilities) ? row(identity.capabilities) : null;
     const capability = (key: string): boolean | null => source === null ? null : typeof source[key] === "boolean" ? source[key] as boolean : Object.hasOwn(source, key) ? null : false;
     const validatePath = (path: string) => {

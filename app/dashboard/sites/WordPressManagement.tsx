@@ -1,35 +1,47 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SiteWordPressConnection } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import type { SiteContentKind, SiteContentList, SiteContentDetail, SiteContentAudit, SiteWordPressDocument, SiteWordPressSeoAudit, SiteWordPressChange, SiteChangeResult, SiteApplyResult, SiteHistoryResult, SiteReconcileResult } from "@/lib/sites/workspaceContracts";
 import { wordPressImprovementFields } from "@/lib/sites/wordpressImprovementCapabilities";
-import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS } from "@/lib/sites/siteCreditPricing";
+import { SITE_EDIT_CREDITS, SITE_SEO_CREDITS, SITE_PAGE_CREDITS } from "@/lib/sites/siteCreditPricing";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
-import { clearWordPressReads, hydrateWordPressList, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, requestWordPressJson } from "./wordPressReads";
-import { hydrateWordPressSeoScores, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
+import { clearWordPressReads, hydrateWordPressList, invalidatesWordPressRead, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, freshWordPressEditor, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, rememberWordPressTheme, requestWordPressJson, type WordPressTheme } from "./wordPressReads";
+import { hydrateWordPressSeoScores, recentWordPressEditorQuality, recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
-import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
-import { wordPressSeoRequest } from "./wordPressSeoCopy";
-import { wordPressSeoQualityTone } from "./wordPressSeoQuality";
-import WordPressRankMath from "./WordPressRankMath";
+import WordPressSeo, { matchesSeoDraft, seoDraftContext, type SeoDraft } from "./WordPressSeo";
+import WordPressSeoOptimization, { WordPressSeoProjection, WordPressSeoEdits, WordPressRankReview, type RankReview, type RankSuggestion, type SeoProjection } from "./WordPressSeoOptimization";
+import { suggestWordPressDescription } from "./wordPressSeoSnippet";
+import { wordPressSeoOptimizationCopy } from "./wordPressSeoOptimizationCopy";
+import { wordPressSeoCopy, wordPressSeoOutcomeCopy, wordPressSeoQualityCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
+import { checkedWordPressSeoQuality, primaryWordPressSeoAction, wordPressSeoQualityTone } from "./wordPressSeoQuality";
+import WordPressRankMath, { validRankMathState } from "./WordPressRankMath";
+import { nativeSeoFieldAllowed, rankMathSeoTargets, seoFields, type RankMathSeoTarget } from "@/lib/sites/wordpressRankMathTargets";
 import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
 import WordPressDictation from "./WordPressDictation";
 import {canColorBlock,adjacentBlock,canReplaceSource,changeBlock,type BlockOperation} from "@/lib/sites/wordpressBlocks";
-import WordPressCanvas from "./WordPressCanvas";
-import WordPressDesign from "./WordPressDesign";
+import WordPressCanvas, { WordPressCanvasLoading } from "./WordPressCanvas";
+import SpacingPanel, {spacingBlocks,spacingIntent,spacingWidget,sameWidgetStyle,visualRequest,type BlockSpace,type LayoutReport,type SpaceSuggestion,type LookSuggestion} from "./WordPressSpacing";
+import {parseWidgetStyle,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
+import {parseDesign} from "@/lib/sites/wordpressDesign";
+import WordPressNewPage, { emptyPage, type PageCopy } from "./WordPressNewPage";
+import WordPressDesign, {type DesignProposal} from "./WordPressDesign";
+import {designCopy} from "./wordPressDesignCopy";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
-import {wordPressElementorCopy,elementorCompareLabel} from "./wordPressElementorCopy";
+import WordPressSiteOverview from "./WordPressSiteOverview";
+import type {Ref as OverviewRef} from "./wordPressSitePlan";
+import {wordPressElementorCopy,elementorCompareLabel,wordPressLibraryCopy} from "./wordPressElementorCopy";
 import {editableTextParts, textPatch} from "./wordPressText";
 import css from "./WordPressManagement.module.css";
 
-type Screen = "list" | "detail" | "audit" | "design" | "proposal" | "review" | "history";
-type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | "trash" | null;
+type Screen = "list" | "detail" | "audit" | "optimization" | "design" | "proposal" | "review" | "history" | "create" | "overview";
+type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | "trash" | "generatePage" | "createPage" | "publishPage" | null;
+const pageWrites = new Set<Pending>(["generatePage", "createPage", "publishPage"]);
 type Props = {
   accountId: string;
   viewerId?: string;
@@ -43,6 +55,7 @@ const icons = {
   add:"M12 5v14M5 12h14",
   up:"M12 20V4m-7 7 7-7 7 7",
   down:"M12 4v16m-7-7 7 7 7-7",
+  download:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   chain:"M9 15l6-6m-4-3 2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3",
   pencil:"M4 20l5-1L21 7l-4-4L5 15zM13 7l4 4",
   trash:"M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7",
@@ -92,6 +105,28 @@ function confirmedEdit({ change, document }: SiteApplyResult | SiteReconcileResu
         && !document[field].rawTruncated && document[field].raw === patch[field]);
 }
 
+const rankPath = "/api/sites/wordpress/rank-math";
+const rankFields = { SEO_TITLE: "title", SEO_DESCRIPTION: "description" } as const;
+function withSeoFields(page:SiteWordPressDocument, fields:RankReview["original"]):SiteWordPressDocument {
+  if(page.rankMath)return {...page,rankMath:fields};
+  if(page.nativeSeo)return {...page,nativeSeo:{...page.nativeSeo,...fields}};
+  return page;
+}
+function checkedRankSuggestion(result: RankSuggestion, targets: RankMathSeoTarget[], original: RankReview["original"]) {
+  const projection = result.seoProjection;
+  if (!projection || !Number.isInteger(projection.before) || !Number.isInteger(projection.after)
+    || projection.before < 0 || projection.after > 100 || projection.after <= projection.before
+    || !Array.isArray(projection.corrected) || !projection.corrected.length
+    || new Set(projection.corrected).size !== projection.corrected.length
+    || !projection.corrected.every(code => targets.includes(code as RankMathSeoTarget))) return false;
+  return (Object.keys(rankFields) as RankMathSeoTarget[]).every(code => {
+    const field = rankFields[code], text = result[field];
+    if (!projection.corrected.includes(code)) return text === original[field];
+    return typeof text === "string" && !!text && text !== original[field] && text.trim() === text
+      && [...text].length <= (field === "title" ? 70 : 170) && !/[<>\p{C}]/u.test(text);
+  });
+}
+
 function manualEditorLink(connection: SiteWordPressConnection, contentId: number) {
   if (!Number.isSafeInteger(contentId) || contentId <= 0) return null;
   try {
@@ -104,7 +139,7 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
 }
 
 export default function WordPressManagement({ accountId, viewerId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
-  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
+  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale);
   wordPressReadScope(viewerId,accountId);
   const keyFor = useCallback((path:string) => viewerId ? JSON.stringify([viewerId,accountId,connection.siteUrl,path]) : null,[viewerId,accountId,connection.siteUrl]);
   const scoreScope = useMemo(()=>viewerId ? JSON.stringify([viewerId,accountId,connection.id,connection.version,connection.siteUrl]) : null,[viewerId,accountId,connection.id,connection.version,connection.siteUrl]);
@@ -119,19 +154,43 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const [label,setLabel]=useState(""), [address,setAddress]=useState(""), [atEnd,setAtEnd]=useState(false);
   const [draft,setDraft] = useState<Record<number,string>>({});
   const [mobile,setMobile] = useState(false), [expanded,setExpanded] = useState(false);
+  const [zoom,setZoom] = useState(90);
+  const zoomCopy = designCopy(locale);
   const [trashInfo,setTrashInfo] = useState<string | null>(null);
+  const [newPage, setNewPage] = useState(emptyPage);
+  const [pageRecovery, setPageRecovery] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [optimizingFinding, setOptimizingFinding] = useState("");
   const [kind, setKind] = useState<SiteContentKind>("pages"), [screen, setScreen] = useState<Screen>("list");
   const [list, setList] = useState<SiteContentList | null>(()=>initialListKey ? recentWordPressList(initialListKey) : null), [page, setPage] = useState(1);
   const [listRequestKey,setListRequestKey] = useState<string|null>(initialListKey);
   const [scores,setScores] = useState<Map<number,WordPressSeoScore>>(()=>new Map());
   const [scoresListKey,setScoresListKey] = useState<string|null>(null);
   const [scoresForList,setScoresForList] = useState<SiteContentList|null>(null);
+  const [scoresLoading,setScoresLoading]=useState(false);
   const scoreRead = useRef<Promise<void>|null>(null);
   const listKeyRef=useRef(listRequestKey);listKeyRef.current=listRequestKey;
   const [document, setDocument] = useState<SiteWordPressDocument | null>(null);
+  const activeSeo = document && seoFields(document);
+  const nativeSeo = Boolean(document?.nativeSeo && !document.rankMath);
+  const rm = wordPressRankMathCopy(locale,nativeSeo);
   const [audit, setAudit] = useState<SiteWordPressSeoAudit | null>(null);
+  const scoreDescription = useId();
+  const [previewGrade,setPreviewGrade] = useState<(Pick<SiteWordPressDocument,"kind"|"id"|"revision"> & {scope:string|null; quality:SiteWordPressSeoAudit["quality"]}) | null>(null);
+  const onPreviewQuality = useCallback((page:SiteWordPressDocument,value:SiteWordPressSeoAudit["quality"])=>{
+    const quality = checkedWordPressSeoQuality(value);
+    if (!quality || quality.score === null) return;
+    const {id,kind,revision} = page;
+    rememberWordPressSeoScore(scoreScope,page,{contentRevision:revision,score:quality.score,quality});
+    setPreviewGrade({scope:scoreScope,id,kind,revision,quality});
+  },[scoreScope]);
   const [seoFocus, setSeoFocus] = useState("");
   const [seoDraft, setSeoDraft] = useState<SeoDraft | null>(null);
+  const [seoReview, setSeoReview] = useState<{ id: string; before: SiteWordPressSeoAudit; projection?: SeoProjection; after?: SiteWordPressSeoAudit | null } | null>(null);
+  const [openSnippet, setOpenSnippet] = useState(false);
+  const [rankReview, setRankReview] = useState<RankReview | null>(null);
+  const [writingRank, setWritingRank] = useState(false);
+  const seoOutcome = wordPressSeoOutcomeCopy(locale);
   const seoEditing=useRef(seoDraft);
   useLayoutEffect(()=>{seoEditing.current=seoDraft;},[seoDraft]);
   const [change, setChange] = useState<SiteWordPressChange | null>(null);
@@ -142,17 +201,24 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const [pending, setPending] = useState<Pending>(null), [confirming, setConfirming] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
   const [details, setDetails] = useState<string | null>(null);
+  const [companionOpen,setCompanionOpen] = useState(false);
+  const [companionCheck,setCompanionCheck] = useState(0);
+  const companionLabel = wordPressLibraryCopy(locale).title;
   const [recovery, setRecovery] = useState<{ run: () => void; history: boolean } | null>(null);
   const [quotaUpdate, setQuotaUpdate] = useState<{ snapshot: Props["aiEdits"]; remaining: number } | null>(null);
   const [designInteraction, setDesignInteraction] = useState({dirty:false,busy:false});
   const [companionInteraction, setCompanionInteraction] = useState({dirty:false,busy:false});
   const [rankInteraction,setRankInteraction]=useState({dirty:false,busy:false});
+  const [overviewInteraction,setOverviewInteraction]=useState({dirty:false,busy:false});
+  const [overviewFocus,setOverviewFocus]=useState<OverviewRef|null>(null);
   const remaining = quotaUpdate && aiEdits === quotaUpdate.snapshot ? quotaUpdate.remaining : aiEdits?.remaining;
   const unlimited = aiEdits?.unlimited === true;
   const studio = aiEdits?.wallet === "studio";
   const editCost = studio ? SITE_EDIT_CREDITS : 1;
   const seoCost = studio ? SITE_SEO_CREDITS : 1;
   const canGenerate = unlimited || typeof remaining === "number" && remaining >= editCost;
+  const pageCost = studio ? SITE_PAGE_CREDITS : 1;
+  const canCreateWithAi = unlimited || typeof remaining === "number" && remaining >= pageCost;
   const canOptimize = unlimited || typeof remaining === "number" && remaining >= seoCost;
   const spent = (amount: number) => {
     if (!unlimited && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - amount) });
@@ -161,11 +227,40 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const parts = useMemo(() => document ? editableTextParts(document) : [], [document]);
   const patch = useMemo(() => document ? textPatch(document,parts,draft) : {},[document,draft,parts]);
   const manualDirty = Object.keys(patch).length > 0;
+  const [spacing,setSpacing]=useState<BlockSpace|null>(null);
+  const [spacingBusy,setSpacingBusy]=useState(false);
+  const [publishedSpace,setPublishedSpace]=useState<{scope:string;values:Record<string,number>}|null>(null);
+  const [publishedStyle,setPublishedStyle]=useState<{scope:string;values:Record<string,WidgetStyle>}|null>(null);
+  const [designProposal,setDesignProposal]=useState<DesignProposal>();
+  const [layout,setLayout]=useState<{scope:string;report:LayoutReport}|null>(null);
+  const spaceScope=JSON.stringify([accountId,connection.id,connection.version,document?.kind,document?.id,document?.revision]);
+  const layoutReport=layout?.scope===spaceScope?layout.report:undefined;
+  const onLayoutReport=useCallback((report:LayoutReport)=>setLayout({scope:spaceScope,report}),[spaceScope]);
+  const verifiedSpace=useCallback((values:Record<string,number|WidgetStyle>,appearance:boolean)=>{
+    if(appearance)setPublishedStyle({scope:spaceScope,values:values as Record<string,WidgetStyle>});
+    else setPublishedSpace({scope:spaceScope,values:values as Record<string,number>});
+  },[spaceScope]);
+  const blocks=useMemo(()=>spacingBlocks(parts),[parts]);
+  const spacingPreview=useMemo(()=>document?.status==="publish" && document.editor.kind==="elementor" && blocks.size
+    ? {page:document.id,keys:[...blocks.keys()],values:publishedSpace?.scope===spaceScope?publishedSpace.values:undefined,
+        styles:publishedStyle?.scope===spaceScope?publishedStyle.values:undefined,...(spacing?.before?{widget:spacing.widget}:spacing)}
+    : undefined,[document,blocks,publishedSpace,publishedStyle,spaceScope,spacing]);
+  const spaceDirty=spacing?.appearance ? spacing.style!==undefined && !sameWidgetStyle(spacing.style,spacingPreview?.styles?.[spacing.widget])
+    : spacing?.gap!==undefined && spacing.gap!==(spacingPreview?.values?.[spacing.widget]??0);
+  const spaceSelected=spacingWidget(selected===null?undefined:parts[selected]);
+  const collisions=layoutReport?.collisions??[];
   const editing = useRef({document,dirty:manualDirty});editing.current={document,dirty:manualDirty};
   const aiMarker = /^\[(?:ELEMENTOR:([^\]]+)|WP:(title|excerpt|content):(\d+):(\d+)|BLOCK:(\d+))\] /u.exec(instruction);
   const targetText = aiMarker?.[5] ? t("wpParent")+" · "+(document?.content.blockMap?.blocks.find(b=>b.start===Number(aiMarker[5]))?.name ?? "") : aiMarker && parts.find(part=>aiMarker[1] ? part.elementorKey===aiMarker[1] : part.field===aiMarker[2] && part.start===Number(aiMarker[3]) && part.end===Number(aiMarker[4]))?.text;
-  const dirty = manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty;
-  const busy = speaking || ["proposal","apply","restore","reconcile","trash"].includes(pending || "") || confirming || designInteraction.busy || companionInteraction.busy || rankInteraction.busy;
+  const creating = screen === "create" && Object.values(newPage).some(text => text.trim());
+  const rankPending = screen === "optimization" && rankReview?.state === "proposed";
+  const brief=instruction.slice(aiMarker?.[0].length??0).trim();
+  const visual=screen==="proposal" && document?.status==="publish" ? visualRequest(brief,selected!==null) : null;
+  const designScope=visual?.design;
+  const spaceCommand=visual && !designScope && !visual.text && spacingPreview
+    ? spacingIntent(brief,blocks,spaceSelected,collisions,visual.appearance):null;
+  const dirty = spaceDirty || overviewInteraction.dirty || creating || manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty || rankPending;
+  const busy = spacingBusy || overviewInteraction.busy || pageWrites.has(pending) || speaking || ["proposal","apply","restore","reconcile","trash"].includes(pending || "") || confirming || designInteraction.busy || companionInteraction.busy || rankInteraction.busy;
   const changedElementor = parts.filter((part,index)=>part.elementorKey && draft[index] !== undefined && draft[index] !== part.text);
   const elementorError = changedElementor.some(part=>new TextEncoder().encode(draft[parts.indexOf(part)]).length>8000) ? ec.tooLong : changedElementor.length>100 ? ec.tooMany : null;
   useEffect(()=>{
@@ -177,23 +272,33 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const context = useMemo(() => ({ connectionId: connection.id, connectionVersion: connection.version }), [connection.id, connection.version]);
   const query = useCallback((values: Record<string, string | number>) => new URLSearchParams(Object.entries({ ...context, ...values }).map(([key, value]) => [key, String(value)])).toString(), [context]);
   const documentPath = (id:number) => `/api/sites/wordpress/content/${kind}/${id}?${query({})}`;
+  const previewPath = (id:number) => `/api/sites/wordpress/content/${kind}/${id}/preview?${query({})}`;
 
   useEffect(() => { onInteractionChange({ dirty, busy }); }, [busy, dirty, onInteractionChange]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; controller.current?.abort(); onInteractionChange({ dirty: false, busy: false }); }; }, [onInteractionChange]);
 
-  const perform = useCallback(async <T,>(path: string, operation: Exclude<Pending, null>, commit: (value: T) => void, body?: unknown, recoverHistory?: () => void, quota?: Props["aiEdits"]): Promise<T | undefined> => {
+  const perform = useCallback(async <T,>(path: string, operation: Exclude<Pending, null>, commit: (value: T) => void, body?: unknown, recoverHistory?: () => void, quota?: Props["aiEdits"], onFailure?: (code: string) => void): Promise<T | undefined> => {
     controller.current?.abort(); const request = new AbortController(); controller.current = request; const revision = ++sequence.current;
-    mutating.current = ["proposal", "apply", "restore", "reconcile"].includes(operation); setPending(operation); setErrorCode(null); setNotice(null); setRecovery(null);
+    mutating.current = pageWrites.has(operation) || ["proposal", "apply", "restore", "reconcile"].includes(operation); setPending(operation); setErrorCode(null); setNotice(null); setRecovery(null);
     try {
-      const result = await requestWordPressJson<T>(path, accountId, request.signal, body === undefined ? "GET" : "POST", body);
+      const notify = operation === "proposal" ? (value: number) => {
+        if (alive.current && !request.signal.aborted && revision === sequence.current) setProgress(value);
+      } : undefined;
+      notify?.(0);
+      const result = await requestWordPressJson<T>(path, accountId, request.signal, body === undefined ? "GET" : "POST", body, false, notify);
       if (alive.current && !request.signal.aborted && revision === sequence.current) { commit(result); return result; }
     } catch (error) {
       if (alive.current && !request.signal.aborted && revision === sequence.current) {
         const code = siteRequestErrorCode(error);
-        if (operation === "list" && ["SITE_AUTH_REQUIRED","SITE_AUTH_FAILED","SITE_INVALID_CREDENTIALS","SITE_PERMISSION_DENIED","SITE_ACCESS_DENIED","SITE_ACCOUNT_CHANGED","SITE_CONNECTION_CHANGED","SITE_NOT_CONNECTED","SITE_CONTENT_CHANGED","SITE_INVALID_RESPONSE"].includes(code)) {
+        onFailure?.(code);
+        if ((operation==="list" || operation==="detail") && invalidatesWordPressRead(code)) {
           setList(null); setScores(new Map());
+          if (operation==="detail" && code!=="SITE_CONTENT_CHANGED") {
+            setDocument(null); setAudit(null); setDraft({}); setSelected(null);
+          }
         }
-        setErrorCode(code);
+        const unconfirmed = ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_INVALID_RESPONSE", "SITE_RECONCILIATION_REQUIRED"].includes(code);
+        setErrorCode((operation === "createPage" || operation === "publishPage") && unconfirmed ? "SITE_PAGE_UNCONFIRMED" : code);
         if (code === "SITE_AI_EDITS_EXHAUSTED" && quota && quota.wallet !== "studio") setQuotaUpdate({ snapshot: quota, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
         else if (recoverHistory && (["apply", "restore"].includes(operation) || ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code))) {
@@ -235,19 +340,21 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   useLayoutEffect(()=>{
     hydrateWordPressSeoScores();
     scoreRead.current=null;
+    setScoresLoading(false);
     if (screen!=="list" || !list || list.kind!==kind || list.page!==page) return;
     setScoresListKey(listRequestKey);
     setScoresForList(list);
     setScores(recentWordPressSeoScores(scoreScope,list));
     if (pending || !listRequestKey || !freshWordPressList(listRequestKey)) return;
     const request=new AbortController();
+    setScoresLoading(true);
     const reading=readWordPressSeoScores(scoreScope,context,list,request.signal,code=>{
       if (request.signal.aborted) return;
       clearWordPressReads(); setList(null); setScores(new Map()); setErrorCode(code);
       setRecovery({ run:()=>loadList(page,true), history:false });
     }).then(result=>{
       if (!request.signal.aborted) setScores(result);
-    },()=>{});
+    },()=>{}).finally(()=>{if(!request.signal.aborted)setScoresLoading(false);});
     scoreRead.current=reading;
     return ()=>{request.abort();if(scoreRead.current===reading)scoreRead.current=null;};
   },[scoreScope,context,screen,list,listRequestKey,kind,page,pending,loadList]);
@@ -282,11 +389,12 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   },[viewerId,accountId,keyFor,query,list,listRequestKey,kind,page,screen,busy,pending]);
 
   const guard = async (action: () => void, refreshingCompanion = false) => {
-    if (speaking || mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
+    if (spacingBusy || overviewInteraction.busy || speaking || mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
     approvalPending.current = true;
     try {
-      if (dirty) { setConfirming(true); if (!await confirmInrcy({ title: t("sensitiveExitTitle"), message: t(manualDirty || rankInteraction.dirty ? "sensitiveExitMessage" : "workspaceUnsavedInstruction"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" })) return; }
-      if (!alive.current) return; setInstruction(""); setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
+      if (dirty) { setConfirming(true); if (!await confirmInrcy({ title: t("sensitiveExitTitle"), message: t(spaceDirty || overviewInteraction.dirty || creating || manualDirty || rankInteraction.dirty || rankPending ? "sensitiveExitMessage" : "workspaceUnsavedInstruction"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" })) return; }
+      if (creating) { setNewPage(emptyPage); setPageRecovery(null); }
+      if (!alive.current) return; setSpacing(null);setDesignProposal(undefined);setInstruction(""); setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
     } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
   };
   const acceptDocument = (id: number, result: SiteContentDetail) => {
@@ -310,27 +418,77 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       }
       if(mode === "open" && seoEditing.current && seoEditing.current.revision!==result.document.revision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
       acceptDocument(id, result);
-      // Only a validated Rank Math reload can resolve an uncertain write. Use
+      // Only a validated SEO reload can resolve an uncertain write. Use
       // the server values even if the write left the document revision intact.
-      setSeoDraft(current=>mode === "open" && current?.revision===result.document.revision?current:null);
+      setSeoDraft(current=>mode === "open" && matchesSeoDraft(current,result.document)?current:null);
       setAudit(result.audit);
       rememberWordPressAudit(keyFor(documentPath(id)),result.document,result.audit);
       rememberWordPressSeoScore(scoreScope,result.document,result.audit);
     });
+  const [openingTitle,setOpeningTitle]=useState("");
+  const overview=(ref:OverviewRef|null)=>void guard(()=>{
+    controller.current?.abort();sequence.current++;
+    setPending(null);setRecovery(null);setErrorCode(null);setNotice(null);setTrashInfo(null);
+    setOverviewFocus(ref);setScreen("overview");setDocument(null);setAudit(null);setSeoDraft(null);setRankReview(null);
+    setChange(null);setExpanded(false);setPreviewGrade(null);
+  });
+  const inspectFromOverview=(ref:OverviewRef)=>void guard(()=>{
+    if(kind!==ref.kind){setPage(1);setSearchText("");setSearchQuery("");setList(null);}
+    setKind(ref.kind);setScreen("audit");setOpeningTitle(ref.title);setSeoFocus("");setOpenSnippet(false);
+    const path="/api/sites/wordpress/content/"+ref.kind+"/"+ref.id+"/audit?"+query({includeDocument:1});
+    void perform<SiteContentDetail & SiteContentAudit>(path,"audit",result=>{
+      const current=result.document;
+      if(result.accountId!==accountId || current?.id!==ref.id || current.kind!==ref.kind || !result.audit || current.revision!==result.audit.contentRevision)
+        throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+      setDocument(current);setAudit(result.audit);rememberWordPressSeoScore(scoreScope,current,result.audit);
+    });
+  });
   const openDocument = (id: number, view:"detail" | "audit" | "design" = "detail") => void guard(() => {
-    setSeoFocus(""); setSeoDraft(null);
-    const key=keyFor(documentPath(id)),cached=recentWordPressDocument(key);
+    setPreviewGrade(null);
+    setSeoFocus(""); setSeoDraft(null); setOpenSnippet(false); setRankReview(null);
+    const key=keyFor(documentPath(id)),snapshot=recentWordPressDocument(key);
+    const item=list?.items.find(entry=>entry.id===id);
+    setOpeningTitle(plainSiteText(item?.title || ""));
+    setPublishedSpace(null);setPublishedStyle(null);setLayout(null);
+    const cached=view!=="detail" ? snapshot : snapshot && item && snapshot.status===item.status
+      && (!item.url || snapshot.url===item.url)
+      && plainSiteText(snapshot.title.rendered)===plainSiteText(item.title)
+      && (!item.modifiedAt || snapshot.modifiedAt && Date.parse(snapshot.modifiedAt)===Date.parse(item.modifiedAt)) ? snapshot : null;
     setTrashInfo(null); setScreen(view); setDocument(cached); setAudit(cached?recentWordPressAudit(key,cached.revision):null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
     if (view === "audit") void loadSeoDocument(id);
-    else void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => acceptDocument(id, result));
+    else {
+      if (view==="detail" && cached && cached.status==="publish" && cached.siteUrl===connection.siteUrl
+        && cached.url && cached.url===item?.url && item.modifiedAt && listRequestKey && freshWordPressList(listRequestKey)
+        && freshWordPressEditor(key,cached,previewPath(id),accountId)) {
+        controller.current?.abort(); sequence.current++;
+        setPending(null); setErrorCode(null); setRecovery(null); setNotice(null);
+        return;
+      }
+      const includePreview = view === "detail" && !cached;
+      const path = documentPath(id) + (includePreview ? "&includePreview=1" : "");
+      void perform<SiteContentDetail & { preview?: WordPressTheme | null }>(path, "detail", result => {
+        acceptDocument(id, result);
+        if (includePreview && result.preview !== undefined) {
+          try {
+            rememberWordPressTheme(result.document,previewPath(id),accountId,result.preview);
+            if (result.preview?.quality) onPreviewQuality(result.document,result.preview.quality);
+          } catch (error) {
+            setDocument(null);
+            throw error;
+          }
+        }
+      });
+    }
   });
   const openScreen = (next: Screen) => void guard(() => {
+    setOpenSnippet(false); setRankReview(null);
     // A late history or detail response must not reopen an abandoned view.
     controller.current?.abort(); sequence.current++; setPending(null); setRecovery(null);
     if (next !== "detail" && next !== "proposal") setExpanded(false);
     setReviewed(false); setScreen(next); setErrorCode(null); setNotice(null);
     if (!document) return;
     if (next === "audit") {
+      if (rankReview || activeSeo) { void loadSeoDocument(document.id, "rankMathReload"); return; }
       if (audit?.contentRevision!==document.revision) setAudit(recentWordPressAudit(keyFor(documentPath(document.id)),document.revision));
       void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`, "audit", result => {
         if(seoEditing.current && seoEditing.current.revision!==result.audit.contentRevision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
@@ -346,20 +504,126 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const recoverHistory = () => { setScreen("history"); loadHistory(1); };
   const improvementFields = document ? wordPressImprovementFields(document) : [];
   const canImprove = improvementFields.length > 0 || Boolean(targetText);
+  const seoPriority = audit && primaryWordPressSeoAction(audit, Boolean(activeSeo));
+  const rankTargets = document && audit ? rankMathSeoTargets(document, audit) : [];
+  const snippetSuggestion = useMemo(() => document && audit && !seoDraft && (!nativeSeo || nativeSeoFieldAllowed(document,audit,"description"))
+    ? suggestWordPressDescription(audit, document, locale) : null, [audit,document,locale,seoDraft,nativeSeo]);
+  const reviewSnippet = (description: string) => {
+    if (!document || !audit || document.revision !== audit.contentRevision || busy || pending || seoDraft || recovery?.history) return;
+    if(nativeSeo && !nativeSeoFieldAllowed(document,audit,"description"))return;
+    setSeoDraft({...seoDraftContext(document),title:activeSeo?.title || audit.metrics.title.value || plainSiteText(document.title.rendered),description});
+    setErrorCode(null); setOpenSnippet(true); setScreen("audit");
+  };
+  const seoPriorityLabel = seoPriority && (wordPressSeoQualityCopy(locale).findings as Record<string, {title:string}>)[seoPriority.code]?.title;
+  const seoReady = Boolean(rankTargets.length || seoPriority || audit && !audit.quality && !audit.findings.some(f => f.action));
+  const canEditSeo = canImprove || Boolean(seoPriority?.action?.fields.includes("content") && document?.editableFields.includes("content"));
+  const canOptimizePage = canEditSeo || rankTargets.length > 0;
   const prepareReview = (result: SiteChangeResult) => {
     const target = result.change;
+    setSeoReview(null);
     setChange(target);
     setDraft({}); setSelected(null); setImage(null); setDepth(0); setInspector(null); setExpanded(false);
     setPreviewField(target.changedFields.includes("content") ? "content" : target.changedFields[0] || "title");
     setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review");
   };
-  const generate = async (objective: "content" | "seo", recommendation?: string) => {
+  const showSpace=(widget:string,gap?:number,source?:BlockSpace["source"],appearance=false,style?:WidgetStyle,settingsRevision?:string)=>{
+    const item=blocks.get(widget);
+    if(!item||!spacingPreview||manualDirty)return;
+    setErrorCode(null);setRecovery(null);setNotice(null);setFolded(false);setInspector(null);
+    setSelected(item.index);setImage(null);setScreen("detail");setInstruction("");setSpacing({widget,gap,source,appearance,style,settingsRevision});
+  };
+  const generate = async (objective: "content" | "seo", recommendation?: string, finding = "") => {
     const seo = objective === "seo";
     const priorities = audit?.findings.filter(f => f.status === "warning" || f.status === "fail").map(f => f.code) ?? [];
-    const request = seo ? recommendation || wordPressSeoRequest([t("wordpressSeoInstruction"), ...priorities].join(" "), seoFocus) : instruction.trim();
-    if (speaking || !document || !request.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !(seo ? canOptimize : canGenerate) || mutating.current || approvalPending.current || recovery?.history) return;
-    if (seo && (!audit || audit.contentRevision !== document.revision)) return;
-    const prepared = await perform<SiteChangeResult & {replayed?:boolean}>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
+    const request = seo ? recommendation || wordPressSeoRequest([seoPriority ? "[SEO:all]" : "", t("wordpressSeoInstruction"), ...priorities].join(" ").trim(), seoFocus) : instruction.trim();
+    if (speaking || !document || !request.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !(seo ? canOptimize && (recommendation ? canEditSeo : canOptimizePage) : canGenerate && canImprove) || mutating.current || approvalPending.current || recovery?.history) return;
+    if (seo && (!audit || audit.contentRevision !== document.revision || !recommendation && !seoReady || pending === "audit" || rankInteraction.dirty)) return;
+    if(!seo && designScope){
+      const state=document.design;
+      if(!state || !state.canPage || designScope==="site" && (!state.canSite || state.page.current)){
+        setNotice(null);setErrorCode(state?"SITE_PERMISSION_DENIED":"SITE_CONTENT_UNSUPPORTED");return;
+      }
+      if(brief.length>1200){setErrorCode("SITE_WORDPRESS_REQUEST_UNCLEAR");return;}
+      const prepared=await perform<Omit<DesignProposal,"scope">&{accountId:string}>("/api/sites/wordpress/design","proposal",result=>{
+        const design=parseDesign(result.design);
+        if(result.accountId!==accountId||!design||typeof result.summary!=="string")throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+        setDesignProposal({scope:designScope,design,summary:result.summary});
+        setScreen("design");setSelected(null);setImage(null);setExpanded(false);setInstruction("");
+      },{...context,kind,contentId:document.id,revision:document.revision,requestId:crypto.randomUUID(),locale,
+        instruction:brief,scope:designScope,operation:"suggest",design:state.page.current??state.site.current,
+        pageRevision:state.page.revision,siteRevision:state.site.revision},undefined,aiEdits);
+      if(!alive.current)return;
+      if(prepared)spent(editCost);
+      onAiEditsRefresh();
+      return;
+    }
+    if(!seo && spaceCommand?.appearance){
+      if(!spaceCommand.widget){setErrorCode(null);setNotice("wpLookSelect");return;}
+      if(!document.siteCompanion){showSpace(spaceCommand.widget,undefined,undefined,true);return;}
+      const prepared=await perform<LookSuggestion>("/api/sites/wordpress/appearance/suggest","proposal",result=>{
+        const style=parseWidgetStyle(result.style);
+        if(result.accountId!==accountId || result.widget!==spaceCommand.widget || !style)throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+        showSpace(result.widget,undefined,"ai",true,style,result.settingsRevision);
+      },{...context,kind,id:document.id,revision:document.revision,requestId:crypto.randomUUID(),locale,
+        instruction:brief,selected:spaceSelected??null,collisions:[]},undefined,aiEdits);
+      if(!alive.current)return;
+      if(prepared)spent(editCost);
+      onAiEditsRefresh();
+      return;
+    }
+    if(!seo && spaceCommand){
+      // Older versions can show the change locally but cannot save it.
+      // Do not spend AI credits on a proposal that cannot be published.
+      if(!document.siteCompanion || spaceCommand.quoted && !spaceCommand.widget){
+        if(spaceCommand.widget)showSpace(spaceCommand.widget,spaceCommand.gap,"local");
+        else {setErrorCode(null);setNotice("wpSpaceHint");}
+        return;
+      }
+      let failed="";
+      const prepared=await perform<SpaceSuggestion>("/api/sites/wordpress/spacing/suggest","proposal",result=>{
+        if(result.accountId!==accountId || !blocks.has(result.widget) || ![8,16,24,32,48,64].includes(result.gap)
+          || spaceCommand.quoted && result.widget!==spaceCommand.widget)throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+        showSpace(result.widget,result.gap,"ai",false,undefined,result.settingsRevision);
+      },{...context,kind,id:document.id,revision:document.revision,requestId:crypto.randomUUID(),locale,
+        instruction:brief,selected:spaceSelected??null,collisions},undefined,aiEdits,code=>{failed=code;});
+      if(!alive.current)return;
+      if(prepared)spent(editCost);
+      else if(["SITE_AI_UNAVAILABLE","SITE_NOTHING_TO_APPLY","SITE_AI_INVALID_RESPONSE"].includes(failed)
+        && spaceCommand.widget && collisions.includes(spaceCommand.widget))
+        showSpace(spaceCommand.widget,spaceCommand.gap,"local");
+      else if(failed==="SITE_NOTHING_TO_APPLY"){setErrorCode(null);setNotice("wpSpaceHint");}
+      onAiEditsRefresh();
+      return;
+    }
+    setOptimizingFinding(finding);
+    if (seo && !recommendation) {
+      setRankReview(null); setScreen("optimization");
+      const original = activeSeo;
+      if (audit && original && rankTargets.length) {
+        setWritingRank(true);
+        let nothingToApply = false;
+        const proposal = await perform<RankSuggestion>(rankPath, "proposal", result => {
+          if (!checkedRankSuggestion(result, rankTargets, original)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+          setRankReview({...result, before:audit, original, native:nativeSeo, state:"proposed"});
+        }, {
+          ...context, kind, contentId:document.id, revision:document.revision, seoRevision:original.revision,
+          operation:"suggest", ...(nativeSeo?{provider:"native"}:{}), measured:true, expectedTargets:rankTargets, requestId:crypto.randomUUID(), locale, focus:seoFocus.trim().slice(0,120),
+        }, undefined, aiEdits, code => { nothingToApply = code === "SITE_NOTHING_TO_APPLY"; });
+        if (!alive.current) return;
+        setWritingRank(false);
+        // The server explicitly released the reservation. Never start a second
+        // operation after a paid suggestion, quota denial or an uncertain result.
+        if (!nothingToApply || !seoPriority || !canEditSeo) {
+          if (proposal) spent(seoCost);
+          onAiEditsRefresh();
+          return;
+        }
+      }
+    }
+    const prepared = await perform<SiteChangeResult & {replayed?:boolean; seoProjection?:SeoProjection}>("/api/sites/wordpress/proposals", "proposal", result => {
+      prepareReview(result);
+      if (seo && audit) setSeoReview({id: result.change.id, before: audit, projection:result.seoProjection});
+    }, {
       ...context, kind, contentId: document.id, revision: document.revision,
       mode: "ai", instruction: request, locale, ...(seo ? { objective: "seo" } : {}),
     }, recoverHistory, aiEdits);
@@ -421,15 +685,132 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     if (!document) return false;
     const refreshed = await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail", result => {
       acceptDocument(document.id, result);
+      setDesignProposal(undefined);
       setAudit(null);
       setReviewed(false);
     });
     return Boolean(refreshed);
   };
+  const pageInput = { ...context, title: newPage.title.trim(), instruction: newPage.instruction.trim(), locale };
+  const pageInputKey = JSON.stringify(pageInput);
+  const recoverPage = pageRecovery === pageInputKey;
+  const generatePage = async () => {
+    if (busy || mutating.current || (!recoverPage && !canCreateWithAi) || !pageInput.title) return;
+    const result = await perform<{ accountId: string; draft: PageCopy; replayed?: boolean }>("/api/sites/wordpress/pages", "generatePage", response => {
+      const { draft } = response;
+      if (response.accountId !== accountId || (recoverPage && response.replayed !== true) || !draft?.title?.trim() || !draft.content?.trim() || typeof draft.excerpt !== "string"
+        || draft.title.length > 180 || draft.content.length > 20000 || draft.excerpt.length > 500) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+      setPageRecovery(null);
+    }, { ...pageInput, mode: recoverPage ? "recover" : "ai" }, undefined, aiEdits, code => {
+      if (code === "SITE_CHANGE_NOT_FOUND") setPageRecovery(null);
+      else if (["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_NETWORK_UNAVAILABLE", "SITE_INVALID_RESPONSE", "SITE_UNAVAILABLE", "SITE_STORAGE_UNAVAILABLE", "SITE_CHANGE_STATE_CONFLICT"].includes(code)) {
+        setPageRecovery(pageInputKey);
+      }
+    });
+    if (!alive.current) return;
+    if (result && !result.replayed) spent(pageCost);
+    onAiEditsRefresh();
+    return result?.draft;
+  };
+  const savePage = async () => {
+    if (busy || mutating.current || !newPage.title.trim() || !newPage.content.trim()) return;
+    const { title, excerpt, content } = newPage;
+    await perform<SiteContentDetail>("/api/sites/wordpress/pages", "createPage", result => {
+      const page = result.document;
+      if (!Number.isSafeInteger(page?.id) || page.id < 1 || page.status !== "draft" || page.kind !== "pages") throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+      acceptDocument(page.id, result);
+      setList(null); setSearchText(""); setSearchQuery(""); setPage(1);
+      setNewPage(emptyPage); setPageRecovery(null); setScreen("detail"); setFolded(false); setNotice("wpPageSaved");
+    }, { ...context, mode: "create", title: title.trim(), excerpt: excerpt.trim(), content: content.trim() });
+  };
+  const publishPage = async () => {
+    if (pending || busy || mutating.current || approvalPending.current || dirty || errorCode || document?.status !== "draft" || kind !== "pages" || !document.permissions?.publish) return;
+    approvalPending.current = true; setConfirming(true);
+    try {
+      if (!await confirmInrcy({ title: t("wordpressPublish"), message: t("wpPagePublic", { title, site: connection.siteUrl }),
+        confirmLabel: t("wordpressPublish"), cancelLabel: t("workspaceCancel"), variant: "warning" }) || !alive.current) return;
+      await perform<SiteContentDetail>(`/api/sites/wordpress/content/pages/${document.id}`, "publishPage", result => {
+        if (result.document?.status !== "publish" || result.document.revision === document.revision) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+        acceptDocument(document.id, result);
+        setChange(null); setAudit(null); setReviewed(false); setList(null); setNotice("wpPagePublished");
+      }, { ...context, expectedRevision: document.revision, confirmPublish: true });
+    } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
+  };
   const refreshSeoDocument = async () => {
     if(!document)return false;
     return Boolean(await loadSeoDocument(document.id, "rankMathReload"));
   };
+  const checkRankResult = async (review:RankReview) => {
+    if (!document) return;
+    const result = await loadSeoDocument(document.id, "rankMathReload");
+    if (!alive.current) return;
+    const current = result && seoFields(result.document);
+    if (result && (!current || seoDraftContext(result.document).native!==review.native)) {
+      setRankReview(null); setOpenSnippet(true); setScreen("audit"); setErrorCode("SITE_CONTENT_CHANGED"); return;
+    }
+    const matches = current && current.revision !== review.original.revision
+      && current.title === review.title && current.description === review.description;
+    if (review.state === "uncertain" && result && !matches) {
+      setRankReview(null); setOpenSnippet(true); setScreen("audit"); return;
+    }
+    if (matches || review.state === "saved") {
+      const next = matches && result?.audit;
+      const after = next && next.publicPage?.status === 200 && checkedWordPressSeoQuality(next.quality) ? next : null;
+      setRankReview(active => active === review ? {...review,state:"saved",after} : active);
+    }
+  };
+  const applyRankSuggestion = async () => {
+    const review = rankReview, active = activeSeo;
+    if (!document || !active || !review || review.state !== "proposed" || mutating.current || pending || approvalPending.current
+      || nativeSeo !== review.native || active.revision !== review.original.revision || document.revision !== review.before.contentRevision
+      || !checkedRankSuggestion(review, rankTargets, active)) return;
+    approvalPending.current = true; setConfirming(true);
+    try {
+      const labels = wordPressSeoCopy(locale);
+      const fields = review.seoProjection.corrected.map(code => rankFields[code as RankMathSeoTarget]);
+      const confirmed = await confirmInrcy({
+        title:rm.confirmTitle, message:[document.url, ...fields.map(field => labels[field]+" · "+review[field])].join("\n\n"),
+        confirmLabel:rm.apply, cancelLabel:rm.cancel, variant:"warning",
+      });
+      if (!alive.current || !confirmed) return;
+      const written = await perform<{rankMath:RankReview["original"]}>(rankPath, "apply", ({rankMath}) => {
+        if (!validRankMathState(rankMath) || rankMath.revision === active.revision
+          || rankMath.title !== review.title || rankMath.description !== review.description)
+          throw new SiteConnectionRequestError("SITE_RECONCILIATION_REQUIRED");
+        setDocument(withSeoFields(document,rankMath)); setSeoDraft(null);
+      }, {
+        ...context,kind,contentId:document.id,revision:document.revision,seoRevision:active.revision,
+        operation:"apply",...(nativeSeo?{provider:"native"}:{}),confirm:true,...Object.fromEntries(fields.map(field=>[field,review[field]])),
+      }, undefined, undefined, () => setRankReview({...review,state:"uncertain"}));
+      if (!alive.current || !written) return;
+      const saved = {...review, state:"saved" as const};
+      setRankReview(saved);
+      await checkRankResult(saved);
+    } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
+  };
+  // Keep the verified write and its restore action visible while the public
+  // page is checked again. A failed read must never trigger another write.
+  const showSeoReview = screen === "review" && change?.status === "applied" && change.id === seoReview?.id
+    && (notice === "workspaceApplied" || notice === "workspaceVerified");
+  useEffect(() => {
+    if (!showSeoReview || !seoReview || seoReview.after !== undefined || !document) return;
+    const request = new AbortController();
+    const commit = (after: SiteWordPressSeoAudit | null) => {
+      if (!request.signal.aborted) setSeoReview(current => current === seoReview ? { ...current, after } : current);
+    };
+    const path = `/api/sites/wordpress/content/${kind}/${document.id}`;
+    void requestWordPressJson<SiteContentAudit>(path + "/audit?" + query({}), accountId, request.signal).then(result => {
+      if (request.signal.aborted) return;
+      const next = result.audit;
+      if (next?.contentRevision !== document.revision || !checkedWordPressSeoQuality(next.quality)
+        || document.status === "publish" && next.publicPage?.status !== 200) return commit(null);
+      rememberWordPressAudit(keyFor(path + "?" + query({})), document, next);
+      rememberWordPressSeoScore(scoreScope, document, next);
+      setAudit(next);
+      commit(next);
+    }).catch(() => commit(null));
+    return () => request.abort();
+  }, [showSeoReview, seoReview, document, kind, query, accountId, keyFor, scoreScope]);
   const selectPart = (index:number,fields=false) => {
     if (busy || instruction.trim() || !parts[index]) return;
     const mixed = document?.editor.kind === "elementor" && Object.keys(patch).length>0 &&
@@ -519,14 +900,36 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const title = document ? plainSiteText(document.title.raw ?? document.title.rendered) || t("workspaceUntitled") : "";
   const expectedListKey = keyFor(`/api/sites/wordpress/content?${query({kind,page,perPage:listRows,...(searchQuery?{search:searchQuery}:{})})}`);
   const displayedList = listRequestKey===expectedListKey && list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
+  const visibleScores = displayedList && screen === "list"
+    ? scoresListKey === expectedListKey && scoresForList === displayedList ? scores : recentWordPressSeoScores(scoreScope, displayedList)
+    : null;
+  const publishedPages = kind === "pages" && visibleScores ? displayedList?.items.filter(item => item.status === "publish") ?? [] : [];
+  const graded = publishedPages.flatMap(item => {
+    const score = visibleScores?.get(item.id);
+    return score?.state === "ready" && score.quality && score.quality.score !== null ? [score.quality.score] : [];
+  });
+  const mean = graded.length ? Math.round(graded.reduce((sum, score) => sum + score, 0) / graded.length) : null;
+  const scoringLabel = t("workspaceAudit")+" · "+t("workspaceLoading");
+  const awaitingScores = scoresLoading && displayedList?.items.some(item=>!visibleScores?.has(item.id));
   const quotaError = unlimited ? "workspaceErrorQuota" : studio ? "studioInsufficient" : "siteEditsExhausted";
-  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? quotaError : errorCode ? siteConnectionErrorKey(errorCode) : null;
+  const errorKey = errorCode === "SITE_PAGE_UNCONFIRMED" ? "wpPageUncertain"
+    : screen === "create" && errorCode === "SITE_INVALID_REQUEST" ? "wpPageTextOnly"
+    : screen === "create" && errorCode === "SITE_CHANGE_NOT_FOUND" ? "workspaceErrorAi"
+    : errorCode === "SITE_AI_EDITS_EXHAUSTED" ? quotaError : errorCode ? siteConnectionErrorKey(errorCode) : null;
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
   const status = (value: string) => t(({ publish: "workspacePublished", draft: "workspaceDraft", private: "workspacePrivate", pending: "workspacePending", future: "workspaceScheduled" } as Record<string, string>)[value] || "workspaceOtherStatus");
   const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
-  const seoOutdated = Boolean(audit && document && audit.contentRevision !== document.revision);
+  const nativeReadFailed = nativeSeo && recovery?.history === false;
+  const seoOutdated = nativeReadFailed || Boolean(audit && document && audit.contentRevision !== document.revision);
+  const companionPlan = Boolean(document?.siteCompanion && document.status==="publish" && audit?.findings.some(f=>
+    ["warning","fail"].includes(f.status) && ["SEO_HEADING_ORDER","SEO_IMAGE_ALT","SEO_LINK_TARGET","SEO_INSECURE_RESOURCES"].includes(f.code)));
+  const editorQuality = document && (audit && !seoOutdated ? checkedWordPressSeoQuality(audit.quality)
+    : previewGrade && previewGrade.scope===scoreScope && previewGrade.id===document.id && previewGrade.kind===document.kind && previewGrade.revision===document.revision
+      ? previewGrade.quality : recentWordPressEditorQuality(scoreScope,document));
+  const editorScore = editorQuality?.score == null ? "—" : editorQuality.score+"/100";
   const reviewOutdated = Boolean(document && change && ["proposed", "failed"].includes(change.status) && change.baseRevision !== document.revision);
   const hasVisibleContent = screen==="list" ? Boolean(displayedList) : screen==="history" ? Boolean(history) : screen==="audit" ? Boolean(audit) : Boolean(document);
+  const openingFailed = !document && (screen==="detail" || screen==="audit" || screen==="design") && !pending && errorKey && recovery && !recovery.history;
   const loading = pending && !busy && !hasVisibleContent ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null;
   const quote = (cost:number) => unlimited ? t("siteCreditsUnlimited") : studio && remaining !== undefined
     ? [t("studioCost",{cost}),t("studioBalance",{remaining})].join(" · ") : undefined;
@@ -547,7 +950,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       <div role="status">
         {unlimited ? <strong>{t("siteCreditsUnlimited")}</strong> : studio && remaining !== undefined
           ? <><strong>{t("studioBalance",{remaining})}</strong>
-            {!canGenerate && !errorKey && (screen==="detail" || screen==="proposal") && <span>{t("studioInsufficient")}</span>}
+            {!(screen === "create" ? canCreateWithAi : canGenerate) && !errorKey && (screen==="detail" || screen==="proposal" || screen==="create") && <span>{t("studioInsufficient")}</span>}
           </> : aiEdits && remaining !== undefined ? <>
           <strong>{t("siteEditsRemaining", { remaining, total: aiEdits.limit })}</strong>
           {aiEdits.nextEligibleAt ? <span>{t("siteEditsRecharge", { date: date(aiEdits.nextEligibleAt) })}</span> : null}
@@ -596,8 +999,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     {trashInfo && <div role="status" className={css.workspaceAlert}>{t(trashInfo)}
       {trashInfo==="wpTrashUncertain" && recovery && <button type="button" onClick={recovery.run}>{t("connectionRetry")}</button>}
     </div>}
-    {errorKey ? <div className={css.workspaceAlert} role="alert">
-      <span>{t(errorKey)}{recovery?.history ? " " + t("wordpressRecoveryHistory") : ""}</span>
+    {errorKey && !openingFailed && screen !== "optimization" ? <div className={css.workspaceAlert} role="alert">
+      <span>{screen === "audit" && errorCode === "SITE_NOTHING_TO_APPLY" ? seoOutcome.noGain : t(errorKey)}{recovery?.history ? " " + t("wordpressRecoveryHistory") : ""}</span>
       <button type="button" onClick={() => setDetails(errorKey)}>{t("workspaceDetails")}</button>
       {recovery ? <button type="button" disabled={busy} onClick={recovery.run}>{t(recovery.history ? "workspaceHistory" : "connectionRetry")}</button> : null}
     </div> : null}
@@ -605,6 +1008,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     {notice === "workspaceApplied" || notice === "workspaceRestored" || notice === "workspaceVerified" ? <SiteEditFeedback location="wordpress" status="verified" /> : notice ? <p className={css.workspaceAlert} role="status">{t(notice)}</p> : null}
 
     <div className={css.panes} data-selected={screen !== "list"}>
+      {screen==="overview" && <WordPressSiteOverview key={companionCheck} accountId={accountId} site={connection.siteUrl} target={context}
+        focus={overviewFocus} onClose={()=>openScreen("list")} onPage={inspectFromOverview} onCompanion={()=>setCompanionOpen(true)}
+        onRefresh={onAiEditsRefresh} onInteractionChange={setOverviewInteraction} cost={seoCost} remaining={remaining} unlimited={unlimited}/>}
       {screen === "list" && <div className={css.library}>
         <div className={css.libraryToolbar}>
           <div className={css.kindTabs}>
@@ -614,6 +1020,13 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
                 {displayedList?.total != null && item === kind ? <span className={css.count}>{displayedList.total}</span> : null}
               </button>)}
           </div>
+          {kind === "pages" && connection.capabilities.editPages !== false && <button type="button" className={css.ctaButton} disabled={busy || !displayedList} onClick={() => {
+            setDocument(null); setChange(null); setTrashInfo(null); setAudit(null); setSeoFocus(""); setSeoDraft(null);
+            openScreen("create");
+          }}><Icon name="add"/>{t("wpPageNew")}</button>}
+          <button type="button" data-wp-overview-open className={css.overviewButton} disabled={busy} onClick={()=>overview(null)}><Icon name="optimize"/>{t("wpOverview")}</button>
+          <button type="button" className={css.companionButton} aria-haspopup="dialog" disabled={busy}
+            onClick={()=>setCompanionOpen(true)}><Icon name="download"/>{companionLabel}</button>
           <form className={css.search} role="search" onSubmit={event => { event.preventDefault(); library(kind, 1, searchText.replace(/\p{C}/gu, "").trim()); }}>
             <input type="search" aria-label={t("wordpressSearch")} placeholder={t("wordpressSearch")} maxLength={100} value={searchText}
               disabled={busy} onChange={event => setSearchText(event.target.value)} />
@@ -627,7 +1040,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           {!pending && displayedList && !displayedList.items.length ? <p className={css.workspaceEmpty}>{t("workspaceNoContent")}</p> : null}
           {displayedList?.items.map(item => {
             const name = plainSiteText(item.title) || t("workspaceUntitled");
-            const score=(scoresListKey===expectedListKey && scoresForList===displayedList?scores:recentWordPressSeoScores(scoreScope,displayedList)).get(item.id);
+            const score=visibleScores?.get(item.id);
             const quality=score?.state==="ready"?score.quality:undefined, scoreLevel=quality?.level??"unknown";
             const scoreText=quality && quality.score!==null ? `${quality.score}/100` : "—";
             const scoreTone=wordPressSeoQualityTone(scoreLevel);
@@ -642,7 +1055,10 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
                 <button type="button" disabled={busy} onClick={()=>openDocument(item.id)}><Icon name="pencil"/>{t("wpEdit")}</button>
                 <span className={css.seoAction}>
                   <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
-                  <span className={css.seoScore} data-tone={scoreTone} data-quality={scoreLevel} data-wordpress-seo-score={item.id} aria-label={scoreText}>{scoreText}</span>
+                  <span className={css.seoScore} data-tone={scoreTone} data-quality={scoreLevel} data-wordpress-seo-score={item.id}
+                    aria-busy={!score && scoresLoading || undefined} aria-label={!score && scoresLoading ? scoringLabel : scoreText}>
+                    {!score && scoresLoading ? <span className={css.scoreSpinner} aria-hidden="true"/> : scoreText}
+                  </span>
                 </span>
                 <button type="button" className={css.designAction} disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
                 <button type="button" disabled={busy || Boolean(pending)} onClick={()=>void trash(item)}><Icon name="trash"/>{t("wpDelete")}</button>
@@ -652,6 +1068,10 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
         </div>
         <footer className={css.pager}>
           {credits}
+          {awaitingScores && mean===null && <span className={css.seoAverage} role="status">{scoringLabel}</span>}
+          {mean !== null && <span className={css.seoAverage} data-seo-average>
+            {t("wpSeoAverage")} <strong>{mean}/100</strong> · {graded.length}/{publishedPages.length}
+          </span>}
           <span>{t("workspacePage")} {page}{displayedList?.totalPages ? ` / ${displayedList.totalPages}` : ""}</span>
           <div>
             <button type="button" aria-label={t("workspacePrevious")} disabled={busy || Boolean(pending) || page <= 1} onClick={() => library(kind, page - 1, searchQuery)}><Icon name="back" /></button>
@@ -659,16 +1079,32 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           </div>
         </footer>
       </div>}
-      {screen !== "list" ? <div className={css.editor}>
+      {screen !== "list" && screen!=="overview" ? <div className={css.editor}>
         <header className={css.toolbar}>
           <button type="button" aria-label={t("workspaceBack")} disabled={busy} onClick={() => openScreen("list")}><Icon name="back" /></button>
-          <h3 title={title}>{title || t("workspaceLoading")}</h3>
+          <h3 title={title}>{screen === "create" ? t("wpPageNew") : title || openingTitle || t("workspaceDetail")}</h3>
           {document && <div className={css.modeTools} role="group" aria-label={t("workspaceView")}>
             <button type="button" aria-pressed={screen==="detail" || screen==="proposal"} disabled={busy} onClick={()=>screen!=="detail" && openScreen("detail")}><Icon name="pencil"/>{t("wpEdit")}</button>
-            <button type="button" aria-label={t("workspaceAudit")} aria-pressed={screen==="audit"} disabled={busy} onClick={()=>screen!=="audit" && openScreen("audit")}><Icon name="optimize"/>{t("wpOptimize")} SEO</button>
+            <button type="button" className={css.editorSeoAction} aria-label={t("workspaceAudit")} aria-describedby={scoreDescription} aria-pressed={screen==="audit" || screen==="optimization"} disabled={busy}
+              onClick={()=>screen!=="audit" && openScreen("audit")}>
+              <Icon name="optimize"/><span><span className={css.optimizeLabel}>{t("wpOptimize")} </span>SEO</span>
+              <span id={scoreDescription} className={css.seoScore} data-wordpress-editor-score={document.id} data-quality={editorQuality?.level ?? "unknown"}
+                data-tone={wordPressSeoQualityTone(editorQuality?.level ?? "unknown")} aria-live="polite">
+                {editorScore}
+              </span>
+            </button>
             <button type="button" aria-pressed={screen==="design"} disabled={busy} onClick={()=>screen!=="design" && openScreen("design")}><Icon name="design"/>{ec.design}</button>
             {change && <button type="button" aria-pressed={screen==="review"} disabled={busy} onClick={()=>screen!=="review" && openScreen("review")}>{t("workspaceReview")}</button>}
           </div>}
+          {document && !mobile && (screen==="detail" || screen==="proposal") &&
+            <div className={css.canvasZoom} role="group" aria-label={zoomCopy.zoom}>
+              <button type="button" data-wp-zoom-out aria-label={zoomCopy.zoomOut} title={zoomCopy.zoomOut}
+                disabled={zoom<=50} onClick={()=>setZoom(value=>Math.max(50,value===125 ? 120 : value-10))}>−</button>
+              <button type="button" data-wp-zoom-reset aria-label={zoomCopy.resetZoom} title={zoomCopy.resetZoom}
+                onClick={()=>setZoom(100)}><span aria-live="polite">{zoom} %</span></button>
+              <button type="button" data-wp-zoom-in aria-label={zoomCopy.zoomIn} title={zoomCopy.zoomIn}
+                disabled={zoom>=125} onClick={()=>setZoom(value=>Math.min(125,value+10))}>+</button>
+            </div>}
           {document && <div className={css.utility}>
             {(screen==="detail" || screen==="proposal") && <>
               <button type="button" title={t("wpMobile")} aria-label={t("wpMobile")} aria-pressed={mobile} onClick={()=>setMobile(v=>!v)}><Icon name={mobile?"desktop":"mobile"}/></button>
@@ -678,26 +1114,51 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
             {manualHref && <a href={manualHref} target="_blank" rel="noopener noreferrer" aria-label={t("siteEditManual")} title={t("siteEditManual")}><Icon name="link"/></a>}
           </div>}
         </header>
-        {loading}
+        {openingFailed && errorKey && recovery && <div className={css.openFailure} role="alert" data-wordpress-open-error>
+          <div className={css.openFailureIcon}><Icon name={kind==="pages"?"page":"post"}/></div>
+          <strong>{openingTitle || t("workspaceDetail")}</strong>
+          <p>{t(errorKey)}</p>
+          <div className={css.openFailureActions}>
+            <button type="button" className={css.ctaButton} disabled={busy} onClick={recovery.run}>{t("connectionRetry")}</button>
+            <button type="button" onClick={()=>setDetails(errorKey)}>{t("workspaceDetails")}</button>
+          </div>
+        </div>}
+        {loading && screen === "detail" ? <WordPressCanvasLoading/> : loading}
+        {screen === "create" && <WordPressNewPage value={newPage} onChange={setNewPage} onGenerate={generatePage} recover={recoverPage}
+          onSave={() => void savePage()} canGenerate={canCreateWithAi} price={!unlimited && <span className={css.cost}>{studio ? t("studioCost",{cost:pageCost}) : t("siteEditCreditCost")}</span>} credits={credits} busy={busy}
+          saving={pending === "createPage"} generating={pending === "generatePage"}/>}
         {document && (screen==="detail" || screen==="proposal") && <div className={css.editView} data-mobile={mobile}>
           {document.editor.kind === "elementor" && !document.elementor && <WordPressCompanionSetup accountId={accountId} connection={connection}
             onRefresh={async()=>{await guard(()=>{void refreshDocument();},true);}} onInteractionChange={setCompanionInteraction}/>}
           <div className={css.directStage} data-collapsed={folded || screen==="proposal"}>
-          <WordPressCanvas key={document.revision} page={document} parts={parts} accountId={accountId}
-            target={`/api/sites/wordpress/content/${kind}/${document.id}/preview?${query({})}`}
+          <WordPressCanvas key={document.revision} page={document} parts={parts} accountId={accountId} zoom={mobile ? 1 : zoom / 100}
+            target={previewPath(document.id)} onPreviewQuality={onPreviewQuality}
             selection={selected} draft={draft} onSelect={selectPart} onText={draftText} onImage={openImage} image={image}
-            disabled={busy || screen!=="detail"}
+            disabled={busy || screen!=="detail" || !!spacing}
+            spacing={spacingPreview} onLayoutReport={onLayoutReport}
             lockedField={document.editor.kind==="elementor" && manualDirty ? patch.content!==undefined?"meta":"content":undefined} />
 
             {screen==="detail" && <button type="button" className={css.edgeTab} aria-label={t(folded?"wpExpand":"wpCollapse")} title={t(folded?"wpExpand":"wpCollapse")}
               aria-expanded={!folded} onClick={()=>setFolded(v=>!v)}><Icon name={folded?"back":"next"}/></button>}
             <aside className={css.inspector} hidden={folded || screen!=="detail"} aria-label={t("wpDirect")}>
+              {spacing ? <SpacingPanel key={spaceScope+spacing.widget+companionCheck} accountId={accountId} context={context}
+                page={document} block={spacing} label={blocks.get(spacing.widget)?.text??""} report={layoutReport}
+                busy={busy} onBusy={setSpacingBusy} onClose={()=>setSpacing(null)}
+                onDraft={setSpacing} onVerified={verifiedSpace} onCompanion={()=>setCompanionOpen(true)}/> : <>
               <strong>{t("siteEditManual")}</strong>
+              {screen==="detail" && spacingPreview && !!collisions.length && <small>{t("wpSpaceAutomatic")}</small>}
+              {screen==="detail" && spacingPreview && collisions.map(widget=><button type="button" className={css.spaceSuggestion}
+                key={widget} disabled={busy||manualDirty||!!recovery?.history} onClick={()=>showSpace(widget,16)}>
+                <Icon name="design"/>{t("wpSpaceFix")} · {blocks.get(widget)?.text.slice(0,55)}</button>)}
               {!part && !picture && <small>{t("wpSelectHint")}</small>}
           {screen==="detail" && <div className={css.canvasBar} role="group" aria-label={t("wpDirect")}>
             <button type="button" aria-label={t("wpText")} title={t("wpText")} aria-pressed={inspector==="fields"} disabled={busy || !parts.length}
               onClick={()=>inspector==="fields"?setInspector(null):selectPart(selected ?? Math.max(0,parts.findIndex(p=>p.field==="content")),true)}>
               <Icon name="text"/><span>{part && part.tag!=="P" ? part.tag || t(`workspaceField_${part.field}`) : part?t("wpParagraph"):t("wpSelect")}</span></button>
+            {spacingPreview && spaceSelected && <button type="button" disabled={busy||manualDirty||!!recovery?.history}
+              onClick={()=>showSpace(spaceSelected)}><Icon name="design"/>{t("wpSpaceAfter")}</button>}
+            {spacingPreview && spaceSelected && <button type="button" disabled={busy||manualDirty||!!recovery?.history}
+              onClick={()=>showSpace(spaceSelected,undefined,undefined,true)}><Icon name="design"/>{t("wpLook")}</button>}
             {editable && <button type="button" aria-label={t("wpAddBlock")} title={t("wpAddBlock")} aria-pressed={inspector==="add"} disabled={busy}
               onClick={()=>{setLabel("");setAddress("");setBlockType("paragraph");setAtEnd(!anchor);setInspector(inspector==="add"?null:"add");}}>
               <Icon name="add"/><span>{t("wpAddBlock")}</span></button>}
@@ -758,11 +1219,14 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
               </select>}
               {!inspector && !!parts.length && <div className={css.partList} aria-label={t("wpSelect")} role="group">
                 {parts.map((p,i)=><button type="button" key={i} aria-pressed={i===selected} disabled={busy}
+                  aria-label={p.elementorKey ? "Elementor " + (draft[i] ?? (p.text || t("wpEmptyField"))) : undefined}
                   onClick={()=>selectPart(i,true)}>
-                  <b>{p.tag || t(`workspaceField_${p.field}`)}</b>
+                  {p.elementorKey ? <b className={css.elementorBadge} title="Elementor" aria-hidden="true">E</b>
+                    : <b>{p.tag || t(`workspaceField_${p.field}`)}</b>}
                   <span>{draft[i] ?? (p.text || t("wpEmptyField"))}</span>
                 </button>)}
               </div>}
+              </>}
             </aside>
           </div>
           {elementorError && <p role="alert" className={css.elementorWarning}>{elementorError}</p>}
@@ -772,16 +1236,20 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
             <WordPressDictation value={instruction.slice(aiMarker?.[0].length ?? 0)} onChange={text=>setInstruction((aiMarker?.[0] ?? "") + text)}
               maxLength={2000-(aiMarker?.[0].length ?? 0)} onBusyChange={setSpeaking} disabled={busy || !canImprove} />
             <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim() || !canImprove || !canGenerate} onClick={()=>void generate("content")}>
-              <Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"workspaceGenerate")}{cost}
+              <Icon name="spark"/>{pending==="proposal" ? <span role="status">{t("workspaceGenerating")} {!spaceCommand && !designScope && progress+" %"}</span> : t("workspaceGenerate")}{(!spaceCommand || document.siteCompanion) && cost}
             </button>
             <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
-            <small id="wordpress-request-help">{targetText ? <strong>{aiMarker?.[1] ? ec.target : t("wpText")} · {targetText.slice(0,100)}{targetText.length>100?"…":""} </strong> : t("wordpressReviewFlow")} {document.editor.kind==="gutenberg" && improvementFields.includes("content") ? t("wordpressGutenbergAlign") : document.elementor?.items.length && !targetText ? ec.bodyHint : null}</small>
+            <small id="wordpress-request-help">{designScope?<strong>{zoomCopy.title} · {designScope==="site"?zoomCopy.site:zoomCopy.page}</strong>
+              :spaceCommand ? <strong>{t(spaceCommand.appearance?"wpLook":"wpSpaceAfter")} · {spaceCommand.widget?blocks.get(spaceCommand.widget)?.text.slice(0,120):t(spaceCommand.appearance?"wpLookSelect":"wpSpaceSelect")}</strong>
+              : <>{targetText ? <strong>{aiMarker?.[1] ? ec.target : t("wpText")} · {targetText.slice(0,100)}{targetText.length>100?"…":""} </strong> : t("wordpressReviewFlow")} {document.editor.kind==="gutenberg" && improvementFields.includes("content") ? t("wordpressGutenbergAlign") : document.elementor?.items.length && !targetText ? ec.bodyHint : null}</>}</small>
           </div>}
           <div className={css.editDock}>
-            {screen==="detail" && <>
+            {screen==="detail" && !spacing && <>
             <button type="button" aria-label={part?.elementorKey ? ec.selectedAi : t("wordpressEditContent")} title={t("wpAi")} className={css.aiTrigger}
               disabled={busy || !canTarget || !canGenerate} aria-describedby="wordpress-capabilities" onClick={startAi}>
               <Icon name="spark"/>{t("wpAi")}{studio && !canGenerate && cost}</button>
+            {kind === "pages" && document.status === "draft" && !manualDirty && document.permissions?.publish && <button type="button" className={css.ctaButton}
+              disabled={busy || !!pending || !!errorCode || (!!inspector && inspector !== "fields")} onClick={() => void publishPage()}><Icon name="send"/>{t("wordpressPublish")}</button>}
             {manualDirty && <button type="button" className={css.ctaButton} disabled={busy || Boolean(elementorError) || Boolean(recovery?.history)} onClick={()=>void prepareManual()}>{t("workspaceReview")}</button>}
             {manualDirty && <button type="button" title={t("workspaceRestore")} aria-label={t("workspaceRestore")} disabled={busy}
               onClick={()=>{if(selected!==null && draft[selected]!==undefined && part && draft[selected]!==part.text) setDraft({...draft,[selected]:part.text});else void guard(()=>{});}}><Icon name="history"/></button>}
@@ -797,33 +1265,62 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
             {credits}
           </div>
         </div>}
-        {document && screen === "design" && <WordPressDesign accountId={accountId} connection={connection} page={document}
+        {document && screen === "design" && <WordPressDesign accountId={accountId} connection={connection} page={document} onPreviewQuality={onPreviewQuality} proposal={designProposal}
           canGenerate={canGenerate} aiPrice={quote(editCost)} quotaError={t(quotaError)} onSpent={()=>spent(editCost)}
           onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setDesignInteraction} onRefresh={refreshDocument}/>}
+        {document && rankReview && screen === "optimization" && <WordPressRankReview
+          review={rankReview} busy={busy || Boolean(pending)} onApply={()=>void applyRankSuggestion()}
+          onReload={()=>void checkRankResult(rankReview)}
+          onReturn={()=>{
+            if (rankReview.state !== "saved") { openScreen("audit"); return; }
+            setRankReview(null); setOpenSnippet(true); setScreen("audit"); setErrorCode(null);
+            if (!rankReview.after) void refreshSeoDocument();
+          }}/>}
+        {document && audit && !rankReview && screen === "optimization" && <WordPressSeoOptimization
+          audit={audit} progress={progress} rankMath={Boolean(activeSeo)} native={nativeSeo}
+          rankTargets={writingRank ? rankTargets : undefined}
+          status={pending === "proposal" ? "running" : errorCode === "SITE_NOTHING_TO_APPLY" ? "unchanged" : "error"}
+          error={errorKey ? t(errorKey) + (recovery?.history ? " " + t("wordpressRecoveryHistory") : "") : undefined}
+          suggestion={snippetSuggestion} onSnippet={reviewSnippet}
+          onEdit={()=>openScreen("detail")} onReturn={()=>openScreen("audit")}
+          onHistory={recovery?.history ? recovery.run : undefined}/>}
         {document && screen === "audit" ? <div className={css.auditView}>{audit ? <>
           <div className={css.seoScroll}>
-            <WordPressSeo audit={audit} document={document} pending={busy} aiPrice={seoPrice} canGenerate={canOptimize && canImprove && !seoOutdated && !recovery?.history}
+            <WordPressSeo audit={audit} document={document} pending={busy || pending === "audit" || nativeReadFailed} writing={busy || nativeReadFailed || nativeSeo && pending==="audit"} progress={pending==="proposal" ? progress : undefined} aiPrice={seoPrice} canGenerate={canOptimize && canEditSeo && !seoOutdated && !recovery?.history && !rankInteraction.dirty}
               focus={seoFocus} onFocusChange={setSeoFocus} draft={seoDraft} onDraftChange={setSeoDraft}
-              rankMathControls={document.rankMath?snippet=><WordPressRankMath accountId={accountId} connection={connection} page={document}
-                draft={snippet} hasDraft={seoDraft?.revision===document.revision} focus={seoFocus} aiPrice={seoPrice} quotaError={t(quotaError)} canGenerate={canOptimize&&!seoOutdated&&!recovery?.history}
+              key={openSnippet ? "snippet" : "checks"} initialSnippet={openSnippet} suggestion={snippetSuggestion} onSnippet={reviewSnippet}
+              rankMathControls={activeSeo?controls=><WordPressRankMath key={nativeSeo?"native":"rank-math"} accountId={accountId} connection={connection} page={document}
+                {...controls} focus={seoFocus} aiPrice={seoPrice} quotaError={t(quotaError)} canGenerate={canOptimize&&!seoOutdated&&!recovery?.history}
                 blocked={seoOutdated||Boolean(pending)||confirming||designInteraction.busy||companionInteraction.busy}
                 onDraftChange={setSeoDraft} onAiEditsRefresh={onAiEditsRefresh}
                 onSpent={()=>spent(seoCost)}
-                onWritten={rankMath=>{setDocument(current=>current?.id===document.id&&current.kind===document.kind?{...current,rankMath}:current);setSeoDraft(null);}}
+                onWritten={fields=>{setDocument(current=>current?.id===document.id&&current.kind===document.kind&&matchesSeoDraft(controls.initial,current)?withSeoFields(current,fields):current);setSeoDraft(null);}}
                 onInteractionChange={setRankInteraction} onRefresh={refreshSeoDocument}/>:undefined}
-              onRecommend={instruction=>void generate("seo",instruction)}
-              onOpenCompanion={()=>openScreen("design")}
+              optimizingFinding={optimizingFinding}
+              onRecommend={(instruction, code)=>void generate("seo",instruction,code)}
+              onOpenCompanion={()=>setCompanionOpen(true)}
+              onTechnical={document.status==="publish" ? ()=>overview({id:document.id,kind:document.kind,title}) : undefined}
               onOpenWordPress={manualHref ? ()=>window.open(manualHref,"_blank","noopener,noreferrer") : undefined}/>
           </div>
           <footer className={css.actions}>
-            <div className={css.compactHint}>{document.rankMath?rm.active:seoOutdated ? t("workspaceErrorChanged") : canImprove ? t("wordpressSeoHint") : t("wordpressNoFields")}{!document.rankMath&&canImprove && !seoOutdated && <span className={css.cost}>{seoPrice ?? t("siteEditCreditCost")}</span>}</div>
-            {document.editor.kind !== "elementor"&&!document.rankMath && <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !canImprove || !canOptimize || seoOutdated}
-              onClick={() => void generate("seo")}><Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"wordpressImproveSeo")}</button>
+            <div className={css.compactHint}>{seoOutdated ? t("workspaceErrorChanged")
+              : rankTargets.length ? rm.title+" · " + rankTargets.map(code=>wordPressSeoCopy(locale)[rankFields[code]]).join(" · ")
+              : seoPriorityLabel || (activeSeo ? rm.active : !seoReady ? audit.quality?.score === 100 ? wordPressSeoCopy(locale).allGood : seoOutcome.manual : canEditSeo ? t("wordpressSeoHint") : t("wordpressNoFields"))}{seoReady && canOptimizePage && !seoOutdated && <span className={css.cost}>{seoPrice ?? t("siteEditCreditCost")}</span>}</div>
+            {!seoReady && snippetSuggestion && <button type="button" className={css.ctaButton} disabled={busy || Boolean(pending) || Boolean(recovery?.history)}
+              onClick={()=>reviewSnippet(snippetSuggestion)}>{wordPressSeoOptimizationCopy(locale).use} →</button>}
+            {companionPlan ? <button type="button" className={css.ctaButton} disabled={busy || !!pending || rankInteraction.dirty || Boolean(recovery?.history) || seoOutdated}
+              onClick={()=>overview({kind:document.kind,id:document.id,title,focus:seoFocus})}><Icon name="spark"/>{t("wordpressImproveSeo")}</button>
+            : seoReady && (rankTargets.length > 0 || seoPriority || document.editor.kind !== "elementor" && !activeSeo) && <button type="button" className={css.ctaButton} disabled={busy || pending === "audit" || rankInteraction.dirty || Boolean(recovery?.history) || !canOptimizePage || !canOptimize || seoOutdated}
+              onClick={() => void generate("seo")}><Icon name="spark"/>{pending==="proposal" ? <span role="status">{t("workspaceGenerating")} {progress} %</span> : t("wordpressImproveSeo")}</button>
             }
           </footer>
         </> : !pending ? <p className={css.workspaceEmpty}>{t("workspaceAuditUnavailable")}</p> : null}</div> : null}
 
         {document && screen === "review" && change && comparison ? <div className={css.reviewView}>
+          {change.status === "proposed" && !reviewOutdated && seoReview?.id === change.id && <>
+            {seoReview.projection && <WordPressSeoProjection projection={seoReview.projection}/>}
+            <WordPressSeoEdits key={change.id} change={change}/>
+          </>}
           <div className={css.previewControls}>
             <div className={css.fieldBar} role="group" aria-label={t("workspaceField")}>
               {change.changedFields.map(field => <button key={field} type="button" aria-pressed={field === previewField} onClick={() => setPreviewField(field)}>{t(`workspaceField_${field}`)}</button>)}
@@ -852,6 +1349,13 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           </div>
           {unsupportedChange ? <p className={css.compactHint}>{t("workspaceEditorProtected")}</p> : null}
           <footer className={css.actions}>
+            {showSeoReview && seoReview && <>
+              <span role="status" data-wordpress-seo-result>{seoReview.after === undefined ? seoOutcome.checking
+                : !seoReview.after || seoReview.after.quality.score === null ? t("workspaceAuditUnavailable")
+                : <>SEO · {checkedWordPressSeoQuality(seoReview.before.quality)?.score ?? "—"}/100 → {seoReview.after.quality.score}/100
+                  {seoReview.before.quality?.score === seoReview.after.quality.score && <> · {seoOutcome.unchanged}</>}</>}</span>
+              <button type="button" disabled={busy || seoReview.after === undefined} onClick={() => openScreen("audit")}>{seoOutcome.retry}</button>
+            </>}
             {reviewOutdated ? <p>{t("workspaceErrorChanged")}</p>
               : canApplyAfterReview(change, document) ? <>
                 <label><input type="checkbox" checked={reviewed} disabled={busy || unsupportedChange || Boolean(recovery?.history)} onChange={event => setReviewed(event.target.checked)} />{t("workspaceReviewed")}</label>
@@ -887,6 +1391,16 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
         </div> : null}
       </div> : null}
     </div>
+    {companionOpen && (screen === "list" || screen === "audit" || screen==="overview" || screen==="detail") && <HelpModal open onClose={()=>setCompanionOpen(false)} title={companionLabel} nativeLayer variant="guide">
+      <WordPressCompanionSetup key={companionCheck} library update={screen==="detail" || screen==="audit" && document?.seoAccess==="update"} accountId={accountId} connection={connection} onRefresh={()=>{
+        setCompanionCheck(value=>value+1);
+        clearWordPressReads({preserveListSummaries:true,preserveSeoSummaries:true});
+        if (screen==="audit" && document) { setCompanionOpen(false); void loadSeoDocument(document.id); }
+        else if(screen==="detail"){setCompanionOpen(false);void refreshDocument();}
+        else if(screen==="overview") setCompanionOpen(false);
+        else loadList(page,true);
+      }} />
+    </HelpModal>}
     <HelpModal open={Boolean(details)} onClose={() => setDetails(null)} title={t("workspaceDetails")} nativeLayer variant="guide">
       <p className={css.modalContent}>{details ? t(details) : null}</p>
     </HelpModal>

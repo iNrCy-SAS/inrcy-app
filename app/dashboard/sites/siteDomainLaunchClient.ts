@@ -1,7 +1,9 @@
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
+import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { RetainedDomainSelection } from "./domainSelectionClient";
 import { normalizeDomainName } from "./domainSelectionClient";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
+import { directProjectHash } from "./siteDirectClient";
 
 export type SiteDomainLaunchIntent = {
   version: 1; accountId: string; domain: string; mode: RetainedDomainSelection["mode"];
@@ -67,10 +69,12 @@ export async function readSiteDomainLaunchState(accountId: string, signal: Abort
   const raw = await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal);
   return { launch: parseResponse(raw, accountId), launchAllowed: object(raw)?.launchAllowed === true };
 }
-export async function siteDomainMatchesProject(launch: SiteDomainLaunch | null, project: unknown): Promise<boolean> {
+export async function siteDomainMatchesProject(launch: SiteDomainLaunch | null, project: SiteGeneratedProject): Promise<boolean> {
   if (!launch?.live || !launch.projectHash) return false;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(project)));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") === launch.projectHash;
+  // The media step can append visuals after publicationAllowed. Compare the
+  // same normalized snapshot as the direct publication, even before reload.
+  try { return await directProjectHash(project) === launch.projectHash; }
+  catch { return false; }
 }
 export async function launchSiteDomain({ accountId, selection, publication, signal, intent: saved, persistIntent, onState }: {
   accountId: string; selection: RetainedDomainSelection; publication: { id: string; projectHash: string }; signal: AbortSignal;

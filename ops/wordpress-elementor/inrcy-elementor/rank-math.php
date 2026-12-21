@@ -10,13 +10,65 @@ final class INRCY_Rank_Math {
     private static function error( $code, $status = 400 ) {
         return new WP_Error( 'inrcy_rank_math_' . $code, __( 'This SEO update needs verification.', 'inrcy-site-companion' ), array( 'status' => $status ) );
     }
+    private static function active() {
+        return defined( 'RANK_MATH_VERSION' ) && function_exists( 'rank_math' );
+    }
+    /**
+     * Rank Math hides its keys from the generic custom fields editor. WordPress
+     * then appends the normally unassigned edit_post_meta primitive even for
+     * administrators. Recognize only that exact case, never another veto.
+     */
+    private static function rank_math_protection_only( $id, $key ) {
+        global $wp_filter;
+        if ( ! is_protected_meta( $key, 'post' ) ) { return false; }
+        $found = false;
+        foreach ( $wp_filter['is_protected_meta']->callbacks ?? array() as $callbacks ) {
+            foreach ( $callbacks as $callback ) {
+                $fn = $callback['function'];
+                if ( ! is_array( $fn ) || ! is_object( $fn[0] ) || 'RankMath\Common' !== get_class( $fn[0] ) || 'hide_rank_math_meta' !== $fn[1] ) { return false; }
+                $found = true;
+            }
+        }
+        if ( ! $found ) { return false; }
+        $user = wp_get_current_user();
+        $edit = map_meta_cap( 'edit_post', $user->ID, $id );
+        $required = map_meta_cap( 'edit_post_meta', $user->ID, $id, $key );
+        if ( ! $edit || in_array( 'do_not_allow', $edit, true ) || $required !== array_merge( $edit, array( 'edit_post_meta' ) )
+            || array_key_exists( 'edit_post_meta', $user->allcaps ) ) { return false; }
+
+        // Check for removals/denials on a local copy. No user, role or hook is changed.
+        $probe = $user->allcaps;
+        $probe['edit_post_meta'] = true;
+        $checked = apply_filters( 'user_has_cap', $probe, $required, array( 'edit_post_meta', $user->ID, $id, $key ), $user );
+        foreach ( $required as $cap ) { if ( empty( $checked[ $cap ] ) ) { return false; } }
+        return true;
+    }
+    private static function can_edit_pair( $id, $type ) {
+        if ( ! current_user_can( 'rank_math_onpage_general' ) ) { return false; }
+        $helper = '\RankMath\Rest\Rest_Helper';
+        if ( is_callable( array( $helper, 'can_edit_post' ) ) && ! $helper::can_edit_post( $id ) ) { return false; }
+        foreach ( array( 'rank_math_title', 'rank_math_description' ) as $key ) {
+            $has_key_check = is_callable( array( $helper, 'can_edit_meta_key' ) );
+            if ( $has_key_check && ! $helper::can_edit_meta_key( $key ) ) { return false; }
+            $explicit_auth = has_filter( "auth_post_meta_{$key}" ) || has_filter( "auth_post_meta_{$key}_for_{$type}" ) || has_filter( "auth_post_{$type}_meta_{$key}" );
+            if ( current_user_can( 'edit_post_meta', $id, $key ) ) {
+                // A multisite super admin can have all primitives despite a key-specific veto.
+                if ( $explicit_auth && in_array( 'edit_post_meta', map_meta_cap( 'edit_post_meta', get_current_user_id(), $id, $key ), true ) ) { return false; }
+                continue;
+            }
+            $object = get_post_type_object( $type );
+            if ( $explicit_auth || ! $has_key_check || ! $object || ! current_user_can( 'manage_options' )
+                || ! current_user_can( $object->cap->publish_posts ) || ! self::rank_math_protection_only( $id, $key ) ) { return false; }
+        }
+        return true;
+    }
     public static function allowed( $id, $write = false ) {
         $post = get_post( $id );
         if ( ! $post || ! in_array( $post->post_type, array( 'page', 'post' ), true ) ) { return self::error( 'not_found', 404 ); }
-        if ( ! is_user_logged_in() || ! current_user_can( 'edit_post', $id )
-            || ! current_user_can( 'edit_post_meta', $id, 'rank_math_title' ) || ! current_user_can( 'edit_post_meta', $id, 'rank_math_description' ) ) { return self::error( 'forbidden', 403 ); }
-        if ( ! defined( 'RANK_MATH_VERSION' ) || ! function_exists( 'rank_math' ) ) { return self::error( 'not_supported', 422 ); }
+        if ( ! is_user_logged_in() || ! current_user_can( 'edit_post', $id ) ) { return self::error( 'forbidden', 403 ); }
+        if ( ! self::active() ) { return self::error( 'not_supported', 422 ); }
         if ( ! in_array( $post->post_status, array( 'publish', 'future', 'private', 'draft', 'pending' ), true ) ) { return self::error( 'not_supported', 422 ); }
+        if ( ! self::can_edit_pair( $id, $post->post_type ) ) { return self::error( 'forbidden', 403 ); }
         if ( $write ) {
             $type = get_post_type_object( $post->post_type );
             if ( in_array( $post->post_status, array( 'publish', 'future', 'private' ), true ) && ( ! $type || ! current_user_can( $type->cap->publish_posts ) ) ) { return self::error( 'forbidden', 403 ); }
@@ -41,6 +93,7 @@ final class INRCY_Rank_Math {
         $post = $locked
             ? $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_type, post_status, post_title, post_modified, post_modified_gmt FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE", $id ), ARRAY_A )
             : $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_type, post_status, post_title, post_modified, post_modified_gmt FROM {$wpdb->posts} WHERE ID=%d", $id ), ARRAY_A );
+        if ( $wpdb->last_error ) { return self::error( 'storage_failed', 503 ); }
         if ( ! is_array( $post ) || ! in_array( $post['post_type'], array( 'page', 'post' ), true ) ) { return self::error( 'not_found', 404 ); }
         $rows = $locked
             ? $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key IN ('rank_math_title','rank_math_description','_inrcy_rank_math_undo_v1') ORDER BY meta_id FOR UPDATE", $id ), ARRAY_A )
@@ -48,7 +101,9 @@ final class INRCY_Rank_Math {
         if ( ! is_array( $rows ) || $wpdb->last_error ) { return self::error( 'storage_failed', 503 ); }
         $by_key = array();
         foreach ( $rows as $row ) {
-            if ( isset( $by_key[ $row['meta_key'] ] ) || ! is_string( $row['meta_value'] ) || strlen( $row['meta_value'] ) > 65536 || ! preg_match( '//u', $row['meta_value'] ) ) { return self::error( 'ambiguous_data', 422 ); }
+            if ( ! in_array( $row['meta_key'], array( 'rank_math_title', 'rank_math_description', self::HISTORY_KEY ), true ) ) { return self::error( 'unsupported_data', 422 ); }
+            if ( isset( $by_key[ $row['meta_key'] ] ) ) { return self::error( 'ambiguous_data', 422 ); }
+            if ( ! is_string( $row['meta_value'] ) || strlen( $row['meta_value'] ) > 65536 || ! preg_match( '//u', $row['meta_value'] ) ) { return self::error( 'unsupported_data', 422 ); }
             $by_key[ $row['meta_key'] ] = $row;
         }
         $pair = array( 'title' => $by_key['rank_math_title']['meta_value'] ?? null, 'description' => $by_key['rank_math_description']['meta_value'] ?? null );
@@ -68,7 +123,20 @@ final class INRCY_Rank_Math {
         register_rest_field( array( 'page', 'post' ), 'inrcy_rank_math', array(
             'get_callback' => function ( $object, $field, $request ) {
                 if ( 'edit' !== $request->get_param( 'context' ) || ! isset( $object['id'] ) ) { return null; }
-                $state = self::read_state( (int) $object['id'] ); return is_wp_error( $state ) ? null : $state;
+                $id = (int) $object['id'];
+                if ( $id < 1 || ! is_user_logged_in() || ! current_user_can( 'edit_post', $id ) ) { return null; }
+                $state = self::read_state( $id );
+                if ( ! is_wp_error( $state ) ) { return $state; }
+                // Never expose metadata, versions or database errors with a diagnostic.
+                switch ( $state->get_error_code() ) {
+                    case 'inrcy_rank_math_forbidden': return array( 'unavailable' => 'permissions' );
+                    case 'inrcy_rank_math_not_supported': return array( 'unavailable' => self::active() ? 'unsupported' : 'inactive' );
+                    case 'inrcy_rank_math_ambiguous_data': return array( 'unavailable' => 'ambiguous' );
+                    case 'inrcy_rank_math_storage_failed': return array( 'unavailable' => 'storage' );
+                    case 'inrcy_rank_math_unsupported_data':
+                    case 'inrcy_rank_math_data_limit': return array( 'unavailable' => 'unsupported' );
+                    default: return null;
+                }
             },
             'schema' => array( 'type' => array( 'object', 'null' ), 'context' => array( 'edit' ), 'readonly' => true ),
         ) );

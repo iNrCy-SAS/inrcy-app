@@ -2,7 +2,7 @@ import type { SiteContentList, SiteContentSeoScores, SiteWordPressDocument, Site
 import { requestSiteJson } from "./siteConnectionClient";
 import { checkedWordPressSeoQuality, type WordPressSeoQuality } from "./wordPressSeoQuality";
 import { SEO_PAGE_QUALITY_VERSION } from "@/lib/sites/seoPageQuality";
-import { clearWordPressListSummaries } from "./wordPressListSummaries";
+import { clearWordPressListSummaries, invalidatesWordPressRead } from "./wordPressListSummaries";
 
 export type WordPressSeoScore = {
   score: number | null;
@@ -15,6 +15,8 @@ export type WordPressSeoScore = {
 // Public metadata may change independently: retain the last result during a background check.
 const freshMs = 45_000, retentionMs = 7 * 24 * 60 * 60_000, maximumEntries = 80;
 const storageKey = "inrcy.wordpress-seo-scores.v2";
+// Previous summaries did not inspect generic image descriptions or ambiguous links.
+const checksRevision = 5;
 const cache = new Map<string, { savedAt: number; value: WordPressSeoScore }>();
 let hydrated = false;
 let generation = 0;
@@ -53,7 +55,7 @@ export function hydrateWordPressSeoScores() {
     if (!raw) return;
     if (raw.length > 128_000) throw Error();
     const saved = JSON.parse(raw);
-    if (saved.version !== SEO_PAGE_QUALITY_VERSION || !Array.isArray(saved.entries) || saved.entries.length > maximumEntries) throw Error();
+    if (saved.version !== SEO_PAGE_QUALITY_VERSION || saved.checksRevision !== checksRevision || !Array.isArray(saved.entries) || saved.entries.length > maximumEntries) throw Error();
     for (const entry of saved.entries) {
       if (typeof entry?.key !== "string" || !Number.isFinite(entry.savedAt) || entry.savedAt > Date.now() || Date.now() - entry.savedAt > retentionMs) continue;
       const key = JSON.parse(entry.key);
@@ -69,7 +71,7 @@ export function hydrateWordPressSeoScores() {
 
 function persist() {
   try {
-    storage()?.setItem(storageKey, JSON.stringify({ version: SEO_PAGE_QUALITY_VERSION,
+    storage()?.setItem(storageKey, JSON.stringify({ version: SEO_PAGE_QUALITY_VERSION, checksRevision,
       entries: [...cache].filter(([, entry]) => Date.now() - entry.savedAt <= retentionMs)
         .map(([key, entry]) => ({ key, ...entry })) }));
   } catch { /* Private browsing and storage limits must not block analysis. */ }
@@ -99,7 +101,7 @@ export function clearWordPressSeoScores({ persistent = true } = {}) {
   if (persistent) try { storage()?.removeItem(storageKey); } catch { /* No storage access is required. */ }
 }
 
-export function rememberWordPressSeoScore(scope: string | null, doc: SiteWordPressDocument, audit: SiteWordPressSeoAudit) {
+export function rememberWordPressSeoScore(scope: string | null, doc: SiteWordPressDocument, audit: Pick<SiteWordPressSeoAudit, "contentRevision" | "score" | "quality">) {
   if (doc.revision !== audit.contentRevision) return;
   hydrateWordPressSeoScores();
   remember(cacheKey(scope, doc.kind, doc), checkedScore(audit.score, audit.contentRevision, audit.quality));
@@ -116,6 +118,14 @@ export function recentWordPressSeoScores(scope: string | null, list: SiteContent
     else if (key) cache.delete(key);
   }
   return scores;
+}
+
+// The same post ID can have a different live version by the time the editor opens.
+export function recentWordPressEditorQuality(scope: string | null, doc: SiteWordPressDocument) {
+  const key = cacheKey(scope,doc.kind,doc);
+  const entry = key ? cache.get(key) : undefined;
+  return entry && Date.now() - entry.savedAt <= retentionMs && entry.value.revision === doc.revision
+    ? entry.value.quality : undefined;
 }
 
 export async function readWordPressSeoScores(scope: string | null, context: SiteWorkspaceTarget, list: SiteContentList, signal: AbortSignal, onInvalidated?: (code: string) => void) {
@@ -145,7 +155,7 @@ export async function readWordPressSeoScores(scope: string | null, context: Site
     Array.isArray(result.scores) && (result.retryableIds === undefined || Array.isArray(result.retryableIds)
       && result.retryableIds.length <= Math.min(10, items.length) && new Set(result.retryableIds).size === result.retryableIds.length
       && result.retryableIds.every(id => Number.isSafeInteger(id) && id > 0 && requested.has(id) && !result.scores.some(row => row?.id === id)));
-  const denied = failure && ["SITE_AUTH_REQUIRED", "SITE_AUTH_FAILED", "SITE_INVALID_CREDENTIALS", "SITE_PERMISSION_DENIED", "SITE_ACCESS_DENIED", "SITE_ACCOUNT_CHANGED", "SITE_CONNECTION_CHANGED", "SITE_NOT_CONNECTED", "SITE_CONTENT_CHANGED", "SITE_INVALID_RESPONSE"].includes(failure);
+  const denied = failure && invalidatesWordPressRead(failure);
   if (denied || result && !valid) {
     clearWordPressSeoScores();
     clearWordPressListSummaries();

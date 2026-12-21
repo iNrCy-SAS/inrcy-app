@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
@@ -11,17 +11,19 @@ import { useDashboardEdition } from "../_components/DashboardEditionProvider";
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import { useInrAssistantScreen } from "../_components/DashboardAssistantScreenContext";
 import BusinessDnaIcon from "../_components/BusinessDnaIcon";
-import PersonalizationOverlay from "../personnalisation/PersonalizationOverlay";
 import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
 import SiteWorkspaceMark from "./SiteWorkspaceMark";
 import SiteWorkspaceOverview from "./SiteWorkspaceOverview";
 import WordPressConnectionPanel from "./WordPressConnectionPanel";
-import SiteCreationWorkspace, { type CreationSaveState } from "./SiteCreationWorkspace";
+import type { CreationSaveState } from "./SiteCreationWorkspace";
 import { isSitePath, sitePreparationStorageKey, type SitePath } from "./sitePreparation";
 import css from "./sites.module.css";
 import wp from "./SiteConnections.module.css";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { requestSiteJson, siteRequestErrorCode } from "./siteConnectionClient";
+
+const SiteCreationWorkspace = lazy(() => import("./SiteCreationWorkspace"));
+const PersonalizationOverlay = lazy(() => import("../personnalisation/PersonalizationOverlay"));
 
 function Icon({ kind }: { kind: "reset" | "save" }) {
   return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -50,6 +52,7 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
   const t = useTranslations("dashboard.siteWorkspace"), router = useRouter();
   const hero = useTranslations("dashboard.hero");
   const [personalizationOpen, setPersonalizationOpen] = useState(false);
+  const [siteDeleted, setSiteDeleted] = useState(false);
   const [selection, setSelection] = useState<PathState | null>(() =>
     connectionEnabled && recentPath?.key === storageKey && recentPath.until > Date.now() ? recentPath.state : null);
   const lastRevision = useRef(selection?.revision ?? -1);
@@ -65,6 +68,7 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
   const lifetime = useRef<AbortController | null>(null), mutations = useRef(false), channel = useRef<BroadcastChannel | null>(null);
   const exitTarget = useRef("/dashboard"), navPending = useRef(false), overviewTitle = useRef<HTMLHeadingElement>(null), content = useRef<HTMLDivElement>(null);
   const activePath = selection?.path ?? null, busy = changing || interaction.busy;
+  const overviewReady = selection !== null && activePath === null;
   const applySelection = useCallback((state: PathState) => {
     if (state.accountId !== accountId || !(state.path === null || isSitePath(state.path)) || !Number.isSafeInteger(state.revision) || state.revision < 0) throw Error("SITE_INVALID_RESPONSE");
     if (state.revision < lastRevision.current) return;
@@ -99,8 +103,8 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
   useEffect(() => {
     setInteraction({ dirty: false, busy: false }); setCreationSave({ save: null, canSave: false }); setMode("questionnaire");
     if (activePath) content.current?.focus({ preventScroll: true });
-    else overviewTitle.current?.focus({ preventScroll: true });
-  }, [activePath]);
+    else if (overviewReady) overviewTitle.current?.focus({ preventScroll: true });
+  }, [activePath, overviewReady]);
   const accessSequence = useRef(0);
   const refreshAccess = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -148,6 +152,14 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
     navPending.current = true; exitTarget.current = target;
     void confirmExit().finally(() => { navPending.current = false; exitTarget.current = "/dashboard"; });
   };
+  const afterDeletion = () => {
+    // The deletion transaction already reset the path. Read its new revision
+    // and the unchanged generation window instead of issuing a second mutation.
+    recentPath = null;
+    setSelection(null); setCreationAccess(null); setSiteDeleted(true);
+    void reload(); void refreshAccess();
+    channel.current?.postMessage("deleted");
+  };
   const changePath = async (path: SitePath | null) => {
     const signal = lifetime.current?.signal;
     if (!selection || !signal || signal.aborted || !connectionEnabled || busy || mutations.current || (path ? activePath !== null : activePath === null)) return;
@@ -162,7 +174,7 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
         path ? { action: "select", path, expectedRevision: selection.revision } : { action: "reset", expectedRevision: selection.revision });
       if (!signal.aborted) {
         pathRequest.current++;
-        applySelection(state); channel.current?.postMessage(state.revision);
+        setSiteDeleted(false); applySelection(state); channel.current?.postMessage(state.revision);
         if (path && Date.now() - lastAccessRead.current > 15_000) void refreshAccess();
       }
     } catch {
@@ -178,13 +190,14 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
             icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M3 9V6a3 3 0 0 1 3-3h12M9 13.5h6M12 10.5v6"/></svg>} />}
         <button type="button" className={css.resetIcon} data-reset-site-path
         disabled={busy || !connectionEnabled} title={t("sitePathReset")} aria-label={t("sitePathReset")}
-        onClick={() => void changePath(null)}><Icon kind="reset" /></button></> : undefined}
+        onClick={() => void changePath(null)}><Icon kind="reset" /><span>{t("sitePathReset")}</span></button></> : undefined}
       actions={[
       { label: hero("personalizeApplicationLabel"), onClick: () => setPersonalizationOpen(true), disabled: busy, mobileBare: true, tone: "violet", mobileIcon: <BusinessDnaIcon size={28} /> },
       ...(activePath === "create" && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),
       { label: t("close"), onClick: () => navigate("/dashboard"), disabled: busy, mobileBare: true, tone: "neutral", mobileIcon: "×" },
     ]} />
     {!selection || !activePath ? <div className={css.pathLanding}>
+      {siteDeleted && <p role="status">{t("siteDeleteDone")}</p>}
       {selection && !activePath && <SiteWorkspaceOverview headingRef={overviewTitle} busy={busy || !connectionEnabled} onSelect={path => void changePath(path)} />}
       {!selection && !pathError && <p role="status">{t(storageKey ? "connectionLoading" : "creationAccessUnavailable")}</p>}
       {selection && !connectionEnabled && <p role="status">{t("creationAccessUnavailable")}</p>}
@@ -195,14 +208,14 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
         {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
         {!connectionEnabled ? <p role="status">{t("creationAccessUnavailable")}</p>
           : activePath === "connect" ? <WordPressConnectionPanel viewerId={actorUserId} headerHost={headerHost} aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} />
-          : creationAccess?.allowed && connectionEnabled ? <SiteCreationWorkspace personalizationOpen={personalizationOpen} generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
+          : creationAccess?.allowed && connectionEnabled ? <Suspense fallback={<p role="status">{t("connectionLoading")}</p>}><SiteCreationWorkspace personalizationOpen={personalizationOpen} generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
             onRecharge={rechargeButton ? openRecharge : undefined} canSelectDomain={creationAccess.canSelectDomain === true || creationAccess.reason === "internal_admin"} canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canPurchaseDomains={creationAccess.canPurchaseDomains === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
             canSuggestDomains={creationAccess.reason === "internal_admin"}
-            onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} />
+            onDeleted={afterDeletion} onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} /></Suspense>
           : accessError ? <p className={css.pathError} role="alert">{t("creationAccessUnavailable")} <button type="button" onClick={() => void refreshAccess()}>{t("connectionRetry")}</button></p>
           : <p role="status">{t(!creationAccess ? "creationAccessChecking" : creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}
       </div>
     </>}
-    {personalizationOpen && <PersonalizationOverlay startSection="company" onClose={() => setPersonalizationOpen(false)} />}
+    {personalizationOpen && <Suspense fallback={<span role="status" className={css.srOnly}>{t("connectionLoading")}</span>}><PersonalizationOverlay startSection="company" onClose={() => setPersonalizationOpen(false)} /></Suspense>}
   </main>;
 }

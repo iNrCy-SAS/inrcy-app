@@ -1208,6 +1208,17 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/SiteDeleteDialog.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La suppression du projet généré est réservée au propriétaire éligible dans le studio Site Web. L’édition Basique ne permet pas de monter ce dialogue.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "app/api/sites/delete/route.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/SiteQuickCreate.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
@@ -1244,6 +1255,26 @@
   "app/dashboard/sites/WordPressConnectionPanel.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressCanvas.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Le nouvel essai de l’aperçu WordPress est réservé au même éditeur Site Web que la modification de la page. Cet éditeur n’est pas accessible au forfait Basique seul.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressNewPage.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La rédaction et la génération de pages WordPress se font dans Site Web. Le serveur réserve cet écran au pilote administrateur ou au compte Premium éligible lors de l’ouverture. Le forfait Basique seul ne donne pas cet accès.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
       "lib/sites/professionalAccess.ts",
@@ -1341,6 +1372,38 @@
   "app/dashboard/sites/WordPressSeo.tsx": {
     "disposition": "out_of_pack",
     "reason": "L’audit SEO du site WordPress nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressSiteOverview.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Le bilan et les corrections multi-pages sont accessibles dans le seul éditeur WordPress de Site Web. Le serveur vérifie l’accès au pilote ou l’éligibilité Premium après ouverture et les droits du compte sur chaque document.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "app/api/sites/wordpress/overview/route.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressSpacing.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Les réglages d’espacement et de style des blocs sont réservés au pilote ou aux comptes Premium éligibles après ouverture. Le serveur contrôle les droits WordPress et exige une confirmation avant écriture.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts",
+      "lib/sites/wordpressWidgetSettings.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressSeoOptimization.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Le WordPress connecté de Site Web affiche la progression SEO, la note estimée et la comparaison avant et après. L’enregistrement dans Rank Math demande confirmation. Le serveur réserve cet écran aux comptes Premium éligibles et au pilote administrateur.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
       "lib/sites/professionalAccess.ts",

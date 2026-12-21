@@ -65,6 +65,9 @@ test("every reviewed forward SQL payload retains its exact declared name and fin
     { name: "20261215151609_retire_founder_subscription_plan.sql", sha256: "da852f8906f074f3cd9e496ebf30ab8e6bb4240bf08703aa3115bb4b29df120a" },
     { name: "20261217121500_inr_agent_daily_option.sql", sha256: "a8f902b12747bfedac984471df3fae216f09f091abdb426316a3199dbcd373f4" },
     { name: "20261218095723_bluesky_all_plans.sql", sha256: "be48c7448c9a730f6a2f9079fb4b196d0724c3fd561932b18ffffd21145e2403" },
+    { name: "20261220195500_site_web_credit_pricing.sql", sha256: "592a46ca64b778281ee5c88a01b95425ae118bf08185f0ec663fcdbd5c15e063" },
+    { name: "20261220205416_retain_admin_pilot_https_receipt_on_site_retirement.sql", sha256: "7a343ef01dc9ac2876ed55c39a2d6be97cb8e62b7254c9f908f1f2610b491f95" },
+    { name: "20261220210207_site_generated_deletion.sql", sha256: "edeff91ecebd39d37b03c9bf392bdbdbac7ea7a44f3369acad7e9fab7c83e353" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {
@@ -98,4 +101,20 @@ test("historical attributes edits and unrelated new rules remain rejected", () =
   unrelated.gitAttributesAppend.push("*.sql text");
   const unrelatedBytes = Buffer.concat([historicalAttributes, Buffer.from(unrelated.gitAttributesAppend.join("\n") + "\n")]);
   assert.throws(() => assertReviewedGitAttributes(unrelatedBytes, historicalSha256, unrelated), /only pin the declared/);
+});
+
+test("the release rules cannot be widened or dropped even if the manifest matches the modified checkout", () => {
+  for (const [from, to] of [
+    ["ops/sites-static-host/private/*.php text eol=lf", "ops/**/*.php text eol=lf"],
+    ["lib/sites/siteStaticRendererV1.ts text eol=lf", "lib/sites/*.ts text eol=lf"],
+    ["lib/sites/siteStaticStylesV1.ts text eol=lf", null],
+    ["supabase/migrations/20261220210207_site_generated_deletion.sql text eol=lf", null],
+  ]) {
+    const changed = structuredClone(forward);
+    const index = changed.gitAttributesAppend.indexOf(from);
+    assert.ok(index >= 0);
+    changed.gitAttributesAppend.splice(index, 1, ...(to === null ? [] : [to]));
+    const bytes = Buffer.concat([historicalAttributes, Buffer.from(changed.gitAttributesAppend.join("\n") + "\n")]);
+    assert.throws(() => assertReviewedGitAttributes(bytes, historicalSha256, changed), /only pin the declared/);
+  }
 });

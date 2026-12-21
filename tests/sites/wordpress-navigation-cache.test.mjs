@@ -152,7 +152,7 @@ test('read snapshots are memory-only and scope, writes, invalid identity and mis
   cache.wordPressReadScope('viewer-b',ACCOUNT);
   assert.equal(cache.recentWordPressAudit(key,doc.revision),null);
   assert.equal(cache.recentWordPressState(first),null);assert.equal(cache.recentWordPressDocument(key),null);assert.equal(cache.recentWordPressList(key),null);
-  for(const code of [null,'SITE_AUTH_FAILED','SITE_CONNECTION_CHANGED','SITE_ACCOUNT_CHANGED','SITE_PERMISSION_DENIED']){
+  for(const code of [null,'SITE_AUTH_FAILED','SITE_CONNECTION_CHANGED','SITE_ACCOUNT_CHANGED','SITE_PERMISSION_DENIED','SITE_APP_PASSWORD_REQUIRED','SITE_WORKSPACE_PATH_CONFLICT','SITE_CONTENT_UNAVAILABLE']){
     cache.rememberWordPressList(key,list);cache.rememberWordPressDocument(key,doc);failure=code;
     cache.rememberWordPressAudit(key,doc,audit);
     await cache.requestWordPressJson('/api/sites/wordpress',ACCOUNT,new AbortController().signal,code?'GET':'POST',code?undefined:{}).catch(()=>{});
@@ -182,12 +182,14 @@ test('a visited SEO audit opens immediately and background revalidation preserve
     });
     const optimize=()=>page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:words.wpOptimize,exact:true});
     await optimize().click();
+    await page.getByRole('button',{name:'Google',exact:true}).click();
     await page.locator('#wordpress-rank-math-snippet textarea').first().waitFor();
     await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
     await page.getByRole('article',{name:'Accueil',exact:true}).waitFor();
     await page.clock.setFixedTime(new Date(Date.now()+60_000));
     hold=true;
     await optimize().click();
+    await page.getByRole('button',{name:'Google',exact:true}).click();
     const title=page.locator('#wordpress-rank-math-snippet textarea').first();
     await title.waitFor();
     assert.equal(await page.getByText(words.workspaceLoading,{exact:true}).count(),0,'visited analysis is readable while its new audit is pending');
@@ -276,6 +278,47 @@ test('expired theme snapshots stay visible during revalidation, preserve typing 
     await page.locator('iframe').contentFrame().getByText('Thème actualisé',{exact:true}).waitFor();
     assert.equal(await page.getByText(words.workspaceLoading,{exact:true}).count(),0);
     assert.ok(previewReads>=3);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test(engine.name()+' reopens a recently verified published editor without new API reads, expires without sliding and clears on denial',async()=>{
+  const browser=await engine.launch();
+  try{
+    const render=modules()('lib/sites/wordpressPreviewDocument.ts').sanitizeWordPressPreview;
+    const item={id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:'2026-12-01T10:00:00Z',url:site.siteUrl+'/accueil/'};
+    const current={...doc,modifiedAt:item.modifiedAt,url:item.url};
+    const preview={...render('<html><body><p>Nos prestations</p></body></html>',item.url,{editableHtml:current.content.raw}),revision:current.revision,scriptsDisabled:true};
+    const base={ok:true,accountId:ACCOUNT};
+    let denied=false;
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/content'))return {...base,kind:'pages',page:1,perPage:10,totalPages:1,items:[item]};
+      if(req.path.endsWith('/pages/12')){
+        if(req.prefetch)return {ok:false,code:'SITE_TIMEOUT'};
+        if(denied)return {ok:false,code:'SITE_PERMISSION_DENIED'};
+        return {...base,document:current,preview};
+      }
+      if(req.path.endsWith('/preview'))return {...base,preview};
+    });
+    const open=()=>page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:words.wpEdit,exact:true}).click();
+    const back=()=>page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
+    const ready=()=>page.locator('[data-wordpress-canvas="theme"][aria-busy=false]').waitFor();
+    const reads=()=>requests.filter(req=>!req.prefetch && req.path.includes('/pages/12'));
+    await open();await ready();
+    const start=await page.evaluate(()=>Date.now());
+    assert.equal(reads().length,1);
+    await back();
+    await page.clock.setFixedTime(new Date(start+30000));
+    await open();await ready();
+    assert.equal(reads().length,1,'fresh theme and document must both be reused');
+    await back();
+    await page.clock.setFixedTime(new Date(start+50000));
+    denied=true;
+    await open();
+    await page.getByText(words.connectionErrorPermissions,{exact:true}).waitFor();
+    assert.equal(reads().filter(req=>req.path.endsWith('/pages/12')).length,2);
+    assert.equal(await page.locator('iframe').count(),0);
+    assert.equal(requests.filter(req=>req.method!=='GET').length,0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

@@ -5,7 +5,7 @@ import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
 
 const words = {...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).hero,...JSON.parse(fs.readFileSync(choose('messages/fr-FR/settings.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace};
 const { chromium, webkit } = require('@playwright/test');
-const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressDictation','WordPressSeo','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
+const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressSiteOverview','WordPressCompanionSetup','WordPressDictation','WordPressSeo','wordPressSeoOptimization','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
   .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/VideoCreditRecharge.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
 const styleModules = Object.fromEntries(styleFiles.map(filename=>{
   const sheet=require('lightningcss').transform({filename,code:fs.readFileSync(choose(filename)),cssModules:true});
@@ -25,9 +25,12 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
   bundle[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')), 'cjs', file), 'utf8');
 }
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
+  'app/dashboard/sites/WordPressSiteOverview.tsx','app/dashboard/sites/wordPressSitePlan.ts','lib/sites/wordpressSiteOverview.ts','app/dashboard/sites/WordPressSpacing.tsx',
+  'lib/sites/wordpressWidgetStyle.ts','lib/sites/wordpressAppearanceIntent.ts',
   'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',
-  'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
+  'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressNewPage.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressDictation.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
+  'app/dashboard/sites/WordPressSeoOptimization.tsx','app/dashboard/sites/wordPressSeoOptimizationCopy.ts','app/dashboard/sites/wordPressSeoSnippet.ts','lib/sites/wordpressRankMathTargets.ts',
   'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressReads.ts','app/dashboard/sites/wordPressListSummaries.ts','app/dashboard/sites/wordPressSeoScores.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressSeoQuality.ts','app/dashboard/sites/wordPressElementorCopy.ts','lib/sites/siteCreditPricing.ts',
   'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
   'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/siteReadDeadline.ts','app/dashboard/sites/sitePreview.ts','lib/sites/seoPageQuality.ts','lib/sites/wordpressBlocks.ts','lib/sites/wordpressPreviewText.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','lib/textSegmentation.ts','app/dashboard/_components/HelpModal.tsx']) {
@@ -64,18 +67,18 @@ let mountId=0;window.reopenSite=()=>{mountId++;window.setQuota(window.initialQuo
 window.setQuota=(aiEdits,viewerId=${JSON.stringify(ACCOUNT)})=>root.render(React.createElement(load('WordPressConnectionPanel').default,{key:mountId,viewerId,accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
 if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount) {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false, beforeMount, origin='https://app.example') {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(5000);
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
-    if (url.href === 'https://app.example/') return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}'+(fullShell?'*{box-sizing:border-box}body{font:14px/1.45 Arial,sans-serif;background:#0b142c;}':'main{box-sizing:border-box;height:95dvh;padding:12px}')+styles+'</style>'+(fullShell?'<div id="root"></div>':'<main id="root"></main>')});
+    if (url.href === origin + '/') return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}'+(fullShell?'*{box-sizing:border-box}body{font:14px/1.45 Arial,sans-serif;background:#0b142c;}':'main{box-sizing:border-box;height:95dvh;padding:12px}')+styles+'</style>'+(fullShell?'<div id="root"></div>':'<main id="root"></main>')});
     if (url.pathname === '/icons/business-dna.svg') return route.fulfill({ contentType:'image/svg+xml',body:fs.readFileSync(choose('public/icons/business-dna.svg')) });
     if (url.pathname === '/agent/agent-assist-pink-v3.png') return route.fulfill({ contentType:'image/png',body:fs.readFileSync(choose('public/agent/agent-assist-pink-v3.png')) });
     if (url.pathname === '/sites/wordpress-logo-white.svg') return route.fulfill({ contentType:'image/svg+xml', body:fs.readFileSync(choose('public/sites/wordpress-logo-white.svg')) });
-    assert.equal(url.origin,'https://app.example');
+    assert.equal(url.origin,origin);
     if(['/api/media-generation/quota','/api/boutique/video-credits'].includes(url.pathname)){
       assert.equal(req.method(),'GET');
       requests.push({method:req.method(),path:url.pathname});
@@ -100,7 +103,7 @@ async function openFixture(browser, initial, response, quota = {limit:50,remaini
     assert.ok(payload,req.method()+' '+url.pathname);
     return route.fulfill({status:payload.ok?200:payload.code==='SITE_AI_EDITS_EXHAUSTED'?429:409,contentType:'application/json',body:JSON.stringify(payload)});
   });
-  await page.goto('https://app.example/');
+  await page.goto(origin+'/');
   await beforeMount?.(page);
   await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
   return {page,requests,errors};
