@@ -556,6 +556,14 @@ for (const [engine,width] of [[chromium,1440],[webkit,390]]) {
         assert.equal(await mast.getAttribute('data-system-shell'),system.header);
         assert.equal(await end.getAttribute('data-system-shell'),system.footer);
         assert.equal(await mast.getAttribute('data-header-override'),null);
+        if (width===390) {
+          const label=await mast.locator('a[data-site-page="contact"]').evaluate(el=>{
+            const range=document.createRange();
+            range.selectNodeContents(el.firstChild);
+            return {text:range.toString(),lines:range.getClientRects().length};
+          });
+          assert.equal(label.lines,1,system.id+' keeps the mobile header action on one line: '+label.text);
+        }
         if(system.id==='dynamique-8'||system.id==='luxe-4'){
           const before=renderStaticSiteBody({project,pageId:'home'}).split('<footer')[1];
           for(const header of ['framed','split']){
