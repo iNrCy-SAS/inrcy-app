@@ -810,7 +810,7 @@
     "app/dashboard/sites/SitesClient.tsx": "18331fb3b2c16d04bb0d5d73a69ba02517f3a3ec611b8fef705268afafede5af",
     "app/dashboard/sites/WordPressCanvas.tsx": "fb68dfa08be9d1950e32019d330ca20d5b936bc2ebd29dda401ab1db36c91b22",
     "app/dashboard/sites/WordPressCompanionSetup.module.css": "54a9b0778bfebbd390f868aa33c4bbb00da307b6bdaa51b5c8978c5afbc64134",
-    "app/dashboard/sites/WordPressCompanionSetup.tsx": "728c6f362cb84e3f83b908aae6d5f8cb23df2eb4a53c30c32b9b8350cd44f5bf",
+    "app/dashboard/sites/WordPressCompanionSetup.tsx": "c1d5a4bbfe0c6ce17ad9419e6ff5dd5c599ed609b568d226a1d512dec2f0de41",
     "app/dashboard/sites/WordPressConnectionPanel.tsx": "56274279687a8e7f2dadf089e41ab508f3679ac58ce2e9a751fc8f3c7e829e3d",
     "app/dashboard/sites/WordPressDesign.module.css": "74b886c0c3259ecac8db978526d2f210dbb98a3212e7edfe9389672ab3de5847",
     "app/dashboard/sites/WordPressDesign.tsx": "c2c7fba43728f351c41ce21efa449fc1338ce1f50f46e9ef2fa15ded35079309",
@@ -1497,7 +1497,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "f1c0108d46a64e74923b31d277634a526ea83d2ae5279c7a80d0620760e9aee2",
+    "lib/inrAssistantCodeIndex.generated.ts": "906aa01bf0a869e1e850f0d1c4e490caf5883c3ec6f548a9903f322fd7fd6b76",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -11028,7 +11028,7 @@
         "lib/sites/adminPilotAccess.ts"
       ],
       "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();",
-      "sourceDigest": "728c6f362cb84e3f83b908aae6d5f8cb23df2eb4a53c30c32b9b8350cd44f5bf",
+      "sourceDigest": "c1d5a4bbfe0c6ce17ad9419e6ff5dd5c599ed609b568d226a1d512dec2f0de41",
       "controlIds": [
         "app/dashboard/sites/WordPressCompanionSetup.tsx#a:14ba46697e5b5566:1",
         "app/dashboard/sites/WordPressCompanionSetup.tsx#a:929193424c7a9c6f:1",
