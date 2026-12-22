@@ -31,6 +31,7 @@ export type AiMediaSoundtrackLoadOptions =
     /** Explicit catalogue choice or persisted track for deterministic recovery. */
     soundtrackId?: string;
     accountId?: string;
+    actorAuthUserId?: string;
     projectId?: string;
     expectedSha256?: string;
   };
@@ -47,6 +48,7 @@ export async function loadAiMediaSoundtrack(
     const { resolveEpidemicAudio } = await import("@/lib/epidemicAudio");
     const track = await resolveEpidemicAudio({
       id: options.soundtrackId, userId: options.accountId, projectId: options.projectId, durationSeconds,
+      ...(options.actorAuthUserId ? { actorAuthUserId: options.actorAuthUserId } : {}),
       ...(options.expectedSha256 ? { expectedSha256: options.expectedSha256 } : {}),
     });
     if (track.id !== options.soundtrackId || track.license !== "epidemic-sound-scale" || !track.attribution?.trim()

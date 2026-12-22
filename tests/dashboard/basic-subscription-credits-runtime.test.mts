@@ -30,9 +30,10 @@ function comparison(locale: AppLocale): Comparison {
   return record.exports;
 }
 
-for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits and unchanged higher offers in ${locale}`, () => {
+for (const locale of APP_LOCALES) test(`Mon abonnement shows credits and music rights by plan in ${locale}`, () => {
   const components = comparison(locale);
   const t = catalogTranslator("settings", locale);
+  const auto = catalogTranslator("booster", locale)("publication_music_auto");
   const gps = catalogTranslator("gps", locale);
   for (const label of [
     t("booster_sur_10_canaux_inr_apos_38a43414"),
@@ -41,9 +42,20 @@ for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits 
     gps("relier_les_10_destinations_de_publication_e63b94e4"),
   ]) assert.match(label, /\b11\b/u);
   for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530]] as const) {
+    const music = t(edition === "premium" ? "subscription_music_premium" : "subscription_music_browse");
+    const otherMusic = t(edition === "premium" ? "subscription_music_browse" : "subscription_music_premium");
+    assert.match(music, /30/u);
+    assert.ok(music.includes("iNrCy") && music.includes(auto) && music.includes("Epidemic Sound"));
+    if (locale === "fr-FR") {
+      assert.match(music, edition === "premium" ? /Écoutez et utilisez .+ après avoir accepté la licence/u : /Consultez les titres .+ sans écoute ni utilisation/u);
+    }
     for (const Component of Object.values(components)) {
       const markup = renderToStaticMarkup(React.createElement(Component, { edition }));
+      const tag = Component === components.SubscriptionPlanFeatures ? "td" : "span";
+      assert.ok(markup.includes(renderToStaticMarkup(React.createElement(tag, null, music))));
+      assert.ok(!markup.includes(renderToStaticMarkup(React.createElement(tag, null, otherMusic))));
       if (Component === components.SubscriptionPlanFeatures) {
+        assert.ok(markup.includes(t("subscription_music")));
         assert.equal(markup.includes("Bluesky"), false, "Bluesky is included in Booster, never a Premium upsell");
         assert.ok(STANDARD_PUBLICATION_CHANNEL_KEYS.includes("bluesky"));
       }

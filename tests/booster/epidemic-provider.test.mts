@@ -24,6 +24,7 @@ function setup(t: import("node:test").TestContext) {
   config.EPIDEMIC_SOUND_ACCOUNTS = account;
   config.EPIDEMIC_SOUND_MODE = "trial";
   const user = { activeUserId: account, authUserId: account, errorResponse: null as null | Response };
+  const plan = { name: "Premium", active: true };
   const assets = new Map<string, Record<string, unknown>>(), files = new Map<string, Buffer>();
   const consent = new Set<string>();
   let calls = 0, downloads = 0, streams = 0, refuse = false, withdrawn = false;
@@ -103,6 +104,8 @@ function setup(t: import("node:test").TestContext) {
   const crypto = { assertCredentialEncryptionConfigured: () => {}, encryptToken: (url: string) => "fixture-" + url, decryptToken: (v: string) => v.slice(8) };
   const load = runtimeModules({
     "@/lib/requireUser": { requireUser: async () => user },
+    "@/lib/premiumSocialAccess": { hasActivePremiumSubscription: async (accountId: string) =>
+      accountId === account && plan.active && plan.name === "Premium" },
     "@/lib/rateLimit": { enforceRateLimit: async () => null },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/oauthCrypto": crypto,
@@ -111,7 +114,7 @@ function setup(t: import("node:test").TestContext) {
   const route = load<typeof import("../../lib/epidemicAccess.ts")>("lib/epidemicAccess.ts");
   const audio = load<typeof import("../../lib/epidemicAudio.ts")>("lib/epidemicAudio.ts");
   const accept = (site = origin, licenseVersion: string | null = api.EPIDEMIC_LICENSE) => route.epidemicRoute(new Request(base, { method: "POST", headers: { "Content-Type": "application/json", origin: site }, body: JSON.stringify({ acceptEpidemic: true, licenseVersion }) }));
-  return { api, route, audio, config, accept, user, crypto, assets, files, refuse: () => { refuse = true; },
+  return { api, route, audio, config, accept, user, plan, crypto, assets, files, refuse: () => { refuse = true; },
     withdraw: () => { withdrawn = true; }, counts: () => ({ calls, downloads, streams }) };
 }
 
@@ -146,13 +149,60 @@ test("trial cannot render, delegation cannot access trial, public or unsigned sc
   assert.equal((await accept("https://example.invalid")).status,400);
   assert.equal((await accept(origin, "older-version")).status,400);
   assert.equal((await accept(origin, null)).status,400);
-  assert.equal((await route.describeEpidemicAccess()).accepted, false);
-  assert.equal((await route.describeEpidemicAccess()).licenseVersion, "scale-2026-12-02");
+  const premium = await route.describeEpidemicAccess();
+  assert.equal(premium.mode, "scale");
+  assert.equal(premium.accepted, false);
+  assert.equal(premium.licenseVersion, "scale-2026-12-02");
   assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
   await assert.rejects(audio.assertEpidemicSelection(account, id));
   user.errorResponse = new Response(null, {status:401});
   assert.equal((await route.epidemicRoute(new Request(base), id)).status,401);
   assert.equal(counts().calls,0);
+});
+
+test("all plans can browse Scale metadata, only active Premium with consent can listen, select and render", async t => {
+  const { config, route, audio, plan, accept, counts } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  config.VERCEL_ENV = "production";
+  config.EPIDEMIC_SOUND_ACCOUNTS = "*";
+  const search = () => route.epidemicRoute(new Request(base + "?provider=epidemic&q=Jazz%20%26%20Pop&offset=20"));
+  const preview = () => route.epidemicRoute(new Request(base), id);
+  const source = { userId: account, projectId: "studio:premium", id, durationSeconds: 24 as const };
+  const meta = { id, label: option.label, description: option.description, durationSeconds: 24 };
+  for (const name of ["Basique", "Standard", "Premium"]) {
+    plan.name = name;
+    const access = await route.describeEpidemicAccess();
+    assert.equal(access.mode, name === "Premium" ? "scale" : "locked");
+    const page = await search();
+    assert.equal(page.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await page.json(), { ok: true, soundtracks: [meta], nextOffset: 40 });
+    const saved = await route.epidemicRoute(new Request(base + "?provider=epidemic&id=" + id));
+    assert.deepEqual((await saved.json()).soundtracks, [meta]);
+    if (name !== "Premium") assert.equal((await accept()).status, 403);
+    assert.equal((await preview()).status, 403);
+    await assert.rejects(audio.assertEpidemicSelection(account, id, account));
+    await assert.rejects(audio.resolveEpidemicAudio(source));
+  }
+  assert.deepEqual(counts(), { calls: 6, streams: 0, downloads: 0 });
+  assert.equal((await accept()).status, 200);
+  assert.deepEqual((await (await search()).json()).soundtracks, [option]);
+  assert.equal((await preview()).status, 200);
+  await audio.assertEpidemicSelection(account, id, account);
+  assert.equal(counts().downloads, 0);
+  const asset = await audio.resolveEpidemicAudio(source);
+  await asset.cleanup!();
+  assert.equal(counts().downloads, 1);
+  for (const name of ["Standard", "Basique", "Premium"]) {
+    plan.name = name;
+    plan.active = name !== "Premium";
+    assert.deepEqual(await route.describeEpidemicAccess(), { mode: "locked" });
+    assert.equal((await preview()).status, 403);
+    await assert.rejects(audio.assertEpidemicSelection(account, id, account));
+    await assert.rejects(audio.resolveEpidemicAudio({ ...source, expectedSha256: asset.sha256 }));
+    await assert.rejects(audio.resolveEpidemicAudio({ ...source, projectId: "booster:later" }));
+  }
+  assert.equal(counts().downloads, 1);
+  assert.equal(counts().streams, 1);
 });
 
 test("Scale Preview rejects delegates and other accounts even with past production consent", async t => {

@@ -731,7 +731,7 @@ test("Voice and Script launchers share one tabbed dialog while Images isolates E
   } finally { await browser.close(); }
 });
 
-test("Studio on Scale retains Epidemic credits, hides local choices and supports turning music off", async () => {
+test("Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -744,8 +744,8 @@ test("Studio on Scale retains Epidemic credits, hides local choices and supports
       window.fetch = async (input, init) => {
         if (input === "/api/booster/soundtracks") {
           const local = await (await original(input, init)).json();
-          // A legacy server can still include the local tracks. Neither reply should expose them.
-          return Response.json({ ok: true, soundtracks: fixture.fixtureMusicCatalogueCalls === 1 ? [] : local.soundtracks, epidemic: { mode: "scale", accepted: true, licenseVersion: "scale-2026-12-02", licenseUrl: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" } });
+          return Response.json({ ...local, epidemic: fixture.fixtureMusicCatalogueCalls >= 3 ? { mode: "locked" } :
+            { mode: "scale", accepted: true, licenseVersion: "scale-2026-12-02", licenseUrl: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" } });
         }
         if (String(input).startsWith("/api/booster/soundtracks?provider=epidemic")) {
           const song = { id: trackId, label: "Silver Sky", description: "Fixture Artist · Chill", durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + trackId + "/preview?v=24" };
@@ -757,8 +757,8 @@ test("Studio on Scale retains Epidemic credits, hides local choices and supports
     const open = page.locator("[data-video-music-button]");
     await open.click();
     const library = page.locator("[data-studio-music-library]");
-    await library.getByRole("button", { name: "Aucune", pressed: true }).waitFor();
-    assert.equal(await library.getByRole("button", { name: /^(iNrCy|Epidemic Sound|Auto)$/ }).count(), 0);
+    await library.getByRole("button", { name: "Auto", pressed: true }).waitFor();
+    assert.equal(await library.getByRole("button", { name: /^(iNrCy|Epidemic Sound|Auto)$/ }).count(), 3);
     await library.getByRole("button", { name: "Choisir Silver Sky" }).click();
     await page.waitForFunction(trackId => {
       const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string; withMusic: boolean };
@@ -770,21 +770,35 @@ test("Studio on Scale retains Epidemic credits, hides local choices and supports
     await library.getByRole("button", { name: "Choisir Silver Sky", pressed: true }).waitFor();
     assert.match(await library.innerText(), /Fixture Artist/);
     assert.ok(await library.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-    assert.equal(await library.getByRole("button", { name: /^(iNrCy|Epidemic Sound|Auto)$/ }).count(), 0);
-    assert.deepEqual(await page.evaluate(() => {
+    assert.equal(await library.getByRole("button", { name: /^(iNrCy|Epidemic Sound|Auto)$/ }).count(), 3);
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "detached" });
+    await open.click();
+    await library.getByRole("link", { name: /Découvrir Premium/ }).waitFor();
+    await library.locator("[data-track]").getByText("Silver Sky").waitFor();
+    assert.equal(await library.locator("[data-track] button, [data-music-consent]").count(), 0, "Even a stale response with an audio URL cannot unlock a title");
+    assert.deepEqual(await page.evaluate(async trackId => {
       const { snapshot, handlers } = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music;
-      const refused = ["auto", "piano-serein"].map(value => {
-        try { handlers.select.invoke(value); return false; }
-        catch (error) { return error instanceof Error && error.message === "studio_music_choice_unavailable"; }
-      });
-      return { catalogue: (snapshot as { catalogue: string[] }).catalogue, refused };
-    }), { catalogue: [id], refused: [true, true] });
+      const { catalogue, soundtrackId } = snapshot as { catalogue: string[]; soundtrackId: string };
+      const refused = [];
+      for (const action of ["select", "play"]) {
+        try { await handlers[action].invoke(trackId); }
+        catch (error) { refused.push((error as Error).message); }
+      }
+      return { catalogue, soundtrackId, refused };
+    }, id), { catalogue: ["piano-serein", "guitare-solaire"], soundtrackId: id, refused: ["studio_music_choice_unavailable", "studio_music_preview_unavailable"] });
+    await library.getByRole("button", { name: "iNrCy", exact: true }).click();
+    await library.getByRole("button", { name: "Choisir piano-serein" }).click();
+    await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string }).soundtrackId === "piano-serein");
+    await library.getByRole("button", { name: "Auto" }).click();
+    await library.getByRole("button", { name: "Auto", pressed: true }).waitFor();
     await library.getByRole("button", { name: "Aucune" }).click();
     await page.waitForFunction(() => {
       const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string; withMusic: boolean };
       return state.soundtrackId === null && !state.withMusic;
     });
     assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

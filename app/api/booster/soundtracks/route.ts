@@ -21,7 +21,7 @@ export async function GET(request?: Request) {
         });
       }
     }
-    return NextResponse.json({ ok: true, soundtracks: epidemic?.mode === "scale" ? [] : getBoosterSoundtrackCatalog(), epidemic }, {
+    return NextResponse.json({ ok: true, soundtracks: getBoosterSoundtrackCatalog(), epidemic }, {
       headers: { "Cache-Control": "private, no-store" },
     });
   }

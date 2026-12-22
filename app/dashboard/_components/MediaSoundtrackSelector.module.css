@@ -34,6 +34,10 @@
 .dialog[data-has-search] { width: min(560px,calc(100vw - 24px)); max-height: min(770px,calc(100dvh - 24px)); }
 .dialog[data-has-search] .header { position: sticky; inset-block-start: 0; z-index: 1; background: #17213a; padding-block: 12px; }
 .dialog[data-has-search] .footer { position: sticky; inset-block-end: 0; background: #17213a; }
+@media (max-height: 700px) {
+  .dialog[data-has-search] .description { margin-block: 8px; }
+  .dialog[data-has-search] .header, .dialog[data-has-search] .footer { padding-block: 8px; }
+}
 .explorerPanel { padding-inline: 18px; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 19px; border-bottom: 1px solid rgba(var(--channel-rgb,194,181,223),.16); background: linear-gradient(100deg,rgba(var(--channel-rgb,140,143,190),.12),transparent); }
 .header h2 { margin: 0; font-size: 16px; font-weight: 700; }

@@ -1,5 +1,13 @@
 # Bibliothèque musicale iNrCy
 
+## Accès par abonnement
+
+Basique, Standard et Premium disposent des 30 musiques iNrCy et du mode Auto. Auto choisit toujours une piste locale. Tous les comptes connectés peuvent consulter et rechercher les titres du catalogue Epidemic Sound. Le serveur renvoie uniquement les métadonnées tant que les droits ne sont pas réunis.
+
+L’écoute, la sélection et le montage nécessitent un abonnement Premium actif pour l’établissement concerné ainsi que l’accord du professionnel sur la licence en vigueur. Aucun privilège d’administration ni niveau de Studio ne remplace le contrat Premium. La préécoute ne télécharge pas la piste de montage. Le serveur revérifie le contrat avant un rendu différé ou une reprise, même pour une piste déjà stockée. Les déclarations des exports antérieurs et la purge continuent après la fin du contrat.
+
+En production, `EPIDEMIC_SOUND_MODE=scale` et `EPIDEMIC_SOUND_ACCOUNTS=*` ouvrent la recherche à tous les comptes sous ce contrôle. La clé reste côté serveur. Les déploiements de prévisualisation exigent une liste nominative.
+
 ## Essai interne
 
 Dans iNrStudio, choisir Vidéo puis Musiques. Dans Booster, choisir une ou plusieurs photos, puis Facebook ou Instagram et un Reel ou une Story. À la validation, ouvrir Musique. Sur un compte autorisé, l’onglet Epidemic Sound propose la recherche par titre, artiste ou ambiance et des extraits de 24 secondes. Le lecteur arrête le son au changement de piste. Le mode Auto reste limité à iNrCy. Les vidéos importées conservent leur son.

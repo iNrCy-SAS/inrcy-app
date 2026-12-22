@@ -11,7 +11,7 @@ import { assertEpidemicLicense } from "@/lib/epidemicAccess";
 import { downloadEpidemicTrack, epidemicPreviewAccounts, epidemicTrack, EPIDEMIC_LICENSE, EpidemicError, validateEpidemicUrl } from "@/lib/epidemicSound";
 import { assertCredentialEncryptionConfigured, decryptToken, encryptToken } from "@/lib/oauthCrypto";
 
-type Source = { id: string; userId: string; projectId: string; expectedSha256?: string };
+type Source = { id: string; userId: string; actorAuthUserId?: string; projectId: string; expectedSha256?: string };
 type Asset = { id: string; name: string; attribution: string; sha256: string | null; encrypted_source: string | null; expires_at: string };
 const MAX_BYTES = 24 * 1024 * 1024;
 const ASSET_FIELDS = "id,name,attribution,sha256,encrypted_source,expires_at";
@@ -133,7 +133,7 @@ async function readAsset(source: Source) {
 
 export async function resolveEpidemicAudio(source: Source & { durationSeconds: 8 | 16 | 24 }): Promise<LoadedAiMediaSoundtrack> {
   if (!/^(?:booster|studio):[\w:.-]{1,190}$/.test(source.projectId)) throw unavailable();
-  await assertEpidemicLicense(source.userId);
+  await assertEpidemicLicense(source.userId, source.actorAuthUserId);
   const { bytes, sha256, name, attribution } = await readAsset(source);
   const directory = await mkdtemp(join(tmpdir(), "inrcy-music-"));
   const fileName = source.id + ".mp3", absolutePath = join(directory, "source.mp3");

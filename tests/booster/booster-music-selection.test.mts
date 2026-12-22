@@ -64,7 +64,7 @@ test("channel choices reject unknown channels and malformed values, while explic
  assert.ok(guard>route.indexOf("body = resolvedPreparation.body"));assert.ok(guard<route.indexOf("body = normalizeSiteWebPublicationPayload(body)"));assert.ok(guard<route.indexOf("const ingress = await enqueueBoosterPublication("));
 });
 
-test("Scale lists only licensed tracks, keeps the trial catalogue and never falls back to local Auto on a consent outage", async () => {
+test("all plans keep the original catalogue and the response never caches the account's access", async () => {
   let state = "scale";
   const load = runtimeModules({
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
@@ -78,7 +78,13 @@ test("Scale lists only licensed tracks, keeps the trial catalogue and never fall
   const read = () => catalog.GET(new Request("https://fixture.invalid/api/booster/soundtracks"));
   const active = await read();
   assert.equal(active.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(await active.json(), { ok: true, soundtracks: [], epidemic: { mode: "scale", accepted: false } });
+  const body = await active.json();
+  assert.equal(body.soundtracks.length, 30);
+  assert.deepEqual(body.epidemic, { mode: "scale", accepted: false });
+  state = "locked";
+  const locked = await (await read()).json();
+  assert.deepEqual(locked.soundtracks, body.soundtracks);
+  assert.equal(locked.epidemic.mode, "locked");
   state = "trial";
   assert.equal((await (await read()).json()).soundtracks.length, 30);
   state = "unavailable";

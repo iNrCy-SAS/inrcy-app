@@ -48,6 +48,10 @@ export function SubscriptionPlanFeatures({ edition, monthlyCredits, unlimited = 
         </div>
       </div></td>
     </tr>
+    <tr>
+      <th scope="row"><span className={styles.toolName}>{t("subscription_music")}</span></th>
+      <td>{t(edition === "premium" ? "subscription_music_premium" : "subscription_music_browse")}</td>
+    </tr>
     {rows.map(([name, benefit]) => <tr key={`${name}-${benefit}`}><th scope="row"><span className={styles.toolName}>{edition === "premium" && name !== "iNrAgent IA" && name !== "iNr’Assistant" ? <span className={styles.toolPlus} aria-hidden="true">+</span> : null}{name}</span></th><td>{benefit}</td></tr>)}
     </tbody></table>;
   return toolsTable;
@@ -63,6 +67,7 @@ export function SubscriptionQuotaSummary({ edition }: { edition: AiMediaEdition 
       <div><strong>{credits}</strong>{edition === "premium" ? <span className={styles.quotaGain}>+{credits - standard}</span> : null}</div>
       <span>{t("subscription_media_month_label")}</span>
       <small>{t(edition === "basic" ? "subscription_basic_credit_hint" : "subscription_media_shared_hint")}</small>
+      <span>{t(edition === "premium" ? "subscription_music_premium" : "subscription_music_browse")}</span>
     </div>
   </div>;
 }

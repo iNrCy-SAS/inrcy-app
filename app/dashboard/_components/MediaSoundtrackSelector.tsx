@@ -20,7 +20,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   const [open, setOpen] = useState(false);
   const [showUnavailableHint, setShowUnavailableHint] = useState(false);
   const [localTracks, setTracks] = useState<MediaSoundtrackOption[]>([]);
-  const { access, configure, selected: remoteSelected, remember, accepted } = useEpidemicSoundtracks(scopeKey, soundtrackId);
+  const { access, configure, selected: remoteSelected, metadata, remember, accepted } = useEpidemicSoundtracks(scopeKey, soundtrackId);
   const tracks = remoteSelected ? [...localTracks, remoteSelected] : localTracks;
   // Keep the compact channel control. Full search opens in the top layer, outside the clipped board.
   const inline = embedded && !access;
@@ -149,11 +149,10 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     catch { fail(); }
   };
   const selected = tracks.find(track => track.id === soundtrackId);
-  const scale = access?.mode === "scale";
-  const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE || (scale && soundtrackId === null);
-  const savedSelectionLabel = t((scale || tracks.length > 0) && !loading && !loadError ? "publication_music_previous" : "publication_music_selected");
+  const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE;
+  const savedSelectionLabel = metadata?.label || t(tracks.length > 0 && !loading && !loadError ? "publication_music_previous" : "publication_music_selected");
   const choices = [
-    ...(scale ? [] : [{ id: null, label: t("publication_music_auto"), disabled: false }]),
+    { id: null, label: t("publication_music_auto"), disabled: false },
     { id: MEDIA_SOUNDTRACK_NONE, label: t("publication_music_none"), disabled: false },
     ...(soundtrackId && !noMusic && !selected ? [{ id: soundtrackId, label: savedSelectionLabel, disabled: true }] : []),
     ...tracks.map(track => ({ id: track.id, label: track.label, disabled: false })),
@@ -289,7 +288,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       {inactiveHint ? <p className={styles.description} role="status">{inactiveHint}</p> : null}
       {selectionLocked ? <p className={styles.description} role="status">{t("publication_music_resume_locked")}</p> : null}
       {access ? <div className={styles.explorerPanel}>
-        <SoundtrackExplorer key={scopeKey} access={access} localTracks={localTracks} selection={soundtrackId} selected={selected}
+        <SoundtrackExplorer key={scopeKey} access={access} localTracks={localTracks} selection={soundtrackId} selected={selected || metadata}
           disabled={disabled || selectionLocked || Boolean(unavailableHint)} playingId={playingId} onAccept={accepted}
           onPreview={preview} onStop={stopPreview} onSelect={(id, track) => {
             if (track && id?.startsWith("es-")) remember(track);

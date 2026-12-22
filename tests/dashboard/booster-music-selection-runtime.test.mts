@@ -48,18 +48,19 @@ async function chooseTrack(dialog: Locator, id: string | null) {
 async function selectedText(dialog: Locator) { return (await dialog.locator("[data-selected-soundtrack]").textContent())?.trim(); }
 
 const epidemicTrack = "es-3672555065727732706f";
-const mockEpidemic = (mode: "trial" | "scale") => `
+const mockEpidemic = (mode: "trial" | "scale" | "locked") => `
 const mode='${mode}', id='${epidemicTrack}', studioUrl='https://hls-storage.epidemicsite.com/fixture.m3u8';
-const makeTrack=(id,label)=>({id,label,description:'Fixture Artist · Jazz · 123 BPM',audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24',durationSeconds:24});
-window.queries=[]; window.previews=[]; window.consents=[];window.hlsDestroyed=0;
+const makeTrack=(id,label)=>({id,label,description:'Fixture Artist · Jazz · 123 BPM',durationSeconds:24,
+  ...(mode==='trial'||mode==='scale'&&window.consents.length>1 ? {audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24'} : {})});
+window.queries=[]; window.previews=[]; window.previewRequests=0; window.consents=[];window.hlsDestroyed=0;
 window.fetch=async (url,options)=>{
   if(options.credentials!=='same-origin'||options.cache!=='no-store')throw Error('Missing private catalogue request');
   if(url==='/api/booster/soundtracks' && options.method==='POST'){
     window.consents.push(JSON.parse(options.body));
     return Response.json({ok:window.consents.length>1},{status:window.consents.length>1?200:503});
   }
-  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:mode==='trial'?catalogue:[],epidemic:{mode,accepted:mode==='trial',licenseVersion:mode==='scale'?'scale-fixture-version':undefined,licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
-  if(url==='/api/booster/soundtracks/'+id+'/preview?v=24')return Response.json({ok:true,url:window.malicious?'https://epidemicsound.com.example.org/no.m3u8':studioUrl});
+  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:catalogue,epidemic:mode==='locked'?{mode}:{mode,accepted:mode==='trial',licenseVersion:mode==='scale'?'scale-fixture-version':undefined,licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
+  if(url==='/api/booster/soundtracks/'+id+'/preview?v=24'){window.previewRequests++;return Response.json({ok:true,url:window.malicious?'https://epidemicsound.com.example.org/no.m3u8':studioUrl})}
   const params=new URL(url,'https://fixture.invalid').searchParams;
   if(params.get('provider')!=='epidemic')throw Error('Invalid music request');
   const term=params.get('q'), offset=params.get('offset');
@@ -76,11 +77,11 @@ sources['hls.js']="module.exports={__esModule:true,default:class{static isSuppor
 window.configure({inline:true});
 `;
 
-type MusicWindow = FixtureState & {queries:Array<[string,string]>;previews:string[];consents:unknown[];malicious:boolean;hlsDestroyed:number};
-test("the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale",async()=>{
+type MusicWindow = FixtureState & {queries:Array<[string,string]>;previews:string[];previewRequests:number;consents:unknown[];malicious:boolean;hlsDestroyed:number};
+test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",async()=>{
  const browser=await chromium.launch();
  try {
-  for(const mode of ["trial","scale"] as const){
+  for(const mode of ["trial","scale","locked"] as const){
    const page=await browser.newPage({viewport:mode==="trial"?{width:360,height:740}:{width:1280,height:840}});
    page.setDefaultTimeout(7500);
    const errors:string[]=[];
@@ -92,12 +93,30 @@ test("the compact selector keeps local choices in trial and offers only Epidemic
    await trigger.click();
    const dialog=page.getByRole("dialog"),item=dialog.locator(`[data-track="${epidemicTrack}"]`);
    const privacy=dialog.getByRole("link",{name:/Confidentialité/});
+   const localTab=dialog.getByRole("button",{name:"iNrCy",exact:true}),remoteTab=dialog.getByRole("button",{name:"Epidemic Sound",exact:true});
+   assert.equal((await trigger.innerText()).trim(),"Auto");
+   assert.equal(await dialog.getByRole("button",{name:"Auto",pressed:true}).count(),1);
+   assert.equal(await localTab.count(),1);
+   if(mode==="locked"){
+    assert.equal(await localTab.getAttribute("aria-pressed"),"true");
+    assert.equal(await dialog.locator("[data-track]").count(),30);
+    await remoteTab.click();
+    assert.equal(await dialog.locator("[data-music-consent]").count(),0);
+    assert.equal(await dialog.getByRole("link",{name:/Découvrir Premium/}).getAttribute("href"),"/dashboard?panel=abonnement");
+   }
+   await item.waitFor();
+   if(mode!=="trial"){
+    assert.match(await item.innerText(),/Night Cafe/);
+    assert.match(await item.innerText(),/Fixture Artist/);
+    assert.equal(await item.locator("button,a").count(),0,"Metadata does not expose preview or selection controls");
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).previewRequests),0);
+   }
    if(mode==="scale"){
+    await dialog.getByRole("searchbox").fill("Jazz");
+    await item.getByText("Jazz",{exact:true}).waitFor();
+    await dialog.getByRole("button",{name:/Activer l’écoute/}).click();
     const consent=dialog.locator("[data-music-consent]");
     await consent.waitFor();
-    assert.equal((await trigger.innerText()).trim(),"Aucune","A former Auto selection adds no music on Scale");
-    assert.equal(await dialog.getByRole("button",{name:/^(iNrCy|Auto|Epidemic Sound)$/}).count(),0);
-    assert.equal(await dialog.getByRole("button",{name:"Aucune",pressed:true}).count(),1);
     assert.equal(await dialog.getByRole("link",{name:/Lire la licence/}).getAttribute("href"),"https://www.epidemicsound.com/policy/scale-api-end-user-license/");
     assert.equal(await privacy.getAttribute("href"),"https://www.epidemicsound.com/policy/v2/privacy-policy/");
     assert.equal(await privacy.getAttribute("rel"),"noopener noreferrer");
@@ -109,12 +128,14 @@ test("the compact selector keeps local choices in trial and offers only Epidemic
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.setViewportSize({width:1280,height:840});
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
-    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[["","0"],["Jazz","0"]]);
     await consent.click();
     await dialog.getByRole("alert").waitFor();
-    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
+    assert.equal(await item.locator("button,a").count(),0);
     await consent.click();
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),Array(2).fill({acceptEpidemic:true,licenseVersion:"scale-fixture-version"}));
+    await item.getByRole("button",{name:/Écouter Jazz/}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[["","0"],["Jazz","0"],["Jazz","0"]],"Unlock refreshes the same search");
    }
    await item.waitFor();
    assert.equal(await privacy.count(),mode==="scale"?1:0);
@@ -134,6 +155,32 @@ test("the compact selector keeps local choices in trial and offers only Epidemic
    await search.fill("Funk & Jazz");
    await item.getByText("Funk & Jazz").waitFor();
    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries.at(-1)),["Funk & Jazz","0"]);
+   if(mode==="locked"){
+    assert.equal(await item.locator("button,a").count(),0);
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.INRCY_MUSIC_LAYOUT_PROOF) await page.screenshot({path:`${process.env.INRCY_MUSIC_LAYOUT_PROOF}-epidemic-locked-mobile.png`});
+    await page.keyboard.press("Escape");
+    await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),epidemicTrack);
+    await trigger.getByText("Night Cafe").waitFor();
+    assert.equal(await page.locator(".inlineRoot .preview").isDisabled(),true);
+    await trigger.click();
+    await item.waitFor();
+    await dialog.getByRole("status").filter({hasText:"Night Cafe"}).waitFor();
+    assert.equal(await item.locator("button,a").count(),0);
+    assert.deepEqual(await page.evaluate(()=>{const state=window as unknown as MusicWindow;return [state.previewRequests,state.consents,state.selectionEvents]}),[0,[],[]]);
+    await localTab.click();
+    const local=dialog.locator(`[data-track="${catalogue[0].id}"]`);
+    await local.getByRole("button",{name:/Écouter/}).click();
+    await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===1);
+    await local.getByRole("button",{name:/Choisir/}).click();
+    await dialog.getByRole("button",{name:"Auto"}).click();
+    await dialog.getByRole("button",{name:"Aucune"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[catalogue[0].id,null,"none"]);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    continue;
+   }
    await page.evaluate(()=>{(window as unknown as MusicWindow).malicious=true;});
    await item.getByRole("button",{name:/Écouter/}).click();
    await dialog.getByRole("alert").waitFor();
@@ -164,22 +211,24 @@ test("the compact selector keeps local choices in trial and offers only Epidemic
     assert.equal((await trigger.innerText()).trim(),"Funk & Jazz");
     await trigger.click();
     await item.waitFor();
-    assert.equal(await dialog.getByRole("button",{name:/^(iNrCy|Auto|Epidemic Sound)$/}).count(),0);
+    assert.equal(await localTab.count(),1);
     await search.fill("outage");
     const alert=dialog.getByRole("alert");
     await alert.waitFor();
-    assert.doesNotMatch(await alert.innerText(),/iNrCy/);
+    assert.match(await alert.innerText(),/iNrCy/);
     await dialog.getByRole("button",{name:"Aucune"}).click();
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"]);
     await page.keyboard.press("Escape");
     await dialog.waitFor({state:"hidden"});
     await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),catalogue[0].id);
-    await trigger.getByText("Sélection précédente").waitFor();
+    await trigger.getByText(catalogue[0].label).waitFor();
     await trigger.click();
-    await item.waitFor();
-    await dialog.getByText(/Sélection précédente/).waitFor();
-    assert.equal(await dialog.locator('[data-track]:not([data-track^="es-"])').count(),0);
+    await dialog.getByRole("status").filter({hasText:catalogue[0].label}).waitFor();
+    assert.equal(await localTab.getAttribute("aria-pressed"),"true");
+    assert.equal(await dialog.locator('[data-track]:not([data-track^="es-"])').count(),30);
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"],"Reopening a local draft never rewrites the selection");
+    await dialog.getByRole("button",{name:"Auto"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none",null]);
    }
    assert.deepEqual(errors,[]);
    await page.close();

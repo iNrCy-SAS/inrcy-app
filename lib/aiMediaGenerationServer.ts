@@ -80,7 +80,6 @@ import {
   getAiMediaPromptOutputSpec,
 } from "@/lib/aiMediaGenerationPrompt";
 import { loadAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
-import { epidemicModeFor } from "@/lib/epidemicSound";
 import {
   normalizeGeneratedAiImage,
   type NormalizedAiMedia,
@@ -422,12 +421,6 @@ export async function generateAndSaveAiMedia(args: {
     };
   }
 
-  // An old Auto preference must never pick or bill a song from the new catalogue.
-  // Explicit choices, including legacy projects, remain intact.
-  if (args.request.kind === "video" && args.request.withMusic && !args.request.soundtrackId &&
-      epidemicModeFor(args.accountId) === "scale") {
-    args = { ...args, request: { ...args.request, withMusic: false } };
-  }
   const recentSoundtrackIdsTask =
     args.request.kind === "video" && args.request.withMusic && !args.request.soundtrackId
       ? measure("soundtrack_history", () =>
@@ -1534,6 +1527,7 @@ export async function generateAndSaveAiMedia(args: {
           {
             selectionKey: `${args.accountId}:${args.jobId}`,
             accountId: args.accountId,
+            actorAuthUserId: args.authUserId,
             projectId: args.jobId && `studio:${args.jobId}`,
             excludedIds: recentSoundtrackIds,
             durationSeconds,

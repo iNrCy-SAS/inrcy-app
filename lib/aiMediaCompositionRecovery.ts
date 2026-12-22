@@ -610,6 +610,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
       const { loadAiMediaSoundtrack } = await import("@/lib/aiMediaGenerationSoundtracks");
       licensedAudio = await loadAiMediaSoundtrack("", {
         accountId: checkpoint.accountId, projectId: `studio:${checkpoint.jobId}`, soundtrackId: licensedId,
+        actorAuthUserId: uuid(row.actor_auth_user_id),
         expectedSha256: String(licensedSha), durationSeconds: manifest.durationSeconds,
       });
       soundtrack = licensedAudio;

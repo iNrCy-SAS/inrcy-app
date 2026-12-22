@@ -3,6 +3,7 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { EPIDEMIC_LICENSE, EPIDEMIC_LICENSE_URL, EpidemicError, epidemicModeFor, epidemicStream, epidemicTrack, searchEpidemic } from "@/lib/epidemicSound";
 import { requireUser } from "@/lib/requireUser";
+import { hasActivePremiumSubscription } from "@/lib/premiumSocialAccess";
 import { enforceRateLimit } from "@/lib/rateLimit";
 
 async function accepted(account: string, actor?: string) {
@@ -23,7 +24,10 @@ function accessMode(account: string, actor = account) {
 /** Preview workers need the account holder's own consent even on a shared database. */
 export async function assertEpidemicLicense(account: string, actor?: string) {
   const signer = process.env.VERCEL_ENV === "preview" ? account : actor;
-  if (accessMode(account, actor) !== "scale" || !await accepted(account, signer)) throw new EpidemicError(403, "epidemic_license_required");
+  if (accessMode(account, actor) !== "scale" || !await hasActivePremiumSubscription(account)) {
+    throw new EpidemicError(403, "epidemic_access_required");
+  }
+  if (!await accepted(account, signer)) throw new EpidemicError(403, "epidemic_license_required");
 }
 
 async function currentAccess() {
@@ -32,11 +36,13 @@ async function currentAccess() {
   const account = auth.activeUserId, actor = auth.authUserId;
   const mode = accessMode(account, actor);
   if (!mode) throw new EpidemicError(403, "epidemic_access_required");
-  return { account, actor, mode };
+  const locked = mode === "scale" && !await hasActivePremiumSubscription(account);
+  return { account, actor, mode, locked };
 }
 
 export async function describeEpidemicAccess() {
-  const { account, actor, mode } = await currentAccess();
+  const { account, actor, mode, locked } = await currentAccess();
+  if (locked) return { mode: "locked" as const };
   return {
     mode, accepted: mode === "trial" || await accepted(account, actor),
     ...(mode === "scale" ? { licenseVersion: EPIDEMIC_LICENSE } : {}),
@@ -47,7 +53,8 @@ export async function describeEpidemicAccess() {
 export async function epidemicRoute(request: Request, preview?: string) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   try {
-    const { account, actor, mode } = await currentAccess();
+    const { account, actor, mode, locked } = await currentAccess();
+    if (locked && (preview || request.method !== "GET")) throw new EpidemicError(403, "epidemic_access_required");
     const limited = await enforceRateLimit({
       name: preview ? "epidemic_preview" : "epidemic_library", identifier: account,
       limit: preview ? (mode === "trial" ? 6 : 20) : 50, window: "1 m", failClosed: true,
@@ -68,12 +75,15 @@ export async function epidemicRoute(request: Request, preview?: string) {
       if (error) throw new EpidemicError(503, "epidemic_license_unavailable");
       return Response.json({ ok: true }, { headers });
     }
-    if (mode === "scale" && !await accepted(account, actor)) throw new EpidemicError(403, "epidemic_license_required");
+    const canListen = !locked && (mode === "trial" || await accepted(account, actor));
+    if (preview && !canListen) throw new EpidemicError(403, "epidemic_license_required");
     if (preview) return Response.json({ ok: true, url: await epidemicStream(account, preview) }, { headers });
     const id = url.searchParams.get("id"), query = url.searchParams.get("q")?.trim() || "";
     const page = id ? { soundtracks: [(await epidemicTrack(account, id)).option], nextOffset: null }
       : await searchEpidemic(account, query, Number(url.searchParams.get("offset") || 0));
-    return Response.json({ ok: true, ...page }, { headers });
+    const soundtracks = canListen ? page.soundtracks : page.soundtracks.map(({ id, label, description, durationSeconds }) =>
+      ({ id, label, description, durationSeconds }));
+    return Response.json({ ok: true, soundtracks, nextOffset: page.nextOffset }, { headers });
   } catch (error) {
     const failure = error instanceof EpidemicError ? error : new EpidemicError(503, "epidemic_unavailable");
     return Response.json({ ok: false, code: failure.code }, { status: failure.status, headers });
