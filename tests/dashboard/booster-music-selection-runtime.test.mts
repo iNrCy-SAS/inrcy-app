@@ -78,6 +78,24 @@ window.configure({inline:true});
 `;
 
 type MusicWindow = FixtureState & {queries:Array<[string,string]>;previews:string[];previewRequests:number;consents:unknown[];malicious:boolean;hlsDestroyed:number};
+async function assertMusicSource(dialog: Locator, name: "Sons iNrCy" | "Catalogue", focused = false) {
+ const tabs=dialog.getByRole("tablist");
+ await tabs.waitFor();
+ assert.equal(await tabs.getByRole("tab").count(),2);
+ for(const name of ["Auto","Aucune"]) assert.ok(await dialog.getByRole("button",{name,exact:true}).isEnabled());
+ const active=tabs.getByRole("tab",{name,exact:true,selected:true});
+ const inactive=tabs.getByRole("tab",{name:name==="Catalogue"?"Sons iNrCy":"Catalogue",exact:true,selected:false});
+ await active.waitFor();
+ assert.equal(await active.evaluate(node=>(node as HTMLElement).tabIndex),0);
+ assert.equal(await inactive.evaluate(node=>(node as HTMLElement).tabIndex),-1);
+ if(focused) assert.ok(await active.evaluate(node=>document.activeElement===node),"Keyboard navigation moves focus to the active source");
+ const panel=dialog.getByRole("tabpanel");
+ assert.equal(await panel.count(),1);
+ const tabId=await active.getAttribute("id"),panelId=await panel.getAttribute("id");
+ assert.ok(tabId && panelId);
+ assert.equal(await active.getAttribute("aria-controls"),panelId);
+ assert.equal(await panel.getAttribute("aria-labelledby"),tabId);
+}
 test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",async()=>{
  const browser=await chromium.launch();
  try {
@@ -93,14 +111,15 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
    await trigger.click();
    const dialog=page.getByRole("dialog"),item=dialog.locator(`[data-track="${epidemicTrack}"]`);
    const privacy=dialog.getByRole("link",{name:/Confidentialité/});
-   const localTab=dialog.getByRole("button",{name:"iNrCy",exact:true}),remoteTab=dialog.getByRole("button",{name:"Epidemic Sound",exact:true});
+   const localTab=dialog.getByRole("tab",{name:"Sons iNrCy",exact:true}),remoteTab=dialog.getByRole("tab",{name:"Catalogue",exact:true});
+   await assertMusicSource(dialog,mode==="locked"?"Sons iNrCy":"Catalogue");
    assert.equal((await trigger.innerText()).trim(),"Auto");
    assert.equal(await dialog.getByRole("button",{name:"Auto",pressed:true}).count(),1);
-   assert.equal(await localTab.count(),1);
    if(mode==="locked"){
-    assert.equal(await localTab.getAttribute("aria-pressed"),"true");
-    assert.equal(await dialog.locator("[data-track]").count(),30);
+    assert.equal(await dialog.getByRole("tabpanel").locator("[data-track]").count(),30);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
     await remoteTab.click();
+    await assertMusicSource(dialog,"Catalogue");
     assert.equal(await dialog.locator("[data-music-consent]").count(),0);
     assert.equal(await dialog.getByRole("link",{name:/Découvrir Premium/}).getAttribute("href"),"/dashboard?panel=abonnement");
    }
@@ -165,8 +184,12 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
     await trigger.getByText("Night Cafe").waitFor();
     assert.equal(await page.locator(".inlineRoot .preview").isDisabled(),true);
     await trigger.click();
-    await item.waitFor();
+    await assertMusicSource(dialog,"Sons iNrCy");
+    assert.equal(await dialog.getByRole("tabpanel").locator("[data-track]").count(),30);
     await dialog.getByRole("status").filter({hasText:"Night Cafe"}).waitFor();
+    await localTab.press("ArrowRight");
+    await assertMusicSource(dialog,"Catalogue",true);
+    await item.waitFor();
     assert.equal(await item.locator("button,a").count(),0);
     assert.deepEqual(await page.evaluate(()=>{const state=window as unknown as MusicWindow;return [state.previewRequests,state.consents,state.selectionEvents]}),[0,[],[]]);
     await localTab.click();
@@ -199,7 +222,8 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
    if(mode==="trial"){
     assert.equal(await choose.count(),0);
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
-    await dialog.getByRole("button",{name:"iNrCy",exact:true}).click();
+    await localTab.click();
+    await assertMusicSource(dialog,"Sons iNrCy");
     await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/}).click();
     assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents.at(-1)),catalogue[0].id);
    } else {
@@ -210,8 +234,8 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
     await dialog.waitFor({state:"hidden"});
     assert.equal((await trigger.innerText()).trim(),"Funk & Jazz");
     await trigger.click();
+    await assertMusicSource(dialog,"Catalogue");
     await item.waitFor();
-    assert.equal(await localTab.count(),1);
     await search.fill("outage");
     const alert=dialog.getByRole("alert");
     await alert.waitFor();
@@ -223,9 +247,17 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
     await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),catalogue[0].id);
     await trigger.getByText(catalogue[0].label).waitFor();
     await trigger.click();
+    await assertMusicSource(dialog,"Catalogue");
+    await item.waitFor();
     await dialog.getByRole("status").filter({hasText:catalogue[0].label}).waitFor();
-    assert.equal(await localTab.getAttribute("aria-pressed"),"true");
-    assert.equal(await dialog.locator('[data-track]:not([data-track^="es-"])').count(),30);
+    await remoteTab.press("Home");
+    await assertMusicSource(dialog,"Sons iNrCy",true);
+    await localTab.press("End");
+    await assertMusicSource(dialog,"Catalogue",true);
+    await remoteTab.press("ArrowLeft");
+    await assertMusicSource(dialog,"Sons iNrCy",true);
+    assert.equal(await dialog.getByRole("tabpanel").locator('[data-track]:not([data-track^="es-"])').count(),30);
+    await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/,pressed:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"],"Reopening a local draft never rewrites the selection");
     await dialog.getByRole("button",{name:"Auto"}).click();
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none",null]);

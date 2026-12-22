@@ -151,7 +151,12 @@ function LockIcon() {
 export default function SoundtrackExplorer({ access, localTracks, selection, selected, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
   const t = useTranslations("booster"), commonT = useTranslations("common");
   const locked = access.mode === "locked";
-  const [remote, setRemote] = useState(remoteId(selection) || (!locked && (!selection || selection === MEDIA_SOUNDTRACK_NONE)));
+  // The account determines the opening tab. Browsing never changes a saved choice.
+  const [remote, setRemote] = useState(!locked);
+  const sourceId = useId();
+  const localTab = useRef<HTMLButtonElement>(null);
+  const catalogueTab = useRef<HTMLButtonElement>(null);
+  const activeTab = sourceId + (remote ? "-catalogue" : "-inrcy");
   const [query, setQuery] = useState("");
   const [mood, setMood] = useState("");
   const [offset, setOffset] = useState(0);
@@ -231,6 +236,13 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     onStop(); clearResults();
     setQuery(value); setMood(tag);
   };
+  const switchSource = (next: boolean) => {
+    if (disabled || accepting || next === remote) return;
+    reset("");
+    setShowConsent(false);
+    setConsentFailed(false);
+    setRemote(next);
+  };
   const tracks = remote ? results : localTracks.filter(track => normalize(track.label + " " + track.description).includes(normalize(term)));
   const licenseLinks = locked ? null : <>
     <a target="_blank" rel="noopener noreferrer" href={access.licenseUrl}>{t("music_read_terms")} ↗</a>
@@ -242,16 +254,35 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       <strong>✓ {selected?.label || t("publication_music_previous")}</strong>
       {selected && remoteId(selected.id) ? <small>{selected.description} · Epidemic Sound</small> : null}
     </div> : null}
-    <div className={styles.controls}>
-      <button type="button" disabled={disabled} aria-pressed={selection === null} onClick={() => onSelect(null)}>{t("publication_music_auto")}</button>
-      <button type="button" disabled={disabled} aria-pressed={selection === MEDIA_SOUNDTRACK_NONE} onClick={() => onSelect(MEDIA_SOUNDTRACK_NONE)}>{t("publication_music_none")}</button>
-    </div>
-    <div className={styles.sources}>
-      <button type="button" aria-pressed={!remote} disabled={disabled || accepting} onClick={() => { if (remote) { reset(""); setRemote(false); } }}>iNrCy</button>
-      <button type="button" aria-pressed={remote} title={locked ? t("music_premium_hint") : undefined}
-        disabled={disabled || accepting} onClick={() => { if (!remote) { reset(""); setRemote(true); } }}>
-        Epidemic Sound{locked ? <span className={styles.tabLock}><LockIcon /></span> : null}
+    <div className={styles.sources} role="tablist" aria-label={t("music_tab_sources")}
+      onKeyDown={event => {
+        if (disabled || accepting || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = event.key === "Home" ? false : event.key === "End" ? true : !remote;
+        switchSource(next);
+        (next ? catalogueTab : localTab).current?.focus();
+      }}>
+      <button type="button" role="tab" ref={localTab} id={sourceId + "-inrcy"} aria-selected={!remote}
+        aria-controls={sourceId + "-panel"} tabIndex={remote ? -1 : 0} disabled={disabled || accepting} onClick={() => switchSource(false)}>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M2 9v2m4-6v10m4-13v16m4-12v8m4-6v4"/>
+        </svg>
+        {t("music_tab_inrcy")}
       </button>
+      <button type="button" role="tab" ref={catalogueTab} id={sourceId + "-catalogue"} aria-selected={remote}
+        aria-controls={sourceId + "-panel"} tabIndex={remote ? 0 : -1} title={locked ? t("music_premium_hint") : "Epidemic Sound"}
+        disabled={disabled || accepting} onClick={() => switchSource(true)}>
+        {locked ? <span className={styles.tabLock}><LockIcon /></span> : <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M7 14.5V5l10-2v9.5M7 8l10-2"/><ellipse cx="4.5" cy="14.5" rx="2.5" ry="2"/><ellipse cx="14.5" cy="12.5" rx="2.5" ry="2"/>
+        </svg>}
+        {t("music_tab_catalogue")}
+      </button>
+    </div>
+    <div className={styles.sourcePanel} role="tabpanel" id={sourceId + "-panel"} aria-labelledby={activeTab}>
+    <div className={styles.controls}>
+      <button type="button" disabled={disabled} aria-pressed={selection === null} onClick={() => onSelect(null)}>{t("publication_music_auto")}{remote ? <span aria-hidden="true"> · iNrCy</span> : null}</button>
+      <button type="button" disabled={disabled} aria-pressed={selection === MEDIA_SOUNDTRACK_NONE} onClick={() => onSelect(MEDIA_SOUNDTRACK_NONE)}>{t("publication_music_none")}</button>
     </div>
     {remote && trial ? <p className={styles.hint}>{t("music_trial")}</p> : null}
     {remote && locked ? <div className={styles.premium} data-music-premium>
@@ -308,5 +339,6 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       <a target="_blank" rel="noopener noreferrer" href="https://www.epidemicsound.com/">Epidemic Sound ↗</a>
       {!needsConsent ? licenseLinks : null}
     </div> : null}
+    </div>
   </section>;
 }
