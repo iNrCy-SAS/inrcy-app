@@ -1,7 +1,7 @@
 {
   "fluid": true,
   "installCommand": "env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm install",
-  "buildCommand": "env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build",
+  "buildCommand": "node --experimental-strip-types scripts/verify-epidemic-mix.mjs --confirm-1000-free-credits && env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR npm run build",
   "crons": [
     {
       "path": "/api/cron/epidemic-music",
