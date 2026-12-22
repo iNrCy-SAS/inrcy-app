@@ -1,4 +1,11 @@
 {
+  "epidemic_sound_annex": "2026 年 12 月 22 日附录 – Epidemic Sound 音乐",
+  "epidemic_sound_license": "Epidemic Sound API 最终用户许可协议",
+  "epidemic_sound_privacy": "Epidemic Sound 隐私声明",
+  "cga_0460_epidemic_license": "iNrCy 使用 Epidemic Sound 提供的音乐和音效。在 iNrCy 中或通过 iNrCy 使用这些作品或 Epidemic Sound 的其他内容，均须遵守下方链接中的《Epidemic Sound API 最终用户许可协议》。该协议是您与 Epidemic Sound AB 之间单独订立的合同，Epidemic Sound AB 可不时更新该协议。您在 iNrCy 中使用这些内容即表示接受该协议。",
+  "cga_0461_epidemic_rights": "除该协议规定的权利外，iNrCy 不授予您有关这些内容的任何权利。如果本条款与该协议在这些内容的使用方面存在冲突，以该协议为准。Epidemic Sound AB 可直接要求您履行本条款。",
+  "confidentialite_0632_epidemic_data": "当您使用曲库时，iNrCy 会向 Epidemic Sound AB 发送经过假名化处理的固定经营场所标识符、搜索词和所请求的曲目标识符。导出视频时，iNrCy 还可能告知导出目的地，例如下载到本地或发布到社交平台。这些数据用于提供音乐和跟踪音乐的使用情况。两家公司分别作为独立的数据控制者处理数据。",
+  "confidentialite_0633_epidemic_proof": "为证明您已接受协议，iNrCy 会记录您的经营场所和账户标识符、接受协议的日期和时间，以及向您展示的协议版本和链接。根据合同，iNrCy 须在其订阅 Epidemic Sound 期间及订阅结束后两年内保留该记录。为核实资格，Epidemic Sound AB 可要求提供该记录、您的企业名称、所在国家和企业标识符，以及企业营业额低于协议所规定门槛的确认信息。",
   "version_francaise_reference_2d7d7eab": "法文版本构成参考法律版本。翻译仅供参考；如有差异，以法语版本为准。",
   "mentions_legales_0001_8259f691": "网站和软件编辑器",
   "mentions_legales_0002_416cc2b9": "本网站以及在线软件 iNrCy 的发布者：",

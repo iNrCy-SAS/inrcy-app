@@ -6,7 +6,7 @@ import React, { type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as limits from "../../lib/aiMediaPlanLimits.ts";
-import { STANDARD_PUBLICATION_CHANNEL_KEYS } from "../../lib/dashboardEdition.ts";
+import { STANDARD_BONUS_CHANNEL_KEYS, STANDARD_PUBLICATION_CHANNEL_KEYS } from "../../lib/dashboardEdition.ts";
 import { APP_LOCALES, type AppLocale } from "../../i18n/config.ts";
 import { catalogTranslator } from "../helpers/catalog-translator.mts";
 
@@ -22,7 +22,7 @@ function comparison(locale: AppLocale): Comparison {
     if (name === "react/jsx-runtime") return nodeRequire(name);
     if (name === "next-intl") return { useTranslations: (namespace: string) => catalogTranslator(namespace, locale) };
     if (name === "@/lib/aiMediaPlanLimits") return limits;
-    if (name === "@/lib/dashboardEdition") return { STANDARD_PUBLICATION_CHANNEL_KEYS };
+    if (name === "@/lib/dashboardEdition") return { STANDARD_BONUS_CHANNEL_KEYS, STANDARD_PUBLICATION_CHANNEL_KEYS };
     if (name === "./SubscriptionWorkspace") return { SubscriptionDetails: ({ children }: { children: React.ReactNode }) => children };
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
     throw new Error(`Unexpected subscription dependency: ${name}`);
@@ -30,9 +30,10 @@ function comparison(locale: AppLocale): Comparison {
   return record.exports;
 }
 
-for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits and unchanged higher offers in ${locale}`, () => {
+for (const locale of APP_LOCALES) test(`Mon abonnement shows credits and music rights by plan in ${locale}`, () => {
   const components = comparison(locale);
   const t = catalogTranslator("settings", locale);
+  const auto = catalogTranslator("booster", locale)("publication_music_auto");
   const gps = catalogTranslator("gps", locale);
   for (const label of [
     t("booster_sur_10_canaux_inr_apos_38a43414"),
@@ -41,9 +42,23 @@ for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits 
     gps("relier_les_10_destinations_de_publication_e63b94e4"),
   ]) assert.match(label, /\b11\b/u);
   for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530]] as const) {
+    const music = t(edition === "premium" ? "subscription_music_premium" : "subscription_music_browse");
+    const otherMusic = t(edition === "premium" ? "subscription_music_browse" : "subscription_music_premium");
+    assert.match(music, /30/u);
+    assert.ok(music.includes("iNrCy") && music.includes(auto) && music.includes("Epidemic Sound"));
+    if (locale === "fr-FR") {
+      assert.match(music, edition === "premium" ? /Écoutez et utilisez .+ après avoir accepté la licence/u : /Consultez les titres .+ sans écoute ni utilisation/u);
+    }
     for (const Component of Object.values(components)) {
       const markup = renderToStaticMarkup(React.createElement(Component, { edition }));
+      const tag = Component === components.SubscriptionPlanFeatures ? "td" : "span";
+      assert.ok(markup.includes(renderToStaticMarkup(React.createElement(tag, null, music))));
+      assert.ok(!markup.includes(renderToStaticMarkup(React.createElement(tag, null, otherMusic))));
       if (Component === components.SubscriptionPlanFeatures) {
+        assert.ok(markup.includes(t("subscription_music")));
+        assert.ok(markup.includes(t("subscription_channels_total", { count: edition === "premium" ? 15 : 13 })));
+        assert.ok(markup.includes(t(edition === "premium" ? "subscription_channels_premium" : "subscription_channels_base", { count: edition === "premium" ? 13 : 11 })));
+        assert.equal(markup.includes("Mails"), edition === "premium");
         assert.equal(markup.includes("Bluesky"), false, "Bluesky is included in Booster, never a Premium upsell");
         assert.ok(STANDARD_PUBLICATION_CHANNEL_KEYS.includes("bluesky"));
       }

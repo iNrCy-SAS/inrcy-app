@@ -24,6 +24,7 @@ const sources = {
   options: compile("app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx"),
   "@/lib/metaImageMotionTiming": compile("lib/metaImageMotionTiming.ts"),
   "@/app/dashboard/_components/MediaSoundtrackSelector": compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),
+  "./SoundtrackExplorer": compile("app/dashboard/_components/SoundtrackExplorer.tsx"),
   "@/lib/mediaSoundtrackSelection": compile("lib/mediaSoundtrackSelection.ts"),
   "./publishChannelIdentity": compile("app/dashboard/booster/publier/components/publishChannelIdentity.ts"),
 };

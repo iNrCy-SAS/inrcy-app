@@ -1914,6 +1914,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                     : null;
                   // iNrSend conserve la vidéo originale comme source de travail, même si une variante publiée existe.
                   const activeVideoDisplayAttachment = activeSourceVideoAttachment || activeVideoAttachment;
+                  // Playback uses the original URL. Only an explicit download
+                  // goes through the Studio export route for licensed music.
+                  const activeVideoDownloadUrl = activeVideoDisplayAttachment?.studioMusicDownloadUrl === undefined
+                    ? activeVideoDisplayAttachment?.url : activeVideoDisplayAttachment.studioMusicDownloadUrl;
                   const activeVideoSourceMetadata = (activeSourceVideoAttachment as any)?.sourceMetadata || (activeVideoAttachment as any)?.sourceMetadata || null;
                   const isVideoPublication = !isThreadsGhost && detailsItem.source === "app_events" && (
                     String(payload?.mediaType || payload?.media_type || "").toLowerCase() === "video" ||
@@ -3302,8 +3306,8 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                     </div>
                                   </div>
 
-                                  {activeVideoDisplayAttachment?.url && !detailsEditMode ? (
-                                    <a className={styles.attachmentDownloadHint} href={activeVideoDisplayAttachment.url} ref={bindNativeHistoryLink("active_video", activeVideoDisplayAttachment.url)} target="_blank" rel="noreferrer" style={{ justifySelf: "start" }}>
+                                  {activeVideoDisplayAttachment?.url && activeVideoDownloadUrl && !detailsEditMode ? (
+                                    <a className={styles.attachmentDownloadHint} href={activeVideoDownloadUrl} ref={bindNativeHistoryLink("active_video", activeVideoDownloadUrl)} target="_blank" rel="noreferrer" style={{ justifySelf: "start" }}>
                                       {i18nT("telecharger_b332d06d")}{" "}</a>
                                   ) : null}
 

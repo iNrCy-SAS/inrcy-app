@@ -1,4 +1,6 @@
 import { requiresPremiumSocialAccess } from "@/lib/premiumSocialTypes";
+import { reportPublishedMusic, resolveReelCredit, withReelCredit } from "@/lib/epidemicExports";
+import type { EpidemicCredit } from "@/lib/epidemicCredit";
 import { groupPublicationVideoSources } from "@/lib/inrAgentChannelMedia";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { resolveInstagramAuthMode } from "@/lib/instagramAuthMode";
@@ -48,7 +50,7 @@ import {
 import { createInstagramImageMotionVideo, prepareMetaImageStoryPhotos } from "@/lib/instagramImageMotionVideo";
 import { createFacebookImageMotionVideo } from "@/lib/facebookImageMotionVideo";
 import { publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
-import { normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
+import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import {
   linkedinPublishImage,
@@ -990,6 +992,24 @@ async function publishNowHandler(req: Request) {
         if (facebookPreflightFailure) {
           clientPreflightFailuresByTarget[`facebook:${placement}`] = facebookPreflightFailure;
         }
+      }
+    }
+    // Validate only outputs that mix audio. A failed licence check must not
+    // block a classic post, unrelated channels or an existing video's audio.
+    const musicAccess = new Map<string, Promise<void>>();
+    for (const channel of ["facebook", "instagram"] as const) {
+      const placements = channel === "facebook" ? requestedFacebookPlacements : requestedInstagramPlacements;
+      const id = Object.hasOwn(requestedSoundtrackByChannel, channel) ? requestedSoundtrackByChannel[channel] : requestedSoundtrackId;
+      const mediaMode = asRecord(body.mediaModeByChannel)[channel] || body.mediaType;
+      if (!id || mediaMode === "video" || clientPreflightFailuresByChannel[channel] || !placements.some(p => p !== "classic")) continue;
+      try {
+        if (!musicAccess.has(id)) musicAccess.set(id, assertBoosterSoundtrackAccess(userId, actorAuthUserId, id));
+        await musicAccess.get(id);
+      } catch {
+        const denied = { ok: false, code: "booster_soundtrack_invalid", source: "server_preflight", retryable: false,
+          error: "Cette musique n’est pas disponible pour cet établissement. Vérifiez la licence ou choisissez un autre titre." };
+        if (selected.length === 1 && !placements.includes("classic") && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 400 });
+        for (const placement of placements) if (placement !== "classic") clientPreflightFailuresByTarget[`${channel}:${placement}`] = denied;
       }
     }
     const dispatchableSelected = selected.filter(
@@ -3456,6 +3476,7 @@ async function publishNowHandler(req: Request) {
     }
 
     // 4) Publish now
+    const reelCredits: Partial<Record<ChannelKey, EpidemicCredit | null>> = {};
     const results: Record<string, unknown> = Object.fromEntries(
       selected.flatMap((channel) => {
         const failure = preflightFailuresByChannel[channel];
@@ -4613,6 +4634,11 @@ async function publishNowHandler(req: Request) {
             }
           }
 
+          if (facebookPublicationSettings?.placement === "reel" && facebookPublishVideo) {
+            reelCredits.facebook = await resolveReelCredit(userId, mediaModeByChannel[ch] === "images"
+              ? { renderedMusic: facebookPublishVideo.sourceMetadata }
+              : { studioMediaId: facebookPublishVideo.mediaId });
+          }
           const resp = facebookPublicationSettings && facebookPublishVideo
             ? await facebookPublishVerticalVideoToPage({
                 pageId,
@@ -4621,12 +4647,12 @@ async function publishNowHandler(req: Request) {
                 placement: facebookPublicationSettings.placement,
                 description:
                   facebookPublicationSettings.placement === "reel"
-                    ? [
+                    ? withReelCredit([
                         canonMessage,
                         buildBoosterHashtagLine(channelPost, canonMessage, 8),
                       ]
                         .filter(Boolean)
-                        .join("\n\n")
+                        .join("\n\n"), reelCredits.facebook)
                     : undefined,
                 title:
                   facebookPublicationSettings.placement === "reel"
@@ -4977,6 +5003,12 @@ async function publishNowHandler(req: Request) {
               (instagramPublicationSettings &&
                 mediaModeByChannel[ch] === "images"))
           ) {
+            if (instagramPublicationSettings?.placement !== "story") {
+              reelCredits.instagram = await resolveReelCredit(userId, mediaModeByChannel[ch] === "images"
+                ? { renderedMusic: instagramPublishVideo.sourceMetadata }
+                : { studioMediaId: instagramPublishVideo.mediaId });
+            }
+            const instagramCaptionWithMusic = withReelCredit(instagramCaption, reelCredits.instagram);
             const videoSourceIdentity = buildInstagramVideoSourceIdentity({
               bucket: instagramPublishVideo.bucket,
               storagePath: instagramPublishVideo.storagePath,
@@ -4988,7 +5020,7 @@ async function publishNowHandler(req: Request) {
                 igUserId,
                 videoUrl: instagramPublishVideo.publicUrl,
                 videoSourceIdentity,
-                caption: instagramCaption,
+                caption: instagramCaptionWithMusic,
                 mediaType: instagramPublicationSettings?.mediaType || "REELS",
                 shareToFeed:
                   instagramPublicationSettings?.shareToFeed ?? true,
@@ -4998,7 +5030,7 @@ async function publishNowHandler(req: Request) {
                 authMode: igAuthMode,
                 igUserId,
                 videoUrl: instagramPublishVideo.publicUrl,
-                caption: instagramCaption,
+                caption: instagramCaptionWithMusic,
                 mediaType: instagramPublicationSettings?.mediaType || "REELS",
                 shareToFeed:
                   instagramPublicationSettings?.shareToFeed ?? true,
@@ -5009,6 +5041,19 @@ async function publishNowHandler(req: Request) {
               : {};
             const persistedCheckpoint =
               parseInstagramVideoPublishCheckpoint(rawCheckpoint);
+            // A container created before credit lookup was available already
+            // has the validated original caption. Resume that exact request.
+            if (persistedCheckpoint && instagramCaptionWithMusic !== instagramCaption) {
+              compatibleRequestFingerprints.push(buildInstagramVideoRequestFingerprint({
+                authMode: igAuthMode,
+                igUserId,
+                videoUrl: instagramPublishVideo.publicUrl,
+                videoSourceIdentity,
+                caption: instagramCaption,
+                mediaType: instagramPublicationSettings?.mediaType || "REELS",
+                shareToFeed: instagramPublicationSettings?.shareToFeed ?? true,
+              }));
+            }
             let videoPhaseResult: InstagramVideoPhaseResult;
 
             if (!internalAsyncDispatch || !asyncChannelEventId) {
@@ -5046,7 +5091,7 @@ async function publishNowHandler(req: Request) {
                   igUserId,
                   accessToken: igToken,
                   tokenCandidates: instagramTokenCandidates,
-                  caption: instagramCaption,
+                  caption: instagramCaptionWithMusic,
                   videoUrl: instagramPublishVideo.publicUrl,
                   videoSourceIdentity,
                   mediaType:
@@ -7333,6 +7378,14 @@ async function publishNowHandler(req: Request) {
     for (const channel of ["facebook", "instagram"] as const) {
       if (Object.keys(asRecord(results[channel])).length) results[channel] = normalizeMetaPublicationRestrictionResult(results[channel], channel);
     }
+
+    await Promise.all(selected.map(channel => reportPublishedMusic({
+      userId, publicationId, channel, result: asRecord(results[channel]),
+      placement: channel === "facebook" ? facebookPublicationSettings?.placement
+        : channel === "instagram" ? instagramPublicationSettings?.placement : null,
+      reelCredit: reelCredits[channel],
+      studioMediaId: mediaModeByChannel[channel] === "video" ? publicationVideoByChannel[channel]?.mediaId : null,
+    })));
 
     if (internalAsyncDispatch) {
       const channel = selected[0];

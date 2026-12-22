@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { AI_MEDIA_SOUNDTRACKS, type AiMediaSoundtrackDefinition, type AiMediaSoundtrackSelectionOptions } from "./aiMediaSoundtrackDefinitions.ts";
 export * from "./aiMediaSoundtrackDefinitions.ts";
+export { isEpidemicSoundtrackId } from "./mediaSoundtrackSelection.ts";
 function normalize(value: string) {
   return value
     .normalize("NFD")

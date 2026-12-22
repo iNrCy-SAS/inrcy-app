@@ -1,9 +1,18 @@
 export type LegalDocumentId = "mentions-legales" | "confidentialite" | "cga";
 
 export type LegalDocumentBlock =
-  | { readonly kind: "heading"; readonly key: string }
+  | { readonly kind: "heading"; readonly key: string; readonly id?: string }
   | { readonly kind: "paragraph"; readonly key: string }
+  | { readonly kind: "links"; readonly links: readonly { readonly key: string; readonly href: string }[] }
   | { readonly kind: "list"; readonly keys: readonly string[] };
+
+const epidemicSoundLinks = {
+  kind: "links",
+  links: [
+    { key: "epidemic_sound_license", href: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" },
+    { key: "epidemic_sound_privacy", href: "https://www.epidemicsound.com/policy/v2/privacy-policy/" },
+  ],
+} as const;
 
 export const LEGAL_DOCUMENT_BLOCKS = {
   "mentions-legales": [
@@ -2262,7 +2271,11 @@ export const LEGAL_DOCUMENT_BLOCKS = {
     {
       "kind": "paragraph",
       "key": "confidentialite_0600_45c15dab"
-    }
+    },
+    { "kind": "heading", "key": "epidemic_sound_annex", "id": "epidemic-sound" },
+    { "kind": "paragraph", "key": "confidentialite_0632_epidemic_data" },
+    { "kind": "paragraph", "key": "confidentialite_0633_epidemic_proof" },
+    epidemicSoundLinks
   ],
   "cga": [
     {
@@ -3659,7 +3672,11 @@ export const LEGAL_DOCUMENT_BLOCKS = {
     {
       "kind": "paragraph",
       "key": "cga_0435_ed77b953"
-    }
+    },
+    { "kind": "heading", "key": "epidemic_sound_annex", "id": "epidemic-sound" },
+    { "kind": "paragraph", "key": "cga_0460_epidemic_license" },
+    { "kind": "paragraph", "key": "cga_0461_epidemic_rights" },
+    epidemicSoundLinks
   ]
 } as const satisfies Record<
   LegalDocumentId,

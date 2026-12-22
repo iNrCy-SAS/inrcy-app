@@ -2043,7 +2043,9 @@
     "sourceFiles": [
       "app/dashboard/_components/StudioMusicLibrary.tsx",
       "app/dashboard/_components/MediaFreeGenerator.tsx",
-      "lib/inrAssistantLocalInterface.ts"
+      "lib/inrAssistantLocalInterface.ts",
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx"
     ],
     "sourceAnchor": "<button type=\"button\" aria-pressed={withMusic && !soundtrackId} disabled={disabled} data-studio-music-auto onClick={() => choose(true, null)}>{musicT(\"publication_music_auto\")}</button>",
     "capabilityId": "studio.form",
@@ -2051,7 +2053,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_video_music.select(auto|off) actionne les vrais setters du catalogue vidéo ouvert. Auto active la musique et efface le choix explicite ; Sans musique désactive et efface soundtrackId. Compte et verrou natifs, état réellement rendu avant ACK. Aucune URL arbitraire, génération ou facturation. Le catalogue musical est distinct des voix.",
+    "notes": "studio_video_music.select(auto|off) actionne les vrais setters du catalogue vidéo ouvert. Auto active la musique et efface le choix explicite ; Sans musique désactive et efface soundtrackId. Compte et verrou natifs, état réellement rendu avant ACK. Aucune URL arbitraire, génération ou facturation. Le catalogue musical est distinct des voix. Dans le sélecteur commun, les mêmes boutons déclenchent Auto ou Aucune du canal Facebook ou Instagram par le pilote local de publication. Les valeurs sont normalisées par chaque hôte.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts",
@@ -2061,7 +2063,9 @@
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:5ea715724f238587:1",
-      "app/dashboard/_components/StudioMusicLibrary.tsx#button:2586e370b5ca7ca7:1"
+      "app/dashboard/_components/StudioMusicLibrary.tsx#button:2586e370b5ca7ca7:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:6a83a659f9342b1d:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:8b7ef7275a28b855:1"
     ],
     "additionalProofs": [
       {
@@ -2079,6 +2083,14 @@
       {
         "file": "tests/ai-media-generation/studio-music-selection-runtime.test.mts",
         "testAnchor": "the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions"
+      },
+      {
+        "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
+        "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent"
+      },
+      {
+        "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
+        "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection"
       }
     ]
   },
@@ -5587,25 +5599,33 @@
   },
   {
     "id": "basic.media.0227",
-    "label": "Une reprise conserve la musique initiale de la série.",
+    "label": "Ouvrir les musiques du canal",
     "domain": "studio",
     "sourceFiles": [
-      "app/dashboard/_components/MediaSoundtrackSelector.tsx"
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx",
+      "app/dashboard/_components/SoundtrackExplorer.tsx"
     ],
-    "sourceAnchor": "<button ref={triggerRef} id={selectionId} type=\"button\" className={styles.inlineControl} role=\"combobox\" aria-label={`${title} · ${selectedLabel}`} data-selected-soundtrack data-unavailable={Boolean(unavailableHint || inactiveHint)}\n          disabled={disabled || loading} aria-disabled={disabled || loading || selectionLocked || Boolean(unavailableHint)} aria-busy={loading}\n          aria-controls={open ? listId : undefined} aria-expanded={open} aria-haspopup=\"listbox\" aria-autocomplete=\"none\"\n          aria-activedescendant={open ? `${selectionId}-choice-${activeChoice}` : undefined} aria-describedby={unavailableHint ? hintId : inactiveHint ? inactiveHintId : undefined}\n          title={unavailableHint || inactiveHint || (selectionLocked ? t(\"publication_music_resume_locked\") : `${title} · ${selectedLabel}`)}\n          onFocus={() => { if (unavailableHint) setShowUnavailableHint(true); }} onBlur={event => { if (!rootRef.current?.contains(event.relatedTarget)) { setOpen(false); setShowUnavailableHint(false); } }} onKeyDown={pickerKey}\n          onClick={() => { if (disabled || loading || selectionLocked) return; if (unavailableHint) { setShowUnavailableHint(true); return; } if (open) setOpen(false); else openInlineList(); }}>",
+    "sourceAnchor": "<button ref={triggerRef} id={selectionId} type=\"button\" className={styles.inlineControl} role={inline ? \"combobox\" : undefined} aria-label={`${title} · ${selectedLabel}`} data-selected-soundtrack data-unavailable={Boolean(unavailableHint || inactiveHint)}\n          disabled={disabled || loading} aria-disabled={disabled || loading || selectionLocked || Boolean(unavailableHint)} aria-busy={loading}\n          aria-controls={inline && open ? listId : undefined} aria-expanded={open} aria-haspopup={inline ? \"listbox\" : \"dialog\"} aria-autocomplete={inline ? \"none\" : undefined}\n          aria-activedescendant={inline && open ? `${selectionId}-choice-${activeChoice}` : undefined} aria-describedby={unavailableHint ? hintId : inactiveHint ? inactiveHintId : undefined}\n          title={unavailableHint || inactiveHint || (selectionLocked ? t(\"publication_music_resume_locked\") : `${title} · ${selectedLabel}`)}\n          onFocus={() => { if (unavailableHint) setShowUnavailableHint(true); }} onBlur={event => { if (!rootRef.current?.contains(event.relatedTarget)) { if (inline) setOpen(false); setShowUnavailableHint(false); } }} onKeyDown={inline ? pickerKey : undefined}\n          onClick={() => { if (disabled || loading || selectionLocked) return; if (unavailableHint) { setShowUnavailableHint(true); return; } if (open) setOpen(false); else openInlineList(); }}>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : inline.",
+    "notes": "Le bouton Facebook ou Instagram ouvre le sélecteur commun dans Booster et les brouillons de programmation manuelle. Les trois formules accèdent aux deux onglets quand Epidemic Sound est activé. Les restrictions de canal et de reprise restent appliquées. Le pilote local est absent d’iNrAgent avec sauvegarde immédiate. Ouvrir le sélecteur ne vaut ni accord de licence ni publication.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
     "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaSoundtrackSelector.tsx#button:db7b636fc0341424:1"
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx#button:037847c776ce47d4:1",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx#SoundtrackExplorer:5ec5d202abc32651:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
+        "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent"
+      }
     ]
   },
   {
@@ -5633,25 +5653,31 @@
   },
   {
     "id": "basic.media.0229",
-    "label": "Action Cancel",
+    "label": "Fermer la bibliothèque musicale du canal",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaSoundtrackSelector.tsx"
     ],
-    "sourceAnchor": "<dialog ref={dialogRef} className={styles.dialog} style={channelStyle} aria-labelledby={titleId}\n      onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}\n      onKeyDown={event => { if (event.key === \"Escape\") { event.preventDefault(); event.stopPropagation(); close(); } }}\n      onClick={event => { if (event.target === event.currentTarget) close(); }}>",
+    "sourceAnchor": "<dialog ref={dialogRef} className={styles.dialog} style={channelStyle} aria-labelledby={titleId} data-has-search={access ? \"true\" : undefined}\n      onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}\n      onKeyDown={event => { if (event.key === \"Escape\") { event.preventDefault(); event.stopPropagation(); close(); } }}\n      onClick={event => { if (event.target === event.currentTarget) close(); }}>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Booster et le brouillon local d’une programmation manuelle explicitement déclaré scheduled, cibles Facebook et Instagram distinctes : ouvrir/fermer, choix Auto, Aucune ou ID réellement chargé au catalogue natif, lecture/arrêt audio avec événement play confirmé et retry après chargement frais du même scope. Reprise/verrou/indisponibilité respectés. Le driver ne s’inscrit jamais sur le consommateur iNrAgent hors scheduledEditSession dont le callback sauvegarde au serveur ; aucune publication ni validation de droits implicite. Un refus autoplay ne devient jamais un succès. Contraintes UI : !inline && open && typeof document !== \"undefined\".",
+    "notes": "La fermeture du dialogue du canal arrête la lecture et libère le flux. Échap laisse le brouillon ouvert. Le pilote local vérifie que le dialogue est fermé sans valider une licence, enregistrer une programmation ou publier.",
     "testFiles": [
       "tests/ai-assistant/studio-soundtrack-controls.test.mts"
     ],
     "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaSoundtrackSelector.tsx#dialog:ff78ca4b40793d05:1"
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx#dialog:41f5ce20eef54ebc:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
+        "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent"
+      }
     ]
   },
   {
@@ -13616,22 +13642,31 @@
     "label": "Télécharger",
     "domain": "media",
     "sourceFiles": [
-      "app/dashboard/mediatheque/MediaLibraryClient.tsx"
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx",
+      "lib/epidemicCredit.ts",
+      "app/api/media-library/download/route.ts"
     ],
-    "sourceAnchor": "<a\n                        className={styles.mediaRowDownload}\n                        href={downloadUrl || undefined}\n                        download={item.original_file_name || true}\n                        aria-label={i18nT(\"ai_generator_download\")}\n                        aria-disabled={!downloadUrl}\n                        title={i18nT(\"ai_generator_download\")}\n                        onClick={(event) => {\n                          event.stopPropagation();\n                          if (!downloadUrl) event.preventDefault();\n                        }}\n                      >",
+    "sourceAnchor": "<a\n                        className={styles.mediaRowDownload}\n                        href={downloadUrl || undefined}\n                        download={item.original_file_name || true}\n                        aria-label={i18nT(\"ai_generator_download\")}\n                        aria-describedby={credit ? `music-credit-${item.id}` : undefined}\n                        aria-disabled={!downloadUrl}\n                        title={i18nT(\"ai_generator_download\")}\n                        onClick={(event) => {\n                          event.stopPropagation();\n                          if (!downloadUrl) event.preventDefault();\n                        }}\n                      >",
     "capabilityId": "media.download",
     "toolNames": [
       "prepareMediaDownload"
     ],
     "mode": "execute",
-    "notes": "Téléchargement des médias exacts après contrôle de propriété ; commande transmise au navigateur, sans preuve de fichier reçu. Lot borné à 25. Contraintes UI : items.length === 0 ; loading && items.length === 0.",
+    "notes": "Téléchargement depuis la liste ou la fiche de la vidéo créditée. Le lien du média final conserve son contrôle de propriété et le signalement de l’export local. La commande navigateur ne prouve pas la réception du fichier. Lot borné à 25. Aucun accès à une piste audio isolée.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
     "testAnchor": "media downloads emit only a bounded native browser command after ownership checks",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/mediatheque/MediaLibraryClient.tsx#a:92f7f597878dc035:1"
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#a:106af7cc2e42eee8:1",
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#a:820f4c8cf75d1b2f:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/media-generation/epidemic-exports.test.mts",
+        "testAnchor": "attachment download is a LOCAL export, unlike ordinary preview, HEAD, failed ownership or range resume"
+      }
     ]
   },
   {
@@ -15287,11 +15322,13 @@
   },
   {
     "id": "basic.studio.music-open",
-    "label": "Musiques — ouvrir le catalogue iNrCy",
+    "label": "Ouvrir les musiques du Studio",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
-      "lib/inrAssistantLocalInterface.ts"
+      "lib/inrAssistantLocalInterface.ts",
+      "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "app/dashboard/_components/SoundtrackExplorer.tsx"
     ],
     "sourceAnchor": "<button type=\"button\" className={styles.referenceRoleButton} data-video-music-button disabled={locked || !editorAvailable || stopConfirmOpen}\n                aria-label={t(\"ai_generator_music_title\")} title={t(\"ai_generator_music_title\")} data-inrcy-tooltip-title={t(\"ai_generator_music_title\")} aria-haspopup=\"dialog\" aria-expanded={mediaSettingsDialog === \"music\"}\n                aria-controls={mediaSettingsDialog === \"music\" ? `${instanceId}-video-music-dialog` : undefined}\n                onClick={() => setMediaSettingsDialog(\"music\")}>\n                <svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.7\" strokeLinecap=\"round\" strokeLinejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 18V5l12-2v13M9 8l12-2M9 18c0 1.7-1.8 3-4 3s-4-1.3-4-3 1.8-3 4-3 4 1.3 4 3Zm12-2c0 1.7-1.8 3-4 3s-4-1.3-4-3 1.8-3 4-3 4 1.3 4 3Z\" /></svg>\n                <span className={styles.referenceRoleLabel}>{t(\"ai_generator_music_title\")}</span>\n              </button>",
     "capabilityId": "studio.form",
@@ -15299,7 +15336,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_video_music.open ouvre le catalogue musical iNrCy pour la vidéo. Compte, disponibilité, verrou et état ouvert après rendu contrôlés ; lecture du catalogue et préécoute seulement, sans génération ni paiement.",
+    "notes": "studio_video_music.open ouvre la bibliothèque de la vidéo sur le compte actif et vérifie que le dialogue est affiché. Les 30 pistes iNrCy et les choix Auto et Aucune restent disponibles. Les trois formules peuvent explorer Epidemic Sound. L’ouverture ne lance ni écoute, ni génération, ni acceptation de licence.",
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:3303992939f8dc8e:1"
@@ -15326,6 +15363,10 @@
       {
         "file": "tests/ai-media-generation/studio-music-selection-runtime.test.mts",
         "testAnchor": "the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions"
+      },
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade"
       }
     ]
   },
@@ -15347,11 +15388,12 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_video_music.select(id) choisit uniquement une piste présente dans le catalogue chargé du compte. Le vrai onChange transmet withMusic=true et le même soundtrackId au formulaire ; hook, normalisation, déduplication et mixage le conservent. URL, indice ou ID inconnu refusé. ACK après rendu ; aucun lancement.",
+    "notes": "studio_video_music.select(id) choisit uniquement une piste présente dans le catalogue chargé du compte. Le vrai onChange transmet withMusic=true et le même soundtrackId au formulaire ; hook, normalisation, déduplication et mixage le conservent. URL, indice ou ID inconnu refusé. ACK après rendu ; aucun lancement. Le composant partagé remplit le même formulaire. Seuls les identifiants déjà présents dans l’interface locale sont pilotables. La recherche et la première sélection dans le catalogue externe passent par le professionnel.",
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:ab04f733f1387829:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:48fae5adad678436:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:48fae5adad678436:1",
+      "app/dashboard/_components/StudioMusicLibrary.tsx#SoundtrackExplorer:2eb52f0218201aae:1"
     ],
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15375,6 +15417,10 @@
       {
         "file": "tests/ai-media-generation/studio-music-selection-runtime.test.mts",
         "testAnchor": "the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions"
+      },
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade"
       }
     ]
   },
@@ -16764,6 +16810,199 @@
       {
         "file": "tests/dashboard/booster-content-links.test.mts",
         "testAnchor": "a selected social caption label keeps both its wording and the visible destination"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.epidemic-browse",
+    "label": "Explorer les catalogues musicaux et filtrer les pistes",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx",
+      "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "lib/epidemicAccess.ts",
+      "lib/epidemicSound.ts",
+      "lib/inrAssistantLocalInterface.ts"
+    ],
+    "sourceAnchor": "<input type=\"search\" autoComplete=\"off\" disabled={disabled} maxLength={100}\n          placeholder={t(\"music_search\")} aria-label={t(\"music_search\")} value={query}\n          onChange={event => term === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}\n          onKeyDown={event => { if (event.key === \"Enter\") event.preventDefault(); }} />",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "notes": "L’onglet Sons iNrCy s’ouvre en Basique et Standard, Catalogue en Premium. Changer d’onglet conserve la sélection. Tous les comptes peuvent rechercher un titre ou un artiste, choisir un genre dans la liste ou les suggestions, ouvrir les filtres pour combiner ambiance, tempo et voix, réinitialiser la recherche, charger une autre page ou réessayer après une erreur. La recherche fonctionne aussi avant accord. Les 30 morceaux iNrCy restent disponibles pour tous.",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le professionnel choisit les mots à transmettre au service externe, le catalogue, les genres, les ambiances et les pages à consulter. Aucun pilote local ne soumet la recherche de titres au fournisseur.",
+    "controlIds": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx#input:1c569ab00dbd1a74:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#select:dca96180724f25ce:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#option:8e4cf7ba06fd9291:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#option:29e2a012c027af0e:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:037f4495e3727c8c:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:9e5295eddcafb535:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:da40c3170bd87215:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:c126a1e2ee847e0a:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#select:b287bfd77da59316:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#option:03ed1d009555cd52:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:9cffa6e2be27da5a:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:ac316f24ab691436:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:64361be83e41ccce:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-music-selection-runtime.test.mts"
+    ],
+    "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade"
+      },
+      {
+        "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
+        "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection"
+      },
+      {
+        "file": "tests/ai-assistant/studio-music-navigation.test.mts",
+        "testAnchor": "Studio music navigation accepts only the mounted music interface and its finite catalogue operations"
+      },
+      {
+        "file": "tests/booster/epidemic-provider.test.mts",
+        "testAnchor": "all plans can browse Scale metadata, only active Premium with consent can listen, select and render"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.epidemic-premium",
+    "label": "Découvrir Premium depuis le catalogue musical",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "lib/inrAssistantUiCommands.ts",
+      "lib/inrAssistantUiTools.ts"
+    ],
+    "sourceAnchor": "<a href=\"/dashboard?panel=abonnement\" target=\"_blank\" rel=\"noopener noreferrer\">{t(\"music_premium_link\")} ↗</a>",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "navigate",
+    "notes": "Le message explique que l’écoute et l’ajout de titres Epidemic Sound nécessitent Premium. Le lien ouvre Mon abonnement dans un nouvel onglet. Sur demande explicite, l’assistant peut demander l’ouverture du même panneau pour le compte actif. Cette navigation ne change aucune formule, ne déclenche aucun achat et ne vaut pas accord de licence.",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx#a:00676c1bf5a51cd1:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-music-selection-runtime.test.mts"
+    ],
+    "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-assistant/ui-tools.test.mts",
+        "testAnchor": "navigation validates current instruction and active account before emitting a UI command"
+      },
+      {
+        "file": "tests/booster/epidemic-provider.test.mts",
+        "testAnchor": "all plans can browse Scale metadata, only active Premium with consent can listen, select and render"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.epidemic-license",
+    "label": "Lire et accepter la licence musicale",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx",
+      "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "lib/epidemicAccess.ts",
+      "lib/epidemicSound.ts",
+      "lib/inrAssistantLocalInterface.ts"
+    ],
+    "sourceAnchor": "<button type=\"button\" data-music-consent aria-describedby={consentInfo} disabled={disabled || accepting} onClick={() => void accept()}>",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "notes": "Sur Premium, le professionnel déplie les conditions pour consulter la licence et la politique de confidentialité. Seul un second clic explicite enregistre son accord pour la version affichée. Un refus ou un échec laisse la recherche disponible et les extraits verrouillés. L’assistant ne peut ni accepter la licence ni sélectionner un titre pour contourner cette étape.",
+    "coverageStatus": "human_required",
+    "handoffReason": "La consultation du site tiers et la vérification des droits reviennent au professionnel. Lui seul peut accepter le contrat pour son activité.",
+    "controlIds": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:9b4ad33f310ab4aa:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:659ce347dbfc2d3b:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#a:176932d87a6ff9ef:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#a:ce4e617392c8eb87:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-music-selection-runtime.test.mts"
+    ],
+    "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade"
+      },
+      {
+        "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
+        "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection"
+      },
+      {
+        "file": "tests/ai-assistant/studio-music-navigation.test.mts",
+        "testAnchor": "Studio music navigation accepts only the mounted music interface and its finite catalogue operations"
+      },
+      {
+        "file": "tests/booster/epidemic-provider.test.mts",
+        "testAnchor": "all plans can browse Scale metadata, only active Premium with consent can listen, select and render"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.epidemic-listen",
+    "label": "Écouter et choisir une musique du catalogue externe",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx",
+      "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "lib/epidemicAccess.ts",
+      "lib/epidemicSound.ts",
+      "lib/inrAssistantLocalInterface.ts"
+    ],
+    "sourceAnchor": "<button type=\"button\" disabled={disabled} className={styles.play} aria-pressed={playingId === track.id}\n                aria-label={t(playingId === track.id ? \"publication_music_stop_track\" : \"publication_music_preview_track\", { name: track.label })}\n                onClick={() => onPreview(option)}>",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "notes": "En production, seuls les comptes Premium ayant accepté la licence peuvent écouter et choisir un titre Epidemic Sound. Les autres comptes consultent uniquement les titres et les artistes. Un choix antérieur reste visible après un changement de formule. La préécoute préserve la sélection et le mode d’essai interdit l’ajout. Les contrôles locaux gardent leurs propres vérifications.",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le professionnel écoute et choisit la piste à synchroniser. La préécoute peut consommer le quota du fournisseur. Les résultats externes non sélectionnés ne sont pas transmis aux pilotes locaux.",
+    "controlIds": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:678d6b623a1f02fb:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:bbac3dc68bab91cb:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-music-selection-runtime.test.mts"
+    ],
+    "testAnchor": "the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade"
+      },
+      {
+        "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
+        "testAnchor": "the actual Booster soundtrack handlers choose only the native channel catalogue and await its controlled saved selection"
+      },
+      {
+        "file": "tests/ai-assistant/studio-music-navigation.test.mts",
+        "testAnchor": "Studio music navigation accepts only the mounted music interface and its finite catalogue operations"
+      },
+      {
+        "file": "tests/booster/epidemic-provider.test.mts",
+        "testAnchor": "all plans can browse Scale metadata, only active Premium with consent can listen, select and render"
       }
     ]
   }

@@ -20,6 +20,7 @@ for (const [name, file] of [["react", "react.production.js"], ["react/jsx-runtim
 const stubNames = new Set(["next-intl", "@/app/dashboard/_hooks/useMediaGeneration", "../_hooks/useMediaGeneration", "../_hooks/useMediaEnginePreference", "../_hooks/useMediaCreditQuote", "../_hooks/useInrAssistantLocalInterface", "@/lib/mediaGenerationReferenceClient", "./MediaLibraryPickerModal", "./MediaSubjectVoiceButton", "./MediaBusinessDnaHelp", "./MediaQuotaSummary", "./MediaCharacterVoiceLibraryPicker", "./MediaGenerationCreationWorkspace"]);
 for (const name of ["next/image", "@/app/dashboard/_hooks/useMediaResultReveal", "@/lib/browserAccountCache", "./MediaResultViewer", "./DashboardMobileSelect"]) stubNames.add(name);
 stubNames.add("./VideoCreditRecharge");
+stubNames.add("hls.js");
 stubNames.add("../_hooks/usePaidMediaAction");
 stubNames.add("@/lib/mediaLibraryUploadClient");
 function add(file: string) {
@@ -113,7 +114,7 @@ window.renderLibrary=()=>{
 };
 `;
 const prefix = (css: string, name: string) => css.replace(/\.([a-zA-Z_][\w-]*)/g, `.${name}-$1`);
-const css = prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue") + prefix(read("app/dashboard/_components/VideoCreditRecharge.module.css"), "recharge") + prefix(read("app/dashboard/_components/MediaGenerationWarning.module.css"), "warning");
+const css = prefix(read("app/dashboard/_components/SoundtrackExplorer.module.css"), "other") + prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue") + prefix(read("app/dashboard/_components/VideoCreditRecharge.module.css"), "recharge") + prefix(read("app/dashboard/_components/MediaGenerationWarning.module.css"), "warning");
 const globalCss = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace('@import "tailwindcss";', "");
 // Use the real opted-in tool shell attributes and header classes. Its available
 // height follows global workspace CSS and actual navigation content, not a test height.
@@ -727,6 +728,115 @@ test("Voice and Script launchers share one tabbed dialog while Images isolates E
       assert.deepEqual(errors, []); await page.close();
     }
 
+  } finally { await browser.close(); }
+});
+
+test("Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = await mount(page);
+    const id = "es-3672555065727732706f";
+    await page.evaluate(trackId => {
+      const fixture = window as unknown as FixtureWindow;
+      fixture.fixtureMusicCatalogueEnabled = true;
+      const original = window.fetch;
+      window.fetch = async (input, init) => {
+        if (input === "/api/booster/soundtracks") {
+          const local = await (await original(input, init)).json();
+          return Response.json({ ...local, epidemic: fixture.fixtureMusicCatalogueCalls >= 4 ? { mode: "locked" } :
+            { mode: "scale", accepted: true, licenseVersion: "scale-2026-12-02", licenseUrl: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" } });
+        }
+        if (String(input).startsWith("/api/booster/soundtracks?provider=epidemic")) {
+          const song = { id: trackId, label: "Silver Sky", description: "Fixture Artist · Chill", durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + trackId + "/preview?v=24" };
+          return Response.json({ ok: true, soundtracks: [song], nextOffset: null });
+        }
+        return original(input, init);
+      };
+    }, id);
+    const open = page.locator("[data-video-music-button]");
+    await open.click();
+    const library = page.locator("[data-studio-music-library]");
+    const tabs = library.getByRole("tablist");
+    const localTab = tabs.getByRole("tab", { name: "Sons iNrCy", exact: true });
+    const remoteTab = tabs.getByRole("tab", { name: "Catalogue", exact: true });
+    const panel = library.getByRole("tabpanel");
+    const checkTabs = async (remote: boolean) => {
+      await tabs.waitFor();
+      assert.equal(await tabs.getByRole("tab").count(), 2);
+      assert.equal(await localTab.getAttribute("aria-selected"), String(!remote));
+      assert.equal(await remoteTab.getAttribute("aria-selected"), String(remote));
+      assert.equal(await panel.count(), 1);
+      const active = remote ? remoteTab : localTab;
+      assert.equal(await active.getAttribute("aria-controls"), await panel.getAttribute("id"));
+      assert.equal(await panel.getAttribute("aria-labelledby"), await active.getAttribute("id"));
+      for (const name of ["Auto", "Aucune"]) assert.ok(await library.getByRole("button", { name, exact: true }).isEnabled());
+    };
+    await library.getByRole("button", { name: "Auto", pressed: true }).waitFor();
+    await checkTabs(true);
+    await remoteTab.press("ArrowLeft");
+    await checkTabs(false);
+    assert.ok(await localTab.evaluate(node => document.activeElement === node));
+    await panel.getByRole("button", { name: "Choisir piano-serein" }).click();
+    await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string }).soundtrackId === "piano-serein");
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "detached" });
+    await open.click();
+    await checkTabs(true);
+    await library.getByRole("status").filter({ hasText: "piano-serein" }).waitFor();
+    await localTab.click();
+    await checkTabs(false);
+    assert.ok(await panel.getByRole("button", { name: "Choisir piano-serein", pressed: true }).isVisible());
+    await localTab.press("ArrowRight");
+    await checkTabs(true);
+    assert.ok(await remoteTab.evaluate(node => document.activeElement === node));
+    await panel.getByRole("button", { name: "Choisir Silver Sky" }).click();
+    await page.waitForFunction(trackId => {
+      const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string; withMusic: boolean };
+      return state.soundtrackId === trackId && state.withMusic;
+    }, id);
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "detached" });
+    await open.click();
+    await library.getByRole("button", { name: "Choisir Silver Sky", pressed: true }).waitFor();
+    assert.match(await library.innerText(), /Fixture Artist/);
+    assert.ok(await library.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await checkTabs(true);
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "detached" });
+    await open.click();
+    await checkTabs(false);
+    assert.equal(await panel.locator("[data-track]").count(), 2);
+    await library.getByRole("status").filter({ hasText: "Silver Sky" }).waitFor();
+    await remoteTab.click();
+    await checkTabs(true);
+    await library.getByRole("link", { name: /Découvrir Premium/ }).waitFor();
+    await library.locator("[data-track]").getByText("Silver Sky").waitFor();
+    assert.equal(await library.locator("[data-track] button, [data-music-consent]").count(), 0, "Even a stale response with an audio URL cannot unlock a title");
+    assert.deepEqual(await page.evaluate(async trackId => {
+      const { snapshot, handlers } = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music;
+      const { catalogue, soundtrackId } = snapshot as { catalogue: string[]; soundtrackId: string };
+      const refused = [];
+      for (const action of ["select", "play"]) {
+        try { await handlers[action].invoke(trackId); }
+        catch (error) { refused.push((error as Error).message); }
+      }
+      return { catalogue, soundtrackId, refused };
+    }, id), { catalogue: ["piano-serein", "guitare-solaire"], soundtrackId: id, refused: ["studio_music_choice_unavailable", "studio_music_preview_unavailable"] });
+    await localTab.click();
+    await checkTabs(false);
+    await library.getByRole("button", { name: "Choisir piano-serein" }).click();
+    await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string }).soundtrackId === "piano-serein");
+    await library.getByRole("button", { name: "Auto" }).click();
+    await library.getByRole("button", { name: "Auto", pressed: true }).waitFor();
+    await library.getByRole("button", { name: "Aucune" }).click();
+    await page.waitForFunction(() => {
+      const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { soundtrackId?: string; withMusic: boolean };
+      return state.soundtrackId === null && !state.withMusic;
+    });
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 

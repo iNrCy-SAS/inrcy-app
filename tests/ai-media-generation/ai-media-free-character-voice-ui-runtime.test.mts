@@ -185,6 +185,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     return record.exports;
   }
   const voice = load("app/dashboard/_components/MediaCharacterVoiceInput.tsx"); modules.set("./MediaCharacterVoiceInput", { __esModule: true, ...voice });
+  modules.set("./SoundtrackExplorer", { __esModule: true, ...load("app/dashboard/_components/SoundtrackExplorer.tsx") });
   const music = load("app/dashboard/_components/StudioMusicLibrary.tsx"); modules.set("./StudioMusicLibrary", { __esModule: true, ...music });
   const exact = load("app/dashboard/_components/StudioExactDialogueEditor.tsx"); modules.set("./StudioExactDialogueEditor", { __esModule:true,...exact });
   const compatiblePopover = load("app/dashboard/_components/CompatiblePopover.tsx"); modules.set("./CompatiblePopover", { __esModule: true, ...compatiblePopover });

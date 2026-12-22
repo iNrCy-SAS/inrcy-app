@@ -3,7 +3,7 @@ export type AiMediaSoundtrackDefinition = {
   id: string;
   name: string;
   moods: readonly string[];
-  license: "inrcy-original-procedural-v1" | "inrcy-original-instrumental-v2";
+  license: "inrcy-original-procedural-v1" | "inrcy-original-instrumental-v2" | "epidemic-sound-scale";
   /** Omitted on immutable historical tracks stored in the catalogue root. */
   assetVersion?: 2;
 };

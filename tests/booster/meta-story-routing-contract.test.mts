@@ -179,6 +179,9 @@ test("Auto resolves once and each Meta channel keeps its own music for Stories a
   const automatic = choose(null);
   assert.deepEqual(calls, [{ prompt: "Notre atelier", selectionKey: "account:same-parent:publication-music" }]);
   assert.equal(automatic.publicationSoundtrackByChannel.facebook, automatic.publicationSoundtrackByChannel.instagram);
+  assert.doesNotMatch(automatic.publicationSoundtrackId, /^es-/);
+  assert.deepEqual(choose("horizon-clair", { instagram: "es-4162" }).publicationSoundtrackByChannel,
+    { facebook: "horizon-clair", instagram: "es-4162" });
   const legacy = choose("horizon-clair");
   assert.deepEqual(legacy.publicationSoundtrackByChannel, { facebook: "horizon-clair", instagram: "horizon-clair" });
   const selected = choose("cinema-inspirant", { facebook: "horizon-clair", instagram: "atelier-vivant" });

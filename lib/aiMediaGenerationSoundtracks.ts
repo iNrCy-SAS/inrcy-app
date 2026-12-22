@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isEpidemicSoundtrackId } from "@/lib/mediaSoundtrackSelection";
 
 import {
   selectAiMediaSoundtrack,
@@ -19,6 +20,9 @@ export type LoadedAiMediaSoundtrack = AiMediaSoundtrackDefinition & {
   sha256: string;
   sizeBytes: number;
   durationSeconds: AiMediaSoundtrackDuration;
+  attribution?: string;
+  /** Only the owner of the load releases a temporary provider file. */
+  cleanup?: () => Promise<void>;
 };
 
 export type AiMediaSoundtrackLoadOptions =
@@ -26,21 +30,36 @@ export type AiMediaSoundtrackLoadOptions =
     durationSeconds?: AiMediaSoundtrackDuration;
     /** Explicit catalogue choice or persisted track for deterministic recovery. */
     soundtrackId?: string;
+    accountId?: string;
+    actorAuthUserId?: string;
+    projectId?: string;
+    expectedSha256?: string;
   };
 
-/**
- * Charge uniquement un son original livré avec iNrCy. Aucun média distant ni
- * contenu fourni par un tiers n'entre dans le mixage final.
- */
+/** Auto always picks an original. Only an explicit, entitled selection can use a provider file. */
 export async function loadAiMediaSoundtrack(
   prompt: string,
   options: AiMediaSoundtrackLoadOptions = {},
 ): Promise<LoadedAiMediaSoundtrack> {
+  const requestedDuration = options.durationSeconds ?? 24;
+  const durationSeconds = requestedDuration <= 8 ? 8 : requestedDuration <= 16 ? 16 : 24;
+  if (options.soundtrackId && isEpidemicSoundtrackId(options.soundtrackId)) {
+    if (!options.accountId || !options.projectId) throw new Error("ai_soundtrack_project_required");
+    const { resolveEpidemicAudio } = await import("@/lib/epidemicAudio");
+    const track = await resolveEpidemicAudio({
+      id: options.soundtrackId, userId: options.accountId, projectId: options.projectId, durationSeconds,
+      ...(options.actorAuthUserId ? { actorAuthUserId: options.actorAuthUserId } : {}),
+      ...(options.expectedSha256 ? { expectedSha256: options.expectedSha256 } : {}),
+    });
+    if (track.id !== options.soundtrackId || track.license !== "epidemic-sound-scale" || !track.attribution?.trim()
+      || (options.expectedSha256 && track.sha256 !== options.expectedSha256)) {
+      await track.cleanup?.().catch(() => undefined);
+      throw new Error("ai_soundtrack_project_mismatch");
+    }
+    return track;
+  }
   const definition = options.soundtrackId ? findAiMediaSoundtrack(options.soundtrackId) : selectAiMediaSoundtrack(prompt, options);
   if (!definition) throw new Error("ai_soundtrack_id_invalid");
-  const requestedDuration = options.durationSeconds ?? 24;
-  // The compositor loops/trims this original asset to the requested duration.
-  const durationSeconds = requestedDuration <= 8 ? 8 : requestedDuration <= 16 ? 16 : 24;
   const fileName = getAiMediaSoundtrackAssetRelativePath(definition.id, durationSeconds);
   const absolutePath = path.join(
     process.cwd(),

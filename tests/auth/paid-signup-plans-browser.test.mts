@@ -57,6 +57,9 @@ test("Basic opens over the dashboard on mobile with no other offers or automatic
     assert.ok(await f.page.evaluate(() => document.documentElement.scrollWidth <= 390));
     await dialog.locator("details").first().locator("summary").click();
     assert.match(await dialog.innerText(), /Publication sur 11 canaux/);
+    const music = dialog.getByRole("row", { name: /^Musique / });
+    assert.match(await music.innerText(), /30 morceaux iNrCy et mode Auto.+Epidemic Sound, sans écoute ni utilisation/u);
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
     await dialog.locator("footer details summary").click();
     assert.match(await dialog.innerText(), /Sans période d’essai\. Premier paiement aujourd’hui/);
     assert.equal(await dialog.getByRole("link", { name: "Conditions d’abonnement" }).getAttribute("href"), "https://inrcy.com/basique/conditions/");

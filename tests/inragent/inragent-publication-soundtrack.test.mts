@@ -103,7 +103,7 @@ function extractedBranch(relative: string, expression: string) {
   return branch.getText(tree);
 }
 
-function patchHarness({ status = "pending_validation", payload = publicationPayload(), race = false, started = false, owner = accountId } = {}) {
+function patchHarness({ status = "pending_validation", payload = publicationPayload(), race = false, started = false, owner = accountId, allowEpidemic = false } = {}) {
   const row: Row = { id: actionId, user_id: owner, automationKey: "publish", actionType: "publication", targetTool: "booster",
     targetChannels: ["facebook", "instagram"], status, payload, updated_at: updatedAt, updatedAt, completedAt: null,
     validatedAt: status === "scheduled" ? updatedAt : null };
@@ -138,11 +138,18 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
   const toAction = (value: Row) => ({ ...value, updatedAt: value.updated_at });
   const revision = runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/inrAgentActions": { rowToInrAgentAction: toAction } })<typeof import("../../lib/inrAgentPublicationRevisionServer.ts")>("lib/inrAgentPublicationRevisionServer.ts");
-  const bindings = { ...musicHelpers, normalizeBoosterSoundtrackId, isInrAgentActionId, isInrAgentMetaChannel,
+  const { assertBoosterSoundtrackAccess } = runtimeModules({
+    "@/lib/epidemicAudio": { assertEpidemicSelection: async (account: string, _id: string, actor: string) => {
+      assert.equal(account, accountId);
+      assert.equal(actor, "actor-a");
+      if (!allowEpidemic) throw new Error("licence required");
+    } },
+  })<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts");
+  const bindings = { ...musicHelpers, normalizeBoosterSoundtrackId, assertBoosterSoundtrackAccess, isInrAgentActionId, isInrAgentMetaChannel,
     preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, supabaseAdmin: db,
     rowToInrAgentAction: toAction, isPublishAction: (action: Row) => action.targetTool === "booster" && action.actionType === "publication",
     saveInrAgentPublicationRevision: revision.saveInrAgentPublicationRevision,
-    refreshActionImageUrls: async (action: Row) => action, ACTION_SELECT: "*", actionId, activeUserId: accountId,
+    refreshActionImageUrls: async (action: Row) => action, ACTION_SELECT: "*", actionId, activeUserId: accountId, authUserId: "actor-a",
     NextResponse: { json: (body: unknown, options?: { status: number }) => ({ body, status: options?.status || 200 }) } };
   const body = extractedBranch("app/api/agent/actions/route.ts", 'editType === "publish_channel_soundtrack"');
   const compiled = ts.transpileModule(`return async function(requestBody) { const editType = "publish_channel_soundtrack"; ${body} };`,
@@ -150,6 +157,17 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
   const run = new Function(...Object.keys(bindings), compiled)(...Object.values(bindings)) as (body: Row) => Promise<{ status: number; body: Row }>;
   return { run, reads, writes, rpcs, row };
 }
+
+test("Agent validates the active account's licence before saving an Epidemic selection", async () => {
+  const id = "es-3672555065727732706f";
+  for (const allowEpidemic of [false, true]) {
+    const h = patchHarness({ allowEpidemic });
+    const result = await h.run({ channel: "facebook", soundtrackId: id });
+    assert.equal(result.status, allowEpidemic ? 200 : 400);
+    assert.equal(h.writes.length, allowEpidemic ? 1 : 0);
+    if (allowEpidemic) assert.equal(readInrAgentPublicationSoundtrack(h.row.payload, "facebook"), id);
+  }
+});
 
 test("the production PATCH validates catalogue/account/channel, writes both boundaries and preserves every media cache", async () => {
   for (const id of ["jazz-velours", "horizon-clair", "none", null]) {

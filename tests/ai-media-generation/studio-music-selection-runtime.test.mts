@@ -5,6 +5,7 @@ import ts from "typescript";
 import { normalizeAiMediaGenerationRequest, AiMediaRequestValidationError, type AiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 import { AI_MEDIA_SOUNDTRACKS, LEGACY_AI_MEDIA_SOUNDTRACKS } from "../../lib/aiMediaSoundtrackDefinitions.ts";
 import { selectAiMediaSoundtrack } from "../../lib/aiMediaSoundtrackCatalog.ts";
+import { isEpidemicSoundtrackId } from "../../lib/mediaSoundtrackSelection.ts";
 import { buildGenerationAttemptKey } from "../../lib/mediaGenerationClientRequest.ts";
 import { createAiMediaRequestFingerprint } from "../../lib/aiMediaGenerationQuotaPolicy.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
@@ -47,22 +48,42 @@ async function serverMusic(request: AiMediaGenerationRequest, accountId = "accou
   const file = ts.createSourceFile("aiMediaGenerationServer.ts", source("lib/aiMediaGenerationServer.ts"), ts.ScriptTarget.Latest, true);
   const declarations = new Map<string, string>();
   const walk = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ["recentSoundtrackIdsTask", "soundtrackTask"].includes(node.name.text)) declarations.set(node.name.text, `const ${node.getText(file)};`);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ["recentSoundtrackIdsTask", "requiresLicensedAudio", "soundtrackTask"].includes(node.name.text)) declarations.set(node.name.text, `const ${node.getText(file)};`);
     ts.forEachChild(node, walk);
-  }; walk(file); assert.equal(declarations.size, 2);
+  }; walk(file); assert.equal(declarations.size, 3);
   const emitted = ts.transpileModule([...declarations.values()].join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  const load = runtimeModules();
+  const load = runtimeModules({ "@/lib/epidemicAudio": {
+    resolveEpidemicAudio: async (scope: { userId: string; projectId: string }) => {
+      assert.equal(scope.userId, accountId);
+      assert.equal(scope.projectId, `studio:${jobId}`);
+      throw new Error("licence unavailable");
+    },
+  } });
   const assets = load<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
   const calls: Array<{ prompt: string; options: Parameters<typeof assets.loadAiMediaSoundtrack>[1] }> = [];
   let historyReads = 0;
-  const execute = new Function("args", "providerRequest", "measure", "getRecentAiMediaSoundtrackIds", "loadAiMediaSoundtrack", "durationSeconds", "creativePlan",
+  const execute = new Function("args", "providerRequest", "measure", "getRecentAiMediaSoundtrackIds", "loadAiMediaSoundtrack", "durationSeconds", "creativePlan", "isEpidemicSoundtrackId", "AiMediaRequestValidationError",
     `return (async()=>{${emitted};return await soundtrackTask;})()`);
   const result = await execute({ request, accountId, jobId }, request, (_label: string, work: () => unknown) => work(),
     async (scope: { accountId: string }) => { assert.equal(scope.accountId, accountId); historyReads++; return ["jazz-velours"]; },
     async (prompt: string, options: Parameters<typeof assets.loadAiMediaSoundtrack>[1]) => { calls.push({ prompt, options }); return assets.loadAiMediaSoundtrack(prompt, options); },
-    request.durationSeconds, { companyName: "", headline: "" }) as { value: Awaited<ReturnType<typeof assets.loadAiMediaSoundtrack>> | null; warnings: string[] };
+    request.durationSeconds, { companyName: "", headline: "" }, isEpidemicSoundtrackId, AiMediaRequestValidationError) as { value: Awaited<ReturnType<typeof assets.loadAiMediaSoundtrack>> | null; warnings: string[] };
   return { result, calls, historyReads };
 }
+
+test("a chosen Epidemic track cannot fall back to silence or a different title on access failure", async () => {
+  const id = "es-3672555065727732706f";
+  for (const creation of ["free", "guided"] as const) {
+    const request = normalize({ soundtrackId: id }, creation);
+    assert.equal(request.soundtrackId, id);
+    assert.equal(normalize({ soundtrackId: id, withMusic: false }, creation).soundtrackId, null);
+    await assert.rejects(serverMusic(request), /musique Epidemic Sound/);
+  }
+  const server = source("lib/aiMediaGenerationServer.ts");
+  assert.ok(server.indexOf("await soundtrackTask") > 0 && server.indexOf("await soundtrackTask") < server.indexOf("const videoGatewayTask = generateVideoGateway()"));
+  const route = source("app/api/media-generation/generate/route.ts");
+  assert.ok(route.indexOf("await assertEpidemicSelection(") > 0 && route.indexOf("await assertEpidemicSelection(") < route.indexOf("await reserveAiMediaGeneration("));
+});
 
 test("the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions", async () => {
   const selected = await serverMusic(normalize({ soundtrackId: "jazz-velours" }));

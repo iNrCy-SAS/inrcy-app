@@ -123,6 +123,7 @@ export default function BlockedBillingActions({ status, edition, contactHref, ch
               const savingPercent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(annualSubscriptionSavingRate(offer));
               return <article key={plan} aria-label={`iNrCy ${planName}`} className={`${styles.recoveryOffer} ${plan === "Premium" ? styles.recoveryOfferPremium : styles.recoveryOfferStandard}`}>
                 <h2>iNrCy {planName}</h2>
+                <p className={styles.recoveryHint}>{settingsT(plan === "Premium" ? "subscription_music_premium" : "subscription_music_browse")}</p>
                 <div className={styles.cyclePicker} role="group" aria-label={`${plan} · ${i18nT("periodicite_de_l_abonnement_625a0573")}`}>
                   {(["monthly", "yearly"] as const).map((cycle) => <button
                     key={cycle}

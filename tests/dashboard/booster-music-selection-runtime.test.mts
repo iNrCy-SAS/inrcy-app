@@ -12,7 +12,7 @@ import { buildStorySequenceResumeByChannel } from "../../lib/publicationStorySeq
 const require=createRequire(import.meta.url),read=(file:string)=>readFileSync(new URL(`../../${file}`,import.meta.url),"utf8");
 const compile=(file:string)=>ts.transpileModule(read(file),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
 const packageSource=(name:string,file:string)=>readFileSync(path.join(path.dirname(require.resolve(`${name}/package.json`)),"cjs",file),"utf8");
-const modules={react:packageSource("react","react.production.js"),"react/jsx-runtime":packageSource("react","react-jsx-runtime.production.js"),"react-dom":packageSource("react-dom","react-dom.production.js"),"react-dom/client":packageSource("react-dom","react-dom-client.production.js"),scheduler:packageSource("scheduler","scheduler.production.js"),selector:compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),"@/lib/mediaSoundtrackSelection":compile("lib/mediaSoundtrackSelection.ts")};
+const modules={react:packageSource("react","react.production.js"),"react/jsx-runtime":packageSource("react","react-jsx-runtime.production.js"),"react-dom":packageSource("react-dom","react-dom.production.js"),"react-dom/client":packageSource("react-dom","react-dom-client.production.js"),scheduler:packageSource("scheduler","scheduler.production.js"),selector:compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),"./SoundtrackExplorer":compile("app/dashboard/_components/SoundtrackExplorer.tsx"),"@/lib/mediaSoundtrackSelection":compile("lib/mediaSoundtrackSelection.ts")};
 const actual=runtimeModules(),catalogue=actual<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts").getBoosterSoundtrackCatalog();
 const fixture=`
 const sources=${JSON.stringify(modules)},messages=${read("messages/fr-FR/booster.json")},catalogue=${JSON.stringify(catalogue)},loaded={};
@@ -34,7 +34,7 @@ function Fixture(props){const [id,setId]=React.useState(null);window.restoreSoun
 function PairFixture(props){const [selection,setSelection]=React.useState({facebook:null,instagram:null});return React.createElement('div',null,['facebook','instagram'].map(channel=>React.createElement('section',{'data-music-channel':channel,key:channel},React.createElement(Selector,{...props,compact:true,channelLabel:channel==='facebook'?'Facebook':'Instagram',scopeKey:props.scopeKey+':'+channel,selectionLocked:props.lockedChannel===channel,soundtrackId:selection[channel],onChange:id=>{window.channelSelectionEvents.push({channel,id});setSelection(previous=>({...previous,[channel]:id}))}}))))}
 window.configure=patch=>{config={...config,...patch};root.render(React.createElement(config.paired?PairFixture:Fixture,config))};window.unmountFixture=()=>root.unmount();window.configure({});
 `;
-const css=read("app/dashboard/_components/MediaSoundtrackSelector.module.css");
+const css=read("app/dashboard/_components/MediaSoundtrackSelector.module.css")+read("app/dashboard/_components/SoundtrackExplorer.module.css");
 // Match the application's reset instead of accidentally relying on the user
 // agent's dialog margin:auto, which hid the production top-left positioning bug.
 const html=`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,::before,::after{box-sizing:border-box;margin:0;padding:0}dialog{margin:0}${css}body{margin:0;padding:24px;background:#080c22;color:white;font:14px Arial}button,select{font-family:inherit}</style></head><body><div id="root"></div></body></html>`;
@@ -46,6 +46,310 @@ async function chooseTrack(dialog: Locator, id: string | null) {
  assert.equal(await dialog.getByRole("listbox").isVisible(),true,"Selecting a track never collapses the permanent list");
 }
 async function selectedText(dialog: Locator) { return (await dialog.locator("[data-selected-soundtrack]").textContent())?.trim(); }
+
+const epidemicTrack = "es-3672555065727732706f";
+const mockEpidemic = (mode: "trial" | "scale" | "locked") => `
+const mode='${mode}', id='${epidemicTrack}', studioUrl='https://hls-storage.epidemicsite.com/fixture.m3u8';
+const makeTrack=(id,label)=>({id,label,description:'Fixture Artist · Jazz · 123 BPM',durationSeconds:24,
+  ...(mode==='trial'||mode==='scale'&&window.consents.length>1 ? {audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24'} : {})});
+window.queries=[]; window.filterRequests=[]; window.previews=[]; window.previewRequests=0; window.consents=[];window.hlsDestroyed=0;
+window.fetch=async (url,options)=>{
+  if(options.credentials!=='same-origin'||options.cache!=='no-store')throw Error('Missing private catalogue request');
+  if(url==='/api/booster/soundtracks' && options.method==='POST'){
+    window.consents.push(JSON.parse(options.body));
+    return Response.json({ok:window.consents.length>1},{status:window.consents.length>1?200:503});
+  }
+  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:catalogue,epidemic:mode==='locked'?{mode}:{mode,accepted:mode==='trial',licenseVersion:mode==='scale'?'scale-fixture-version':undefined,licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
+  if(url==='/api/booster/soundtracks/'+id+'/preview?v=24'){window.previewRequests++;return Response.json({ok:true,url:window.malicious?'https://epidemicsound.com.example.org/no.m3u8':studioUrl})}
+  const params=new URL(url,'https://fixture.invalid').searchParams;
+  if(params.get('provider')!=='epidemic')throw Error('Invalid music request');
+  const term=params.get('q'), offset=params.get('offset'), genre=params.get('genre');
+  const mood=params.get('mood'), tempo=params.get('tempo'), vocals=params.get('vocals');
+  window.filterRequests.push({q:term,offset,genre,mood,tempo,vocals});
+  window.queries.push(genre ? [term,offset,genre] : [term,offset]);
+  if(term==='empty')return Response.json({ok:true,soundtracks:[],nextOffset:null});
+  if(term==='outage')return Response.json({ok:false},{status:503});
+  const skateLabel=['Skate Park Anthem',mood,tempo,vocals,term].filter(Boolean).join(' · ');
+  const track=makeTrack(id,genre==='skate-punk' ? skateLabel : genre==='middle-east' ? 'Oud · '+(term||'Night Cafe') : term||'Night Cafe');
+  if(params.get('id')===id)return Response.json({ok:true,soundtracks:[track],nextOffset:null});
+  const genres=params.get('includeGenres')==='1' ? [{id:'skate-punk',name:'Skate-Punk'},{id:'jazz',name:'Jazz'},{id:'rock',name:'Rock'}] : undefined;
+  const moods=params.get('includeGenres')==='1' ? [{id:'happy',name:'Happy'},{id:'laid-back',name:'Laid Back'}] : undefined;
+  return Response.json({ok:true,genres,moods,soundtracks:offset==='20'?[track,makeTrack('es-414243','Second page')]:[track],nextOffset:offset==='20'?null:20});
+};
+HTMLMediaElement.prototype.canPlayType=()=>mode==='trial'?'probably':'';
+Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,set(url){window.previews.push(url)}});
+sources['hls.js']="module.exports={__esModule:true,default:class{static isSupported(){return true} static Events={ERROR:'error'}; on(){} attachMedia(){} loadSource(url){window.previews.push(url)} destroy(){window.hlsDestroyed++}}}";
+window.configure({inline:true});
+`;
+
+type FilterRequest = Record<"q"|"offset"|"genre"|"mood"|"tempo"|"vocals",string|null>;
+type MusicWindow = FixtureState & {queries:Array<[string,string,string?]>;filterRequests:FilterRequest[];previews:string[];previewRequests:number;consents:unknown[];malicious:boolean;hlsDestroyed:number};
+async function assertMusicSource(dialog: Locator, name: "Sons iNrCy" | "Catalogue", focused = false) {
+ const tabs=dialog.getByRole("tablist");
+ await tabs.waitFor();
+ assert.equal(await tabs.getByRole("tab").count(),2);
+ for(const name of ["Auto","Aucune"]) assert.ok(await dialog.getByRole("button",{name,exact:true}).isEnabled());
+ const active=tabs.getByRole("tab",{name,exact:true,selected:true});
+ const inactive=tabs.getByRole("tab",{name:name==="Catalogue"?"Sons iNrCy":"Catalogue",exact:true,selected:false});
+ await active.waitFor();
+ assert.equal(await active.evaluate(node=>(node as HTMLElement).tabIndex),0);
+ assert.equal(await inactive.evaluate(node=>(node as HTMLElement).tabIndex),-1);
+ if(focused) assert.ok(await active.evaluate(node=>document.activeElement===node),"Keyboard navigation moves focus to the active source");
+ const panel=dialog.getByRole("tabpanel");
+ assert.equal(await panel.count(),1);
+ assert.equal(await dialog.getByRole("combobox",{name:"Genre musical",exact:true}).count(),name==="Catalogue"?1:0);
+ const tabId=await active.getAttribute("id"),panelId=await panel.getAttribute("id");
+ assert.ok(tabId && panelId);
+ assert.equal(await active.getAttribute("aria-controls"),panelId);
+ assert.equal(await panel.getAttribute("aria-labelledby"),tabId);
+}
+test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound only after Premium consent",async()=>{
+ const browser=await chromium.launch();
+ try {
+  for(const mode of ["trial","scale","locked"] as const){
+   const page=await browser.newPage({viewport:mode==="trial"?{width:360,height:740}:{width:1280,height:840}});
+   page.setDefaultTimeout(7500);
+   const errors:string[]=[];
+   page.on("pageerror",error=>errors.push(error.message));
+   await page.route("**/*",route=>route.abort());
+   await page.setContent(html);
+   await page.addScriptTag({content:fixture+mockEpidemic(mode)});
+   const trigger=page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]');
+   await trigger.click();
+   const dialog=page.getByRole("dialog"),item=dialog.locator(`[data-track="${epidemicTrack}"]`);
+   const privacy=dialog.getByRole("link",{name:/Confidentialité/});
+   const localTab=dialog.getByRole("tab",{name:"Sons iNrCy",exact:true}),remoteTab=dialog.getByRole("tab",{name:"Catalogue",exact:true});
+   await assertMusicSource(dialog,mode==="locked"?"Sons iNrCy":"Catalogue");
+   assert.equal((await trigger.innerText()).trim(),"Auto");
+   assert.equal(await dialog.getByRole("button",{name:"Auto",pressed:true}).count(),1);
+   if(mode==="locked"){
+    assert.equal(await dialog.getByRole("tabpanel").locator("[data-track]").count(),30);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
+    await remoteTab.click();
+    await assertMusicSource(dialog,"Catalogue");
+    assert.equal(await dialog.locator("[data-music-consent]").count(),0);
+    assert.equal(await dialog.getByRole("link",{name:/Découvrir Premium/}).getAttribute("href"),"/dashboard?panel=abonnement");
+   }
+   await item.waitFor();
+   if(mode!=="trial"){
+    assert.match(await item.innerText(),/Night Cafe/);
+    assert.match(await item.innerText(),/Fixture Artist/);
+    assert.equal(await item.locator("button,a").count(),0,"Metadata does not expose preview or selection controls");
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).previewRequests),0);
+   }
+   if(mode==="scale"){
+    await dialog.getByRole("searchbox").fill("Jazz");
+    await item.getByText("Jazz",{exact:true}).waitFor();
+    await dialog.getByRole("button",{name:/Activer l’écoute/}).click();
+    const consent=dialog.locator("[data-music-consent]");
+    await consent.waitFor();
+    assert.equal(await dialog.getByRole("link",{name:/Lire la licence/}).getAttribute("href"),"https://www.epidemicsound.com/policy/scale-api-end-user-license/");
+    assert.equal(await privacy.getAttribute("href"),"https://www.epidemicsound.com/policy/v2/privacy-policy/");
+    assert.equal(await privacy.getAttribute("rel"),"noopener noreferrer");
+    assert.match(await consent.innerText(),/J’accepte la licence Epidemic Sound/);
+    const notice=await consent.evaluate(el=>document.getElementById(el.getAttribute("aria-describedby") || "")?.innerText || "");
+    assert.match(notice,/propres vidéos.*agences.*campagnes pour des tiers/);
+    assert.match(notice,/sociétés affiliées.*inférieur à 25 millions de dollars US.*dernier exercice/);
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.setViewportSize({width:1280,height:840});
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[["","0"],["Jazz","0"]]);
+    await consent.click();
+    await dialog.getByRole("alert").waitFor();
+    assert.equal(await item.locator("button,a").count(),0);
+    await consent.click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),Array(2).fill({acceptEpidemic:true,licenseVersion:"scale-fixture-version"}));
+    await item.getByRole("button",{name:/Écouter Jazz/}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[["","0"],["Jazz","0"],["Jazz","0"]],"Unlock refreshes the same search");
+   }
+   await item.waitFor();
+   assert.equal(await privacy.count(),mode==="scale"?1:0);
+   assert.equal(await dialog.locator("[data-music-consent]").count(),0);
+   assert.match(await item.innerText(),/Fixture Artist/);
+   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.equal(await dialog.getByRole("link",{name:/Epidemic Sound/}).count(),1);
+   if(process.env.INRCY_MUSIC_LAYOUT_PROOF) await page.screenshot({path:`${process.env.INRCY_MUSIC_LAYOUT_PROOF}-epidemic-${mode}.png`});
+   const search=dialog.getByRole("searchbox");
+   assert.equal(await search.getAttribute("placeholder"),"Titre, artiste ou style");
+   const genre=dialog.getByRole("combobox",{name:"Genre musical",exact:true});
+   assert.equal(await genre.inputValue(),"");
+   assert.equal(await genre.locator('option[value="middle-east"]').textContent(),"Oriental · Moyen-Orient");
+   if(mode==="scale"){
+    await search.fill("");
+    await item.getByText("Night Cafe",{exact:true}).waitFor();
+   }
+   await dialog.getByRole("button",{name:"Afficher plus de morceaux"}).click();
+   await dialog.getByText("Second page").waitFor();
+   assert.equal(await item.count(),1,"duplicate IDs across result pages are removed");
+   const lastQuery=()=>page.evaluate(()=>(window as unknown as MusicWindow).queries.at(-1));
+   assert.deepEqual(await lastQuery(),["","20"]);
+   await genre.selectOption({label:"Oriental · Moyen-Orient"});
+   await item.getByText("Oud · Night Cafe",{exact:true}).waitFor();
+   assert.equal(await genre.inputValue(),"middle-east");
+   assert.deepEqual(await lastQuery(),["","0","middle-east"],"Changing genre resets pagination");
+   assert.equal(await dialog.getByText("Second page").count(),0);
+   assert.equal(await item.getByRole("button",{name:/Écouter/}).count(),mode==="locked"?0:1);
+   assert.equal(await item.getByRole("button",{name:/Choisir/}).count(),mode==="scale"?1:0);
+   await search.fill("Desert");
+   await item.getByText("Oud · Desert",{exact:true}).waitFor();
+   assert.deepEqual(await lastQuery(),["Desert","0","middle-east"]);
+   await genre.selectOption("");
+   await item.getByText("Desert",{exact:true}).waitFor();
+   assert.equal(await genre.inputValue(),"");
+   assert.deepEqual(await lastQuery(),["Desert","0"]);
+   await search.fill("oriental");
+   await item.getByText("Oud · Night Cafe",{exact:true}).waitFor();
+   assert.ok(await search.isVisible());
+   assert.equal(await search.inputValue(),"oriental");
+   assert.deepEqual(await lastQuery(),["","0","middle-east"],"The French alias searches by genre without restricting track titles");
+   assert.deepEqual(await page.evaluate(()=>{const state=window as unknown as MusicWindow;return [state.previewRequests,state.selectionEvents]}),[0,[]]);
+   await search.fill("");
+   await item.getByText("Night Cafe",{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole("button",{name:/^(Énergie|Détente|Cinéma|Acoustique|Électro)$/}).count(),0);
+   assert.equal(await genre.locator('option[value="skate-punk"]').textContent(),"Skate-Punk");
+   await genre.selectOption({label:"Skate-Punk"});
+   await item.getByText("Skate Park Anthem",{exact:true}).waitFor();
+   assert.deepEqual(await lastQuery(),["","0","skate-punk"]);
+   const filters=dialog.getByRole("button",{name:/Filtres/});
+   const mood=dialog.getByRole("combobox",{name:"Ambiance",exact:true});
+   const tempo=dialog.getByRole("combobox",{name:"Tempo",exact:true});
+   const vocals=dialog.getByRole("combobox",{name:"Voix",exact:true});
+   assert.equal(await filters.getAttribute("aria-expanded"),"false");
+   await filters.click();
+   assert.equal(await filters.getAttribute("aria-expanded"),"true");
+   await mood.selectOption("laid-back");
+   await tempo.selectOption("fast");
+   await vocals.selectOption("NONE");
+   const lastFilters=()=>page.evaluate(()=>(window as unknown as MusicWindow).filterRequests.at(-1));
+   const chosenFilters={q:"",offset:"0",genre:"skate-punk",mood:"laid-back",tempo:"fast",vocals:"NONE"};
+   await item.getByText("Skate Park Anthem · laid-back · fast · NONE",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),chosenFilters);
+   await search.fill("Sunset");
+   await item.getByText("Skate Park Anthem · laid-back · fast · NONE · Sunset",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),{...chosenFilters,q:"Sunset"});
+   assert.equal(await item.getByRole("button",{name:/Écouter/}).count(),mode==="locked"?0:1);
+   assert.equal(await item.getByRole("button",{name:/Choisir/}).count(),mode==="scale"?1:0);
+   await dialog.getByRole("button",{name:/Réinitialiser/}).click();
+   await item.getByText("Night Cafe",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),{q:"",offset:"0",genre:null,mood:null,tempo:null,vocals:null});
+   assert.equal(await filters.getAttribute("aria-expanded"),"true");
+   for(const field of [search,genre,mood,tempo,vocals]) assert.equal(await field.inputValue(),"");
+   await filters.click();
+   assert.equal(await filters.getAttribute("aria-expanded"),"false");
+   for(const field of [mood,tempo,vocals]) assert.ok(await field.isHidden());
+   await genre.selectOption("skate-punk");
+   await item.getByText("Skate Park Anthem",{exact:true}).waitFor();
+   await genre.selectOption({label:"Tous les genres"});
+   await item.getByText("Night Cafe",{exact:true}).waitFor();
+   assert.equal(await genre.inputValue(),"");
+   assert.deepEqual(await lastQuery(),["","0"]);
+   await search.fill("skate");
+   await dialog.getByRole("button",{name:"Skate-Punk",exact:true}).click();
+   await item.getByText("Skate Park Anthem",{exact:true}).waitFor();
+   assert.equal(await genre.inputValue(),"skate-punk");
+   assert.equal(await search.inputValue(),"");
+   assert.deepEqual(await lastQuery(),["","0","skate-punk"]);
+   await genre.selectOption("");
+   await item.getByText("Night Cafe",{exact:true}).waitFor();
+   await search.fill("empty");
+   await dialog.getByText(/Aucun morceau trouvé/).waitFor();
+   await search.fill("Funk & Jazz");
+   await item.getByText("Funk & Jazz").waitFor();
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries.at(-1)),["Funk & Jazz","0"]);
+   if(mode==="locked"){
+    assert.equal(await item.locator("button,a").count(),0);
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.INRCY_MUSIC_LAYOUT_PROOF) await page.screenshot({path:`${process.env.INRCY_MUSIC_LAYOUT_PROOF}-epidemic-locked-mobile.png`});
+    await page.keyboard.press("Escape");
+    await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),epidemicTrack);
+    await trigger.getByText("Night Cafe").waitFor();
+    assert.equal(await page.locator(".inlineRoot .preview").isDisabled(),true);
+    await trigger.click();
+    await assertMusicSource(dialog,"Sons iNrCy");
+    assert.equal(await dialog.getByRole("tabpanel").locator("[data-track]").count(),30);
+    await dialog.getByRole("status").filter({hasText:"Night Cafe"}).waitFor();
+    await localTab.press("ArrowRight");
+    await assertMusicSource(dialog,"Catalogue",true);
+    await item.waitFor();
+    assert.equal(await item.locator("button,a").count(),0);
+    assert.deepEqual(await page.evaluate(()=>{const state=window as unknown as MusicWindow;return [state.previewRequests,state.consents,state.selectionEvents]}),[0,[],[]]);
+    await localTab.click();
+    const local=dialog.locator(`[data-track="${catalogue[0].id}"]`);
+    await local.getByRole("button",{name:/Écouter/}).click();
+    await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===1);
+    await local.getByRole("button",{name:/Choisir/}).click();
+    await dialog.getByRole("button",{name:"Auto"}).click();
+    await dialog.getByRole("button",{name:"Aucune"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[catalogue[0].id,null,"none"]);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    continue;
+   }
+   await page.evaluate(()=>{(window as unknown as MusicWindow).malicious=true;});
+   await item.getByRole("button",{name:/Écouter/}).click();
+   await dialog.getByRole("alert").waitFor();
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).previews),[]);
+   await page.evaluate(()=>{(window as unknown as MusicWindow).malicious=false;});
+   await item.getByRole("button",{name:/Écouter/}).click();
+   await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===1);
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).previews),["https://hls-storage.epidemicsite.com/fixture.m3u8"]);
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[]);
+   await page.locator("audio").evaluate(element=>{
+    Object.defineProperty(element,"currentTime",{configurable:true,writable:true,value:24.1});
+    element.dispatchEvent(new Event("timeupdate"));
+   });
+   await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===0);
+   const choose=item.getByRole("button",{name:/Choisir/});
+   if(mode==="trial"){
+    assert.equal(await choose.count(),0);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
+    await localTab.click();
+    await assertMusicSource(dialog,"Sons iNrCy");
+    await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/}).click();
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents.at(-1)),catalogue[0].id);
+   } else {
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).hlsDestroyed),1);
+    await choose.click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    assert.equal((await trigger.innerText()).trim(),"Funk & Jazz");
+    await trigger.click();
+    await assertMusicSource(dialog,"Catalogue");
+    await item.waitFor();
+    await search.fill("outage");
+    const alert=dialog.getByRole("alert");
+    await alert.waitFor();
+    assert.match(await alert.innerText(),/iNrCy/);
+    await dialog.getByRole("button",{name:"Aucune"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),catalogue[0].id);
+    await trigger.getByText(catalogue[0].label).waitFor();
+    await trigger.click();
+    await assertMusicSource(dialog,"Catalogue");
+    await item.waitFor();
+    await dialog.getByRole("status").filter({hasText:catalogue[0].label}).waitFor();
+    await remoteTab.press("Home");
+    await assertMusicSource(dialog,"Sons iNrCy",true);
+    await localTab.press("End");
+    await assertMusicSource(dialog,"Catalogue",true);
+    await remoteTab.press("ArrowLeft");
+    await assertMusicSource(dialog,"Sons iNrCy",true);
+    assert.equal(await dialog.getByRole("tabpanel").locator('[data-track]:not([data-track^="es-"])').count(),30);
+    await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/,pressed:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"],"Reopening a local draft never rewrites the selection");
+    await dialog.getByRole("button",{name:"Auto"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none",null]);
+   }
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ } finally { await browser.close(); }
+});
 
 test("the real compact selector stays centered under the app reset, offers Auto, Aucune and the full catalogue and stops previews on every lifecycle boundary",async()=>{
  const browser=await chromium.launch({headless:true});

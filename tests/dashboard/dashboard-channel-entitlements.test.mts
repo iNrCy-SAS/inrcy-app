@@ -77,7 +77,7 @@ test("le canal retiré n'ouvre plus de panneau ni d'aide ni de configuration", (
   assert.doesNotMatch(helpModalsSource, /Site iNrCy|siteInrcy|SiteInrcy/);
 });
 
-test("les deux offres montrent quatorze canaux, ou quinze avec Threads, Mails restant verrouillé en Standard", () => {
+test("les compteurs du tableau de bord et de la modale utilisent les mêmes canaux éligibles", () => {
   assert.match(
     channelsSectionSource,
     /const total = fluxBubbleItems\.filter\(isChannelCounted\)\.length;/,

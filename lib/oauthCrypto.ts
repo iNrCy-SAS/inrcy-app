@@ -24,6 +24,11 @@ function getKey(): Buffer {
   return key;
 }
 
+/** Validate server configuration before starting a non-repeatable paid operation. */
+export function assertCredentialEncryptionConfigured(): void {
+  getKey();
+}
+
 // AES-256-GCM: payload = base64(iv(12) + tag(16) + ciphertext)
 export function encryptToken(plain: string): string {
   const key = getKey();

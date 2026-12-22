@@ -5,6 +5,8 @@ import test from "node:test";
 import ts from "typescript";
 import { unzipSync } from "fflate";
 import * as audio from "../../lib/mediaLibraryAudio.ts";
+import * as musicCredits from "../../lib/epidemicCredit.ts";
+import * as captionLimits from "../../lib/instagramCaptionLimits.ts";
 
 const nativeRequire = createRequire(import.meta.url);
 const ACCOUNT = "active-account";
@@ -38,6 +40,7 @@ function signed(path: string) { return `${ORIGIN}/storage/v1/object/sign/inrcy-p
 function runtime(options: {
   rows?: Row[]; queryError?: boolean; activeAccount?: string; authError?: number;
   sign?: (path: string) => Promise<string | null>; fetcher?: typeof fetch;
+  reportMusic?: (events: Row[]) => Promise<void>;
 } = {}) {
   const queries: Array<[string, unknown]> = [];
   const fetches: Array<{ url: string; options: RequestInit | undefined }> = [];
@@ -62,6 +65,12 @@ function runtime(options: {
     return new Response(bytes, { headers: { "content-length": "4" } });
   };
   const archive = load<Archive>("lib/mediaLibraryArchive.ts", {
+    "@/lib/epidemicCredit": musicCredits,
+    "@/lib/epidemicExports": load("lib/epidemicExports.ts", {
+      "@/lib/instagramCaptionLimits": captionLimits,
+      "@/lib/supabaseAdmin": { supabaseAdmin: client }, "@/lib/epidemicCredit": musicCredits,
+      "@/lib/epidemicReporting": { queueEpidemicExports: options.reportMusic ?? (() => assert.fail("unexpected music export")) },
+    }),
     "@/lib/supabaseAdmin": { supabaseAdmin: client }, "@/lib/mediaLibraryAudio": audio,
     "@/lib/safeStorageSignedUrl": { createSafeStorageSignedUrl: (_bucket: string, path: string, ttl: number) => { signingTtls.push(ttl); return options.sign?.(path) ?? Promise.resolve(signed(path)); } },
   }, fetcher);
@@ -110,6 +119,28 @@ test("unauthenticated requests, account switches, missing rows and mixed ownersh
       assert.equal(response.status, "authError" in options ? 401 : 404);
       assert.equal(h.fetches.length, 0);
     }
+  }
+});
+
+test("ZIP reports each finished Studio video only on download and includes its credits", async () => {
+  const events: Row[] = [];
+  const soundtrack = { id: "es-3672555065727732706f", attribution: "Chanson — Artiste / Epidemic Sound (www.epidemicsound.com)" };
+  const video = { source: "ai_media_generation", media_type: "video", mime_type: "video/mp4", original_file_name: "studio.mp4", soundtrack };
+  const h = runtime({ rows: [row(ID_A, video), row(ID_B, { ...video, source: "mediatheque" }), row(ID_C, video)],
+    reportMusic: async batch => { assert.equal(batch.length, 2); events.push(...batch); } });
+  const ids = [ID_A, ID_B, ID_C];
+  assert.equal((await h.route.POST(post(ids))).status, 200);
+  const response = await h.route.GET(get(ids));
+  assert.equal(events.length, 0);
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const credits = new TextDecoder().decode(files["Credits-Epidemic-Sound.txt"]);
+  assert.equal(credits, `studio.mp4\n${soundtrack.attribution}\n\nstudio (3).mp4\n${soundtrack.attribution}`);
+  assert.equal(events.length, 2);
+  assert.notEqual(events[0].exportId, events[1].exportId);
+  for (const event of events) {
+    assert.equal(event.platform, "LOCAL");
+    assert.equal(event.userId, ACCOUNT);
+    assert.deepEqual(event.trackIds, [soundtrack.id]);
   }
 });
 

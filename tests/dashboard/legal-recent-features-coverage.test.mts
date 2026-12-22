@@ -148,6 +148,41 @@ test("Article 40 displays video and image credits in every language while preser
   ]) assert.match(french, condition);
 });
 
+test("the Epidemic Sound addenda link to both official texts in all ten languages", () => {
+  const schema = loadLegalModule("app/legal/_components/legalDocumentSchema.ts", {});
+  const licence = "https://www.epidemicsound.com/policy/scale-api-end-user-license/";
+  const privacy = "https://www.epidemicsound.com/policy/v2/privacy-policy/";
+  assert.ok(read("lib/epidemicSound.ts").includes(licence));
+  assert.ok(read("app/dashboard/_components/SoundtrackExplorer.tsx").includes(privacy));
+
+  for (const locale of [...locales, "tr-TR"]) {
+    const legal = JSON.parse(read(`messages/${locale}/legal.json`)) as Record<string, string>;
+    const renderer = loadLegalModule<{ default: ComponentType<{ document: string }> }>("app/legal/_components/LegalTextContent.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "next-intl": { useTranslations: () => (key: string) => { assert.ok(legal[key]?.trim(), `${locale}: ${key}`); return legal[key]; } },
+      "../legal.module.css": { __esModule: true, default: {} },
+      "./legalDocumentSchema": schema,
+    });
+    const render = (document: string) => renderToStaticMarkup(createElement(renderer.default, { document }));
+    for (const document of ["cga", "confidentialite"]) {
+      const html = render(document);
+      assert.equal(html.split('id="epidemic-sound"').length, 2, locale);
+      const annex = html.split('id="epidemic-sound"')[1];
+      assert.match(annex, /Epidemic Sound AB/, locale);
+      for (const [url, label] of [[licence, legal.epidemic_sound_license], [privacy, legal.epidemic_sound_privacy]]) {
+        const link = createElement("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, label);
+        assert.ok(annex.includes(renderToStaticMarkup(link)), `${locale}: ${document} — ${url}`);
+      }
+      const keys = document === "cga" ? ["cga_0460_epidemic_license", "cga_0461_epidemic_rights"]
+        : ["confidentialite_0632_epidemic_data", "confidentialite_0633_epidemic_proof"];
+      for (const key of keys) {
+        assert.ok(legal[key]?.trim() && annex.includes(renderToStaticMarkup(createElement("p", null, legal[key]))), `${locale}: ${key}`);
+      }
+    }
+    assert.doesNotMatch(render("mentions-legales"), /epidemicsound\.com/);
+  }
+});
+
 test("the X disclosure is limited to the exact implemented OAuth scopes", () => {
   const legal = JSON.parse(read("messages/fr-FR/legal.json")) as Record<string, string>;
   const xDisclosure = [

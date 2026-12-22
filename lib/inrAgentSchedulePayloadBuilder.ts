@@ -4,7 +4,7 @@ import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import "server-only";
 
 import { filterInrAgentPublicationChannels, inrAgentPublicationVideoPolicy } from "@/lib/inrAgentPublicationChannelSelection";
-import { normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
+import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutServer";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
@@ -437,6 +437,7 @@ export async function buildScheduledPayload(
       ...normalizeBoosterSoundtrackByChannel(nestedPublishPayload.soundtrackByChannel),
       ...normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel),
     };
+    await assertBoosterSoundtrackAccess(accountId, actorAuthUserId, soundtrackId, ...Object.values(soundtrackByChannel));
     // Preserve the workspace identity when the action was prepared from the
     // unified media pipeline. It is replaced by a private snapshot immediately
     // after this endpoint creates each scheduled row.

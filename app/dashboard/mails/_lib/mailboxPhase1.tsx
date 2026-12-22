@@ -378,6 +378,7 @@ export type OutboxItem = {
 
 export type PublicationAttachment = {
   name: string;
+  studioMusicDownloadUrl?: string | null;
   type?: string | null;
   size?: number | null;
   url?: string | null;
@@ -957,8 +958,14 @@ export function extractAttachmentsFromPayload(payload: any): PublicationAttachme
       const downloadUrl = bucket && storagePath && !isLikelyUrl(storagePath)
         ? downloadUrlForDraftAttachment(bucket, storagePath, finalName)
         : null;
+      const studioDownload = a.studioMusicDownloadUrl;
       return {
         name: finalName,
+        ...(studioDownload === undefined ? {} : {
+          studioMusicDownloadUrl: typeof studioDownload === "string" &&
+            /^\/api\/media-library\/items\/[\da-f-]{36}\/content\?token=[\w-]+&download=1$/i.test(studioDownload)
+            ? studioDownload : null,
+        }),
         type: a.originalType || a.original_type || a.type || a.mime || a.mimeType || null,
         size: typeof a.originalSize === "number"
           ? a.originalSize

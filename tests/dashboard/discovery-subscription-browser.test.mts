@@ -198,7 +198,13 @@ test("Standard can choose Basic, and Premium can directly confirm cancellation w
     await standard.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "iNrCy Basique");
     assert.equal(standardRequests.some(r => r.method === "POST"), false);
     await basicCard.getByRole("button", { name: settings.subscription_basic_change }).click();
-    await basicCard.getByRole("button", { name: settings.subscription_confirm_change }).click();
+    // The preview already contains the scheduled date. Wait for the actual
+    // confirmation response before asserting the request and its result.
+    const [changeResponse] = await Promise.all([
+      standard.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/billing/change-plan"),
+      basicCard.getByRole("button", { name: settings.subscription_confirm_change }).click(),
+    ]);
+    assert.equal(changeResponse.status(), 200);
     await basicCard.getByText(/Passage à Basique le/).waitFor();
     assert.deepEqual(standardRequests.filter(r => r.method === "POST").map(r => [r.path, (r.body as { targetPlan?: string })?.targetPlan]), [["/api/billing/change-plan", "Basic"]]);
 

@@ -7,6 +7,7 @@ export type HistoryStorageUrlOptions = {
   activeUserId: string;
   supabaseUrl: string;
   resolvePrivateUrl: (bucket: string, path: string) => Promise<string | null>;
+  resolveStudioDownloads?: (ids: string[]) => Promise<Map<string, HistoryStorageReference & { href: string | null }>>;
 };
 
 const SIGNED_STORAGE_URL_PATTERN =
@@ -132,6 +133,7 @@ function signedStorageUrlsInText(value: string) {
 export async function sanitizeHistoryStorageValue<T>(
   value: T,
   options: HistoryStorageUrlOptions,
+  collectVideo?: (id: string, video: Record<string, unknown>) => void,
 ): Promise<T> {
   const resolvedUrls = new Map<string, Promise<string | null>>();
 
@@ -198,7 +200,17 @@ export async function sanitizeHistoryStorageValue<T>(
         await visit(entry, recordRemoved),
       ] as const),
     );
-    return Object.fromEntries(entries);
+    const projected: Record<string, unknown> = Object.fromEntries(entries);
+    // Discard any client-supplied link. Only the account-scoped lookup below
+    // may set a download target, and only on this response, never the draft.
+    delete projected.studioMusicDownloadUrl;
+    if (collectVideo && !recordRemoved && (record.bucket || record.storage_bucket || record.bucket_name) === "inrcy-pro-media") {
+      const id = String(record.mediaId || record.media_id || "");
+      if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) &&
+          /^video\//i.test(String(record.type || record.mimeType || record.mime || "")) &&
+          (record.storagePath || record.storage_path || record.path)) collectVideo(id.toLowerCase(), projected);
+    }
+    return projected;
   };
 
   return (await visit(value, false)) as T;
@@ -210,5 +222,34 @@ export async function sanitizeInrSendHistoryStorageUrls<
   // Sanitize the complete response item, not only `attachments`: the mailbox
   // also re-opens media from `raw.payload`, and HTML/text snapshots may still
   // contain the same persisted signed URL.
-  return Promise.all(items.map((item) => sanitizeHistoryStorageValue(item, options)));
+  const videos = new Map<string, Record<string, unknown>[]>();
+  const collect = (id: string, video: Record<string, unknown>) => {
+    if (!videos.has(id)) videos.set(id, []);
+    videos.get(id)!.push(video);
+  };
+  const result = await Promise.all(items.map((item) => sanitizeHistoryStorageValue(item, options,
+    item.source === "app_events" && options.resolveStudioDownloads ? collect : undefined)));
+  if (options.resolveStudioDownloads && videos.size) {
+    const ids = [...videos.keys()];
+    for (let i = 0; i < ids.length; i += 60) {
+      const batch = ids.slice(i, i + 60);
+      const verified = await options.resolveStudioDownloads(batch).catch(() => null);
+      if (!verified) {
+        // Keep history and playback available without offering an unverified download.
+        for (const id of batch) {
+          for (const video of videos.get(id) || []) video.studioMusicDownloadUrl = null;
+        }
+        continue;
+      }
+      for (const [id, source] of verified) {
+        for (const video of videos.get(id) || []) {
+          if (source.bucket === (video.bucket || video.storage_bucket || video.bucket_name) &&
+              source.path === (video.storagePath || video.storage_path || video.path)) {
+            video.studioMusicDownloadUrl = source.href;
+          }
+        }
+      }
+    }
+  }
+  return result;
 }

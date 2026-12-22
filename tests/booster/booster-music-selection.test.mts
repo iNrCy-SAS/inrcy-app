@@ -11,7 +11,7 @@ const soundtracks=actual<typeof import("../../lib/boosterSoundtracks.ts")>("lib/
 const assets=actual<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
 type Row={id:string;user_id:string;type:string;payload:Record<string,unknown>};
 
-function series(){
+function series(audioLoader = assets){
  const rows=new Map<string,Row>(),renders:Array<{publicationId:string;soundtrackId?:string;loadedSoundtrack?:LoadedAiMediaSoundtrack}>=[],native:number[]=[],loads:Array<{soundtrackId?:string;selectionKey?:string}>=[];
  let databaseCalls=0,leaseCalls=0,failAt=-1;
  const database={from(table:string){
@@ -27,7 +27,7 @@ function series(){
  const load=runtimeModules({
   "@/lib/supabaseAdmin":{supabaseAdmin:database},
   "@/lib/executionIdempotency":{async acquireExecutionIdempotencyLock(){leaseCalls++;return {state:"acquired",lock:{id:"synthetic-lease"}}},async completeExecutionIdempotencyLockOrThrow(){},async failExecutionIdempotencyLock(){}},
-  "@/lib/aiMediaGenerationSoundtracks":{async loadAiMediaSoundtrack(prompt:string,options:Parameters<typeof assets.loadAiMediaSoundtrack>[1]){loads.push({...options});return assets.loadAiMediaSoundtrack(prompt,options)}},
+  "@/lib/aiMediaGenerationSoundtracks":{async loadAiMediaSoundtrack(prompt:string,options:Parameters<typeof assets.loadAiMediaSoundtrack>[1]){loads.push({...options});return audioLoader.loadAiMediaSoundtrack(prompt,options)}},
   "@/lib/instagramImageMotionVideo":{async createInstagramImageMotionVideo(input:typeof renders[number]){renders.push(input);return {publicUrl:`https://storage.fixture.invalid/${input.publicationId}.mp4`}}},
   "@/lib/metaPhotoStoryPublisher":{async publishMetaVideoStory(input:{videoUrl:string;preparedId?:string;onPrepared:(id:string|null)=>Promise<void>;onPublishStarting:()=>Promise<void>}){
    const index=Number(input.videoUrl.match(/-(\d+)\.mp4$/)![1]);native.push(index);if(!input.preparedId)await input.onPrepared(`prepared-${index}`);await input.onPublishStarting();
@@ -64,6 +64,33 @@ test("channel choices reject unknown channels and malformed values, while explic
  assert.ok(guard>route.indexOf("body = resolvedPreparation.body"));assert.ok(guard<route.indexOf("body = normalizeSiteWebPublicationPayload(body)"));assert.ok(guard<route.indexOf("const ingress = await enqueueBoosterPublication("));
 });
 
+test("all plans keep the original catalogue and the response never caches the account's access", async () => {
+  let state = "scale";
+  const load = runtimeModules({
+    "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
+    "@/lib/epidemicAccess": { async describeEpidemicAccess() {
+      if (state === "unavailable") throw new Error("consent unavailable");
+      return { mode: state, accepted: false };
+    } },
+    "@/lib/epidemicSound": { epidemicMode: () => state, EpidemicError: class extends Error {} },
+  });
+  const catalog = load<typeof import("../../app/api/booster/soundtracks/route.ts")>("app/api/booster/soundtracks/route.ts");
+  const read = () => catalog.GET(new Request("https://fixture.invalid/api/booster/soundtracks"));
+  const active = await read();
+  assert.equal(active.headers.get("cache-control"), "private, no-store");
+  const body = await active.json();
+  assert.equal(body.soundtracks.length, 30);
+  assert.deepEqual(body.epidemic, { mode: "scale", accepted: false });
+  state = "locked";
+  const locked = await (await read()).json();
+  assert.deepEqual(locked.soundtracks, body.soundtracks);
+  assert.equal(locked.epidemic.mode, "locked");
+  state = "trial";
+  assert.equal((await (await read()).json()).soundtracks.length, 30);
+  state = "unavailable";
+  assert.equal((await read()).status, 503);
+});
+
 test("catalogue and preview routes return actual original WAV assets and reject traversal before filesystem access",async()=>{
  const load=runtimeModules({"next/server":{NextResponse:{json:(body:unknown,options?:ResponseInit)=>Response.json(body,options)}}});
  const catalog=load<typeof import("../../app/api/booster/soundtracks/route.ts")>("app/api/booster/soundtracks/route.ts");
@@ -83,6 +110,46 @@ test("an invalid soundtrack stops before DB, lease, rendering or native publicat
  assert.equal(h.databaseCalls,0);assert.equal(h.leaseCalls,0);assert.equal(h.loads.length,0);assert.equal(h.renders.length,0);assert.equal(h.native.length,0);
  const route=readFileSync(new URL("../../app/api/booster/publish-now/route.ts",import.meta.url),"utf8");
  const guard=route.indexOf("normalizeBoosterSoundtrackId(body.soundtrackId)");assert.ok(guard>route.indexOf("await req.json()"));assert.ok(guard>route.indexOf("body = resolvedPreparation.body"));assert.ok(guard<route.indexOf("body = normalizeSiteWebPublicationPayload(body)"));assert.ok(guard<route.indexOf("const ingress = await enqueueBoosterPublication("));
+});
+
+test("a resumed Story uses the original project's audio once, releases each temporary file, and rejects changed bytes", async () => {
+  const id = "es-3672555065727732706f", attribution = "Fixture artist — Fixture title";
+  const calls: Array<{ userId: string; projectId: string; expectedSha256?: string }> = [];
+  let releases = 0, changed = false;
+  const track = await assets.loadAiMediaSoundtrack("", { soundtrackId: manualId, durationSeconds: 24 });
+  const loader = runtimeModules({ "@/lib/epidemicAudio": {
+    async resolveEpidemicAudio(input: typeof calls[number]) {
+      calls.push(input);
+      return { ...track, id, attribution, license: "epidemic-sound-scale", sha256: changed ? "a".repeat(64) : track.sha256,
+        cleanup: async () => { releases++; } };
+    },
+  } })<typeof assets>("lib/aiMediaGenerationSoundtracks.ts");
+  const h = series(loader);
+  h.fail(1);
+  const first = await h.run({ soundtrackId: id });
+  assert.equal(first.ok, false);
+  assert.equal(first.soundtrack_attribution, attribution);
+  assert.equal(calls.length, 1);
+  assert.equal(releases, 1);
+  assert.deepEqual(h.native, [0, 1]);
+  changed = true;
+  h.fail(-1);
+  const resume = { resumeRef: first.story_sequence_resume_ref, publicationId: nextPublication, soundtrackId: manualId };
+  assert.equal((await h.run(resume)).ok, false);
+  assert.equal(releases, 2);
+  assert.deepEqual(h.native, [0, 1]);
+  changed = false;
+  const last = await h.run(resume);
+  assert.equal(last.ok, true);
+  assert.equal(last.soundtrack_id, id);
+  assert.equal(last.soundtrack_attribution, attribution);
+  assert.equal(releases, 3);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(call => call.projectId === `booster:${publication}` && call.userId === account));
+  assert.equal(calls[0].expectedSha256, undefined);
+  assert.ok(calls.slice(1).every(call => call.expectedSha256 === track.sha256));
+  assert.deepEqual(h.native, [0, 1, 1, 2, 3, 4]);
+  assert.deepEqual(h.renders.map(render => (render as { storyAudioPosition?: { index: number } }).storyAudioPosition?.index), h.native);
 });
 
 test("one manual choice loads one actual track and injects the identical asset into all five Story clips",async()=>{

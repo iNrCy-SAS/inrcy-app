@@ -290,6 +290,7 @@ export default function AccountContent({
               </span>
             </div>
             <p className={accountStyles.planDescription}>{planPresentation.description}</p>
+            <p className={accountStyles.planDescription}>{i18nT(edition === "premium" ? "subscription_music_premium" : "subscription_music_browse")}</p>
             {planPresentation.detail ? <p className={accountStyles.planDetail}>{planPresentation.detail}</p> : null}
             {onOpenSubscription ? (
               <button type="button" onClick={onOpenSubscription} className={accountStyles.planButton}>{i18nT("voir_mon_abonnement_d5b2da25")}</button>

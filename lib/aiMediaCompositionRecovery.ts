@@ -10,7 +10,7 @@ import { composeOriginalAiVideo } from "@/lib/aiMediaGeneratedVideo";
 import { getExistingGeneratedAiMedia, saveGeneratedAiMediaDraft } from "@/lib/aiGeneratedMediaRegistry";
 import { completeAiMediaGeneration, expireAiMediaGenerationReservations, failAiMediaGeneration } from "@/lib/aiMediaGenerationQuota";
 import { AI_MEDIA_MAX_PROVIDER_VIDEO_DURATION_SECONDS, isAiMediaPendingVideo, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
-import { findAiMediaSoundtrack, getAiMediaSoundtrackAssetRelativePath } from "@/lib/aiMediaSoundtrackCatalog";
+import { findAiMediaSoundtrack, getAiMediaSoundtrackAssetRelativePath, isEpidemicSoundtrackId } from "@/lib/aiMediaSoundtrackCatalog";
 import type { NormalizedAiVideo } from "@/lib/aiMediaNormalizer";
 import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
@@ -69,6 +69,9 @@ function safeMetadata(input: Record<string, unknown>) {
   const soundtrack = input.soundtrack as { id?: unknown } | undefined;
   const definition = findAiMediaSoundtrack(soundtrack?.id);
   if (definition) output.soundtrack_id = definition.id;
+  if (isEpidemicSoundtrackId(output.soundtrack_id) && typeof input.soundtrack_sha256 === "string" && /^[a-f0-9]{64}$/.test(input.soundtrack_sha256)) {
+    output.soundtrack_sha256 = input.soundtrack_sha256;
+  }
   if (input.pipeline_timings_ms && typeof input.pipeline_timings_ms === "object") {
     output.pipeline_timings_ms = Object.fromEntries(Object.entries(input.pipeline_timings_ms).filter(([key, value]) =>
       /^[a-z0-9_]{1,80}$/i.test(key) && typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 3_600_000));
@@ -259,7 +262,9 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       const finishingRequested = metadata.video_finishing_requested !== false;
       metadata.video_finishing_requested = false;
       if (finishingRequested && metadata.video_text_overlay_required !== true) metadata.warnings = [...new Set([...(Array.isArray(metadata.warnings) ? metadata.warnings : []),"video_finishing_unavailable_original_retained"])];
-      delete metadata.soundtrack_id;
+      // The basic receipt must also retain a licensed choice if the optional
+      // overlay upload never completes. The audio itself is private to the job.
+      if (!isEpidemicSoundtrackId(metadata.soundtrack_id)) delete metadata.soundtrack_id;
       const fallback: PendingReceipt = { version:1, accountId:checkpoint.accountId, jobId:checkpoint.jobId, actorAuthUserId:uuid(args.authUserId), manifestPath:folder+"manifest.json",
         manifest: { version:2, accountId:checkpoint.accountId, jobId:checkpoint.jobId, width:args.input.width, height:args.input.height, durationSeconds:args.input.durationSeconds,
           nativeAudioMode:layout.nativeAudioMode,preserveComposition:task.model === "heygen-avatar-iv",
@@ -323,7 +328,15 @@ export async function persistAiMediaCompositionCheckpoint(args: {
         extension: audio.extension, mimeType: audio.mimeType, model: "recovered-audio", voice: "preserved" };
     }
     let soundtrack: Manifest["soundtrack"] = null;
-    if (args.input.soundtrack) {
+    const metadata = safeMetadata(args.metadata);
+    if (args.input.soundtrack && isEpidemicSoundtrackId(args.input.soundtrack.id)) {
+      const track = args.input.soundtrack;
+      if (track.license !== "epidemic-sound-scale" || !/^[a-f0-9]{64}$/.test(track.sha256)) throw new Error("ai_media_composition_soundtrack_invalid");
+      // Never read a caller-supplied path for external audio. The private
+      // project cache retains the exact bytes for this account, job and ID.
+      metadata.soundtrack_id = track.id;
+      metadata.soundtrack_sha256 = track.sha256;
+    } else if (args.input.soundtrack) {
       stage = "soundtrack";
       const track = args.input.soundtrack;
       if (!findAiMediaSoundtrack(track.id) || ![8,16,24].includes(track.durationSeconds)) throw new Error("ai_media_composition_soundtrack_invalid");
@@ -338,7 +351,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       width: args.input.width, height: args.input.height, durationSeconds: args.input.durationSeconds, nativeAudioMode: layout.nativeAudioMode,
       preserveComposition: args.pendingProvider ? args.pendingProvider.model === "heygen-avatar-iv" : args.input.preserveComposition === true,
       ...(args.input.subtitles ? { subtitles: { script: args.input.subtitles.script, ...(args.input.subtitles.source === "native" ? {source:"native" as const} : {}) } } : {}),
-      clips, overlays, narration, soundtrack, metadata: safeMetadata(args.metadata) };
+      clips, overlays, narration, soundtrack, metadata };
     stage = "manifest";
     await upload("manifest.json", Buffer.from(JSON.stringify(manifest)), "application/json", 32_768);
     stage = "ready";
@@ -432,6 +445,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
   if (!row) return { status: "idle" };
   const checkpoint: AiMediaCompositionCheckpoint = { accountId: uuid(row.account_id), jobId: uuid(row.job_id), leaseToken: uuid(row.lease_token) };
   let directory: string | undefined;
+  let licensedAudio: AiMediaCompositionInput["soundtrack"] = null;
   let stage = "existing_result";
   let pendingProvider: AiMediaPendingVideo | undefined;
   try {
@@ -467,6 +481,12 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     } else if (manifest.pendingProvider) throw new Error("ai_media_composition_provider_invalid");
     validateLayout(manifest);
     validateSubtitles(manifest.subtitles);
+    const licensedId = manifest.metadata?.soundtrack_id;
+    const licensedSha = manifest.metadata?.soundtrack_sha256;
+    const requiresLicensedAudio = typeof licensedId === "string" && isEpidemicSoundtrackId(licensedId);
+    if (requiresLicensedAudio && (storageBucket !== BUCKET || manifest.soundtrack || typeof licensedSha !== "string" || !/^[a-f0-9]{64}$/.test(licensedSha))) {
+      throw new Error("ai_media_composition_soundtrack_invalid");
+    }
     const readAsset = async (asset: Asset, expectedFile: string, maximum = MAX_AUX_BYTES) => {
       if (asset.file !== expectedFile || !Number.isInteger(asset.bytes) || asset.bytes <= 0 || asset.bytes > maximum || !/^[0-9a-f]{64}$/.test(asset.sha256)) throw new Error("ai_media_composition_asset_invalid");
       const buffer = await download(folder + asset.file, maximum);
@@ -586,8 +606,17 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     let media: NormalizedAiVideo;
     const requiredTextOverlay = manifest.metadata.video_text_overlay_required === true;
     const mayRetainOriginalProvider = manifest.nativeAudioMode !== "mute" && !manifest.narration;
+    if (requiresLicensedAudio) {
+      const { loadAiMediaSoundtrack } = await import("@/lib/aiMediaGenerationSoundtracks");
+      licensedAudio = await loadAiMediaSoundtrack("", {
+        accountId: checkpoint.accountId, projectId: `studio:${checkpoint.jobId}`, soundtrackId: licensedId,
+        actorAuthUserId: uuid(row.actor_auth_user_id),
+        expectedSha256: String(licensedSha), durationSeconds: manifest.durationSeconds,
+      });
+      soundtrack = licensedAudio;
+    }
     const composeMutedProviderVideo = async () => {
-      if (!originalProviderMedia || manifest.nativeAudioMode !== "mute" || manifest.narration || requiredTextOverlay) {
+      if (!originalProviderMedia || (manifest.nativeAudioMode !== "mute" && !licensedAudio) || manifest.narration || requiredTextOverlay) {
         throw new Error("ai_media_composition_audio_policy_required");
       }
       // The paid render remains reusable, but an unrequested native voice must
@@ -596,10 +625,10 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
         background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
       return composeOriginalAiVideo({ clips, overlays: clips.map(() => emptyOverlay),
         width: manifest.width, height: manifest.height, durationSeconds: compositionDurationSeconds,
-        nativeAudioMode: "mute", soundtrack: null, narration: null, durationFromAudio: true, preserveComposition: true });
+        nativeAudioMode: manifest.nativeAudioMode, soundtrack: licensedAudio, narration: null, durationFromAudio: true, preserveComposition: true });
     };
     if (originalProviderMedia && manifest.metadata.video_finishing_requested === false && !requiredTextOverlay && !manifest.narration) {
-      media = mayRetainOriginalProvider ? originalProviderMedia : await composeMutedProviderVideo();
+      media = mayRetainOriginalProvider && !licensedAudio ? originalProviderMedia : await composeMutedProviderVideo();
       originalProviderMuted = !mayRetainOriginalProvider;
     } else {
       try {
@@ -626,7 +655,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           ...(manifest.subtitles ? { subtitles: { script: manifest.subtitles.script, ...(manifest.subtitles.source === "native" ? {source:"native" as const} : {}) } } : {}),
           preserveComposition: pendingProvider ? pendingProvider.model === "heygen-avatar-iv" : manifest.preserveComposition === true });
       } catch (error) {
-        if (!originalProviderMedia || requiredTextOverlay || manifest.narration) throw error;
+        if (!originalProviderMedia || requiredTextOverlay || manifest.narration || requiresLicensedAudio) throw error;
         // Optional finishing cannot discard a successful paid render or relax
         // its audio policy. If muting also fails, keep the checkpoint for retry.
         media = mayRetainOriginalProvider ? originalProviderMedia : await composeMutedProviderVideo();
@@ -667,6 +696,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           native_character_dialogue_preserved: metadata.native_character_dialogue_preserved, native_voiceover_preserved: metadata.native_voiceover_preserved,
           estimated_cost_micro_usd: metadata.estimated_cost_micro_usd, warnings, quality_assurance: { policy: "provider_output", blocking: false, final_video: { status: "not_requested" } } },
         soundtrack: soundtrack ? { id: soundtrack.id, name: soundtrack.name, file_name: soundtrack.fileName,
+          ...(soundtrack.attribution ? { attribution: soundtrack.attribution } : {}),
           duration_seconds: soundtrack.durationSeconds, license: soundtrack.license, sha256: soundtrack.sha256, size_bytes: soundtrack.sizeBytes } : null,
       } });
     stage = "finalize";
@@ -690,6 +720,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     if (!active) await expireAiMediaGenerationReservations({ batchSize: 100 });
     return { status: active ? "retry_pending" : "failed", accountId: checkpoint.accountId, jobId: checkpoint.jobId };
   } finally {
+    await licensedAudio?.cleanup?.().catch(() => undefined);
     if (directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
   }
 }

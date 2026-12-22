@@ -32,6 +32,7 @@ import {
 import { getBoosterGenerationContext } from "@/lib/boosterGenerationContext";
 import {
   AiMediaRequestValidationError,
+  isEpidemicSoundtrackId,
   buildAiMediaTitle,
   AI_MEDIA_FORMAT_SPECS,
   type AiMediaGenerationRequest,
@@ -1509,7 +1510,8 @@ export async function generateAndSaveAiMedia(args: {
         throw new Error("ai_media_video_exact_text_render_failed", { cause: error });
       }
     }
-    const videoGatewayTask = generateVideoGateway();
+    const requiresLicensedAudio = providerRequest.withMusic && providerRequest.soundtrackId && isEpidemicSoundtrackId(providerRequest.soundtrackId);
+    if (requiresLicensedAudio) await beginBillableWork();
     const soundtrackTask = measure("soundtrack", async () => {
       if (!providerRequest.withMusic) {
         return { value: null, warnings: [] as string[] };
@@ -1531,6 +1533,9 @@ export async function generateAndSaveAiMedia(args: {
             .join(" — "),
           {
             selectionKey: `${args.accountId}:${args.jobId}`,
+            accountId: args.accountId,
+            actorAuthUserId: args.authUserId,
+            projectId: args.jobId && `studio:${args.jobId}`,
             excludedIds: recentSoundtrackIds,
             durationSeconds,
             ...(providerRequest.soundtrackId ? { soundtrackId: providerRequest.soundtrackId } : {}),
@@ -1539,6 +1544,7 @@ export async function generateAndSaveAiMedia(args: {
         return { value, warnings: [] as string[] };
       } catch {
         args.signal?.throwIfAborted();
+        if (requiresLicensedAudio) throw new AiMediaRequestValidationError("La musique Epidemic Sound choisie n’a pas pu être préparée. Réessayez ou choisissez un autre titre.");
         // The original Veo ambience remains available when a local soundtrack
         // asset cannot be loaded.
         return {
@@ -1547,6 +1553,11 @@ export async function generateAndSaveAiMedia(args: {
         };
       }
     });
+    // Secure a project-scoped copy before submitting a paid video. A failure
+    // must not generate a silent video or force a second provider submission.
+    const licensedAudio = requiresLicensedAudio ? (await soundtrackTask).value : null;
+    try {
+    const videoGatewayTask = generateVideoGateway();
     const overlaysTask = measure("video_overlays", async () => {
       try {
         if (nativeStudioVisualComposition) return { value: await renderTransparentOverlays(), warnings: [] as string[], error: null };
@@ -1609,6 +1620,7 @@ export async function generateAndSaveAiMedia(args: {
           video_resolution:providerRequest.videoResolution,format:providerRequest.format,creation_mode:providerRequest.creationMode,
           prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:error.task.stage === "voice_preparation" ? [] : [error.task.videoId],
           estimated_cost_micro_usd:error.task.estimatedCostMicroUsd,warnings:[],video_finishing_requested:finishingRequested,
+          ...(licensedAudio ? { soundtrack_id: licensedAudio.id, soundtrack_sha256: licensedAudio.sha256 } : {}),
           ...(requiredVideoText ? { video_text_overlay_required: true } : {}),
           native_character_dialogue_preserved:characterDialogueRequested,native_voiceover_preserved:nativeVoiceoverRequested};
         const finishingTasks = [soundtrackTask,overlaysTask,narrationTask] as const;
@@ -1989,6 +2001,9 @@ export async function generateAndSaveAiMedia(args: {
             }
           : { enabled: false },
     };
+    } finally {
+      await licensedAudio?.cleanup?.().catch(() => undefined);
+    }
   }
 
   args.signal?.throwIfAborted();
@@ -2097,6 +2112,7 @@ export async function generateAndSaveAiMedia(args: {
               file_name: soundtrack.fileName,
               duration_seconds: soundtrack.durationSeconds,
               license: soundtrack.license,
+              ...(soundtrack.attribution ? { attribution: soundtrack.attribution } : {}),
               sha256: soundtrack.sha256,
               size_bytes: soundtrack.sizeBytes,
             }

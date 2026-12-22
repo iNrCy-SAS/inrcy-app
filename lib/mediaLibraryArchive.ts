@@ -1,6 +1,8 @@
 import "server-only";
 import { Zip, ZipPassThrough } from "fflate";
 
+import { studioMusicCredit } from "@/lib/epidemicCredit";
+import { reportStudioArchive, type StudioArchiveMusic } from "@/lib/epidemicExports";
 import { isOwnedMediaLibraryAudioPath } from "@/lib/mediaLibraryAudio";
 import { createSafeStorageSignedUrl } from "@/lib/safeStorageSignedUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -44,9 +46,13 @@ type ArchiveRow = {
   original_file_name: string | null;
   is_active: boolean;
   source: string | null;
+  soundtrack: unknown;
 };
 
-export type PreparedMediaArchiveEntry = { name: string; url: string; size: number; etag: string | null };
+export type PreparedMediaArchiveEntry = {
+  name: string; url: string; size: number; etag: string | null;
+  music?: StudioArchiveMusic;
+};
 
 function safeLeaf(value: unknown): string {
   return String(value ?? "").normalize("NFKC").split(/[\\/]/).pop()!
@@ -127,7 +133,7 @@ export async function prepareMediaLibraryArchive(accountId: string, ids: string[
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(accountId)) throw missing();
   const requested = parseMediaLibraryArchiveIds(ids);
   const result = await supabaseAdmin.from("pro_media_library")
-    .select("id,user_id,bucket_name,storage_path,media_type,mime_type,title,original_file_name,is_active,source")
+    .select("id,user_id,bucket_name,storage_path,media_type,mime_type,title,original_file_name,is_active,source,soundtrack:media_metadata->soundtrack")
     .eq("user_id", accountId).in("id", requested).abortSignal(signal);
   if (result.error) throw unavailable();
   const rows = (result.data ?? []) as ArchiveRow[];
@@ -161,7 +167,9 @@ export async function prepareMediaLibraryArchive(accountId: string, ids: string[
         const size = sourceSize(response);
         total += size;
         if (total > MEDIA_LIBRARY_ARCHIVE_MAX_BYTES) throw tooLarge();
-        prepared[index] = { name: names[index], url, size, etag: response.headers.get("etag") };
+        const credit = studioMusicCredit(row);
+        prepared[index] = { name: names[index], url, size, etag: response.headers.get("etag"),
+          ...(credit ? { music: { credit, userId: accountId, mediaId: row.id } } : {}) };
       } finally { await response.body?.cancel(); }
     }
   })); } catch (error) { probesAbort.abort(); throw error; }
@@ -208,6 +216,17 @@ export function createMediaLibraryArchiveStream(entries: PreparedMediaArchiveEnt
         if (bytes !== entry.size) throw unavailable();
         file.push(new Uint8Array(), true);
         while (output.length) yield output.shift()!;
+      }
+      // Only a fully assembled selection is an export. No report during the
+      // preflight or if Storage failed midway through a multi-file download.
+      const tracks = entries.flatMap(({ name, music }) => music ? [{ name, ...music }] : []);
+      if (tracks.length) {
+        signal.throwIfAborted();
+        await reportStudioArchive(tracks);
+        const credits = tracks.map(({ name, credit }) => `${name}\n${credit.attribution}`);
+        const file = new ZipPassThrough("Credits-Epidemic-Sound.txt");
+        zip.add(file);
+        file.push(new TextEncoder().encode(credits.join("\n\n")), true);
       }
       zip.end();
       while (output.length) yield output.shift()!;

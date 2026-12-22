@@ -10,6 +10,7 @@ import {
   AiMediaRequestValidationError,
   AI_MEDIA_GENERATION_MAX_BODY_BYTES,
   normalizeAiMediaGenerationRequest,
+  isEpidemicSoundtrackId,
   type AiMediaLibraryPickerItem,
   type AiMediaGenerationRequest,
   type AiMediaSoundtrackResponse,
@@ -542,6 +543,15 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
     const wallet = await getAiMediaQuotaSnapshot({ accountId: context.accountId, actorAuthUserId: context.authUserId, edition });
     if (!wallet.creditsReady) {
       return jsonError({ status: 503, code: "AI_MEDIA_CREDITS_NOT_READY", message: "Le portefeuille de crédits média doit être activé avant la génération." });
+    }
+    if (normalizedRequest.soundtrackId && isEpidemicSoundtrackId(normalizedRequest.soundtrackId)) {
+      try {
+        const { assertEpidemicSelection } = await import("@/lib/epidemicAudio");
+        await assertEpidemicSelection(context.accountId, normalizedRequest.soundtrackId, context.authUserId);
+      } catch {
+        return jsonError({ status: 400, code: "AI_MEDIA_SOUNDTRACK_UNAVAILABLE",
+          message: "Cette musique Epidemic Sound est indisponible pour cet établissement. Vérifiez la licence ou choisissez un autre titre. Aucun crédit Studio n’a été réservé." });
+      }
     }
     executionSignal.throwIfAborted();
     const reservation = await reserveAiMediaGeneration({

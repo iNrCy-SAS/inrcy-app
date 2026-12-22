@@ -738,6 +738,7 @@ export async function composeOriginalAiVideo(args: {
       "-1",
       "-metadata:s:v:0",
       "rotate=0",
+      ...(args.soundtrack?.attribution ? ["-metadata", `comment=${args.soundtrack.attribution}`] : []),
       outputPath
     );
 

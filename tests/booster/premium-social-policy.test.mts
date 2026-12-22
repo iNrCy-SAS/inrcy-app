@@ -89,12 +89,14 @@ test("Only a verified platform admin on their own primary account bypasses the s
     } } },
     "@/lib/accountBillingSubscriptionServer": { getApprovedAccountSubscription: async () => contract }
   });
-  const { hasPremiumSocialAccess: access } = load<typeof import("../../lib/premiumSocialAccess.ts")>("lib/premiumSocialAccess.ts");
+  const { hasPremiumSocialAccess: access, hasActivePremiumSubscription } = load<typeof import("../../lib/premiumSocialAccess.ts")>("lib/premiumSocialAccess.ts");
+  assert.equal(await hasActivePremiumSubscription(primary), false, "admin privileges never include licensed music");
   const social = ["snapchat", "bluesky"];
   assert.equal(await access(primary, ["bluesky"], primary), true);
   assert.equal(await access(primary, social, primary), true, "verified admin can test Snapchat");
   assert.equal(await access(primary, ["snapchat"]), true, "deferred jobs check the same admin account");
   contract.plan = "Premium";
+  assert.equal(await hasActivePremiumSubscription(primary), true);
   assert.equal(await access(primary, social, "colleague"), false, "actor does not inherit the admin role");
   member.is_default = false;
   assert.equal(await access(primary, social, primary), false, "secondary account");
