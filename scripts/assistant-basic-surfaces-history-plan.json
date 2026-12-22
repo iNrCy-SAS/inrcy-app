@@ -2277,12 +2277,12 @@
   },
   {
     "id": "history-plan-cb49a39df4cd000a",
-    "label": "Suppression non confirmée",
+    "label": "Choisir le canal de la publication",
     "domain": "navigation",
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<button\n                                        key={`${entry.key}-${idx}`}\n                                        type=\"button\"\n                                        className={`${styles.channelBubbleBtn} ${activePublicationEntry?.key =",
+    "sourceAnchor": "aria-pressed={activePublicationEntry?.key === entry.key}",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -2294,7 +2294,7 @@
     ],
     "testAnchor": "native detail controls use the real visible channel preview navigation and close callbacks after commit",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:1786dd85a3fea25d:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:6ec943407da74936:1"
     ],
     "notes": "Ports send_details/send_preview : mêmes callbacks gardés que boutons. Canal visible, précédent/suivant et aperçu internes ; dirty edit demande la confirmation humaine native, changement de scope/décision tardive bloque avant effacement, aucun envoi. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées."
   },

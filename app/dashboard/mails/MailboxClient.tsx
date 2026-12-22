@@ -117,6 +117,7 @@ import {
   type SendType,
   type Status,
 } from "./_lib/mailboxPhase1";
+import { patchPublicationMember, publicationForChannel, resolveStudioPublication } from "./_lib/mailboxPublicationMembers";
 
 import {
   MAILBOX_FILE_INPUT_ID,
@@ -982,11 +983,11 @@ export default function MailboxClient({
 
   const detailsItem = useMemo(() => {
     if (!detailsId) return null;
-    return items.find((x) => x.id === detailsId) || null;
+    return items.find((x) => x.id === detailsId || x.publicationMembers?.some(member => member.id === detailsId)) || null;
   }, [items, detailsId]);
 
   const detailsItemIndex = useMemo(
-    () => (detailsId ? visibleItems.findIndex((item) => item.id === detailsId) : -1),
+    () => (detailsId ? visibleItems.findIndex((item) => item.id === detailsId || item.publicationMembers?.some(member => member.id === detailsId)) : -1),
     [detailsId, visibleItems],
   );
   const detailsCanNavigatePrevious = Boolean(
@@ -1032,7 +1033,7 @@ export default function MailboxClient({
     );
   }, [detailsItem, mailAccounts]);
 
-  const detailsPayload = useMemo(() => {
+  const detailsRowPayload = useMemo(() => {
     return detailsItem && detailsItem.source === "app_events"
       ? filterMetaPilotPayload(((detailsItem as any)?.raw?.payload || null) as any, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)
       : null;
@@ -1377,7 +1378,19 @@ export default function MailboxClient({
   const detailsChannelEntries = useMemo(() => {
     if (!detailsItem || detailsItem.source !== "app_events")
       return [] as ChannelPublication[];
-    const payload = detailsPayload;
+    if (detailsItem.publicationMembers?.length) {
+      // Each Agent post owns its own defaults, text, media and channel settings.
+      const channels = detailsItem.publicationMembers.flatMap(member => member.channels || []);
+      return orderChannelKeys(channels).flatMap(key => {
+        if (!isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)) return [];
+        const member = publicationForChannel(detailsItem, key, normalizeChannelKey);
+        if (!member) return [];
+        const payload = filterMetaPilotPayload(member.raw?.payload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
+        const entry = extractChannelPublications(payload).find(candidate => candidate.key === key);
+        return [entry ?? { key, label: formatChannelLabel(key), parts: extractPublicationParts(payload) }];
+      });
+    }
+    const payload = detailsRowPayload;
     const channelPublications = extractChannelPublications(payload).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     if (channelPublications.length) return channelPublications;
     const defaultParts = extractPublicationParts(payload);
@@ -1394,16 +1407,26 @@ export default function MailboxClient({
       label: formatChannelLabel(channel),
       parts: defaultParts,
     }));
-  }, [detailsItem, detailsPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
+  }, [detailsItem, detailsRowPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const activeDetailsChannelEntry = useMemo(() => {
     if (!detailsChannelEntries.length) return null;
+    // A standalone event may become grouped while its detail is open.
+    const channel = detailsChannelKey || normalizeChannelKey(
+      detailsItem?.publicationMembers?.find(member => member.id === detailsId)?.channels?.[0] || "",
+    );
     return (
-      detailsChannelEntries.find((entry) => entry.key === detailsChannelKey) ||
+      detailsChannelEntries.find((entry) => entry.key === channel) ||
       detailsChannelEntries[0] ||
       null
     );
-  }, [detailsChannelEntries, detailsChannelKey]);
+  }, [detailsChannelEntries, detailsChannelKey, detailsItem, detailsId]);
+
+  const activePublicationItem = publicationForChannel(detailsItem, activeDetailsChannelEntry?.key, normalizeChannelKey);
+  const detailsPayload = useMemo(() => activePublicationItem === detailsItem
+    ? detailsRowPayload
+    : filterMetaPilotPayload(activePublicationItem?.raw?.payload || null, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess),
+  [activePublicationItem, detailsItem, detailsRowPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const activeDetailsChannelResult = useMemo(() => {
     if (!detailsPayload || !activeDetailsChannelEntry) return null;
@@ -1425,13 +1448,13 @@ export default function MailboxClient({
   const publicationEditBaselineRef = useRef<{ identity: string; expectedState: Promise<string>; operationKey: string } | null>(null);
   useEffect(() => {
     if (detailsEditMode) return; // Never refresh a baseline while its form is being edited.
-    const publicationId = String((detailsItem?.raw as any)?.payload?.publication_id || "");
+    const publicationId = String((activePublicationItem?.raw as any)?.payload?.publication_id || "");
     const channel = normalizeChannelKey(String(activeDetailsChannelEntry?.key || ""));
-    if (!detailsOpen || detailsItem?.source !== "app_events" || !activeAccountId || !publicationId || !channel) { publicationEditBaselineRef.current = null; return; }
-    const payload = structuredClone((detailsItem.raw as any).payload);
+    if (!detailsOpen || activePublicationItem?.source !== "app_events" || !activeAccountId || !publicationId || !channel) { publicationEditBaselineRef.current = null; return; }
+    const payload = structuredClone((activePublicationItem.raw as any).payload);
     publicationEditBaselineRef.current = { identity: `${activeAccountId}:${publicationId}:${channel}`,
       expectedState: publicationEditSourceVersion(activeAccountId, publicationId, channel, payload).catch(() => ""), operationKey: crypto.randomUUID() };
-  }, [activeAccountId, activeDetailsChannelEntry?.key, detailsEditMode, detailsItem, detailsOpen]);
+  }, [activeAccountId, activeDetailsChannelEntry?.key, detailsEditMode, activePublicationItem, detailsOpen]);
 
   useEffect(() => {
     if (
@@ -1485,7 +1508,7 @@ export default function MailboxClient({
     ensurePublicationEditVideoUploaded,
   } = useMailboxPublicationMedia({
     detailsOpen,
-    detailsItem,
+    detailsItem: activePublicationItem,
     detailsEditMode,
     detailsChannelEntries,
     activeDetailsChannelEntry,
@@ -2871,7 +2894,7 @@ export default function MailboxClient({
   const resetDetailsStateForItem = useCallback((item: OutboxItem) => {
     setSelectedId(item.id);
     setDetailsId(item.id);
-    setDetailsChannelKey(null);
+    setDetailsChannelKey(item.publicationMembers?.length ? orderChannelKeys(item.channels || [])[0] || null : null);
     setDetailsEditMode(false);
     setDetailsActionBusy(false);
     setDetailsActionError(null);
@@ -2927,7 +2950,7 @@ export default function MailboxClient({
         origin: "inrsend-publish",
         publicationBrief,
         context: {
-          itemId: detailsItem?.id || null,
+          itemId: activePublicationItem?.id || null,
           channel,
         },
       });
@@ -2968,7 +2991,7 @@ export default function MailboxClient({
             asset.file instanceof File ? asset.file.type : "image/jpeg",
         },
         context: {
-          itemId: detailsItem?.id || null,
+          itemId: activePublicationItem?.id || null,
           channel: normalizedChannel,
           imageKey,
         },
@@ -3025,7 +3048,7 @@ export default function MailboxClient({
             video.type || sourceRecord.type || sourceRecord.mimeType || "video/mp4",
         },
         context: {
-          itemId: detailsItem?.id || null,
+          itemId: activePublicationItem?.id || null,
           channel,
           mediaType: "video",
         },
@@ -3094,12 +3117,13 @@ export default function MailboxClient({
 
   useEffect(() => {
     if (!pendingStudioEditorSnapshot) return;
-    const targetItem = items.find(
-      (item) => item.id === pendingStudioEditorSnapshot.itemId,
+    const target = resolveStudioPublication(
+      items, pendingStudioEditorSnapshot.itemId, pendingStudioEditorSnapshot.channel, normalizeChannelKey,
     );
-    if (!targetItem) return;
+    if (!target) return;
+    const targetItem = target.member;
 
-    resetDetailsStateForItem(targetItem);
+    resetDetailsStateForItem(target.row);
     setDetailsChannelKey(pendingStudioEditorSnapshot.channel);
     setPublicationEditForm(pendingStudioEditorSnapshot.form);
     setPublicationEditImagesByChannel(
@@ -3157,12 +3181,12 @@ export default function MailboxClient({
       ) {
         return;
       }
-      const targetItem = items.find((item) => item.id === itemId);
-      if (!targetItem) return;
+      const target = resolveStudioPublication(items, itemId, channel, normalizeChannelKey);
+      if (!target) return;
       if (editorSnapshotKey && resolvedStudioEditorSnapshotKey === editorSnapshotKey) {
         if (
           !detailsOpen ||
-          detailsItem?.id !== itemId ||
+          activePublicationItem?.id !== itemId ||
           activePublicationEditChannelKey !== channel
         ) {
           return;
@@ -3170,7 +3194,7 @@ export default function MailboxClient({
         setPendingStudioReturnStage("apply");
         return;
       }
-      resetDetailsStateForItem(targetItem);
+      resetDetailsStateForItem(target.row);
       setDetailsChannelKey(channel);
       setDetailsOpen(true);
       setPendingStudioReturnStage("wait");
@@ -3179,7 +3203,7 @@ export default function MailboxClient({
 
     if (
       !detailsOpen ||
-      detailsItem?.id !== itemId ||
+      activePublicationItem?.id !== itemId ||
       activePublicationEditChannelKey !== channel
     ) {
       return;
@@ -3219,7 +3243,7 @@ export default function MailboxClient({
   }, [
     activePublicationEditChannelKey,
     completeEmbeddedStudioReturn,
-    detailsItem?.id,
+    activePublicationItem?.id,
     detailsOpen,
     i18nT,
     items,
@@ -3508,7 +3532,7 @@ export default function MailboxClient({
   }
 
   async function deleteChannelPublication(): Promise<{ payload: any; channel: string } | null> {
-    if (!detailsItem || detailsItem.source !== "app_events") return null;
+    if (!activePublicationItem || activePublicationItem.source !== "app_events") return null;
     const publicationId = String(
       (detailsPayload as any)?.publication_id || "",
     ).trim();
@@ -3592,17 +3616,7 @@ export default function MailboxClient({
         },
       };
       setItems((current) =>
-        current.map((item) =>
-          item.id === detailsItem.id && item.source === "app_events"
-            ? {
-                ...item,
-                raw: {
-                  ...((item.raw || {}) as Record<string, unknown>),
-                  payload: deletedPayload,
-                },
-              }
-            : item,
-        ),
+        current.map(item => patchPublicationMember(item, activePublicationItem.id, publicationId, channel, deletedPayload)),
       );
       setDetailsActionSuccess(
         channel === "instagram" && json?.local_deleted_only === true
@@ -3953,9 +3967,14 @@ export default function MailboxClient({
           documentsEnabled={accountingAccess}
           open={detailsOpen}
           onClose={() => setDetailsOpen(false)}
-          detailsItem={detailsItem}
+          detailsItem={activePublicationItem}
+          publicationGroup={detailsItem?.publicationMembers?.length ? {
+            id: detailsItem.id,
+            channels: detailsChannelEntries,
+            results: detailsRowPayload?.results || {},
+          } : undefined}
           detailsAccountLabel={detailsAccountLabel}
-          detailsChannelKey={detailsChannelKey}
+          detailsChannelKey={activeDetailsChannelEntry?.key ?? detailsChannelKey}
           setDetailsChannelKey={setDetailsChannelKey}
           detailsEditMode={detailsEditMode}
           setDetailsEditMode={setDetailsEditMode}

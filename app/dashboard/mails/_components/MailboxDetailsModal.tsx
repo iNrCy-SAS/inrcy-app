@@ -523,6 +523,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     documentsEnabled = false,
     onClose,
     detailsItem,
+    publicationGroup,
     detailsAccountLabel,
     detailsChannelKey,
     setDetailsChannelKey,
@@ -605,7 +606,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
   const [tiktokRetrying, setTiktokRetrying] = React.useState(false);
   const [tiktokCancelling, setTiktokCancelling] = React.useState(false);
   const [connectedChannelDetails, setConnectedChannelDetails] = React.useState<Record<string, ConnectedChannelDetail>>({});
-  const [publicationLiveStatus, setPublicationLiveStatus] = React.useState<any | null>(null);
+  const [lastPublicationStatus, setPublicationLiveStatus] = React.useState<any | null>(null);
   const [publicationStatusRefreshing, setPublicationStatusRefreshing] = React.useState(false);
   const [publicationStatusCheckedAt, setPublicationStatusCheckedAt] = React.useState("");
   const [isMobileViewport, setIsMobileViewport] = React.useState(false);
@@ -621,6 +622,9 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     const candidate = payloadId || itemId;
     return /^[0-9a-f-]{36}$/i.test(candidate) ? candidate : "";
   }, [detailsItem, open]);
+  // Changing an Agent tab switches publication ids before the polling effect resets.
+  const publicationLiveStatus = !publicationGroup || lastPublicationStatus?.publication_id === activePublicationId
+    ? lastPublicationStatus : null;
   const activePublicationIdRef = React.useRef("");
   activePublicationIdRef.current = activePublicationId;
   const detailsEditModeRef = React.useRef(detailsEditMode);
@@ -659,7 +663,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
       if (!silent) setDetailsActionSuccess(i18nT("publication_status_updated"));
       return json;
     } catch {
-      if (!silent) {
+      if (!silent && activePublicationIdRef.current === requestedPublicationId) {
         setDetailsActionError(i18nT("publication_status_refresh_failed"));
       }
       return null;
@@ -823,6 +827,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
   React.useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    setPublicationStatusRefreshing(false);
     if (!open || !activePublicationId || detailsItem?.source !== "app_events") {
       setPublicationLiveStatus(null);
       setPublicationStatusCheckedAt("");
@@ -1538,7 +1543,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
   }, [activePublicationEditChannelKey, confirmDiscardPublicationEdit, setDetailsActionError, setDetailsActionSuccess, setDetailsChannelKey, setDetailsEditMode]);
 
   const localPublicationPayload = detailsItem?.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload(detailsItem.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) : null;
-  const localExtractedChannels = detailsItem?.source === "app_events" ? extractChannelPublications(localPublicationPayload).map(entry => ({ ...entry, label: localizedPublicationChannelLabel(entry.key, i18nT) })) : [];
+  const localExtractedChannels = detailsItem?.source === "app_events"
+    ? (publicationGroup?.channels ?? extractChannelPublications(localPublicationPayload))
+        .map(entry => ({ ...entry, label: localizedPublicationChannelLabel(entry.key, i18nT) }))
+    : [];
   const localPublicationEntries = (detailsItem?.source !== "app_events" ? [] : localExtractedChannels.length ? localExtractedChannels
     : orderChannelKeys((detailsItem.channels?.length ? detailsItem.channels : [detailsItem.target]).filter(Boolean).map((channel: unknown) => String(channel)))
       .map(key => ({ key, label: localizedPublicationChannelLabel(key, i18nT), parts: extractPublicationParts(localPublicationPayload) })))
@@ -1571,7 +1579,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     stateKey: JSON.stringify([detailsItem, localActiveEntry?.key, publicationLiveStatus, open, detailsEditMode]) });
   const localDeleted = isDeletedChannelResult(localActiveEntry?.key === "instagram" ? normalizeInstagramDeletionResult(localLiveResult || localPersistedResult) : localLiveResult || localPersistedResult);
   useInrAssistantSendDetailsControls({ enabled: !!detailsItem && detailsItem.folder === "publications", open,
-    itemId: detailsItem?.id ?? null, channel: localActiveEntry?.key ?? null, visibleChannels: localPublicationEntries.map(entry => entry.key),
+    itemId: publicationGroup?.id ?? detailsItem?.id ?? null, channel: localActiveEntry?.key ?? null, visibleChannels: localPublicationEntries.map(entry => entry.key),
     navigationBusy, busy: detailsActionBusy, canNavigatePrevious, canNavigateNext,
     previewOpen: publicationPreviewOpen, previewAllowed: detailsItem?.source === "app_events" && !!localActiveEntry && !localDeleted,
     close: requestClose, navigate: requestNavigate, changeChannel: requestChannelChange, setPreview: setPublicationPreviewOpen,
@@ -2236,9 +2244,9 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                               <div className={styles.detailPillsWrap}>
                                 {publicationChannelEntries.length ? (
                                   publicationChannelEntries.map((entry, idx) => {
-                                    const entryResult = detailsItem.source === "app_events" && payload?.results && typeof payload.results === "object"
-                                      ? ((payload.results as any)[entry.key] || null)
-                                      : null;
+                                    const entryResult = activePublicationEntry?.key === entry.key
+                                      ? activePublicationResult
+                                      : (publicationGroup?.results ?? payload?.results)?.[entry.key] ?? null;
                                     const entryIndicator = getChannelIndicatorMeta(
                                       entryResult,
                                       entry.key,
@@ -2247,6 +2255,8 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       <button
                                         key={`${entry.key}-${idx}`}
                                         type="button"
+                                        aria-pressed={activePublicationEntry?.key === entry.key}
+                                        disabled={detailsActionBusy || navigationBusy || tiktokRetrying || tiktokCancelling}
                                         className={`${styles.channelBubbleBtn} ${activePublicationEntry?.key === entry.key ? styles.channelBubbleBtnActive : ""}`}
                                         onClick={() => void requestChannelChange(entry.key)}
                                       >

@@ -1,4 +1,5 @@
 import { projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
+import { AgentPublicationGroups } from "@/lib/inrsend/agentPublicationGroups";
 import { commercialMailMetadata, hasActiveCommercialAccess, isCommercialMail } from "@/lib/inrsend/commercialMailAccess";
 import { after, NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
@@ -63,6 +64,7 @@ type OutboxItem = {
   to?: string | null;
   from?: string | null;
   channels?: string[];
+  publicationMembers?: OutboxItem[];
   attachments?: { name: string; type?: string | null; size?: number | null; url?: string | null; downloadUrl?: string | null; role?: string | null; storagePath?: string | null; duration?: number | null; thumbnailUrl?: string | null }[];
   /** Origine de l'action quand elle vient d'un moteur automatisé comme iNr'Agent. */
   originSource?:
@@ -129,6 +131,7 @@ type InrAgentActionRow = {
 
 type InrAgentScheduledActionRow = {
   id: string;
+  scheduled_at: string;
   automation_key: string | null;
   action_type: string | null;
   target_tool: string | null;
@@ -785,8 +788,9 @@ function formatCampaignProgress(raw: any) {
   return bits.join(" • ");
 }
 
-function matchesQuery(item: OutboxItem, query: string) {
+function matchesQuery(item: OutboxItem, query: string): boolean {
   if (!query) return true;
+  if (item.publicationMembers?.some(member => matchesQuery(member, query))) return true;
   const hay = `${item.title || ""} ${item.subTitle || ""} ${item.target || ""} ${item.preview || ""} ${item.provider || ""} ${item.workflowActionLabel || ""} ${item.workflowToolLabel || ""}`.toLowerCase();
   return hay.includes(query);
 }
@@ -1382,6 +1386,14 @@ async function fetchBoundedRows<T>(
   return { rows, complete: false };
 }
 
+async function readHistoryIds<T>(ids: string[], read: (batch: string[]) => Promise<T[]>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; from < ids.length; from += SOURCE_BATCH_SIZE) {
+    rows.push(...await read(ids.slice(from, from + SOURCE_BATCH_SIZE)));
+  }
+  return rows;
+}
+
 async function computeFolderCounts(
   supabase: Awaited<ReturnType<typeof createSupabaseServer>>,
   userId: string,
@@ -1458,7 +1470,7 @@ async function computeFolderCounts(
     : fetchBoundedRows<InrAgentScheduledActionRow>(async (from, to) => {
         const { data, error } = await supabaseAdmin
           .from("inr_agent_scheduled_actions")
-          .select("id, automation_key, action_type, target_tool, source, title, summary, channels, payload, status, executed_at, created_at, updated_at, last_error")
+          .select("id, automation_key, action_type, target_tool, source, title, summary, channels, payload, status, scheduled_at, executed_at, created_at, updated_at, last_error")
           .eq("user_id", userId)
           .in("status", ["done", "failed"])
           .order("executed_at", { ascending: false, nullsFirst: false })
@@ -1484,9 +1496,12 @@ async function computeFolderCounts(
     ...mapAgentScheduledPublicationFallbacks(scheduledActionResult.rows),
   ]);
 
-  for (const item of allItems) {
-    if (!isVisibleInFolder(item.folder, item, boxView, accountingAccess)) continue;
-    if (!isInrSendItemRetained(item.folder, item.created_at)) continue;
+  const groups = new AgentPublicationGroups();
+  groups.addActions(statsReportResult.rows);
+  groups.addSchedules(scheduledActionResult.rows);
+  const retained = allItems.filter(item => isVisibleInFolder(item.folder, item, boxView, accountingAccess)
+    && isInrSendItemRetained(item.folder, item.created_at));
+  for (const item of groups.group(retained)) {
     if (!matchesQuery(item, query)) continue;
     countFolderItem(counts, item);
   }
@@ -1560,6 +1575,7 @@ export async function GET(req: Request) {
     );
 
     const allItems: OutboxItem[] = [];
+    const groups = new AgentPublicationGroups();
     const sourceState = {
       send_items: { offset: 0, exhausted: !shouldQuerySendItems(folder) },
       mail_campaigns: { offset: 0, exhausted: !shouldQueryCampaigns(folder, boxView) },
@@ -1588,11 +1604,11 @@ export async function GET(req: Request) {
     };
 
     const buildFiltered = () =>
-      allItems
+      groups.group(allItems
         .filter((item) => isVisibleInFolder(folder, item, boxView, accountingAccess))
-        .filter((item) => isInrSendItemRetained(item.folder, item.created_at))
+        .filter((item) => isInrSendItemRetained(item.folder, item.created_at)))
         .filter((item) => matchesQuery(item, query))
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
 
     let filtered = buildFiltered();
 
@@ -1671,7 +1687,8 @@ export async function GET(req: Request) {
             .from("app_events")
             .select("id, module, type, payload, created_at")
             .eq("user_id", activeUserId)
-            .order("created_at", { ascending: false });
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true });
 
           if (folderCutoffIso) builder = builder.gte("created_at", folderCutoffIso);
           else if (eventSourceCutoffIso) builder = builder.gte("created_at", eventSourceCutoffIso);
@@ -1739,6 +1756,7 @@ export async function GET(req: Request) {
             throw error;
           }
           const rows = (data || []) as InrAgentActionRow[];
+          groups.addActions(rows);
           sourceState.inr_agent_actions.offset += rows.length;
           if (rows.length < SOURCE_BATCH_SIZE) sourceState.inr_agent_actions.exhausted = true;
           pushItems(mapAgentHistoryRows(rows));
@@ -1751,7 +1769,7 @@ export async function GET(req: Request) {
           const to = from + SOURCE_BATCH_SIZE - 1;
           const { data, error } = await supabaseAdmin
             .from("inr_agent_scheduled_actions")
-            .select("id, automation_key, action_type, target_tool, source, title, summary, channels, payload, status, executed_at, created_at, updated_at, last_error")
+            .select("id, automation_key, action_type, target_tool, source, title, summary, channels, payload, status, scheduled_at, executed_at, created_at, updated_at, last_error")
             .eq("user_id", activeUserId)
             .eq("automation_key", "publish")
             .eq("action_type", "publication")
@@ -1768,6 +1786,7 @@ export async function GET(req: Request) {
             throw error;
           }
           const rows = (data || []) as InrAgentScheduledActionRow[];
+          groups.addSchedules(rows);
           sourceState.inr_agent_scheduled_actions.offset += rows.length;
           if (rows.length < SOURCE_BATCH_SIZE) {
             sourceState.inr_agent_scheduled_actions.exhausted = true;
@@ -1777,6 +1796,35 @@ export async function GET(req: Request) {
       }
 
       await Promise.all(tasks);
+      if (folder === "publications" && boxView === "sent") {
+        pushItems(await groups.complete(allItems, {
+          actions: ids => readHistoryIds(ids, async batch => {
+            const { data, error } = await supabaseAdmin.from("inr_agent_actions")
+              .select("id,execution:payload->scheduledExecution")
+              .eq("user_id", activeUserId).eq("automation_key", "publish")
+              .eq("action_type", "publication").eq("target_tool", "booster").in("id", batch);
+            if (error && !isMissingAgentActionsError(error)) throw error;
+            return (data ?? []).map(row => ({ id: row.id, payload: { scheduledExecution: row.execution } }));
+          }),
+          schedules: ids => readHistoryIds(ids, async batch => {
+            const { data, error } = await supabaseAdmin.from("inr_agent_scheduled_actions")
+              .select("id,scheduled_at,channels,source,action:payload->>sourceActionId,sourceAction:payload->publishPayload->>inrAgentActionId,publication:payload->lastExecution->>publicationId")
+              .eq("user_id", activeUserId).eq("automation_key", "publish")
+              .eq("action_type", "publication").eq("target_tool", "booster")
+              .in("status", ["done", "failed"]).in("id", batch);
+            if (error && !isMissingAgentScheduledActionsError(error)) throw error;
+            return (data ?? []).map(row => ({ ...row, payload: { sourceActionId: row.action,
+              publishPayload: { inrAgentActionId: row.sourceAction }, lastExecution: { publicationId: row.publication } } }));
+          }),
+          events: ids => readHistoryIds(ids, async batch => {
+            const { data, error } = await supabase.from("app_events")
+              .select("id, module, type, payload, created_at")
+              .eq("user_id", activeUserId).eq("module", "booster").eq("type", "publish").in("id", batch);
+            if (error) throw error;
+            return mapEventItems(data ?? []);
+          }),
+        }));
+      }
       filtered = buildFiltered();
     }
 
@@ -1792,8 +1840,9 @@ export async function GET(req: Request) {
       page < MAX_HISTORY_PAGE && (filtered.length > end || scanTruncated);
 
     let items = filtered.slice(start, end);
+    const pageSources = items.flatMap(item => item.publicationMembers ?? [item]);
     // Reconcile moderation and encoding after responding, without resending media.
-    const pendingVideos = items.filter(item => item.source === "app_events" && item.raw?.type === "publish" &&
+    const pendingVideos = pageSources.filter(item => item.source === "app_events" && item.raw?.type === "publish" &&
       item.raw?.module === "booster" && (item.raw?.payload?.results?.dailymotion?.pending === true ||
         item.raw?.payload?.results?.snapchat?.pending === true)).slice(0, 4).map(item => item.id);
     if (pendingVideos.length) after(async () => {
@@ -1803,7 +1852,7 @@ export async function GET(req: Request) {
     const historyFiles = await fetchInrSendHistoryFiles(
       supabase,
       activeUserId,
-      items
+      pageSources
         .filter((item) => item.source === "send_items" || item.source === "mail_campaigns" || item.source === "app_events")
         .map((item) => ({ source: item.source, id: item.id })),
     );
@@ -1826,7 +1875,7 @@ export async function GET(req: Request) {
         byHistoryKey.set(key, next);
       }
 
-      for (const item of items) {
+      for (const item of pageSources) {
         const extra = byHistoryKey.get(`${item.source}:${item.id}`);
         if (!extra?.length) continue;
         item.attachments = mergeAttachments(item.attachments || [], extra);

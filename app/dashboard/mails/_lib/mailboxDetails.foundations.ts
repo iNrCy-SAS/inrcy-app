@@ -13,6 +13,7 @@ import {
   formatCampaignProgress,
   type CampaignExperienceReport,
   type CampaignRecipientsFilterId,
+  type ChannelPublication,
   type PublicationEditForm,
 } from "./mailboxPhase1";
 
@@ -81,6 +82,7 @@ export type MailboxDetailsModalProps = {
   documentsEnabled?: boolean;
   onClose: () => void;
   detailsItem: any | null;
+  publicationGroup?: { id: string; channels: ChannelPublication[]; results: Record<string, unknown> };
   detailsAccountLabel: string | null;
   detailsChannelKey: string | null;
   setDetailsChannelKey: Dispatch<SetStateAction<string | null>>;

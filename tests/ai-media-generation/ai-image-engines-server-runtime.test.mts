@@ -22,6 +22,7 @@ import * as freePrompt from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as freeVoiceoverPolicy from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import * as sensitive from "../../lib/aiMediaSensitiveText.ts";
 import * as agentVideoFallback from "../../lib/inrAgentVideoFallback.ts";
+import * as agentVisualBrief from "../../lib/inrAgentVisualBrief.ts";
 import * as imageFallback from "../../lib/aiMediaImageFallback.ts";
 import * as videoFallback from "../../lib/aiMediaVideoFallback.ts";
 import * as technicalFallback from "../../lib/aiMediaTechnicalFallback.ts";
@@ -92,6 +93,7 @@ function serverHarness(providerFailure: boolean | Error = false, options: { prov
     ["./aiMediaSpokenScript.ts", spokenScript],
     ["./aiMediaPronunciation.ts", pronunciation],
     ["./inrAgentVideoFallback.ts", agentVideoFallback],
+    ["./inrAgentVisualBrief.ts", agentVisualBrief],
     ["./aiMediaImageFallback.ts", imageFallback], ["./aiMediaVideoFallback.ts", videoFallback], ["./aiMediaTechnicalFallback.ts", technicalFallback],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices], ["sharp", {}],
