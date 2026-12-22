@@ -23,7 +23,7 @@ test('hosted generated editor keeps the dashboard, responsive preview and shared
     const {SiteEditorHost}=load('app/dashboard/sites/siteEditorHost.ts');
     function App(){
      const ref=React.useRef(null),[open,setOpen]=React.useState(false),[activity,setActivity]=React.useState(null);
-     const host=React.useMemo(()=>({viewport:ref,onActivity:setActivity}),[]);
+     const [host]=React.useState(()=>({viewport:ref,onActivity:setActivity}));
      return h('main',{className:'page','data-active-path':'create','data-dirty':activity?.dirty},
       h('header',{'data-dashboard-workspace-header':true},'Site Web'),
       h('div',{ref,className:'content','data-editor-open':activity?true:undefined},
