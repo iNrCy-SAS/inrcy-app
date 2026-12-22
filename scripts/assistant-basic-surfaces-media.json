@@ -16825,7 +16825,7 @@
       "lib/epidemicSound.ts",
       "lib/inrAssistantLocalInterface.ts"
     ],
-    "sourceAnchor": "<input type=\"search\" autoComplete=\"off\" disabled={disabled} maxLength={100}\n          placeholder={t(\"music_search\")} aria-label={t(\"music_search\")} value={query}\n          onChange={event => !mood && query.trim() === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}\n          onKeyDown={event => { if (event.key === \"Enter\") event.preventDefault(); }} />",
+    "sourceAnchor": "<input type=\"search\" autoComplete=\"off\" disabled={disabled} maxLength={100}\n          placeholder={t(\"music_search\")} aria-label={t(\"music_search\")} value={query}\n          onChange={event => term === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}\n          onKeyDown={event => { if (event.key === \"Enter\") event.preventDefault(); }} />",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"

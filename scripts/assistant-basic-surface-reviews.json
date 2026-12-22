@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "5f0518b8aaa6fabfa3ad98aedf59dbf4a402eb69263ef0966fcc64fd72f0ca59",
+  "fragmentsDigest": "012d70e40e160c622cb99c46bda0adb891810451efe3eebfd14042402e282aac",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
