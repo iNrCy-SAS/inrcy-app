@@ -9,6 +9,12 @@ if (env.VERCEL_ENV === "preview" && env.EPIDEMIC_SOUND_MODE === "trial" &&
     if (!account || account === "*" || account.includes(",") || !env.EPIDEMIC_SOUND_API_KEY) throw Error();
     const { runtimeModules } = await import("../tests/inragent/runtime-module-loader.mts");
     const api = runtimeModules()("lib/epidemicSound.ts");
+    phase = "rate-limit service";
+    if (!env.KV_REST_API_URL || !env.KV_REST_API_TOKEN) throw Error();
+    const { Redis } = await import("@upstash/redis");
+    const client = new Redis({ url: env.KV_REST_API_URL, token: env.KV_REST_API_TOKEN });
+    if (await client.ping() !== "PONG") throw Error();
+    console.log("Music trial: rate-limit service OK");
     phase = "browse";
     const page = await api.searchEpidemic(account, "", 0);
     if (!page.soundtracks.length) throw Error();
@@ -22,11 +28,28 @@ if (env.VERCEL_ENV === "preview" && env.EPIDEMIC_SOUND_MODE === "trial" &&
     await api.epidemicTrack(account, id);
     console.log("Music trial: metadata OK");
     phase = "preview";
-    const url = await api.epidemicStream(account, id);
+    let url = await api.epidemicStream(account, id);
     phase = "HLS";
-    const manifest = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) });
-    if (!manifest.ok || !(await manifest.text()).trimStart().startsWith("#EXTM3U")) throw Error();
-    console.log("Music trial: HLS playlist OK");
+    const origin = "https://" + env.VERCEL_URL;
+    for (let depth = 0; depth < 3; depth++) {
+      const response = await fetch(url, { headers: { Origin: origin }, redirect: "error", signal: AbortSignal.timeout(10000) });
+      if (!response.ok || !["*", origin].includes(response.headers.get("access-control-allow-origin"))) throw Error();
+      const playlist = (await response.text()).trim();
+      if (!playlist.startsWith("#EXTM3U")) throw Error();
+      const next = playlist.split(/\r?\n/).find(line => line && !line.startsWith("#"));
+      if (!next) throw Error();
+      url = api.validateEpidemicUrl(new URL(next, url).href);
+      if (playlist.includes("#EXTINF:")) break;
+      if (depth === 2) throw Error();
+    }
+    phase = "audio segment";
+    const segment = await fetch(url, { headers: { Origin: origin }, redirect: "error", signal: AbortSignal.timeout(10000) });
+    const reader = segment.body?.getReader();
+    try {
+      if (!segment.ok || !["*", origin].includes(segment.headers.get("access-control-allow-origin")) ||
+          !(await reader?.read())?.value?.length) throw Error();
+    } finally { await reader?.cancel(); }
+    console.log("Music trial: HLS playlist, audio segment and CORS OK");
   } catch (error) {
     const code = /^epidemic_[a-z_]+$/.test(error?.code) ? error.code : "failed";
     console.error("Music trial:", phase, code);
