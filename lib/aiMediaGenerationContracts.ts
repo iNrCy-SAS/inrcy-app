@@ -8,6 +8,8 @@ import { assertAiMediaCharacterVoiceover, assertExplicitAiMediaCharacterVoiceGen
 import { normalizeAiMediaExactDialogue, aiMediaExactDialogueScript, assertAiMediaExactDialogueBindings, type AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 export type { AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 import { findAiMediaSoundtrack } from "./aiMediaSoundtrackDefinitions.ts";
+import { isEpidemicSoundtrackId } from "./mediaSoundtrackSelection.ts";
+export { isEpidemicSoundtrackId };
 import { AI_MEDIA_VIDEO_SPOKEN_SCRIPT_MAX_CHARS, getAiMediaVisualBriefMaxChars, getAiMediaVideoSpeechState } from "./aiMediaVideoSpeechBudget.ts";
 import { isStudioInspirationVideoReference, studioInspirationBase64IsVideo, STUDIO_INSPIRATION_IMAGES_ONLY_MESSAGE } from "./studioInspirationImagePolicy.ts";
 import { normalizeAiMediaCharacterVoiceSample, normalizeAiMediaCharacterName, hasProvidedAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine, exceedsAiMediaCharacterVoiceEngineDuration, hasTooShortAiMediaCharacterVoice, AI_MEDIA_NARRATION_VOICE_MIN_SECONDS, type AiMediaCharacterVoiceSample } from "./aiMediaCharacterVoices.ts";
@@ -817,7 +819,9 @@ export function normalizeAiMediaGenerationRequest(
   }
   const withMusic = kind === "video" && body.withMusic === true;
   const requestedSoundtrackId = withMusic ? body.soundtrackId : null;
-  const soundtrack = requestedSoundtrackId != null ? findAiMediaSoundtrack(requestedSoundtrackId) : undefined;
+  const soundtrack = typeof requestedSoundtrackId === "string" && isEpidemicSoundtrackId(requestedSoundtrackId)
+    ? { id: requestedSoundtrackId }
+    : requestedSoundtrackId != null ? findAiMediaSoundtrack(requestedSoundtrackId) : undefined;
   if (requestedSoundtrackId != null && !soundtrack) {
     throw new AiMediaRequestValidationError("Cette musique n’est pas disponible. Choisissez une piste du catalogue iNrCy ou le mode automatique.");
   }

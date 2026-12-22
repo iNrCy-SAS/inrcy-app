@@ -51,6 +51,7 @@ import {
 import { MODULE_SNAPSHOT_KEYS, readModuleSnapshot, writeModuleSnapshot, invalidateModuleSnapshot } from "@/lib/browserModuleSnapshotCache";
 import MediaMetadataField, { normalizeMediaMetadata, type MediaMetadataFieldKind } from "./MediaMetadataField";
 import { inrAgentLibraryOrigin } from "@/lib/inrAgentLibraryImages";
+import { studioMusicCredit } from "@/lib/epidemicCredit";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import styles from "./mediaLibrary.module.css";
 
@@ -403,6 +404,7 @@ export default function MediaLibraryClient() {
   const filtersTriggerRef = useRef<HTMLButtonElement>(null);
   const filtersId = useId();
   const [previewItem, setPreviewItem] = useState<MediaItem | null>(null);
+  const previewCredit = previewItem && studioMusicCredit(previewItem)?.attribution;
   const [helperOpen, setHelperOpen] = useState(false);
   const [optimizerItem, setOptimizerItem] = useState<MediaOptimizerItem | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
@@ -1329,6 +1331,7 @@ export default function MediaLibraryClient() {
                   const detailsOpen = expandedItemIds.has(item.id);
                   const isSaving = savingId === item.id || metadataSavingKeys.has(item.id + ":title") || metadataSavingKeys.has(item.id + ":tags");
                   const downloadUrl = item.is_active === false ? null : buildMediaDownloadUrl(item.signed_url);
+                  const credit = studioMusicCredit(item)?.attribution;
                   return (
                   <article
                     key={item.id}
@@ -1416,6 +1419,11 @@ export default function MediaLibraryClient() {
                           <span className={styles.compatibleCopyBadge}>{i18nT("copie_optimisee_f10d59ec")}</span>
                         ) : null}
                         </div>
+                        {credit ? (
+                          <small className={styles.mediaMusicCredit} id={`music-credit-${item.id}`}>
+                            <span aria-hidden="true">♫</span>{credit}
+                          </small>
+                        ) : null}
                     </div>
                     <div className={styles.mediaRowTags}>
                       <MediaMetadataField field="tags" value={tagsToText(item.tags)} disabled={isSaving || bulkDeleting} onSave={(field, value) => saveMetadata(item.id, field, value)} onEditingChange={(editing) => setMetadataEditing(item.id, "tags", editing)} />
@@ -1482,6 +1490,7 @@ export default function MediaLibraryClient() {
                         href={downloadUrl || undefined}
                         download={item.original_file_name || true}
                         aria-label={i18nT("ai_generator_download")}
+                        aria-describedby={credit ? `music-credit-${item.id}` : undefined}
                         aria-disabled={!downloadUrl}
                         title={i18nT("ai_generator_download")}
                         onClick={(event) => {
@@ -1797,6 +1806,7 @@ export default function MediaLibraryClient() {
                   src={previewItem.signed_url || undefined}
                   unavailableLabel={i18nT("apercu_indisponible_d0ce704a")}
                   controls
+                  controlsList={previewCredit ? "nodownload" : undefined}
                   className={styles.previewMedia}
                 />
               ) : (
@@ -1809,6 +1819,11 @@ export default function MediaLibraryClient() {
             </div>
             <div className={styles.previewInfo}>
               <strong>{previewItem.title || i18nT("media_sans_titre_e77f1871")}</strong>
+              {previewCredit ? <small className={styles.mediaMusicCredit}><span aria-hidden="true">♫</span>{previewCredit}</small> : null}
+              {previewCredit && previewItem.signed_url ? (
+                <a className={styles.mediaRowDownload} href={buildMediaDownloadUrl(previewItem.signed_url) || undefined}
+                  download={previewItem.original_file_name || true}>{i18nT("ai_generator_download")}</a>
+              ) : null}
               <span>{tagsToText(previewItem.tags) || i18nT("aucun_tag_b6d9425d")}</span>
             </div>
           </div>

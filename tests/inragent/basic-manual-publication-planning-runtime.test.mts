@@ -37,7 +37,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
       const payload = params.payload as Row;
       return { workspaceId: "revision-B", payload: { ...payload, scheduledMediaRevisionRequested: false, mediaWorkspaceId: "revision-B", publishPayload: { ...payload.publishPayload as Row, mediaWorkspaceId: "revision-B" } }, discard: async () => { discardedRevisions += 1; } };
     } },
-    "@/lib/boosterSoundtracks": { normalizeBoosterSoundtrackId: () => "auto", normalizeBoosterSoundtrackByChannel: () => ({}) },
+    "@/lib/boosterSoundtracks": runtimeModules()<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts"),
     "@/lib/inrAgentScheduledPayload": { compactInrAgentScheduledPayload: (value: unknown) => value, hasUnauthorizedScheduledStorageReference: () => false },
     "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: () => "https://fixture.invalid/media" },
     "@/lib/scheduledPublicationDedupe": { findSimilarScheduledPublication: async (args: Row) => { assert.equal(args.userId, accountId); return { duplicate: false }; } },

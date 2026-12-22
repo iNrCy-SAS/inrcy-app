@@ -691,7 +691,7 @@
   },
   "app/dashboard/_components/StudioMusicLibrary.tsx": {
     "disposition": "basic",
-    "reason": "Catalogue musical natif du panneau vidéo Libre, monté par le Studio Basique ; pistes livrées avec iNrCy et préécoute locale. Compte, disponibilité et verrous natifs applicables, aucune génération automatique.",
+    "reason": "Bibliothèque musicale du Studio vidéo Libre Basique. Les pistes iNrCy restent disponibles. La recherche Epidemic Sound dépend de l’accès du compte et de la licence. Les contrôles natifs de disponibilité et de verrouillage restent applicables.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -741,5 +741,14 @@
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
     "gateAnchor": "export function isDashboardRouteAllowedForEdition("
+  },
+  "app/dashboard/_components/SoundtrackExplorer.tsx": {
+    "disposition": "basic",
+    "reason": "Sélecteur partagé avec le Studio et la publication Basique lorsque le compte dispose du catalogue. En essai, seules les préécoutes externes sont proposées. La sélection externe en production requiert une licence acceptée par le professionnel.",
+    "gateFiles": [
+      "lib/epidemicAccess.ts",
+      "lib/epidemicSound.ts"
+    ],
+    "gateAnchor": "export function epidemicModeFor(accountId: string)"
   }
 }

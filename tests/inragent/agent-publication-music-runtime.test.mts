@@ -41,6 +41,7 @@ function fixture() {
     react: packageSource("react", "react.production.js"), "react/jsx-runtime": packageSource("react", "react-jsx-runtime.production.js"),
     "react-dom": packageSource("react-dom", "react-dom.production.js"), "react-dom/client": packageSource("react-dom", "react-dom-client.production.js"), scheduler: packageSource("scheduler", "scheduler.production.js"),
     selector: compileText(read("app/dashboard/_components/MediaSoundtrackSelector.tsx")), "@/lib/mediaSoundtrackSelection": compileText(read("lib/mediaSoundtrackSelection.ts")),
+    "./SoundtrackExplorer": compileText(read("app/dashboard/_components/SoundtrackExplorer.tsx")),
     identity: compileText(read("app/dashboard/booster/publier/components/publishChannelIdentity.ts")),
     queue: compileText(read("lib/inrAgentPublicationSoundtrackSaveQueue.ts")),
     soundtrack: compileText(read("lib/inrAgentPublicationSoundtrack.ts")),

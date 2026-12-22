@@ -31,6 +31,10 @@
 .dialog { position: fixed; inset: 0; margin: auto; width: min(460px,calc(100vw - 28px)); height: fit-content; max-height: min(540px,calc(100dvh - 32px)); box-sizing: border-box; padding: 0; border: 1px solid rgba(var(--channel-rgb,172,154,202),.45); border-radius: 19px; background: radial-gradient(ellipse at 0 0,rgba(var(--channel-rgb,38,69,99),.16),transparent 70%),linear-gradient(135deg,#142039,#18172f); color: #edf3ff; box-shadow: 0 24px 90px #0009; overflow: auto; overscroll-behavior: contain; }
 .dialog::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--channel-gradient,linear-gradient(90deg,#649bc5,#aa82c8)); pointer-events: none; }
 .dialog::backdrop { background: #030817a8; backdrop-filter: blur(5px); }
+.dialog[data-has-search] { width: min(560px,calc(100vw - 24px)); max-height: min(770px,calc(100dvh - 24px)); }
+.dialog[data-has-search] .header { position: sticky; inset-block-start: 0; z-index: 1; background: #17213a; padding-block: 12px; }
+.dialog[data-has-search] .footer { position: sticky; inset-block-end: 0; background: #17213a; }
+.explorerPanel { padding-inline: 18px; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 19px; border-bottom: 1px solid rgba(var(--channel-rgb,194,181,223),.16); background: linear-gradient(100deg,rgba(var(--channel-rgb,140,143,190),.12),transparent); }
 .header h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .dialog button { font: inherit; color: inherit; cursor: pointer; }

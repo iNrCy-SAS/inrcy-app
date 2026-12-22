@@ -32,6 +32,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
   let casConflictRemaining=options.receiptCasConflict===true, receiptAckRemaining=options.receiptWriteLostAck===true,readyAckRemaining=options.readyLostAck===true;
   let supplierCommitFailure = options.supplierCommitFailsOnce === true;
   const runtimeModule = { exports: {} };
+  const projectAudio: { resolveEpidemicAudio?: (args: Record<string, unknown>) => Promise<Recovery.AiMediaCompositionInput["soundtrack"]> } = {};
   const supabaseAdmin = {
     from: (table: string) => {
       let patch: Record<string,unknown> | undefined;
@@ -140,6 +141,9 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
       failAiMediaGeneration: async (args: { errorCode?: string; errorMessage?: string; metadata?: Record<string, unknown> }) => { events.push("fail"); failures.push(args); },
     },
     "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog,
+    get "@/lib/aiMediaGenerationSoundtracks"() {
+      return runtimeModules({ "@/lib/epidemicAudio": projectAudio })("lib/aiMediaGenerationSoundtracks.ts");
+    },
     "@/lib/aiMediaVideoLocalQa": { inspectAiMediaVideoBufferLocally: async () => ({ status: "ok", advisories: [] }) },
   };
   const source = readFileSync(new URL("../../lib/aiMediaCompositionRecovery.ts", import.meta.url), "utf8");
@@ -150,7 +154,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     if (!(id in stubs)) throw new Error(`Unexpected dependency (provider imports forbidden): ${id}`);
     return stubs[id];
   }, runtimeModule, runtimeModule.exports);
-  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, supplierCosts, warnings, removed, composeCalls, failures, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
+  return { runtime: runtimeModule.exports as typeof Recovery, projectAudio, job, objects, events, supplierCosts, warnings, removed, composeCalls, failures, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
 }
 const input: Recovery.AiMediaCompositionInput = {
   clips: [{ buffer: Buffer.from("paid-video-bytes"), durationSeconds: 8 }], overlays: [Buffer.from("rendered-overlay")],
@@ -705,6 +709,50 @@ test("Studio composition checkpoints preserve the actual legacy or versioned aud
     assert.equal(finalSoundtrack.id, id);
     assert.equal(finalSoundtrack.sha256, soundtrack.sha256);
     assert.ok(h.events.includes("complete"));
+  }
+});
+
+test("private project audio survives Studio and delayed avatar recovery without storing paths or losing credits", async () => {
+  const assets = runtimeModules()<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
+  const original = await assets.loadAiMediaSoundtrack("", { soundtrackId: "piano-serein", durationSeconds: 8 });
+  const id = "es-3672555065727732706f";
+  const soundtrack = { ...original, id, attribution: "Fixture title — Artist", license: "epidemic-sound-scale" as const };
+  for (const receiptOnly of [true, false]) for (const changed of [false, true]) {
+    const h = harness({ providerState: "completed" });
+    const resolutions: Array<Record<string, unknown>> = [];
+    let releases = 0;
+    h.projectAudio.resolveEpidemicAudio = async args => {
+      resolutions.push(args);
+      return { ...soundtrack, sha256: changed ? "b".repeat(64) : original.sha256, cleanup: async () => { releases++; } };
+    };
+    const selected = receiptOnly ? { ...input, soundtrack: null, narration: null, nativeAudioMode: "dialogue" as const } : { ...input, soundtrack };
+    await h.runtime.persistAiMediaCompositionCheckpoint({
+      accountId, jobId, authUserId, input: selected,
+      ...(receiptOnly ? { pendingProvider: pendingTask(), providerReceiptOnly: true } : {}),
+      metadata: receiptOnly ? { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true,
+        soundtrack_id: id, soundtrack_sha256: original.sha256 } : { soundtrack },
+    });
+    assert.ok(![...h.objects.keys()].some(key => key.includes("soundtrack")));
+    const manifest = receiptOnly ? JSON.stringify(h.job.metadata) :
+      [...h.objects.entries()].find(([key]) => key.endsWith("/manifest.json"))![1].toString();
+    assert.ok(manifest.includes(id) && manifest.includes(original.sha256));
+    assert.ok(!manifest.includes("absolutePath") && !manifest.includes(".wav?"));
+    const result = await h.runtime.recoverNextAiMediaCompositionCheckpoint();
+    assert.equal(resolutions.length, 1);
+    assert.equal(resolutions[0].userId, accountId);
+    assert.equal(resolutions[0].projectId, `studio:${jobId}`);
+    assert.equal(resolutions[0].expectedSha256, original.sha256);
+    assert.equal(releases, 1);
+    if (changed) {
+      assert.notEqual(result.status, "completed");
+      assert.ok(!h.events.includes("save"));
+    } else {
+      assert.equal(result.status, "completed");
+      assert.equal(h.composed!.soundtrack?.id, id);
+      assert.equal((h.metadata!.soundtrack as { attribution?: string }).attribution, soundtrack.attribution);
+      assert.equal(h.completedMetadata!.soundtrack_id, id);
+      assert.equal(h.composed!.nativeAudioMode, selected.nativeAudioMode);
+    }
   }
 });
 

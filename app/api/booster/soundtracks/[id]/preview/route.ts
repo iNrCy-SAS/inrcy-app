@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, isEpidemicSoundtrackId } from "@/lib/mediaSoundtrackSelection";
 import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import { META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming";
 import { getAiMediaSoundtrackAssetRelativePath } from "@/lib/aiMediaSoundtrackCatalog";
@@ -9,6 +9,10 @@ export const runtime = "nodejs";
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
+  if (isEpidemicSoundtrackId(id)) {
+    const { epidemicRoute } = await import("@/lib/epidemicAccess");
+    return epidemicRoute(_request, id);
+  }
   let soundtrackId: string | null;
   try { soundtrackId = normalizeBoosterSoundtrackId(id); }
   catch { return new Response(null, { status: 404 }); }

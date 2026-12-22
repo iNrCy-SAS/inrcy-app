@@ -1,0 +1,173 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, stat } from "node:fs/promises";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+
+const account = "11111111-1111-4111-8111-111111111111";
+const track = { id: "6rUPerw2po", title: "Test", mainArtists: ["Artiste"], genres: [{ name: "Pop" }], isPreviewOnly: false };
+const id = "es-3672555065727732706f";
+const media = "https://pdn.epidemicsound.com/test.mp3?token=private";
+const stream = "https://hls-storage.epidemicsite.com/test/master.m3u8";
+const option = { id, label: "Test", description: "Artiste · Pop", durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + id + "/preview?v=24" };
+const origin = "https://app.fixture.invalid";
+const base = origin + "/api/booster/soundtracks";
+
+function setup(t: import("node:test").TestContext) {
+  const keys = ["EPIDEMIC_SOUND_API_KEY", "EPIDEMIC_SOUND_MODE", "EPIDEMIC_SOUND_ACCOUNTS"];
+  const before = keys.map(k => process.env[k]);
+  t.after(() => keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; }));
+  const config = process.env;
+  config.EPIDEMIC_SOUND_API_KEY = "fixture-secret";
+  config.EPIDEMIC_SOUND_ACCOUNTS = account;
+  config.EPIDEMIC_SOUND_MODE = "trial";
+  const user = { activeUserId: account, authUserId: account, errorResponse: null as null | Response };
+  const assets = new Map<string, Record<string, unknown>>(), files = new Map<string, Buffer>();
+  let consent = false, calls = 0, downloads = 0, streams = 0, refuse = false;
+  const db = {
+    from(table: string) {
+      const match: Record<string, unknown> = {};
+      let changes: Record<string, unknown> | undefined;
+      const q = {
+        eq(k: string, v: unknown) { match[k] = v; return q; }, select() { return q; }, limit() { return q; },
+        async upsert(value: Record<string, unknown>) {
+          assert.equal(table, "epidemic_music_licenses");
+          assert.equal(value.actor_id, account);
+          assert.equal(value.account_id, account);
+          consent = true; return { error: null };
+        },
+        insert(row: Record<string, unknown>) {
+          const num = String(assets.size + 1);
+          assets.set(num, { id: num, ...row, expires_at: new Date(Date.now() + 60_000).toISOString() });
+          match.id = num;
+          return q;
+        },
+        update(row: Record<string, unknown>) { changes = row; return q; },
+        async single() { return q.maybeSingle(); },
+        async maybeSingle(): Promise<{ data: Record<string, unknown> | null; error: null }> {
+          if (table === "epidemic_music_licenses") return { data: consent ? { actor_id: account } : null, error: null };
+          assert.equal(table, "epidemic_music_assets");
+          const row = [...assets.values()].find(r => Object.keys(match).every(k => r[k] === match[k]));
+          if (changes && row) Object.assign(row, changes);
+          return { data: row ? { ...row } : null, error: null };
+        },
+      };
+      return q;
+    },
+    storage: { from(bucket: string) {
+      assert.equal(bucket, "epidemic-project-audio");
+      return {
+        async upload(path: string, data: Buffer) { files.set(path, data); return { error: null }; },
+        async download(path: string) { return { data: new Blob([new Uint8Array(files.get(path)!)]), error: null }; },
+      };
+    } },
+  };
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    calls++;
+    assert.equal(init.redirect, "error");
+    if (input === media) {
+      assert.equal(init.headers, undefined);
+      const data = Buffer.alloc(8192); data.write("ID3");
+      return new Response(data, { headers: { "content-type": "audio/mpeg" } });
+    }
+    assert.equal(url.origin, "https://api.epidemicsound.com");
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("authorization"), "Bearer fixture-secret");
+    assert.notEqual(headers.get("x-partner-user-id"), account);
+    if (url.pathname === "/v0/tracks/search") {
+      assert.equal(url.searchParams.get("term"), "Jazz & Pop");
+      assert.equal(url.searchParams.get("limit"), "20");
+      assert.equal(url.searchParams.get("offset"), "20");
+      return Response.json({ tracks: [track,{...track,id:"../bad"},{...track,isExplicit:true}], links: { next:"/v0/tracks/search?offset=40" } });
+    }
+    if (url.pathname === "/v0/tracks/metadata") {
+      assert.equal(url.searchParams.get("trackId"), track.id);
+      return Response.json([track]);
+    }
+    if (url.pathname.endsWith("/stream")) { streams++; return Response.json({ url: stream }); }
+    if (url.pathname.endsWith("/download")) {
+      downloads++;
+      if (refuse) throw new Error("ambiguous response");
+      return Response.json({ url: media });
+    }
+    throw new Error("unexpected request");
+  });
+  const load = runtimeModules({
+    "@/lib/requireUser": { requireUser: async () => user },
+    "@/lib/rateLimit": { enforceRateLimit: async () => null },
+    "@/lib/supabaseAdmin": { supabaseAdmin: db },
+    "@/lib/oauthCrypto": { encryptToken: (url: string) => "fixture-" + url, decryptToken: (v: string) => v.slice(8) },
+  });
+  const api = load<typeof import("../../lib/epidemicSound.ts")>("lib/epidemicSound.ts");
+  const route = load<typeof import("../../lib/epidemicAccess.ts")>("lib/epidemicAccess.ts");
+  const audio = load<typeof import("../../lib/epidemicAudio.ts")>("lib/epidemicAudio.ts");
+  const accept = (site = origin) => route.epidemicRoute(new Request(base, { method: "POST", headers: { "Content-Type": "application/json", origin: site }, body: JSON.stringify({ acceptEpidemic: true }) }));
+  return { api, route, audio, config, accept, user, assets, files, refuse: () => { refuse = true; }, counts: () => ({ calls, downloads, streams }) };
+}
+
+test("case-sensitive identity, same origin preview, no provider secret or personal identifier in search", async t => {
+  const { api, route, counts } = setup(t);
+  assert.equal(api.providerTrackId(id), track.id);
+  assert.equal(api.epidemicId(track.id), id);
+  for (const bad of ["es-2f", "es-ffff", "es-20", "es-123", "es-zz", "none", "../test"]) assert.throws(() => api.providerTrackId(bad));
+  for (const bad of ["http://pdn.epidemicsound.com/a", "https://pdn.epidemicsound.com.attacker.invalid/a", "https://user@pdn.epidemicsound.com", "https://127.0.0.1"]) assert.throws(() => api.validateEpidemicUrl(bad));
+  const result = await route.epidemicRoute(new Request(base + "?provider=epidemic&q=Jazz%20%26%20Pop&offset=20"));
+  assert.deepEqual(await result.json(), { ok:true, soundtracks:[option], nextOffset:40 });
+  const preview = await route.epidemicRoute(new Request(base), id);
+  assert.deepEqual(await preview.json(), { ok:true, url:stream });
+  assert.equal(preview.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(counts(), { calls:3, streams:1, downloads:0 });
+});
+
+test("trial cannot render, delegation cannot access trial, public or unsigned scale cannot consume credits", async t => {
+  const { audio, route, config, counts, accept, user } = setup(t);
+  await assert.rejects(audio.assertEpidemicSelection(account, id));
+  user.authUserId = "delegate";
+  assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
+  user.authUserId = account;
+  config.EPIDEMIC_SOUND_ACCOUNTS = "*";
+  assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  assert.equal((await accept("https://example.invalid")).status,400);
+  assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
+  await assert.rejects(audio.assertEpidemicSelection(account, id));
+  user.errorResponse = new Response(null, {status:401});
+  assert.equal((await route.epidemicRoute(new Request(base), id)).status,401);
+  assert.equal(counts().calls,0);
+});
+
+test("same project reuses immutable private asset, recovery rejects corrupted or missing source without spending again", async t => {
+  const { audio, config, counts, accept, files, assets } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  assert.equal((await accept()).status,200);
+  const source = { userId:account, projectId:"studio:demo", id, durationSeconds:24 as const };
+  const first = await audio.resolveEpidemicAudio(source);
+  assert.equal(first.sha256.length,64);
+  assert.equal(first.attribution,"Artiste / Test / courtesy of Epidemic Sound");
+  assert.equal((await readFile(first.absolutePath)).length,8192);
+  assert.equal(assets.get("1")?.encrypted_source,null);
+  await first.cleanup!();
+  await assert.rejects(stat(first.absolutePath));
+  const resume = { ...source, expectedSha256:first.sha256 };
+  const second = await audio.resolveEpidemicAudio(resume);
+  await second.cleanup!();
+  assert.equal(first.sha256,second.sha256);
+  await assert.rejects(audio.resolveEpidemicAudio({...resume,projectId:"booster:another"}));
+  files.get("1.mp3")![20] = 4;
+  await assert.rejects(audio.resolveEpidemicAudio(resume));
+  assert.equal(counts().downloads,1);
+});
+
+test("failed download with uncertain billing never triggers another charge", async t => {
+  const { audio, config, counts, accept, refuse } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  await accept();
+  refuse();
+  const source = { userId:account, projectId:"booster:demo", id, durationSeconds:24 as const };
+  await assert.rejects(audio.resolveEpidemicAudio(source));
+  t.mock.timers.enable({ apis:["setTimeout"] });
+  const pending = assert.rejects(audio.resolveEpidemicAudio(source));
+  for (let i=0;i<18;i++) { await new Promise(resolve => setImmediate(resolve)); t.mock.timers.tick(1000); }
+  await pending;
+  assert.equal(counts().downloads,1);
+});

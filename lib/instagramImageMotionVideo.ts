@@ -29,6 +29,7 @@ const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
 const PIPELINE_VERSION = "instagram-image-motion-v4-media-timing";
 
 type InstagramImageMotionPlacement = "reel" | "story";
+type StoryAudioPosition = { index: number; count: number };
 
 function safeSegment(value: string, fallback: string) {
   const cleaned = String(value || "")
@@ -51,6 +52,7 @@ function buildAttachment(args: {
   size: number;
   placement: InstagramImageMotionPlacement;
   soundtrackId: string;
+  soundtrackAttribution?: string;
   sourceCount: number;
   durationSeconds: number;
   soundtrackAssetDurationSeconds: number;
@@ -87,6 +89,7 @@ function buildAttachment(args: {
       source: PIPELINE_VERSION,
       sourceImageCount: args.sourceCount,
       soundtrackId: args.soundtrackId,
+      ...(args.soundtrackAttribution ? { soundtrackAttribution: args.soundtrackAttribution } : {}),
       soundtrackAssetDurationSeconds: args.soundtrackAssetDurationSeconds,
     },
   };
@@ -96,6 +99,7 @@ async function readCachedAttachment(args: {
   storagePath: string;
   placement: InstagramImageMotionPlacement;
   soundtrackId: string;
+  soundtrackAttribution?: string;
   sourceCount: number;
   durationSeconds: number;
   soundtrackAssetDurationSeconds: number;
@@ -165,7 +169,7 @@ async function composeVerticalFrame(source: Buffer, preserveComposition = false)
     .toBuffer();
 }
 
-function buildMotionFilter(imageCount: number, outputDurationSeconds: number, preserveComposition = false) {
+function buildMotionFilter(imageCount: number, outputDurationSeconds: number, preserveComposition = false, position?: StoryAudioPosition) {
   const clipDuration =
     (outputDurationSeconds + TRANSITION_SECONDS * (imageCount - 1)) /
     imageCount;
@@ -195,8 +199,13 @@ function buildMotionFilter(imageCount: number, outputDurationSeconds: number, pr
   filters.push(
     `${videoLabel}trim=duration=${outputDurationSeconds},setpts=PTS-STARTPTS,fps=${OUTPUT_FPS},settb=1/${OUTPUT_FPS},fade=t=in:st=0:d=0.22,fade=t=out:st=${(outputDurationSeconds - 0.45).toFixed(4)}:d=0.45[vout]`,
   );
+  // Keep the phrase continuous across consecutive Stories. The short fades
+  // suppress boundary clicks without restarting the song at each photo.
+  const trimStart = position?.index ? `start=${position.index * outputDurationSeconds}:` : "";
+  const fadeIn = position?.index ? 0.03 : 0.3;
+  const fadeOut = position && position.index < position.count - 1 ? 0.03 : 0.8;
   filters.push(
-    `[${imageCount}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=duration=${outputDurationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.3,afade=t=out:st=${(outputDurationSeconds - 0.8).toFixed(4)}:d=0.8,volume=0.22[aout]`,
+    `[${imageCount}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=${trimStart}duration=${outputDurationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=${fadeIn},afade=t=out:st=${(outputDurationSeconds - fadeOut).toFixed(4)}:d=${fadeOut},volume=0.22[aout]`,
   );
   return { filter: filters.join(";"), clipDuration };
 }
@@ -251,8 +260,10 @@ export async function createInstagramImageMotionVideo(args: {
   soundtrackId?: string | null;
   /** Server-only compatibility override for existing eight-second Story checkpoints. */
   durationSeconds?: number;
-  /** One loaded original track may be shared by every Story in a series. */
+  /** One loaded track may be shared by every Story in a series. */
   loadedSoundtrack?: LoadedAiMediaSoundtrack;
+  /** Server-side only. Stable across sequence retries. */
+  storyAudioPosition?: StoryAudioPosition;
   /** Agent supplies a native 9:16 image: no inset, background or zoom crop. */
   preserveComposition?: boolean;
   signal?: AbortSignal;
@@ -278,7 +289,26 @@ export async function createInstagramImageMotionVideo(args: {
     selectionKey: `${args.accountId}:${args.publicationId}:${args.placement}`,
     durationSeconds: META_IMAGE_SOUNDTRACK_ASSET_SECONDS,
     soundtrackId: args.soundtrackId || undefined,
+    accountId: args.accountId,
+    projectId: args.publicationId && `booster:${args.publicationId}`,
   });
+  try {
+    return await renderImageMotion(args, imageStoragePaths, durationSeconds, soundtrack);
+  } finally {
+    // A series owns its shared audio until its last clip, including cache hits.
+    if (!args.loadedSoundtrack) await soundtrack?.cleanup?.().catch(() => undefined);
+  }
+}
+
+async function renderImageMotion(
+  args: Parameters<typeof createInstagramImageMotionVideo>[0],
+  imageStoragePaths: string[],
+  durationSeconds: number,
+  soundtrack: LoadedAiMediaSoundtrack | null,
+): Promise<PersistedVideoAttachment> {
+  const position = soundtrack?.license === "epidemic-sound-scale" && args.placement === "story" ? args.storyAudioPosition : undefined;
+  if (position && (!Number.isInteger(position.count) || position.count < 1 || position.count > 5 ||
+    !Number.isInteger(position.index) || position.index < 0 || position.index >= position.count)) throw new Error("meta_story_audio_position_invalid");
   const signature = createHash("sha256")
     .update(
       JSON.stringify({
@@ -288,6 +318,8 @@ export async function createInstagramImageMotionVideo(args: {
         placement: args.placement,
         imageStoragePaths,
         soundtrackSha256: soundtrack?.sha256 ?? null,
+        ...(soundtrack?.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}),
+        ...(position ? { storyAudioPosition: position } : {}),
         durationSeconds,
       }),
     )
@@ -298,6 +330,7 @@ export async function createInstagramImageMotionVideo(args: {
     storagePath,
     placement: args.placement,
     soundtrackId: soundtrack?.id ?? MEDIA_SOUNDTRACK_NONE,
+    ...(soundtrack?.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}),
     sourceCount: imageStoragePaths.length,
     durationSeconds,
     soundtrackAssetDurationSeconds: soundtrack ? soundtrack.durationSeconds || META_IMAGE_SOUNDTRACK_ASSET_SECONDS : 0,
@@ -322,7 +355,7 @@ export async function createInstagramImageMotionVideo(args: {
     );
     const outputPath = path.join(temporaryDirectory, "instagram-motion.mp4");
     const ffmpegPath = await resolveVideoNormalizationFfmpegPath();
-    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, args.preserveComposition);
+    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, args.preserveComposition, position);
     const command = ["-hide_banner", "-nostdin", "-y"];
     for (const framePath of framePaths) {
       command.push(
@@ -379,6 +412,7 @@ export async function createInstagramImageMotionVideo(args: {
       "+faststart",
       "-map_metadata",
       "-1",
+      ...(soundtrack?.attribution ? ["-metadata", `comment=${soundtrack.attribution}`] : []),
       outputPath,
     );
 

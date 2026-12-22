@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { studioMusicCredit } from "@/lib/epidemicCredit";
+import { reportStudioDownload } from "@/lib/epidemicExports";
 import { verifyMediaLibraryContentToken } from "@/lib/mediaLibraryContentUrl";
 import { requireUser } from "@/lib/requireUser";
 import {
@@ -81,7 +83,7 @@ export async function GET(
 
   const { data: row, error } = await supabaseAdmin
     .from("pro_media_library")
-    .select("id,user_id,bucket_name,storage_path,mime_type,media_type,title,original_file_name,is_active,media_metadata")
+    .select("id,user_id,bucket_name,storage_path,mime_type,media_type,title,original_file_name,is_active,media_metadata,source")
     .eq("id", id)
     .eq("user_id", activeUserId)
     .maybeSingle();
@@ -138,6 +140,18 @@ export async function GET(
     const downloadUrl = new URL(signedUrl);
     downloadUrl.searchParams.set("download", buildDownloadFileName(row));
     signedUrl = downloadUrl.toString();
+    // The attachment redirect is our last observable step. Browser playback,
+    // HEAD probes and resuming a partial file aren't new export requests.
+    if (row.media_type === "video" && request.method === "GET" && !request.headers.get("sec-purpose")?.includes("prefetch")
+      && (!request.headers.has("range") || request.headers.get("range") === "bytes=0-")) {
+      const music = studioMusicCredit(row);
+      if (music) {
+        try { await reportStudioDownload(activeUserId, id, music); }
+        catch {
+          return NextResponse.json({ error: "Téléchargement momentanément indisponible. Réessayez." }, { status: 503 });
+        }
+      }
+    }
   }
 
   return new Response(null, {

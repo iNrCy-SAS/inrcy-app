@@ -15,7 +15,7 @@ import { saveAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSe
 import { saveInrAgentPublicationRevision } from "@/lib/inrAgentPublicationRevisionServer";
 import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 import { rescheduleAgentPublication, InrAgentScheduleMutationError } from "@/lib/inrAgentScheduleMutationServer";
-import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
+import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import {
   applyInrAgentPublicationSoundtrack,
   isInrAgentPublicationSoundtrackLocked,
@@ -1739,6 +1739,7 @@ export async function PATCH(request: Request) {
     let soundtrackId: string | null;
     try {
       soundtrackId = normalizeBoosterSoundtrackId(requestBody.soundtrackId);
+      await assertBoosterSoundtrackAccess(activeUserId, authUserId, soundtrackId);
     } catch {
       return NextResponse.json({ error: "Cette musique n’est pas disponible.", code: "booster_soundtrack_invalid" }, { status: 400 });
     }

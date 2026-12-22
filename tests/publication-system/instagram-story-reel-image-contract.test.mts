@@ -365,7 +365,7 @@ test("ordered Instagram Reel images become one vertical MP4 while Reels retain t
   assert.ok(instagramBranch.indexOf("const instagramCaption =") < instagramBranch.indexOf("createInstagramImageMotionVideo("), "invalid copy is rejected before a motion video is prepared");
   assert.doesNotMatch(instagramBranch, /caption:\s*(?:canonMessage|channelPost\.content|buildBoosterInstagramCaption\()/);
   assert.match(motion, /imageStoragePaths[\s\S]*?\.slice\(0, 5\)/);
-  assert.match(motion, /buildMotionFilter\(framePaths\.length, durationSeconds, args\.preserveComposition\)/);
+  assert.match(motion, /buildMotionFilter\(framePaths\.length, durationSeconds, args\.preserveComposition, position\)/);
   assert.match(motion, /const OUTPUT_WIDTH = 1_080/);
   assert.match(motion, /const OUTPUT_HEIGHT = 1_920/);
   assert.match(motion, /getMetaImageMotionDuration\(imageStoragePaths\.length, args\.placement\)/);

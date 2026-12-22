@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as originPolicy from "../../lib/inrAgentLibraryImages.ts";
 import * as uploadPolicy from "../../lib/mediaUploadPolicy.ts";
 import * as audioPolicy from "../../lib/mediaLibraryAudio.ts";
+import * as musicCredits from "../../lib/epidemicCredit.ts";
 import * as optimization from "../../lib/mediaLibraryOptimizationPolicy.ts";
 import { createTranslator } from "next-intl";
 import { userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
@@ -49,6 +50,7 @@ function libraryHarness() {
   const moduleRecord = { exports: {} as { default: () => Element } };
   const require = (id: string) => {
     if (id === "react") return react;
+    if (id === "@/lib/epidemicCredit") return musicCredits;
     if (id === "react/jsx-runtime") return { jsx: (type: string, props: Record<string, unknown>) => ({ type, props }), jsxs: (type: string, props: Record<string, unknown>) => ({ type, props }) };
     if (id === "next-intl") return { useLocale: () => "fr-FR", useTranslations: (namespace: string) => { assert.equal(namespace, "media"); return t; } };
     if (id === "next/link") return { default: "a" };
@@ -149,6 +151,23 @@ function libraryHarness() {
     async submit() { await (elements("form")[0].props.onSubmit as (event: unknown) => Promise<void>)({ preventDefault() {} }); render(); },
   };
 }
+
+test("the library displays the music credit alongside downloads for Studio and its optimized copies only", async () => {
+  const h = libraryHarness();
+  const attribution = "Titre — Artiste / Epidemic Sound (www.epidemicsound.com)";
+  const items = ["ai_media_generation", "mediatheque_optimization", "mediatheque"].map(source => ({
+    ...photo, source, id: source, media_type: "video", mime_type: "video/mp4",
+    media_metadata: { soundtrack: { id: "es-3672555065727732706f", attribution } },
+  }));
+  h.setGetResponse(async () => Response.json({ ok: true, items, stats: { total: 3, videos: 3, images: 0, audios: 0, total_bytes: 192_132 } }));
+  await h.refresh();
+  const credits = h.elements("small").filter(item => item.props.id);
+  assert.equal(credits.length, 2);
+  for (const credit of credits) {
+    assert.ok((credit.props.children as unknown[]).includes(attribution));
+    assert.ok(h.elements("a").some(link => link.props["aria-describedby"] === credit.props.id && String(link.props.href).endsWith("download=1")));
+  }
+});
 
 test("the actual library sends single and bulk DELETE IDs and refreshes successfully even with a metadata editor open", async () => {
   for (const bulk of [false, true]) {

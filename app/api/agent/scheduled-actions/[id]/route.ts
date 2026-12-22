@@ -13,7 +13,7 @@ import {
 import { isStandardAgentActionDescriptor, isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import { compactInrAgentScheduledPayload, hasUnauthorizedScheduledStorageReference } from "@/lib/inrAgentScheduledPayload";
 import { buildAbsoluteStorageContentUrl } from "@/lib/storageContentUrl";
-import { normalizeBoosterSoundtrackByChannel, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
+import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackByChannel, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import { isInrAgentPublicationSoundtrackLocked, readInrAgentPublicationSoundtrack } from "@/lib/inrAgentPublicationSoundtrack";
 import { scheduledPublicationFingerprint } from "@/lib/inrAssistantActionPreview";
 import { createScheduledPublicationMediaRevision, scheduledPublicationMediaChanged, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
@@ -343,6 +343,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
           || !currentRow.updated_at || new Date(String(currentRow.scheduled_at)).getTime() <= Date.now()
           || changedChannels.some(channel => isInrAgentPublicationSoundtrackLocked(oldPayload, channel))) {
           return NextResponse.json({ error: "La diffusion a commencé. Sa musique est conservée pour la reprise.", code: "INR_AGENT_SOUNDTRACK_LOCKED" }, { status: 409 });
+        }
+        try {
+          await assertBoosterSoundtrackAccess(activeUserId, authUserId, ...changedChannels.map(channel => readInrAgentPublicationSoundtrack(nextPayload, channel)));
+        } catch {
+          return NextResponse.json({ error: "Cette musique est indisponible pour cet établissement.", code: "booster_soundtrack_invalid" }, { status: 400 });
         }
         soundtrackRevisionRow = currentRow;
       }

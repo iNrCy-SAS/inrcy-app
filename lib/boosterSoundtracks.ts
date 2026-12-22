@@ -1,4 +1,4 @@
-import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, isEpidemicSoundtrackId } from "@/lib/mediaSoundtrackSelection";
 import { AI_MEDIA_SOUNDTRACKS, findAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import { META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "@/lib/metaImageMotionTiming";
 
@@ -9,7 +9,7 @@ export type BoosterSoundtrackByChannel = Partial<Record<BoosterSoundtrackChannel
 export function normalizeBoosterSoundtrackId(value: unknown): string | null {
   if (value === undefined || value === MEDIA_SOUNDTRACK_NONE) return MEDIA_SOUNDTRACK_NONE;
   if (value === null) return null;
-  if (typeof value !== "string" || !findAiMediaSoundtrack(value)) {
+  if (typeof value !== "string" || (!findAiMediaSoundtrack(value) && !isEpidemicSoundtrackId(value))) {
     throw new Error("booster_soundtrack_invalid");
   }
   return value;
@@ -24,6 +24,18 @@ export function normalizeBoosterSoundtrackByChannel(value: unknown): BoosterSoun
     normalized[channel] = normalizeBoosterSoundtrackId(id);
   }
   return normalized;
+}
+
+/** Recheck access for the active account before committing a draft or dispatching it. */
+export async function assertBoosterSoundtrackAccess(
+  accountId: string,
+  actorAuthUserId: string | undefined,
+  ...ids: Array<string | null | undefined>
+) {
+  const remoteIds = [...new Set(ids.filter((id): id is string => typeof id === "string" && isEpidemicSoundtrackId(id)))];
+  if (!remoteIds.length) return;
+  const { assertEpidemicSelection } = await import("@/lib/epidemicAudio");
+  await Promise.all(remoteIds.map(id => assertEpidemicSelection(accountId, id, actorAuthUserId)));
 }
 
 /** An own null explicitly selects Auto; omission preserves old global drafts. */

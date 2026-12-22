@@ -150,7 +150,7 @@ Une erreur temporaire prévoit une reprise bornée ; un blocage de réglage, de 
 2. Auto : Idée → sujet/références → « ✨ Générer avec iNrCy ». Manuel → Contenus (titre, texte, hashtags, CTA). « Ajuster la génération » → sujet/consigne → canaux → « Adapter les contenus ». Autres canaux/médias conservés. Annuler ne change rien.
 Dans Contenu, « Insérer un lien » ajoute l’URL visible. Lien cliquable selon le réseau. Aa règle la police et la taille du corps Site web.
 3. Médias : importer, Médiathèque ou générer dans iNrStudio. « Modifier » : IA image ; « Retoucher » : manuel. Stories : 4 s/image ; Reel : 3 s/image (5 = 15 s). Reprise : musique/Stories validées conservées.
-4. Validation : canal à gauche, Prêt vert (+ alerte orange) ou Refus rouge au centre (clic pour détails), aperçu à droite. Puis Contenu, Mode ou Tableau si disponible, Musique Meta, Médias et miniatures. Par canal, format Facebook/Instagram, Story associée, tableau Pinterest, mode Threads. Stories/Reels Meta (Publier et iNrAgent) : Aucune par défaut, Auto ou 30 pistes avec préécoute. Son des vidéos importées conservé. TikTok gère la musique des photos. « Publier » → « Confirmer la publication ? » → « Publier ». « 🕒 Programmer » : date/heure. Validez TikTok si demandé. Vidéo par lien temporaire, fichier en secours. YouTube exige une vidéo.
+4. Validation : canal à gauche, Prêt vert (+ alerte orange) ou Refus rouge au centre (clic pour détails), aperçu à droite. Puis Contenu, Mode ou Tableau, Musique Meta, Médias et miniatures. Par canal, format Facebook/Instagram, Story associée, tableau Pinterest, mode Threads. Stories/Reels photo → Aucune par défaut, Auto iNrCy ou piste à écouter. Epidemic Sound selon accès et accord. Son des vidéos conservé. TikTok gère la musique des photos. « Publier » → « Confirmer la publication ? » → « Publier ». « 🕒 Programmer » : date/heure. Validez TikTok si demandé. Vidéo par lien temporaire, fichier en secours. YouTube exige une vidéo.
 5. Bilan (publié/échec/attente) par canal/type. Facebook + Story = 2 blocs, avec Instagram + Story = 4. « J’ai résolu le problème, réessayer » : échecs confirmés, succès conservés. Facebook : vérifier l’identité du gestionnaire dans l’app. Instagram : activation/restriction dans Statut du compte. Reconnecter ne suffit pas. « Enregistrer le brouillon publication » puis rouvrir via Brouillons.
 Dates par canal, fuseau affiché, heure ambiguë/inexistante refusée. Reprise partielle des groupes restants à choix identiques vérifiés, sinon modifier dans Planning sans doublon. Après confirmation, adaptations même écran fermé ; média en échec sans garantie d’envoi.
 Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publier maintenant ; automatisation IA exclue. Studio : devis IA, ouverture gratuite. Import, retouche manuelle et texte sans crédits IA.`,
@@ -168,6 +168,7 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
       "app/dashboard/booster/publier/components/PublishMediaPoolPanel.tsx",
       "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx",
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx", "lib/boosterSoundtracks.ts",
       "messages/fr-FR/booster.json",
       "lib/dashboardEdition.ts",
       "app/dashboard/_components/DashboardBoosterModalLayer.tsx",
@@ -180,6 +181,27 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
       "lib/boosterPublicationSequence.ts"],
   },
   {
+    id: "music-catalog",
+    title: "Musique des Stories, Reels et vidéos iNrStudio avec iNrCy ou Epidemic Sound",
+    keywords: ["musique", "musiques", "catalogue musical", "bande-son", "piste", "morceau", "artiste", "écouter", "préécoute", "epidemic sound", "licence musicale", "musique story", "musique reel", "musique iNrAgent"],
+    content: `Dans [Studio](/dashboard/generer-media), choisissez Vidéo puis « Musiques ». Dans Booster → Publier → Validation ou dans une publication modifiable d’iNrAgent, ouvrez « Musique » sur Facebook ou Instagram. Choisissez séparément pour chaque canal. Le choix du canal vaut pour le Reel et toutes les Stories créés à partir de ses photos. Les vidéos importées gardent leur son. Une reprise verrouillée conserve la musique de la série.
+« Auto » choisit uniquement dans le catalogue iNrCy. « Aucune » ou « Sans musique » désactive l’ajout. Vous pouvez préécouter une piste sans lancer de génération ni de publication.
+Si l’onglet « Epidemic Sound » apparaît, vérifiez le mode. L’essai interne permet uniquement d’écouter des extraits. Dans ce mode, choisissez votre piste dans « iNrCy ». La sélection Epidemic Sound nécessite un accès Scale activé pour l’établissement. Le forfait iNrCy seul ne garantit pas cet accès.
+En mode Scale, si l’accord est demandé, ouvrez « Lire la licence » et vérifiez que votre activité et votre projet sont couverts. Seul le professionnel peut cliquer sur « J’accepte la licence Epidemic Sound ». L’assistant ne donne jamais cet accord à sa place.
+Dans l’onglet Epidemic Sound, recherchez par titre, artiste ou ambiance. Vous pouvez choisir une ambiance ou « Afficher plus de morceaux ». ▶ lance l’extrait, ■ l’arrête. Pour sélectionner une piste autorisée, cliquez sur + et vérifiez la coche. Si la piste est indisponible, réessayez ou choisissez vous-même une autre musique avant de valider. Vérifiez le résultat avant toute nouvelle tentative.
+Dans la médiathèque, l’aperçu d’une vidéo Studio avec musique Epidemic Sound affiche les crédits du morceau. Le téléchargement porte sur la vidéo. La piste audio seule n’est pas proposée. L’archive ZIP de ces vidéos contient Credits-Epidemic-Sound.txt.`,
+    sourceFiles: [
+      "app/dashboard/_components/MediaFreeGenerator.tsx", "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx", "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/agent/AgentClient.tsx", "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx",
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx", "lib/mediaLibraryArchive.ts",
+      "app/api/booster/soundtracks/route.ts", "app/api/booster/soundtracks/[id]/preview/route.ts",
+      "lib/aiMediaGenerationSoundtracks.ts", "lib/boosterSoundtracks.ts", "lib/mediaSoundtrackSelection.ts",
+      "lib/epidemicAccess.ts", "lib/epidemicSound.ts", "lib/epidemicAudio.ts",
+      "messages/fr-FR/booster.json", "messages/fr-FR/media.json",
+    ],
+  },
+  {
     id: "studio-create",
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
@@ -190,7 +212,7 @@ Logo image : moteur IA, hors des cinq médias ; vidéo : local pour Booster/Agen
 Personnage/Décor/Produit requis, Inspiration facultative. Par photo IA : Homme/Femme obligatoire, style ; Réelle : un vocal/personne. Auto/Exact/Sans paroles : choix explicite conservé, textes/vocaux gardés. Exact : locuteur/texte/ordre, ajouter/retirer. Sans paroles omet le dialogue. Cible incompatible : bloquée.
 Voix off IA : Femme/Homme, style ; un narrateur actif, voix off sans photo. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar Cinematic ; Kling 5 à 10 s, un locuteur. Chatterbox hors moteur vidéo : 5–10 s.
 HeyGen Avatar Cinematic seul proposé : photos d’origine, action native, 1–3 personnages/5 photos, 720p Story/Paysage, 5–15 s ; voix liées, pas de voix off distincte. « i » : limites ; vérifier paroles/ressemblance/mouvement. Présentateur : reprises seules ; nouveau moteur requis. Badge : variante réelle.
-Brouillon prioritaire. Voix off trop longue : une resynthèse supplémentaire, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine ni substitution de voix. Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot. Musique Auto/Sans/piste, préécoute hors vocaux ; ≈% vidéo estimés, sans délai garanti.
+Brouillon prioritaire. Voix off trop longue : une resynthèse supplémentaire, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine ni substitution de voix. Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot. « Musiques » → Auto iNrCy, aucune ou piste avec préécoute. Epidemic Sound sur accès Scale avec accord humain. Essai interne limité aux extraits. ≈% vidéo estimés, sans délai garanti.
 Coût/solde. Générer → autorisation humaine → J’autorise et je génère ; régénérer peut débiter. Vérifier mon média : même tentative, sans relance, même identifiant ; critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
 Basique : 50 crédits/mois ; les recharges permettent de générer sans changer d’offre. Booster fixe type/format.`,
     sourceFiles: ["lib/aiMediaNarration.ts", "lib/aiMediaCopywriter.ts", "lib/aiMediaGenerationPublicErrors.ts", "lib/aiVideoProviderGoogleVeo.ts",
@@ -207,6 +229,7 @@ Basique : 50 crédits/mois ; les recharges permettent de générer sans changer 
       "app/dashboard/_components/MediaGeneratorModal.tsx",
       "app/dashboard/_components/MediaFreeGenerator.tsx",
       "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "app/dashboard/_components/SoundtrackExplorer.tsx", "lib/epidemicAccess.ts",
       "app/dashboard/_components/StudioVoicePool.tsx",
       "app/dashboard/_components/MediaCharacterVoiceInput.tsx",
       "lib/aiMediaGenerationSoundtracks.ts",
@@ -316,11 +339,13 @@ Retrouver : recherche par titre, tag ou fichier ; filtres Type, Statut et Origin
 Chaque ligne : case de sélection, miniature/aperçu, titre éditable avec son crayon, flèche « Afficher les détails », téléchargement puis suppression en dernier. Les détails contiennent tags éditables avec crayon, type, poids, format/durée et date. Cliquer sur la miniature pour agrandir/lire le média. Si « Optimiser » est proposé, il prépare une copie compatible ; vérifier le résultat.
 Cocher plusieurs fichiers ou « Tout sélectionner » / « Tout désélectionner » agit sur les éléments visibles de la liste courante. « Télécharger la sélection » prépare une archive ZIP. « Supprimer la sélection » permet la suppression en masse ; les suppressions demandent confirmation et peuvent avertir qu’un média est utilisé ailleurs. Ne pas confondre suppression d’un fichier et dépublication sur un réseau.
 Les crayons enregistrent les titres/tags de chaque média. Terminer l’édition avant de changer les filtres ; elle ne bloque pas la suppression confirmée. Les fichiers issus du Site Web présents dans la liste peuvent aussi être supprimés. Sur mobile, les détails sont repliés pour garder une ligne compacte.
+Vidéo Studio avec Epidemic Sound → crédits musicaux dans l’aperçu et dans Credits-Epidemic-Sound.txt du ZIP. Seule la vidéo complète se télécharge.
 Accès : Basique, Standard (essai inclus) et Premium ; fichiers privés du compte/établissement actif. Importer ou télécharger ne déclenche pas une génération IA.`,
     sourceFiles: ["app/dashboard/_hooks/useInrAssistantMediaLibraryCommands.ts", "lib/inrAssistantMediaLibraryTools.ts", "lib/inrAssistantMediaUiTools.ts", "lib/productNavigation.ts",
       "app/dashboard/mediatheque/page.tsx",
       "app/dashboard/mediatheque/MediaLibraryClient.tsx",
       "app/dashboard/mediatheque/MediaMetadataField.tsx",
+      "lib/epidemicCredit.ts", "lib/mediaLibraryArchive.ts",
       "messages/fr-FR/media.json",
       "lib/dashboardEdition.ts",
     ],
@@ -425,7 +450,7 @@ L’activation ne sélectionne pas trois, n’enregistre pas les réglages et ne
     content: `[Publications](/dashboard/agent/publications), [Emailings](/dashboard/agent/campagnes-mails), [Stats](/dashboard/agent/stats). Standard et essai incluent Publications et Stats. Premium ajoute Emailings et Stats mails. Le chat ne lance aucune automatisation.
 Basique → Planning de Booster → « Publications programmées » pour modifier, annuler ou publier un envoi manuel admissible. Idées, Générer, Réglages et activation Agent sont exclus.
 Idées et Réglages en lecture seule pendant la synchronisation. L’éclair vérifie les crédits et prépare sans diffuser. Calendrier → crayon ou Planning → Agir. Vérifiez dates, canaux et fuseau. Heures ambiguës ou absentes refusées en manuel, sautées en récurrence.
-Modifier contenu recharge textes et médias. En cas d’erreur, vérifiez-les ou quittez sans enregistrer. Texte, médiathèque et retouche manuelle sans crédits IA. Devis Studio.
+Modifier contenu recharge textes et médias. Si erreur, vérifiez avant d’enregistrer. Texte, médiathèque et retouche manuelle sans crédits IA. Devis Studio. Story/Reel photo → Musique par canal.
 🔗 insère une URL visible en publication ou un lien nommé par mail. Aa règle police et taille des mails et du corps Site web.
 « Ajouter » garde l’existant. « Remplacer » cible une position ou remplace une vidéo par une photo. « Supprimer de ce canal » ou « Supprimer partout » retire le média de cette publication, médiathèque intacte. Vérifiez les canaux ignorés puis enregistrez.
 Modifier après validation annule les envois prévus. Revalidez aux dates conservées par canal. « À reprogrammer » exige de nouvelles dates. Diffusion en cours protégée. Conflit → actualiser. Reprendre les groupes restants à choix identiques. Reprogrammer après réabonnement.
@@ -435,6 +460,7 @@ Validation manuelle par défaut. Dès Standard, confirmez « Publier sans valida
 Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possible).`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/inrAgentMonthSchedule.ts", "lib/inrAgentPublicationRevision.ts", "lib/inrAgentPublicationRevisionServer.ts", "lib/inrAgentRevisionExpiryServer.ts", "lib/inrAgentScheduleMutationServer.ts", "lib/inrAgentPublicationHistory.ts", "app/api/agent/actions/route.ts", "app/api/agent/actions/schedule/route.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "app/api/cron/inr-agent-scheduled-actions/route.ts", "app/dashboard/agent/_lib/agent.schedule-items.ts", "lib/productNavigation.ts",
       "lib/inrAgentWorkspaces.ts",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx", "lib/boosterSoundtracks.ts",
       "lib/inrAgentDailySchedule.ts",
       "lib/inrAgentDailyOptionBilling.ts",
       "lib/inrAgentDailyOptionContracts.ts",

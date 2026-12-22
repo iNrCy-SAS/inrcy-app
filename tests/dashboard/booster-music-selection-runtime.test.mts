@@ -12,7 +12,7 @@ import { buildStorySequenceResumeByChannel } from "../../lib/publicationStorySeq
 const require=createRequire(import.meta.url),read=(file:string)=>readFileSync(new URL(`../../${file}`,import.meta.url),"utf8");
 const compile=(file:string)=>ts.transpileModule(read(file),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
 const packageSource=(name:string,file:string)=>readFileSync(path.join(path.dirname(require.resolve(`${name}/package.json`)),"cjs",file),"utf8");
-const modules={react:packageSource("react","react.production.js"),"react/jsx-runtime":packageSource("react","react-jsx-runtime.production.js"),"react-dom":packageSource("react-dom","react-dom.production.js"),"react-dom/client":packageSource("react-dom","react-dom-client.production.js"),scheduler:packageSource("scheduler","scheduler.production.js"),selector:compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),"@/lib/mediaSoundtrackSelection":compile("lib/mediaSoundtrackSelection.ts")};
+const modules={react:packageSource("react","react.production.js"),"react/jsx-runtime":packageSource("react","react-jsx-runtime.production.js"),"react-dom":packageSource("react-dom","react-dom.production.js"),"react-dom/client":packageSource("react-dom","react-dom-client.production.js"),scheduler:packageSource("scheduler","scheduler.production.js"),selector:compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),"./SoundtrackExplorer":compile("app/dashboard/_components/SoundtrackExplorer.tsx"),"@/lib/mediaSoundtrackSelection":compile("lib/mediaSoundtrackSelection.ts")};
 const actual=runtimeModules(),catalogue=actual<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts").getBoosterSoundtrackCatalog();
 const fixture=`
 const sources=${JSON.stringify(modules)},messages=${read("messages/fr-FR/booster.json")},catalogue=${JSON.stringify(catalogue)},loaded={};
@@ -34,7 +34,7 @@ function Fixture(props){const [id,setId]=React.useState(null);window.restoreSoun
 function PairFixture(props){const [selection,setSelection]=React.useState({facebook:null,instagram:null});return React.createElement('div',null,['facebook','instagram'].map(channel=>React.createElement('section',{'data-music-channel':channel,key:channel},React.createElement(Selector,{...props,compact:true,channelLabel:channel==='facebook'?'Facebook':'Instagram',scopeKey:props.scopeKey+':'+channel,selectionLocked:props.lockedChannel===channel,soundtrackId:selection[channel],onChange:id=>{window.channelSelectionEvents.push({channel,id});setSelection(previous=>({...previous,[channel]:id}))}}))))}
 window.configure=patch=>{config={...config,...patch};root.render(React.createElement(config.paired?PairFixture:Fixture,config))};window.unmountFixture=()=>root.unmount();window.configure({});
 `;
-const css=read("app/dashboard/_components/MediaSoundtrackSelector.module.css");
+const css=read("app/dashboard/_components/MediaSoundtrackSelector.module.css")+read("app/dashboard/_components/SoundtrackExplorer.module.css");
 // Match the application's reset instead of accidentally relying on the user
 // agent's dialog margin:auto, which hid the production top-left positioning bug.
 const html=`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,::before,::after{box-sizing:border-box;margin:0;padding:0}dialog{margin:0}${css}body{margin:0;padding:24px;background:#080c22;color:white;font:14px Arial}button,select{font-family:inherit}</style></head><body><div id="root"></div></body></html>`;
@@ -46,6 +46,111 @@ async function chooseTrack(dialog: Locator, id: string | null) {
  assert.equal(await dialog.getByRole("listbox").isVisible(),true,"Selecting a track never collapses the permanent list");
 }
 async function selectedText(dialog: Locator) { return (await dialog.locator("[data-selected-soundtrack]").textContent())?.trim(); }
+
+const epidemicTrack = "es-3672555065727732706f";
+const mockEpidemic = (mode: "trial" | "scale") => `
+const mode='${mode}', id='${epidemicTrack}', studioUrl='https://hls-storage.epidemicsite.com/fixture.m3u8';
+const makeTrack=(id,label)=>({id,label,description:'Fixture Artist · Jazz · 123 BPM',audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24',durationSeconds:24});
+window.queries=[]; window.previews=[]; window.consents=[];window.hlsDestroyed=0;
+window.fetch=async (url,options)=>{
+  if(options.credentials!=='same-origin'||options.cache!=='no-store')throw Error('Missing private catalogue request');
+  if(url==='/api/booster/soundtracks' && options.method==='POST'){
+    window.consents.push(JSON.parse(options.body));
+    return Response.json({ok:window.consents.length>1},{status:window.consents.length>1?200:503});
+  }
+  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:catalogue,epidemic:{mode,accepted:mode==='trial',licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
+  if(url==='/api/booster/soundtracks/'+id+'/preview?v=24')return Response.json({ok:true,url:window.malicious?'https://epidemicsound.com.example.org/no.m3u8':studioUrl});
+  const params=new URL(url,'https://fixture.invalid').searchParams;
+  if(params.get('provider')!=='epidemic')throw Error('Invalid music request');
+  const term=params.get('q'), offset=params.get('offset');
+  window.queries.push([term,offset]);
+  if(term==='empty')return Response.json({ok:true,soundtracks:[],nextOffset:null});
+  const track=makeTrack(id,term||'Night Cafe');
+  if(params.get('id')===id)return Response.json({ok:true,soundtracks:[track],nextOffset:null});
+  return Response.json({ok:true,soundtracks:offset==='20'?[track,makeTrack('es-414243','Second page')]:[track],nextOffset:offset==='20'?null:20});
+};
+HTMLMediaElement.prototype.canPlayType=()=>mode==='trial'?'probably':'';
+Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,set(url){window.previews.push(url)}});
+sources['hls.js']="module.exports={__esModule:true,default:class{static isSupported(){return true} static Events={ERROR:'error'}; on(){} attachMedia(){} loadSource(url){window.previews.push(url)} destroy(){window.hlsDestroyed++}}}";
+window.configure({inline:true});
+`;
+
+type MusicWindow = FixtureState & {queries:Array<[string,string]>;previews:string[];consents:unknown[];malicious:boolean;hlsDestroyed:number};
+test("Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback",async()=>{
+ const browser=await chromium.launch();
+ try {
+  for(const mode of ["trial","scale"] as const){
+   const page=await browser.newPage({viewport:mode==="trial"?{width:360,height:740}:{width:1280,height:840}});
+   page.setDefaultTimeout(7500);
+   const errors:string[]=[];
+   page.on("pageerror",error=>errors.push(error.message));
+   await page.route("**/*",route=>route.abort());
+   await page.setContent(html);
+   await page.addScriptTag({content:fixture+mockEpidemic(mode)});
+   const trigger=page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]');
+   await trigger.click();
+   const dialog=page.getByRole("dialog"),item=dialog.locator(`[data-track="${epidemicTrack}"]`);
+   if(mode==="scale"){
+    const consent=dialog.locator("[data-music-consent]");
+    await consent.waitFor();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
+    await consent.click();
+    await dialog.getByRole("alert").waitFor();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
+    await consent.click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[{acceptEpidemic:true},{acceptEpidemic:true}]);
+   }
+   await item.waitFor();
+   assert.match(await item.innerText(),/Fixture Artist/);
+   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.equal(await dialog.getByRole("link",{name:/Epidemic Sound/}).count(),1);
+   if(process.env.INRCY_MUSIC_LAYOUT_PROOF) await page.screenshot({path:`${process.env.INRCY_MUSIC_LAYOUT_PROOF}-epidemic-${mode}.png`});
+   await dialog.getByRole("button",{name:"Afficher plus de morceaux"}).click();
+   await dialog.getByText("Second page").waitFor();
+   assert.equal(await item.count(),1,"duplicate IDs across result pages are removed");
+   await dialog.getByRole("button",{name:"Détente"}).click();
+   await item.getByText("relaxing").waitFor();
+   const search=dialog.getByRole("searchbox");
+   await search.fill("empty");
+   await dialog.getByText(/Aucun morceau trouvé/).waitFor();
+   await search.fill("Funk & Jazz");
+   await item.getByText("Funk & Jazz").waitFor();
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries.at(-1)),["Funk & Jazz","0"]);
+   await page.evaluate(()=>{(window as unknown as MusicWindow).malicious=true;});
+   await item.getByRole("button",{name:/Écouter/}).click();
+   await dialog.getByRole("alert").waitFor();
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).previews),[]);
+   await page.evaluate(()=>{(window as unknown as MusicWindow).malicious=false;});
+   await item.getByRole("button",{name:/Écouter/}).click();
+   await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===1);
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).previews),["https://hls-storage.epidemicsite.com/fixture.m3u8"]);
+   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[]);
+   await page.locator("audio").evaluate(element=>{
+    Object.defineProperty(element,"currentTime",{configurable:true,writable:true,value:24.1});
+    element.dispatchEvent(new Event("timeupdate"));
+   });
+   await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===0);
+   const choose=item.getByRole("button",{name:/Choisir/});
+   if(mode==="trial"){
+    assert.equal(await choose.count(),0);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
+   } else {
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).hlsDestroyed),1);
+    await choose.click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    assert.equal((await trigger.innerText()).trim(),"Funk & Jazz");
+    await trigger.click();
+   }
+   await dialog.getByRole("button",{name:"iNrCy",exact:true}).click();
+   await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/}).click();
+   assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents.at(-1)),catalogue[0].id);
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ } finally { await browser.close(); }
+});
 
 test("the real compact selector stays centered under the app reset, offers Auto, Aucune and the full catalogue and stops previews on every lifecycle boundary",async()=>{
  const browser=await chromium.launch({headless:true});

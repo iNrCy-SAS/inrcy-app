@@ -159,6 +159,7 @@ test("audio content checks its active account and owned path, then streams throu
   const row = { id: "audio-id", user_id: ACCOUNT, bucket_name: "inrcy-pro-media", media_type: "audio", mime_type: "audio/wav", original_file_name: "Vocal pro.wav", is_active: true };
   const query = { select: () => query, eq: (column: string, value: unknown) => { if (column === "user_id") accountChecks.push(value); return query; }, maybeSingle: async () => ({ data: { ...row, storage_path: path }, error: null }) };
   const runtime = load<{ GET: (request: object, context: object) => Promise<Response> }>("app/api/media-library/items/[id]/content/route.ts", {
+    "@/lib/epidemicExports": {}, "@/lib/epidemicCredit": { studioMusicCredit: () => assert.fail("Un fichier audio ne doit pas déclencher un export vidéo") },
     "next/server": next, "@/lib/requireUser": auth, "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } },
     "@/lib/mediaLibraryContentUrl": { verifyMediaLibraryContentToken: () => true },
     "@/lib/safeStorageSignedUrl": { probeStorageObject: async () => { probes++; return "present"; }, createSafeStorageSignedUrl: async () => "https://private.invalid/object.wav?token=unit-test" },

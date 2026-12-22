@@ -5,9 +5,19 @@ export type MediaSoundtrackByChannel = Partial<Record<MediaSoundtrackChannel, st
 /** Explicitly skip added music. A null selection still means Auto. */
 export const MEDIA_SOUNDTRACK_NONE = "none";
 
+// Keep case-sensitive provider identifiers reversible within the existing lowercase draft format.
+export function isEpidemicSoundtrackId(value: unknown): value is `es-${string}` {
+  if (typeof value !== "string" || !/^es-(?:[0-9a-f]{2}){1,38}$/.test(value)) return false;
+  for (let i = 3; i < value.length; i += 2) {
+    if (!/[a-zA-Z0-9_-]/.test(String.fromCharCode(parseInt(value.slice(i, i + 2), 16)))) return false;
+  }
+  return true;
+}
+
 /** The server still validates catalogue membership before creating a video. */
 export function normalizeMediaSoundtrackId(value: unknown): string | null {
-  return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80 ? value : null;
+  return typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80 &&
+    (!value.startsWith("es-") || isEpidemicSoundtrackId(value)) ? value : null;
 }
 
 /** Only an explicit null opts into Auto for Meta Stories and Reels. */

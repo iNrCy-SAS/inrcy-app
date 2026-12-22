@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { optimizeMediaLibraryImage } from "@/lib/mediaLibraryImageOptimizer";
+import { studioMusicCredit } from "@/lib/epidemicCredit";
 import {
   MEDIA_LIBRARY_IMAGE_OPTIMIZATION_JOB_TYPE,
   MEDIA_LIBRARY_IMAGE_SOURCE_MAX_BYTES,
@@ -476,6 +477,7 @@ async function uploadAndRegisterOutput(params: {
 
   const now = new Date().toISOString();
   const outputName = `${path.basename(originalName, path.extname(originalName)) || "media"}-optimise.${params.output.extension}`;
+  const music = params.output.metadata.output_audio_codec === "aac" ? studioMusicCredit(params.media) : null;
   const insert = await supabaseAdmin
     .from("pro_media_library")
     .insert({
@@ -509,6 +511,7 @@ async function uploadAndRegisterOutput(params: {
       processing_progress: 0,
       pipeline_version: MEDIA_LIBRARY_OPTIMIZATION_PIPELINE_VERSION,
       media_metadata: {
+        ...(music ? { soundtrack: music } : {}),
         library_optimization: {
           version: MEDIA_LIBRARY_OPTIMIZATION_PIPELINE_VERSION,
           source_media_id: params.media.id,

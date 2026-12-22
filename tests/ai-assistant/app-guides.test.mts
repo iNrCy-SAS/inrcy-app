@@ -79,6 +79,19 @@ test("the Studio catalogue reserves room for its discovery disclosure even when 
   assert.match(current.content, /durée réelle du fichier et l’estimation au lancement/);
 });
 
+test("music help explains local Auto, listening-only trial and personal consent before using a track", () => {
+  for (const question of ["Comment écouter une musique Epidemic Sound ?", "Quelle musique pour mes Reels et Stories ?"]) {
+    const text = runtime.getInrAssistantAppKnowledge(question, 4800);
+    assert.match(text, /\[music-catalog\]/);
+    assert.match(text, /Auto » choisit uniquement dans le catalogue iNrCy/);
+    assert.match(text, /essai interne permet uniquement d’écouter des extraits/);
+    assert.match(text, /accès Scale activé pour l’établissement/);
+    assert.match(text, /Seul le professionnel peut cliquer/);
+    assert.match(text, /vidéos importées gardent leur son/);
+    assert.match(text, /Credits-Epidemic-Sound\.txt/);
+  }
+});
+
 test("the bounded Studio creation guide preserves three tabs separate logos and human generation safeguards", () => {
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-create")!;
   assert.ok(guide.content.length <= 2500);

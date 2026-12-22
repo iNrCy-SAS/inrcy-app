@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { MEDIA_SOUNDTRACK_NONE, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
+import SoundtrackExplorer, { useEpidemicSoundtracks, useSoundtrackPlayer } from "./SoundtrackExplorer";
 import styles from "./MediaSoundtrackSelector.module.css";
 
 type Props = { soundtrackId: string | null; onChange: (id: string | null) => void; disabled?: boolean; scopeKey?: string; selectionLocked?: boolean; compact?: boolean; inline?: boolean; iconOnly?: boolean; channelLabel?: string; unavailableHint?: string; inactiveHint?: string; channelStyle?: CSSProperties; assistantUiScope?: "booster" | "scheduled" };
@@ -12,13 +13,17 @@ const ACTIVATION_EVENT = "inrcy:media-soundtrack-activate";
 const CATALOGUE_TIMEOUT_MS = 10_000;
 
 /** Controlled selection over the shared iNrCy catalogue. Previewing never generates media. */
-export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabled = false, scopeKey = "", selectionLocked = false, compact = false, inline = false, iconOnly = false, channelLabel, unavailableHint, inactiveHint, channelStyle, assistantUiScope }: Props) {
+export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabled = false, scopeKey = "", selectionLocked = false, compact = false, inline: embedded = false, iconOnly = false, channelLabel, unavailableHint, inactiveHint, channelStyle, assistantUiScope }: Props) {
   const t = useTranslations("booster");
   const commonT = useTranslations("common");
   const titleId = useId(), selectionId = useId();
   const [open, setOpen] = useState(false);
   const [showUnavailableHint, setShowUnavailableHint] = useState(false);
-  const [tracks, setTracks] = useState<MediaSoundtrackOption[]>([]);
+  const [localTracks, setTracks] = useState<MediaSoundtrackOption[]>([]);
+  const { access, configure, selected: remoteSelected, remember, accepted } = useEpidemicSoundtracks(scopeKey, soundtrackId);
+  const tracks = remoteSelected ? [...localTracks, remoteSelected] : localTracks;
+  // Keep the compact channel control. Full search opens in the top layer, outside the clipped board.
+  const inline = embedded && !access;
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -29,6 +34,8 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   const [activeChoice, setActiveChoice] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const { play, release } = useSoundtrackPlayer(audioRef);
+  const playbackEpoch = useRef(0);
   const playingRef = useRef<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const loadedScopeRef = useRef<string | null>(null);
@@ -37,12 +44,14 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef({ text: "", at: 0 });
   const stopPreview = useCallback(() => {
+    playbackEpoch.current += 1;
+    release();
     playingRef.current = null;
     const audio = audioRef.current;
     if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
     setPlayingId(null);
     setPlaybackActive(false);
-  }, []);
+  }, [release, setPlayingId, setPlaybackActive]);
   const close = useCallback(() => { stopPreview(); setOpen(false); setShowUnavailableHint(false); }, [stopPreview]);
   const activate = () => window.dispatchEvent(new CustomEvent(ACTIVATION_EVENT, { detail: titleId }));
 
@@ -61,7 +70,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       playingRef.current = null;
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
     };
-  }, [scopeKey, inline, stopPreview]);
+  }, [scopeKey, embedded, stopPreview]);
 
   useEffect(() => { stopPreview(); setPreviewError(false); }, [soundtrackId, stopPreview]);
   useEffect(() => { if (disabled || unavailableHint) close(); }, [disabled, unavailableHint, close]);
@@ -84,7 +93,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   }, [showUnavailableHint]);
 
   useEffect(() => {
-    if ((!inline && unavailableHint) || (!inline && !open && (!soundtrackId || soundtrackId === MEDIA_SOUNDTRACK_NONE)) || loadedScopeRef.current === scopeKey) {
+    if ((!embedded && unavailableHint) || (!embedded && !open && (!soundtrackId || soundtrackId === MEDIA_SOUNDTRACK_NONE)) || loadedScopeRef.current === scopeKey) {
       setLoading(false);
       return;
     }
@@ -98,10 +107,12 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       setLoadError(true); setLoading(false);
     }, CATALOGUE_TIMEOUT_MS);
     void fetch("/api/booster/soundtracks", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-      .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return parseMediaSoundtrackOptions(await response.json()); })
-      .then(options => {
+      .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return response.json(); })
+      .then(result => {
         if (!active || controller.signal.aborted || controllerRef.current !== controller) return;
+        const options = parseMediaSoundtrackOptions(result);
         if (!options.length) throw new Error("catalogue_empty");
+        configure(result);
         loadedScopeRef.current = scopeKey; setTracks(options); setCatalogueLoaded({ scopeKey, attempt: loadAttempt });
       })
       .catch(() => { if (active && !controller.signal.aborted && controllerRef.current === controller) setLoadError(true); })
@@ -114,7 +125,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       if (controllerRef.current === controller) controllerRef.current = null;
       setLoading(false);
     };
-  }, [open, soundtrackId, scopeKey, unavailableHint, inline, loadAttempt]);
+  }, [open, soundtrackId, scopeKey, unavailableHint, embedded, loadAttempt, configure]);
 
   useEffect(() => {
     if (!open || inline) return;
@@ -133,9 +144,11 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     stopPreview(); setPreviewError(false);
     const audio = audioRef.current;
     if (!audio) return;
-    playingRef.current = track.id; setPlayingId(track.id); audio.src = track.audioPreview;
-    try { await audio.play(); }
-    catch { if (playingRef.current === track.id) { stopPreview(); setPreviewError(true); } }
+    playingRef.current = track.id; setPlayingId(track.id);
+    const epoch = playbackEpoch.current;
+    const fail = () => { if (playbackEpoch.current === epoch) { stopPreview(); setPreviewError(true); } };
+    try { await play(track, stopPreview, fail); }
+    catch { fail(); }
   };
   const selected = tracks.find(track => track.id === soundtrackId);
   const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE;
@@ -235,24 +248,24 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   const previewButton = <button type="button" className={styles.preview} disabled={disabled || selectionLocked || Boolean(unavailableHint) || loading || !selected}
     aria-label={selected ? t(playingId === selected.id ? "publication_music_stop_track" : "publication_music_preview_track", { name: selected.label }) : t(noMusic ? "publication_music_none_description" : "publication_music_preview_choose")}
     aria-pressed={Boolean(selected && playingId === selected.id)} onClick={() => { if (selected) void preview(selected); }}>{selected && playingId === selected.id ? "■" : "▶"}</button>;
-  return <span ref={rootRef} className={`${styles.root}${inline ? ` ${styles.inlineRoot}` : ""}`} style={inline ? channelStyle : undefined} data-soundtrack-inline={inline || undefined}
+  return <span ref={rootRef} className={`${styles.root}${embedded ? ` ${styles.inlineRoot}` : ""}`} style={embedded ? channelStyle : undefined} data-soundtrack-inline={embedded || undefined}
     onKeyDownCapture={event => { if (inline && open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); triggerRef.current?.focus({ preventScroll: true }); } }}
     onBlurCapture={event => { if (inline && open && !(selectionLocked && !event.relatedTarget) && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onPointerEnter={event => { if (unavailableHint && event.pointerType !== "touch") setShowUnavailableHint(true); }}
     onPointerLeave={() => { if (document.activeElement !== triggerRef.current) setShowUnavailableHint(false); }}>
-    {inline ? <>
+    {embedded ? <>
       <span className={styles.inlinePicker}>
-        <button ref={triggerRef} id={selectionId} type="button" className={styles.inlineControl} role="combobox" aria-label={`${title} · ${selectedLabel}`} data-selected-soundtrack data-unavailable={Boolean(unavailableHint || inactiveHint)}
+        <button ref={triggerRef} id={selectionId} type="button" className={styles.inlineControl} role={inline ? "combobox" : undefined} aria-label={`${title} · ${selectedLabel}`} data-selected-soundtrack data-unavailable={Boolean(unavailableHint || inactiveHint)}
           disabled={disabled || loading} aria-disabled={disabled || loading || selectionLocked || Boolean(unavailableHint)} aria-busy={loading}
-          aria-controls={open ? listId : undefined} aria-expanded={open} aria-haspopup="listbox" aria-autocomplete="none"
-          aria-activedescendant={open ? `${selectionId}-choice-${activeChoice}` : undefined} aria-describedby={unavailableHint ? hintId : inactiveHint ? inactiveHintId : undefined}
+          aria-controls={inline && open ? listId : undefined} aria-expanded={open} aria-haspopup={inline ? "listbox" : "dialog"} aria-autocomplete={inline ? "none" : undefined}
+          aria-activedescendant={inline && open ? `${selectionId}-choice-${activeChoice}` : undefined} aria-describedby={unavailableHint ? hintId : inactiveHint ? inactiveHintId : undefined}
           title={unavailableHint || inactiveHint || (selectionLocked ? t("publication_music_resume_locked") : `${title} · ${selectedLabel}`)}
-          onFocus={() => { if (unavailableHint) setShowUnavailableHint(true); }} onBlur={event => { if (!rootRef.current?.contains(event.relatedTarget)) { setOpen(false); setShowUnavailableHint(false); } }} onKeyDown={pickerKey}
+          onFocus={() => { if (unavailableHint) setShowUnavailableHint(true); }} onBlur={event => { if (!rootRef.current?.contains(event.relatedTarget)) { if (inline) setOpen(false); setShowUnavailableHint(false); } }} onKeyDown={inline ? pickerKey : undefined}
           onClick={() => { if (disabled || loading || selectionLocked) return; if (unavailableHint) { setShowUnavailableHint(true); return; } if (open) setOpen(false); else openInlineList(); }}>
           <svg className={styles.inlineMusicIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M9 18V5l12-3v13M9 9l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/></svg>
           <span>{loading ? t("chargement_01cba1df") : selectedLabel}</span><svg className={styles.inlineChevron} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
         </button>
-        {open ? soundtrackList : null}
+        {inline && open ? soundtrackList : null}
       </span>
       {previewButton}
       {loadFailure}
@@ -266,9 +279,9 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       <span className={compact || iconOnly ? styles.srOnly : undefined}>{t("publication_music_label")}</span><strong className={iconOnly ? styles.srOnly : undefined}>{selectedLabel}</strong>
     </button>}
     {unavailableHint ? <span id={hintId} role="tooltip" className={styles.unavailableHint} hidden={!showUnavailableHint}>{unavailableHint}</span> : null}
-    {inline && inactiveHint && !unavailableHint ? <span id={inactiveHintId} className={styles.srOnly}>{inactiveHint}</span> : null}
-    <audio ref={audioRef} preload="none" onPlay={() => setPlaybackActive(true)} onPause={() => setPlaybackActive(false)} onEnded={() => { playingRef.current = null; setPlayingId(null); setPlaybackActive(false); }} />
-    {!inline && open && typeof document !== "undefined" ? createPortal(<dialog ref={dialogRef} className={styles.dialog} style={channelStyle} aria-labelledby={titleId}
+    {embedded && inactiveHint && !unavailableHint ? <span id={inactiveHintId} className={styles.srOnly}>{inactiveHint}</span> : null}
+    <audio ref={audioRef} preload="none" onPlay={() => setPlaybackActive(true)} onPause={() => setPlaybackActive(false)} onEnded={stopPreview} onError={() => { if (playingRef.current?.startsWith("es-")) { stopPreview(); setPreviewError(true); } }} />
+    {!inline && open && typeof document !== "undefined" ? createPortal(<dialog ref={dialogRef} className={styles.dialog} style={channelStyle} aria-labelledby={titleId} data-has-search={access ? "true" : undefined}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}
       onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -276,7 +289,14 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       <p className={styles.description}>{t("publication_music_scope")}</p>
       {inactiveHint ? <p className={styles.description} role="status">{inactiveHint}</p> : null}
       {selectionLocked ? <p className={styles.description} role="status">{t("publication_music_resume_locked")}</p> : null}
-      <fieldset className={styles.options} disabled={disabled || selectionLocked || Boolean(unavailableHint)}>
+      {access ? <div className={styles.explorerPanel}>
+        <SoundtrackExplorer key={scopeKey} access={access} localTracks={localTracks} selection={soundtrackId} selected={selected}
+          disabled={disabled || selectionLocked || Boolean(unavailableHint)} playingId={playingId} onAccept={accepted}
+          onPreview={preview} onStop={stopPreview} onSelect={(id, track) => {
+            if (track && id?.startsWith("es-")) remember(track);
+            choose(id);
+          }} />
+      </div> : <fieldset className={styles.options} disabled={disabled || selectionLocked || Boolean(unavailableHint)}>
         <legend className={styles.srOnly}>{t("publication_music_title")}</legend>
         <div className={styles.selection}>
           <div className={styles.picker}>
@@ -288,7 +308,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
         <p className={styles.trackDescription}>{selected?.description || t(noMusic ? "publication_music_none_description" : "publication_music_auto_description")}</p>
         {loading ? <p role="status">{t("publication_music_loading")}</p> : null}
         {loadFailure}
-      </fieldset>
+      </fieldset>}
       {previewError ? <p className={styles.error} role="alert">{t("publication_music_preview_unavailable")}</p> : null}
       <footer className={styles.footer}><button type="button" onClick={close}>{t("publication_music_done")}</button></footer>
     </dialog>, document.body) : null}

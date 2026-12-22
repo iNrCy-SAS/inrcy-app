@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
-import { parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
+import SoundtrackExplorer, { useEpidemicSoundtracks, useSoundtrackPlayer } from "./SoundtrackExplorer";
 import styles from "./StudioMusicLibrary.module.css";
 
 type Props = {
@@ -19,12 +20,14 @@ type Props = {
   onChange: (withMusic: boolean, soundtrackId: string | null) => void;
 };
 
-/** Studio's catalogue picker only reads bundled tracks and plays their previews. */
+/** Previewing a track never starts a video render. */
 export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, disabled, open, available, onOpen, onClose, renderDialog, onChange }: Props) {
   const t = useTranslations("media");
   const musicT = useTranslations("booster");
   const commonT = useTranslations("common");
-  const [tracks, setTracks] = useState<MediaSoundtrackOption[]>([]);
+  const [localTracks, setTracks] = useState<MediaSoundtrackOption[]>([]);
+  const { access, configure, selected, remember, accepted } = useEpidemicSoundtracks(scopeKey, soundtrackId);
+  const tracks = selected ? [...localTracks, selected] : localTracks;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -33,14 +36,16 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
   const [playbackActive, setPlaybackActive] = useState(false);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const { play, release } = useSoundtrackPlayer(audioRef);
   const playbackEpoch = useRef(0);
   const stopPreview = useCallback(() => {
     playbackEpoch.current += 1;
+    release();
     const audio = audioRef.current;
     if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
     setPlayingId(null);
     setPlaybackActive(false);
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     if (!open) return;
@@ -53,8 +58,13 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
       controller.abort(); setLoadError(true); setLoading(false);
     }, 10_000);
     void fetch("/api/booster/soundtracks", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-      .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return parseMediaSoundtrackOptions(await response.json()); })
-      .then(options => { if (!active || controller.signal.aborted) return; if (!options.length) throw new Error("catalogue_empty"); setTracks(options); setLoadedScope(scopeKey); })
+      .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return response.json(); })
+      .then(result => {
+        if (!active || controller.signal.aborted) return;
+        const options = parseMediaSoundtrackOptions(result);
+        if (!options.length) throw new Error("catalogue_empty");
+        configure(result); setTracks(options); setLoadedScope(scopeKey);
+      })
       .catch(() => { if (active && !controller.signal.aborted) setLoadError(true); })
       .finally(() => { window.clearTimeout(timeout); if (active && !controller.signal.aborted) setLoading(false); });
     return () => {
@@ -63,7 +73,7 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
       if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
       stopPreview();
     };
-  }, [scopeKey, attempt, open, stopPreview]);
+  }, [scopeKey, attempt, open, stopPreview, configure]);
 
   useEffect(() => { stopPreview(); }, [disabled, withMusic, soundtrackId, stopPreview]);
 
@@ -78,10 +88,10 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
     const audio = audioRef.current;
     if (!audio) return;
     const epoch = playbackEpoch.current;
-    audio.src = track.audioPreview;
     setPlayingId(track.id);
-    try { await audio.play(); if (playbackEpoch.current === epoch && !audio.paused) setPlaybackActive(true); }
-    catch { if (playbackEpoch.current === epoch) { stopPreview(); setPreviewError(true); } }
+    const fail = () => { if (playbackEpoch.current === epoch) { stopPreview(); setPreviewError(true); } };
+    try { await play(track, stopPreview, fail); if (playbackEpoch.current === epoch && !audio.paused) setPlaybackActive(true); }
+    catch { fail(); }
   };
   const ready = loadedScope === scopeKey && !loading && !loadError && tracks.length > 0;
   useInrAssistantLocalInterface("studio_video_music", { open, withMusic, soundtrackId, ready, catalogue: ready ? tracks.map(track => track.id) : [], playingId, playbackActive, scopeKey, loadAttempt: attempt }, {
@@ -113,6 +123,13 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
 
   if (!open) return null;
   return renderDialog(<div className={styles.library} data-studio-music-library>
+    {ready && access ? <SoundtrackExplorer access={access} key={scopeKey} localTracks={localTracks}
+      selection={withMusic ? soundtrackId : MEDIA_SOUNDTRACK_NONE} selected={tracks.find(track => track.id === soundtrackId)}
+      playingId={playingId} disabled={disabled} onAccept={accepted} onPreview={preview} onStop={stopPreview}
+      onSelect={(id, track) => {
+        if (track && id?.startsWith("es-")) remember(track);
+        choose(id !== MEDIA_SOUNDTRACK_NONE, id === MEDIA_SOUNDTRACK_NONE ? null : id);
+      }} /> : <>
     <div className={styles.defaults} role="group" aria-label={t("ai_generator_music_title")}>
       <button type="button" aria-pressed={withMusic && !soundtrackId} disabled={disabled} data-studio-music-auto onClick={() => choose(true, null)}>{musicT("publication_music_auto")}</button>
       <button type="button" aria-pressed={!withMusic} disabled={disabled} data-studio-music-off onClick={() => choose(false, null)}>{t("ai_generator_music_off")}</button>
@@ -120,7 +137,7 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
     {loading ? <p role="status">{musicT("publication_music_loading")}</p> : null}
     {loadError ? <div className={styles.notice} role="alert"><p>{musicT("publication_music_unavailable")}</p><button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>{commonT("retry")}</button></div> : null}
     <ul className={styles.tracks} aria-label={t("ai_generator_music_title")}>
-      {tracks.map(track => <li key={track.id}>
+      {localTracks.map(track => <li key={track.id}>
         <button type="button" className={styles.choice} data-studio-music-track={track.id} aria-pressed={withMusic && soundtrackId === track.id} disabled={disabled} onClick={() => choose(true, track.id)}>
           <span>{track.label}</span><small>{track.description}</small>
         </button>
@@ -129,6 +146,7 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
           onClick={() => void preview(track)}>{playingId === track.id ? "■" : "▶"}</button>
       </li>)}
     </ul>
+    </>}
     {previewError ? <p className={styles.notice} role="alert">{musicT("publication_music_preview_unavailable")}</p> : null}
     <audio ref={audioRef} preload="none" onEnded={stopPreview} onError={() => { if (playingId) { stopPreview(); setPreviewError(true); } }} />
   </div>);

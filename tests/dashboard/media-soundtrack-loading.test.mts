@@ -32,6 +32,7 @@ async function setup(page: Page, config: { inline?: boolean; soundtrackId?: stri
     "react-dom/client": packageSource("react-dom", "react-dom-client.development.js"),
     scheduler: packageSource("scheduler", "scheduler.development.js"),
     selector: compile("app/dashboard/_components/MediaSoundtrackSelector.tsx"),
+    "./SoundtrackExplorer": compile("app/dashboard/_components/SoundtrackExplorer.tsx"),
     "@/lib/mediaSoundtrackSelection": compile("lib/mediaSoundtrackSelection.ts"),
     localInterface: compile("app/dashboard/_hooks/useInrAssistantLocalInterface.ts"),
     ...Object.fromEntries(["inrAssistantLocalInterface", "inrAssistantNativeChannelLinks", "inrAssistantRequestClauses", "inrAssistantAgentSettingsUi", "inrAssistantActionClause",

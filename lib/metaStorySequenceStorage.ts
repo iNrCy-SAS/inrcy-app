@@ -55,6 +55,8 @@ export async function publishPersistedMetaStorySequence(args: {
   const authMode = args.channel === "instagram" ? args.authMode || "facebook_login" : "facebook_login";
   let revision = 0;
   let soundtrack: LoadedAiMediaSoundtrack | null = null;
+  // The sequence, including all of its asynchronous publish callbacks, owns the shared file.
+  const releaseAudio = async () => soundtrack?.cleanup?.().catch(() => undefined);
   let nativePreparations = identities.map(() => ({ preparedId: null as string | null, publishStarted: false }));
   let persistState: (state: MetaStorySequenceState) => Promise<void> = async () => { throw new Error("meta_story_storage_not_ready"); };
   let currentState: unknown = null;
@@ -96,8 +98,12 @@ export async function publishPersistedMetaStorySequence(args: {
             storedMetadata = { ...metadata, soundtrackId: MEDIA_SOUNDTRACK_NONE, soundtrackSha256: null };
             return null;
           }
-          soundtrack = await loadAiMediaSoundtrack(args.soundtrackPrompt, { selectionKey: `${args.accountId}:${args.publicationId}:story-series`, durationSeconds: soundtrackAssetDurationSeconds, soundtrackId: requestedSoundtrackId || undefined });
-          storedMetadata = { ...metadata, soundtrackId: soundtrack.id, soundtrackSha256: soundtrack.sha256 };
+          soundtrack = await loadAiMediaSoundtrack(args.soundtrackPrompt, {
+            selectionKey: `${args.accountId}:${args.publicationId}:story-series`, durationSeconds: soundtrackAssetDurationSeconds,
+            soundtrackId: requestedSoundtrackId || undefined, accountId: args.accountId, projectId: `booster:${args.publicationId}`,
+          });
+          storedMetadata = { ...metadata, soundtrackId: soundtrack.id, soundtrackSha256: soundtrack.sha256,
+            ...(soundtrack.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}) };
           return null;
         }
         const payload = object(fresh.data.payload);
@@ -107,7 +113,8 @@ export async function publishPersistedMetaStorySequence(args: {
         if (!timing) throw new Error("meta_story_checkpoint_timing_invalid");
         clipDurationSeconds = timing.clipDurationSeconds; soundtrackAssetDurationSeconds = timing.soundtrackAssetDurationSeconds;
         nativePreparations = payload.nativePreparations.map(raw => ({ preparedId: object(raw).preparedId as string | null, publishStarted: object(raw).publishStarted as boolean }));
-        exists = true; revision = Number(payload.revision); storedMetadata = { ...metadata, ...timing, publicationId: payload.publicationId, soundtrackId: payload.soundtrackId, soundtrackSha256: payload.soundtrackSha256 }; currentState = payload.state;
+        exists = true; revision = Number(payload.revision); storedMetadata = { ...metadata, ...timing, publicationId: payload.publicationId, soundtrackId: payload.soundtrackId, soundtrackSha256: payload.soundtrackSha256,
+          ...(typeof payload.soundtrackAttribution === "string" ? { soundtrackAttribution: payload.soundtrackAttribution } : {}) }; currentState = payload.state;
         const state = object(currentState);
         // Only a durable false flag proves staging never reached the final
         // provider commit. A true flag keeps the helper's unknown blockade.
@@ -129,10 +136,16 @@ export async function publishPersistedMetaStorySequence(args: {
         try {
           const soundtrackId = String(storedMetadata.soundtrackId);
           if (soundtrackId !== MEDIA_SOUNDTRACK_NONE && !soundtrack) {
-            soundtrack = await loadAiMediaSoundtrack("", { soundtrackId, durationSeconds: soundtrackAssetDurationSeconds });
+            soundtrack = await loadAiMediaSoundtrack("", {
+              soundtrackId, durationSeconds: soundtrackAssetDurationSeconds, accountId: args.accountId,
+              projectId: `booster:${storedMetadata.publicationId}`, expectedSha256: String(storedMetadata.soundtrackSha256),
+            });
+            if (soundtrack.attribution) storedMetadata.soundtrackAttribution = soundtrack.attribution;
           }
           if ((soundtrack?.sha256 ?? null) !== storedMetadata.soundtrackSha256) return { ok: false, certainty: "not_published", retryable: false, error: "La piste de cette séquence ne peut plus être vérifiée. Les Stories restantes n’ont pas été publiées." };
-          video = await createInstagramImageMotionVideo({ accountId: args.accountId, publicationId: `${ref}-${index}`, imageStoragePaths: [args.photos[index].storagePath], placement: "story", durationSeconds: clipDurationSeconds, preserveComposition: true, soundtrackPrompt: "", soundtrackId, loadedSoundtrack: soundtrack ?? undefined, signal: args.signal });
+          video = await createInstagramImageMotionVideo({ accountId: args.accountId, publicationId: `${ref}-${index}`, imageStoragePaths: [args.photos[index].storagePath], placement: "story", durationSeconds: clipDurationSeconds, preserveComposition: true, soundtrackPrompt: "", soundtrackId, loadedSoundtrack: soundtrack ?? undefined,
+            ...(soundtrack?.license === "epidemic-sound-scale" ? { storyAudioPosition: { index, count: args.photos.length } } : {}),
+            signal: args.signal });
         } catch { return { ok: false, certainty: "not_published", retryable: true, error: "La courte vidéo de cette Story n’a pas pu être préparée. La séquence peut être reprise." }; }
         return publishMetaVideoStory({ channel: args.channel, remoteAccountId: args.remoteAccountId, accessToken: args.accessToken, authMode: args.authMode, tokenCandidates: args.tokenCandidates, videoUrl: video.publicUrl, preparedId: nativePreparations[index].preparedId || undefined, deadlineAt, signal: args.signal,
           onPrepared: async id => { nativePreparations[index] = { preparedId: id, publishStarted: false }; await persistState(currentState as MetaStorySequenceState); },
@@ -140,7 +153,9 @@ export async function publishPersistedMetaStorySequence(args: {
         });
       },
     });
-    const response = { ok: result.ok, code: result.ok ? "meta_story_sequence_published" : result.certainty === "unknown" ? "meta_story_sequence_unknown" : "meta_story_sequence_incomplete", retryable: result.retryable === true, ...(result.error ? { error: result.error } : {}), external_id: result.remoteIds[0] || null, external_ids: result.remoteIds, story_ids: result.remoteIds, image_count: result.publishedCount, published_image_count: result.publishedCount, expected_image_count: result.expectedCount, ...(exists ? { story_sequence_resume_ref: ref, soundtrack_id: storedMetadata.soundtrackId, ...(requestedSoundtrackId && requestedSoundtrackId !== storedMetadata.soundtrackId ? { soundtrack_selection_preserved: true } : {}) } : {}), requestMayHaveSucceeded: result.certainty === "unknown" };
+    const response = { ok: result.ok, code: result.ok ? "meta_story_sequence_published" : result.certainty === "unknown" ? "meta_story_sequence_unknown" : "meta_story_sequence_incomplete", retryable: result.retryable === true, ...(result.error ? { error: result.error } : {}), external_id: result.remoteIds[0] || null, external_ids: result.remoteIds, story_ids: result.remoteIds, image_count: result.publishedCount, published_image_count: result.publishedCount, expected_image_count: result.expectedCount, ...(exists ? { story_sequence_resume_ref: ref, soundtrack_id: storedMetadata.soundtrackId,
+      ...(storedMetadata.soundtrackAttribution ? { soundtrack_attribution: storedMetadata.soundtrackAttribution } : {}),
+      ...(requestedSoundtrackId && requestedSoundtrackId !== storedMetadata.soundtrackId ? { soundtrack_selection_preserved: true } : {}) } : {}), requestMayHaveSucceeded: result.certainty === "unknown" };
     if (lease.state === "acquired") {
       if (result.ok) await completeExecutionIdempotencyLockOrThrow({ supabase: supabaseAdmin, lockId: lease.lock?.id, result: response });
       else await failExecutionIdempotencyLock({ supabase: supabaseAdmin, lockId: lease.lock?.id, error: String(response.error || response.code), result: response });
@@ -149,5 +164,7 @@ export async function publishPersistedMetaStorySequence(args: {
   } catch {
     if (lease.state === "acquired") await failExecutionIdempotencyLock({ supabase: supabaseAdmin, lockId: lease.lock?.id, error: "meta_story_checkpoint_unavailable" });
     return blocked("meta_story_checkpoint_unavailable", "Le suivi de la séquence n’a pas pu être confirmé. Vérifiez les Stories déjà publiées avant de reprendre.", false);
+  } finally {
+    await releaseAudio();
   }
 }
