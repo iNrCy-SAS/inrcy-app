@@ -278,7 +278,7 @@
       }
     },
     "basic-booster": {
-      "guideDigest": "1e30849c1182e4edaa4f9342aac8ceeb94a8f1a802eace723577f49546d06e1e",
+      "guideDigest": "573681bf6b71e67601d375d3a69a2e3538e581e92d9086a7a5a2b00d768ccf23",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "1d203de78de40aceb21aa56956842934d6f3194e3d50ac39a851148f84e04119",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -461,7 +461,7 @@
       }
     },
     "basic-studio-create": {
-      "guideDigest": "969cf48414b4ae29cde154662d9438a3a2e560c8efbcf923d0e2735bf4f2c50b",
+      "guideDigest": "299d886b74d3c2a1e29f034372f3c26dfcc4698d79676cec7982ef8a83b884e2",
       "sources": {
         "app/api/media-generation/generate/route.ts": "5a72ada1d226eac1ce8833c0803b6390b2e87bea452196ec3b52b430b66db4fb",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
@@ -564,7 +564,7 @@
       }
     },
     "booster": {
-      "guideDigest": "ff564f06e278735111c07218ddc67160eb6e557a6948a583bdece533a59f28c2",
+      "guideDigest": "67ac788abe427a4aead4c6eca0a1f5cb740c7dc4ee2de842429a6dba344f171d",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "1d203de78de40aceb21aa56956842934d6f3194e3d50ac39a851148f84e04119",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -1591,7 +1591,7 @@
       }
     },
     "music-catalog": {
-      "guideDigest": "955352ad0bba9ec950acd960f8610b61fcea87c944331177bc1b3fa596c75d9f",
+      "guideDigest": "039d045042277c1a56b7666f5ad20eee41b04efaa7b63951598d5e820a1d54c1",
       "sources": {
         "app/api/booster/soundtracks/[id]/preview/route.ts": "720d93d49c99e8e80087f1822e1ec95243d220d4992654cb80b43d03704bff13",
         "app/api/booster/soundtracks/route.ts": "4668bc0334815b3c14d83f3391990b93d05fbde4ca085072db50626629a91bcd",
