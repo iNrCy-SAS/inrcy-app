@@ -27,6 +27,7 @@ function setup(t: import("node:test").TestContext) {
   const plan = { name: "Premium", active: true };
   const assets = new Map<string, Record<string, unknown>>(), files = new Map<string, Buffer>();
   const consent = new Set<string>();
+  const providerSearches: URLSearchParams[] = [];
   let calls = 0, downloads = 0, streams = 0, refuse = false, withdrawn = false;
   const db = {
     from(table: string) {
@@ -83,8 +84,12 @@ function setup(t: import("node:test").TestContext) {
     assert.equal(headers.get("authorization"), "Bearer fixture-secret");
     assert.notEqual(headers.get("x-partner-user-id"), account);
     if (url.pathname === "/v0/tracks/parameters") {
-      return Response.json({ genres: [{id:"skate-punk",name:"Skate-Punk",parent:{id:"punk"}},{id:"bad/slug",name:"invalid"},{id:"skate-punk",name:"Skate-Punk"}] });
+      return Response.json({
+        genres: [{id:"skate-punk",name:"Skate-Punk",parent:{id:"punk"}},{id:"bad/slug",name:"invalid"},{id:"skate-punk",name:"Skate-Punk"}],
+        moods: [{id:"happy",name:"Happy"},{id:"laid-back",name:"Laid Back"}],
+      });
     }
+    if (url.pathname === "/v0/tracks/search") providerSearches.push(url.searchParams);
     if (url.pathname === "/v0/tracks/search" && url.searchParams.has("genre")) {
       assert.equal(url.searchParams.get("genre"), "skate-punk");
       assert.equal(url.searchParams.get("term"), "Summer");
@@ -126,7 +131,7 @@ function setup(t: import("node:test").TestContext) {
   const route = load<typeof import("../../lib/epidemicAccess.ts")>("lib/epidemicAccess.ts");
   const audio = load<typeof import("../../lib/epidemicAudio.ts")>("lib/epidemicAudio.ts");
   const accept = (site = origin, licenseVersion: string | null = api.EPIDEMIC_LICENSE) => route.epidemicRoute(new Request(base, { method: "POST", headers: { "Content-Type": "application/json", origin: site }, body: JSON.stringify({ acceptEpidemic: true, licenseVersion }) }));
-  return { api, route, audio, config, accept, user, plan, crypto, assets, files, refuse: () => { refuse = true; },
+  return { api, route, audio, config, accept, user, plan, crypto, assets, files, providerSearches, refuse: () => { refuse = true; },
     withdraw: () => { withdrawn = true; }, counts: () => ({ calls, downloads, streams }) };
 }
 
@@ -151,13 +156,41 @@ test("the public catalogue supplies genre names, combines filters and preserves 
   const search = async (filters: string) => route.epidemicRoute(new Request(base + "?provider=epidemic&" + filters));
   const first = await (await search("q=Jazz%20%26%20Pop&offset=20&includeGenres=1")).json();
   assert.deepEqual(first.genres, [{id:"skate-punk",name:"Skate-Punk"}]);
+  assert.deepEqual(first.moods, [{id:"happy",name:"Happy"},{id:"laid-back",name:"Laid Back"}]);
   assert.equal(first.soundtracks[0].audioPreview, undefined);
   const second = await (await search("genre=skate-punk&q=Summer&includeGenres=1")).json();
   assert.deepEqual(second.genres, first.genres);
+  assert.deepEqual(second.moods, first.moods);
   assert.deepEqual(second.soundtracks, first.soundtracks);
   assert.deepEqual((await (await search("genre=middle-east&q=oud")).json()).soundtracks, first.soundtracks);
   assert.equal((await search("genre=rock%26offset%3D5")).status, 400);
   assert.deepEqual(counts(), { calls:4, streams:0, downloads:0 });
+});
+
+test("catalogue combines text, genre, mood, tempo and vocals in one provider search", async t => {
+  const { route, providerSearches } = setup(t);
+  const query = base + "?provider=epidemic&genre=skate-punk&q=Summer&mood=laid-back";
+  for (const [tempo, vocals, bpm] of [
+    ["fast", "NONE", "bpmMin=120"],
+    ["medium", "LEAD", "bpmMin=90&bpmMax=119"],
+    ["slow", "PRESENCE", "bpmMax=89"],
+  ] as const) {
+    const response = await route.epidemicRoute(new Request(query + "&tempo=" + tempo + "&vocals=" + vocals));
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).soundtracks, [option]);
+    assert.equal(providerSearches.length, 1);
+    const expected = new URLSearchParams("limit=20&offset=0&genre=skate-punk&term=Summer&mood=laid-back&" + bpm + "&vocalType=" + vocals);
+    assert.deepEqual([...providerSearches.shift()!].sort(), [...expected].sort());
+  }
+});
+
+test("catalogue rejects invalid tempo, mood and vocals before provider access", async t => {
+  const { route, counts } = setup(t);
+  for (const filter of ["tempo=rapid", "mood=laid-back%26offset%3D5", "vocals=CHOIR"]) {
+    const response = await route.epidemicRoute(new Request(base + "?provider=epidemic&genre=skate-punk&q=Summer&" + filter));
+    assert.equal(response.status, 400, filter);
+  }
+  assert.deepEqual(counts(), { calls:0, streams:0, downloads:0 });
 });
 
 test("trial cannot render, delegation cannot access trial, public or unsigned scale cannot consume credits", async t => {

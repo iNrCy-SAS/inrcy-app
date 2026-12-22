@@ -66,6 +66,31 @@
 .explorer .lock { width: 36px; height: 36px; border-radius: 50%; background: #f9cd8210; border: 1px solid #ffdc9440; }
 .explorer .lock svg { width: 17px; }
 .explorer .filters { display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.explorer .filterBar { flex: 1 1 280px; display: flex; min-width: 0; gap: 7px; }
+.explorer .filterToggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  font-weight: 600;
+}
+.explorer .filterToggle svg { width: 18px; color: var(--accent); }
+.explorer .filterToggle[aria-expanded="true"] { border-color: #71d5ed99; background: #32c6ef24; }
+.explorer .filterToggle strong { padding: 0 5px; background: #82e1ed; border-radius: 6px; color: #0c1932; font-size: 12px; }
+.explorer .filterPanel:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  align-items: end;
+  gap: 9px;
+  border: 1px solid #a1c9ff32;
+  border-radius: 14px;
+  padding: 10px;
+  background: #07162a66;
+}
+.explorer .filterPanel label { display: grid; min-width: 0; gap: 4px; color: var(--muted); font-size: 12px; }
+.explorer .filterPanel select { width: 100%; font-size: 13px; }
+.explorer .filterPanel .reset { grid-column: 1 / -1; color: var(--accent); justify-self: end; padding: 6px 10px; }
 .explorer .genre {
   flex: 1 1 158px;
   max-width: 100%;
@@ -103,8 +128,9 @@
   color-scheme: dark;
 }
 .explorer .search input::placeholder { color: var(--muted); }
-.explorer .moods { display: flex; flex-wrap: wrap; gap: 6px; }
-.explorer .moods button { padding: 5px 10px; border-radius: 24px; font-size: 12px; }
+.explorer .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.explorer .suggestions button { padding: 5px 10px; font-size: 12px; }
+.explorer .suggestions button span { color: var(--accent); }
 .explorer .results {
   max-height: clamp(155px, calc(100dvh - 500px), 250px);
   min-height: 120px;
@@ -165,7 +191,7 @@
   .explorer .sources button { min-height: 44px; padding-inline: 3px; gap: 4px; font-size: 12px; }
   .explorer .premium { gap: 4px 12px; padding: 8px 10px; }
   .explorer .search input, .explorer .genre { font-size: 16px; }
-  .explorer .moods button { min-height: 34px; }
+  .explorer .suggestions button { min-height: 34px; }
   .explorer li { padding-inline: 3px; gap: 8px; }
   .explorer li .play, .explorer li .pick { width: 42px; height: 42px; }
 }

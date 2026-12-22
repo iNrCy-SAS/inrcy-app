@@ -52,7 +52,7 @@ const mockEpidemic = (mode: "trial" | "scale" | "locked") => `
 const mode='${mode}', id='${epidemicTrack}', studioUrl='https://hls-storage.epidemicsite.com/fixture.m3u8';
 const makeTrack=(id,label)=>({id,label,description:'Fixture Artist · Jazz · 123 BPM',durationSeconds:24,
   ...(mode==='trial'||mode==='scale'&&window.consents.length>1 ? {audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24'} : {})});
-window.queries=[]; window.previews=[]; window.previewRequests=0; window.consents=[];window.hlsDestroyed=0;
+window.queries=[]; window.filterRequests=[]; window.previews=[]; window.previewRequests=0; window.consents=[];window.hlsDestroyed=0;
 window.fetch=async (url,options)=>{
   if(options.credentials!=='same-origin'||options.cache!=='no-store')throw Error('Missing private catalogue request');
   if(url==='/api/booster/soundtracks' && options.method==='POST'){
@@ -64,13 +64,17 @@ window.fetch=async (url,options)=>{
   const params=new URL(url,'https://fixture.invalid').searchParams;
   if(params.get('provider')!=='epidemic')throw Error('Invalid music request');
   const term=params.get('q'), offset=params.get('offset'), genre=params.get('genre');
+  const mood=params.get('mood'), tempo=params.get('tempo'), vocals=params.get('vocals');
+  window.filterRequests.push({q:term,offset,genre,mood,tempo,vocals});
   window.queries.push(genre ? [term,offset,genre] : [term,offset]);
   if(term==='empty')return Response.json({ok:true,soundtracks:[],nextOffset:null});
   if(term==='outage')return Response.json({ok:false},{status:503});
-  const track=makeTrack(id,genre==='skate-punk' ? 'Skate Park Anthem' : genre==='middle-east' ? 'Oud · '+(term||'Night Cafe') : term||'Night Cafe');
+  const skateLabel=['Skate Park Anthem',mood,tempo,vocals,term].filter(Boolean).join(' · ');
+  const track=makeTrack(id,genre==='skate-punk' ? skateLabel : genre==='middle-east' ? 'Oud · '+(term||'Night Cafe') : term||'Night Cafe');
   if(params.get('id')===id)return Response.json({ok:true,soundtracks:[track],nextOffset:null});
   const genres=params.get('includeGenres')==='1' ? [{id:'skate-punk',name:'Skate-Punk'},{id:'jazz',name:'Jazz'},{id:'rock',name:'Rock'}] : undefined;
-  return Response.json({ok:true,genres,soundtracks:offset==='20'?[track,makeTrack('es-414243','Second page')]:[track],nextOffset:offset==='20'?null:20});
+  const moods=params.get('includeGenres')==='1' ? [{id:'happy',name:'Happy'},{id:'laid-back',name:'Laid Back'}] : undefined;
+  return Response.json({ok:true,genres,moods,soundtracks:offset==='20'?[track,makeTrack('es-414243','Second page')]:[track],nextOffset:offset==='20'?null:20});
 };
 HTMLMediaElement.prototype.canPlayType=()=>mode==='trial'?'probably':'';
 Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable:true,set(url){window.previews.push(url)}});
@@ -78,7 +82,8 @@ sources['hls.js']="module.exports={__esModule:true,default:class{static isSuppor
 window.configure({inline:true});
 `;
 
-type MusicWindow = FixtureState & {queries:Array<[string,string,string?]>;previews:string[];previewRequests:number;consents:unknown[];malicious:boolean;hlsDestroyed:number};
+type FilterRequest = Record<"q"|"offset"|"genre"|"mood"|"tempo"|"vocals",string|null>;
+type MusicWindow = FixtureState & {queries:Array<[string,string,string?]>;filterRequests:FilterRequest[];previews:string[];previewRequests:number;consents:unknown[];malicious:boolean;hlsDestroyed:number};
 async function assertMusicSource(dialog: Locator, name: "Sons iNrCy" | "Catalogue", focused = false) {
  const tabs=dialog.getByRole("tablist");
  await tabs.waitFor();
@@ -166,6 +171,7 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
    assert.equal(await dialog.getByRole("link",{name:/Epidemic Sound/}).count(),1);
    if(process.env.INRCY_MUSIC_LAYOUT_PROOF) await page.screenshot({path:`${process.env.INRCY_MUSIC_LAYOUT_PROOF}-epidemic-${mode}.png`});
    const search=dialog.getByRole("searchbox");
+   assert.equal(await search.getAttribute("placeholder"),"Titre, artiste ou style");
    const genre=dialog.getByRole("combobox",{name:"Genre musical",exact:true});
    assert.equal(await genre.inputValue(),"");
    assert.equal(await genre.locator('option[value="middle-east"]').textContent(),"Oriental · Moyen-Orient");
@@ -198,14 +204,42 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
    assert.equal(await search.inputValue(),"oriental");
    assert.deepEqual(await lastQuery(),["","0","middle-east"],"The French alias searches by genre without restricting track titles");
    assert.deepEqual(await page.evaluate(()=>{const state=window as unknown as MusicWindow;return [state.previewRequests,state.selectionEvents]}),[0,[]]);
-   await dialog.getByRole("button",{name:"Détente"}).click();
-   await item.getByText("relaxing").waitFor();
-   await dialog.getByRole("button",{name:"Détente",pressed:true}).click();
+   await search.fill("");
    await item.getByText("Night Cafe",{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole("button",{name:/^(Énergie|Détente|Cinéma|Acoustique|Électro)$/}).count(),0);
    assert.equal(await genre.locator('option[value="skate-punk"]').textContent(),"Skate-Punk");
    await genre.selectOption({label:"Skate-Punk"});
    await item.getByText("Skate Park Anthem",{exact:true}).waitFor();
    assert.deepEqual(await lastQuery(),["","0","skate-punk"]);
+   const filters=dialog.getByRole("button",{name:/Filtres/});
+   const mood=dialog.getByRole("combobox",{name:"Ambiance",exact:true});
+   const tempo=dialog.getByRole("combobox",{name:"Tempo",exact:true});
+   const vocals=dialog.getByRole("combobox",{name:"Voix",exact:true});
+   assert.equal(await filters.getAttribute("aria-expanded"),"false");
+   await filters.click();
+   assert.equal(await filters.getAttribute("aria-expanded"),"true");
+   await mood.selectOption("laid-back");
+   await tempo.selectOption("fast");
+   await vocals.selectOption("NONE");
+   const lastFilters=()=>page.evaluate(()=>(window as unknown as MusicWindow).filterRequests.at(-1));
+   const chosenFilters={q:"",offset:"0",genre:"skate-punk",mood:"laid-back",tempo:"fast",vocals:"NONE"};
+   await item.getByText("Skate Park Anthem · laid-back · fast · NONE",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),chosenFilters);
+   await search.fill("Sunset");
+   await item.getByText("Skate Park Anthem · laid-back · fast · NONE · Sunset",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),{...chosenFilters,q:"Sunset"});
+   assert.equal(await item.getByRole("button",{name:/Écouter/}).count(),mode==="locked"?0:1);
+   assert.equal(await item.getByRole("button",{name:/Choisir/}).count(),mode==="scale"?1:0);
+   await dialog.getByRole("button",{name:/Réinitialiser/}).click();
+   await item.getByText("Night Cafe",{exact:true}).waitFor();
+   assert.deepEqual(await lastFilters(),{q:"",offset:"0",genre:null,mood:null,tempo:null,vocals:null});
+   assert.equal(await filters.getAttribute("aria-expanded"),"true");
+   for(const field of [search,genre,mood,tempo,vocals]) assert.equal(await field.inputValue(),"");
+   await filters.click();
+   assert.equal(await filters.getAttribute("aria-expanded"),"false");
+   for(const field of [mood,tempo,vocals]) assert.ok(await field.isHidden());
+   await genre.selectOption("skate-punk");
+   await item.getByText("Skate Park Anthem",{exact:true}).waitFor();
    await genre.selectOption({label:"Tous les genres"});
    await item.getByText("Night Cafe",{exact:true}).waitFor();
    assert.equal(await genre.inputValue(),"");

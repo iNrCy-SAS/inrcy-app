@@ -142,7 +142,7 @@ type Props = {
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-type Genre = { id: string; name: string };
+type MusicTag = { id: string; name: string };
 const styleKey = (text: string) => normalize(text).replace(/[\s&./’-]+/g, "");
 const styleAliases = new Map([
   ...["oriental", "orientale", "orientales", "orientaux", "moyenorient", "middleeast", "middleeastern"].map(word => [word, "middle-east"] as const),
@@ -169,7 +169,12 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const [query, setQuery] = useState("");
   const [mood, setMood] = useState("");
   const [genre, setGenre] = useState("");
-  const [catalogue, setCatalogue] = useState<Genre[]>([]);
+  const [catalogue, setCatalogue] = useState<MusicTag[]>([]);
+  const [moods, setMoods] = useState<MusicTag[]>([]);
+  const [tempo, setTempo] = useState("");
+  const [vocals, setVocals] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const requestedGenres = useRef(false);
   const [offset, setOffset] = useState(0);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
@@ -183,7 +188,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const consentInfo = useId(), consentPanel = useId();
   const [showConsent, setShowConsent] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const term = mood || query.trim();
+  const term = query.trim();
   const genres = useMemo(() => {
     const names = new Map(catalogue.map(item => [item.id, item.name]));
     if (!names.size) {
@@ -202,18 +207,30 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [catalogue, t]);
   const key = styleKey(term.replace(/^(?:musiques?|sons?)\s+/i, ""));
-  const alias = !genre && !mood ? styleAliases.get(key) : undefined;
+  const alias = !genre ? styleAliases.get(key) : undefined;
   const activeGenre = alias || genre;
-  const matches = !genre && !mood && !alias && key.length >= 2
+  const matches = !activeGenre && key.length >= 2
     ? genres.filter(item => item.key.includes(key) || item.slug.includes(key))
       .sort((a, b) => Number(b.key.startsWith(key)) - Number(a.key.startsWith(key))).slice(0, 4)
     : [];
   const trial = access.mode === "trial";
   const needsConsent = access.mode === "scale" && !access.accepted;
   const metadataOnly = locked || needsConsent;
-  const moods = [
-    ["upbeat", t("music_upbeat")], ["relaxing", t("music_calm")], ["cinematic", t("music_cinema")],
-    ["acoustic", t("music_acoustic")], ["electronic", t("music_electro")],
+  const count = [activeGenre, mood, tempo, vocals].filter(Boolean).length;
+  const moodOptions = useMemo(() => moods.map(({ id, name }) => {
+    const key = "music_mood_" + id;
+    return [id, typeof t.has === "function" && t.has(key) ? t(key) : name];
+  }).sort((a, b) => a[1].localeCompare(b[1])), [moods, t]);
+  const filters = [
+    { title: t("music_filter_mood"), value: mood, update: setMood, options: [
+      ["", t("music_filter_all_moods")], ...moodOptions,
+    ] },
+    { title: t("music_filter_tempo"), value: tempo, update: setTempo, options: [
+      ["", t("music_filter_all_tempos")], ["slow", t("music_filter_slow")], ["medium", t("music_filter_medium")], ["fast", t("music_filter_fast")],
+    ] },
+    { title: t("music_filter_vocals"), value: vocals, update: setVocals, options: [
+      ["", t("music_filter_all_vocals")], ["NONE", t("music_filter_instrumental")], ["LEAD", t("music_filter_lead")], ["PRESENCE", t("music_filter_presence")],
+    ] },
   ];
 
   const clearResults = () => {
@@ -254,9 +271,13 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     const debounce = window.setTimeout(() => {
       const params = new URLSearchParams({ provider: "epidemic", q: alias ? "" : term, offset: String(offset) });
       if (activeGenre) params.set("genre", activeGenre);
+      if (mood) params.set("mood", mood);
+      if (tempo) params.set("tempo", tempo);
+      if (vocals) params.set("vocals", vocals);
       if (!requestedGenres.current) params.set("includeGenres", "1");
       void request("?" + params, controller.signal).then(result => {
         if (controller.signal.aborted) return;
+        if (Array.isArray(result.moods) && result.moods.length) setMoods(result.moods);
         if (Array.isArray(result.genres) && result.genres.length) {
           setCatalogue(result.genres);
           requestedGenres.current = true;
@@ -270,24 +291,28 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
         setNextOffset(Number.isSafeInteger(result.nextOffset) && result.nextOffset > offset ? result.nextOffset : null);
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); })
         .finally(() => { window.clearTimeout(timeout); if (!controller.signal.aborted) setLoading(false); });
-    }, offset === 0 && term && !mood ? 300 : 0);
+    }, offset === 0 && term ? 300 : 0);
     return () => { window.clearTimeout(timeout); window.clearTimeout(debounce); controller.abort(); };
-  }, [remote, metadataOnly, term, mood, offset, attempt, activeGenre, alias]);
+  }, [remote, metadataOnly, term, mood, tempo, vocals, offset, attempt, activeGenre, alias]);
 
-  const reset = (value: string, tag = "") => {
+  const reset = (value: string) => {
     onStop(); clearResults();
-    setQuery(value); setMood(tag);
+    setQuery(value);
+  };
+  const resetFilters = () => {
+    reset("");
+    setGenre(""); setMood(""); setTempo(""); setVocals("");
   };
   const chooseGenre = (next: string) => {
     const matched = genres.find(item => item.id === next);
-    const fromSearch = alias || (!mood && key && (matched?.key.includes(key) || matched?.slug.includes(key)));
-    reset(fromSearch ? "" : query, mood);
+    const fromSearch = alias || (key && (matched?.key.includes(key) || matched?.slug.includes(key)));
+    reset(fromSearch ? "" : query);
     setGenre(next);
   };
   const switchSource = (next: boolean) => {
     if (disabled || accepting || next === remote) return;
-    reset("");
-    setGenre("");
+    resetFilters();
+    setFiltersOpen(false);
     setShowConsent(false);
     setConsentFailed(false);
     setRemote(next);
@@ -353,23 +378,40 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <input type="search" autoComplete="off" disabled={disabled} maxLength={100}
           placeholder={t("music_search")} aria-label={t("music_search")} value={query}
-          onChange={event => !mood && query.trim() === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}
+          onChange={event => term === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
       </label>
-      {remote ? <select className={styles.genre} aria-label={t("music_genre_label")} disabled={disabled}
+      {remote ? <div className={styles.filterBar}>
+      <select className={styles.genre} aria-label={t("music_genre_label")} disabled={disabled}
         value={activeGenre} onChange={event => chooseGenre(event.target.value)}>
         <option value="">{t("music_genre_all")}</option>
         {genres.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select> : null}
+      </select>
+      <button type="button" className={styles.filterToggle} aria-expanded={filtersOpen} aria-controls={filtersId}
+        disabled={disabled} onClick={() => setFiltersOpen(open => !open)}>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/>
+        </svg>
+        {t("music_filter_toggle")}{count ? <strong>{count}</strong> : null}
+      </button>
+      </div> : null}
       </div>
-      {remote && matches.length ? <div className={styles.moods} role="group" aria-label={t("music_genre_label")}>
+      {remote && matches.length ? <div className={styles.suggestions} role="group" aria-label={t("music_genre_label")}>
         {matches.map(item => <button key={item.id} type="button" disabled={disabled} onClick={() => chooseGenre(item.id)}>
           <span aria-hidden="true">♫ </span>{item.name}
         </button>)}
       </div> : null}
-      {remote ? <div className={styles.moods}>
-        {moods.map(([term, name]) => <button key={term} type="button" disabled={disabled}
-          aria-pressed={mood === term} onClick={() => reset("", mood === term ? "" : term)}>{name}</button>)}
+      {remote ? <div className={styles.filterPanel} id={filtersId} hidden={!filtersOpen}>
+        {filters.map(({ title, value, options, update }) => <label key={title}>
+          <span>{title}</span>
+          <select className={styles.genre} aria-label={title} value={value} disabled={disabled || options.length === 1}
+            onChange={event => { onStop(); clearResults(); update(event.target.value); }}>
+            {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>)}
+        <button type="button" className={styles.reset} disabled={disabled || (!count && !term)} onClick={resetFilters}>
+          {t("music_filter_reset")}
+        </button>
       </div> : null}
       <div className={styles.results} ref={list} aria-busy={remote && loading}>
         <ul>

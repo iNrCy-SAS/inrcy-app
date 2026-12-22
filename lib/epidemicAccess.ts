@@ -80,11 +80,15 @@ export async function epidemicRoute(request: Request, preview?: string) {
     if (preview) return Response.json({ ok: true, url: await epidemicStream(account, preview) }, { headers });
     const id = url.searchParams.get("id"), query = url.searchParams.get("q")?.trim() || "";
     const page = id ? { soundtracks: [(await epidemicTrack(account, id)).option], nextOffset: null }
-      : await searchEpidemic(account, query, Number(url.searchParams.get("offset") || 0),
-        url.searchParams.get("genre") || "", url.searchParams.get("includeGenres") === "1");
+      : await searchEpidemic(account, query, Number(url.searchParams.get("offset") || 0), {
+        genre: url.searchParams.get("genre") || "", mood: url.searchParams.get("mood") || "",
+        tempo: url.searchParams.get("tempo") || "", vocals: url.searchParams.get("vocals") || "",
+        includeGenres: url.searchParams.get("includeGenres") === "1",
+      });
     const soundtracks = canListen ? page.soundtracks : page.soundtracks.map(({ id, label, description, durationSeconds }) =>
       ({ id, label, description, durationSeconds }));
-    return Response.json({ ok: true, soundtracks, nextOffset: page.nextOffset, ...("genres" in page ? { genres: page.genres } : {}) }, { headers });
+    return Response.json({ ok: true, soundtracks, nextOffset: page.nextOffset,
+      ...("genres" in page ? { genres: page.genres, moods: page.moods } : {}) }, { headers });
   } catch (error) {
     const failure = error instanceof EpidemicError ? error : new EpidemicError(503, "epidemic_unavailable");
     return Response.json({ ok: false, code: failure.code }, { status: failure.status, headers });
