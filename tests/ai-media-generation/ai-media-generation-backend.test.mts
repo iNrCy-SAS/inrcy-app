@@ -1293,7 +1293,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
     narration,
     /adn_de_l_entreprise: args\.request\.subjectSource === "custom"\s*\? null\s*: buildAiMediaBusinessDnaPayload\(args\.profile\)/
   );
-  assert.match(server, /creativeBrief: request\.subjectSource === "custom" \? "" : buildAiMediaVideoDnaBrief\(profile\)/);
+  assert.match(server, /creativeBrief: request\.subjectSource === "custom" \? "" : agentVisual/);
   assert.match(narration, /N'invente aucun prix, résultat, certification/);
   assert.match(narration, /WORD_TARGETS/);
   assert.match(narrationAudio, /gemini-3\.8-flash-tts/);
@@ -1359,7 +1359,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.doesNotMatch(server, /inspiration_image_sha256/);
   assert.match(server, /normalizeGeneratedAiImage\(imageBuffer/);
   assert.match(server, /generateOriginalAiVideoClips/);
-  assert.match(server, /creativeBrief: request\.subjectSource === "custom" \? "" : buildAiMediaVideoDnaBrief\(profile\)/);
+  assert.match(server, /creativeBrief: request\.subjectSource === "custom" \? "" : agentVisual\s*\? profile\.business\.professionLabel \|\| profile\.business\.sectorLabel \|\| ""\s*: buildAiMediaVideoDnaBrief\(profile\)/);
   assert.match(dnaHelper, /\["Prestation", first\(business\.services, 120\)\]/);
   assert.match(veo, /adultSafePromptText\(args\.creativeBrief, 180\)/);
   assert.doesNotMatch(veo, /compact\(args\.creativeBrief, 6_000\)/);

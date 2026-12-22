@@ -157,7 +157,7 @@ function harness(activeProfile = profile(), failVideo = false, allowGeneratedFra
   }, { info() {}, warn() {}, error() {} });
   const server = record.exports as unknown as ServerModule;
   return { imageCalls, videoCalls, contextCalls, saved, rawFallbackCalls, generatedFrameMotionCalls,
-    generate: (input: contracts.AiMediaGenerationRequest) => server.generateAndSaveAiMedia({ accountId: "account-test", authUserId: "actor-test", jobId: "job-test", request: input,
+    generate: (input: contracts.AiMediaGenerationRequest, agentVisualContext?: import("../../lib/inrAgentVisualBrief.ts").InrAgentVisualContext) => server.generateAndSaveAiMedia({ accountId: "account-test", authUserId: "actor-test", jobId: "job-test", request: input, agentVisualContext,
       supabase: {} as Parameters<ServerModule["generateAndSaveAiMedia"]>[0]["supabase"] }) };
 }
 
@@ -194,6 +194,33 @@ for (const kind of ["image", "video"] as const) test(`iNrAgent publication ${kin
   assertCompleteRules(typeof payload === "string" ? payload : payload.text);
   assert.match(typeof payload === "string" ? payload : payload.text, /PRIVATE_PROFESSION/);
   assert.equal(input.subjectSource, "publication");
+});
+
+for (const kind of ["image", "video"] as const) test(`Agent ${kind} sends a scene, not the social post, to the actual transport`, async () => {
+  const service = "Création et adaptation de contenus pour les canaux connectés";
+  const subject = service + " : Respecter son identité, ses offres et son ton de marque";
+  const idea = `Préparer une publication de conseil utile autour de la prestation ciblée « ${service} » dans la zone « France entière ». FOCUS ÉDITORIAL PLANIFIÉ — PRIORITÉ ABSOLUE : traite le sujet « ${subject} ». PLAN ÉDITORIAL : publication 8/12. Ajouter un appel à l’action.`;
+  const mix = resolveInrAgentMediaMix({ kind, theme: "conseils", studioMediaPreferencePercent: 0, seed: "agent-visual" });
+  const input = buildInrAgentMediaGenerationRequest({ requestId: `inr-agent:visual-${kind}`, idea, theme: "conseils", kind, mediaMix: mix });
+  const env = harness();
+  await env.generate({ ...input, visualStyle: "brand", imageStyle: "photo", withMusic: false, withNarration: false, videoEngine: "grok-lite", durationSeconds: 8 },
+    { focus: { source: "business_dna", service, subject, zone: "France entière" } });
+  const payload = kind === "image" ? env.imageCalls.at(-1)!.prompt : env.videoCalls[0].body.prompt;
+  const sent = typeof payload === "string" ? payload : payload.text;
+  assertCompleteRules(sent);
+  assert.ok(sent.includes(service));
+  assert.match(sent, /PRIVATE_PROFESSION/);
+  assert.doesNotMatch(sent, /France entière|Préparer une publication|FOCUS ÉDITORIAL|PLAN ÉDITORIAL|Respecter son identité|Ajouter un appel/iu);
+  assert.match(sent, /AUCUN TEXTE VISIBLE|NO VISUAL TEXT/i);
+  if (kind === "video") {
+    const args = env.videoCalls[0].args;
+    assert.equal(args.request.withSubtitles, false);
+    assert.equal(args.plan.scenes[0].title, "");
+    assert.equal(args.plan.scenes[0].body, "");
+    assert.equal(args.plan.cta, "");
+  }
+  assert.equal(input.idea, idea);
+  assert.equal(env.saved.length, 1);
 });
 
 test("account rules remain complete after character160 and at the UI1200 limit", () => {

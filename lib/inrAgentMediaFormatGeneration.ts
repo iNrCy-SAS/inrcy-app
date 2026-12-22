@@ -110,6 +110,7 @@ export async function ensureInrAgentMediaFormats(args: {
       for (let index = 0; index < count; index += 1) {
         const result = await generateInrAgentMedia({
           supabase: args.supabase, accountId: args.accountId, actorAuthUserId: args.actorAuthUserId,
+          visualContext: { focus: payload.editorialFocus, index, count },
           idea: count > 1 ? `${idea}\n\nSÉRIE COHÉRENTE : image ${index + 1}/${count}. Même sujet et identité visuelle ; détail complémentaire, sans inventer de preuve.` : idea,
           theme, kind, adminUnlimited, studioMediaPreferencePercent: 100, studioPreferences,
           outputFormat, videoDurationSeconds: kind === "video" ? 8 : undefined,

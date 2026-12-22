@@ -71,12 +71,13 @@ for (const role of ["character", "environment", "product", "inspiration"] as con
 
 test("the actual direct provider branch preserves both definite and uncertain errors without paying another engine", async () => {
   const input = request("product"), calls: AiVideoProviderGenerationArgs[] = [];
+  const creativePlan = buildAiMediaDirectVideoPlan(input);
   for (const error of [new Error("definite rejection"), Object.assign(new Error("fetch failed after submission"), { statusCode: 503 }), new Error("ai_video_gateway_timeout")]) {
     calls.length = 0;
-    const promise = vm.runInNewContext(executable(["generateProviderVideo"], "generateProviderVideo(providerRequest)"), {
+    const promise = vm.runInNewContext(executable(["agentVisual", "visualPlan", "generateProviderVideo"], "generateProviderVideo(providerRequest)"), {
       isDirectVideo: true, isFreeCreation: true, nativeHeygenVisualComposition: false, nativeStudioVisualComposition:true,officialLogo:null,providerRequest: input, args: { accountId: "active-account", jobId: "active-job" },
       buildAiMediaCharacterAiVoiceDirection,completeSceneCastDirection:"",
-      profile: {}, creativePlan: buildAiMediaDirectVideoPlan(input), usesSeparateAiMediaFreeVoiceover, buildAiMediaVideoProviderContract,
+      profile: {}, creativePlan, usesSeparateAiMediaFreeVoiceover, buildAiMediaVideoProviderContract,
       globalMediaConstraints: "OWN ACCOUNT RULE", effectiveColors: [], prompt: input.freePrompt, promptHash: "fixture-sha",
       speechLanguage: "fr", nativeNarrationLines: undefined, subtitleLines: undefined, nativeSubtitleScript: undefined,
       useFreeDna: false, isAiVideoProviderPending,
@@ -87,6 +88,7 @@ test("the actual direct provider branch preserves both definite and uncertain er
     await assert.rejects(promise, caught => caught === error);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].directVideo, true);
+    assert.equal(calls[0].plan, creativePlan);
     assert.equal(calls[0].request.videoEngine, input.videoEngine);
     assert.equal(calls[0].canonicalPrompt, input.freePrompt);
     assert.deepEqual(calls[0].request.inspirationImages, input.inspirationImages);

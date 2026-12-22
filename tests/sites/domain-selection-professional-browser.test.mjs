@@ -91,7 +91,9 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
       if(width===1440||width===390)await page.screenshot({path:path.join(output,engine.name()+'-domain-'+name+'-'+width+'.png')});
     }
   };
-  await page.locator('[data-domain-selection]').waitFor();
+  // On each scoped mount the panel focuses its heading on the next frame.
+  // Let that focus land before WebKit selects and replaces the input text.
+  await page.locator('[data-domain-selection] h2:focus').waitFor();
   assert.equal(await page.locator('[data-domain-mode="ai"]').count(),0);
   assert.equal(await page.locator('[data-domain-selection]').getAttribute('data-mode'),'choose');
   assert.equal(await page.locator('[data-domain-commercial]').textContent(),dictionary.domainPreparationOnly);
@@ -123,13 +125,16 @@ for(const engine of[require('@playwright/test').chromium,require('@playwright/te
   // The DNS-only release keeps subdomains eligible for DNS without proposing an order.
   await page.evaluate(()=>show({storageKey:null,transferKey:'test-a',canPurchaseDomains:false,preparationOnly:false}));
   await page.getByText(dictionary.domainConnectOnly).waitFor();
+  await page.locator('[data-domain-selection][data-mode="existing"] h2:focus').waitFor();
   assert.equal(await page.locator('[data-domain-mode]').count(),0);
   const field=page.getByLabel(dictionary.domainName,{exact:true});
   await field.fill('www.atelier-lorme.co.uk');
+  assert.equal(await field.inputValue(),'www.atelier-lorme.co.uk');
   await page.locator('[data-guide-start]').click();
   await page.getByText(dictionary.domainTransferRoot).waitFor();
   assert.equal(await page.locator('[data-domain-retain]').isEnabled(),true);
   await field.fill('atelier-lorme.fr');
+  assert.equal(await field.inputValue(),'atelier-lorme.fr');
   await capture('connect');
   await page.locator('[data-guide-start]').click();
   const transfer=page.locator('[data-domain-transfer]');

@@ -340,6 +340,7 @@ test('real Sites to Studio to FLUX transport preserves the active trade and bran
     './inrAgentVideoFallback.ts', './aiMediaVideoFallback.ts', './aiMediaPendingVideo.ts', './aiMediaCharacterVoices.ts', './aiMediaCharacterAiVoice.ts'];
   const stubs = Object.fromEntries(unused.map(id => [id, {}]));
   Object.assign(stubs, { sharp, '@/lib/aiMediaModelCatalog': catalog, '@/lib/aiGenerationProfile': profileBuilder,
+    './inrAgentVisualBrief.ts': real('lib/inrAgentVisualBrief.ts'),
     './aiMediaGlobalConstraints.ts': real('lib/aiMediaGlobalConstraints.ts'), './aiMediaSpokenScript.ts': {},
     '@/lib/aiMediaBrandKit': { loadAiMediaBrandKit: async () => ({ logo: f.original, colors: ['#FF7025', '#884422', '#FFDDCC'], sourceColors: ['#FF7025'], hasOfficialPalette: true }) },
     '@/lib/aiMediaFreeDnaContextServer': { loadAiMediaFreeDnaContext: async () => ({ coordonnees: {}, liens: {}, informations_demandees: [] }) },

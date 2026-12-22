@@ -94,6 +94,7 @@ import {
 } from "@/lib/aiMediaVisibleContact";
 import { generateOriginalAiVideoClips, preflightKlingAiVideoAccess } from "@/lib/aiVideoProvider";
 import { generateInrAgentVideoWithFallback } from "./inrAgentVideoFallback.ts";
+import { inrAgentVisualPlan, projectInrAgentVisualRequest, type InrAgentVisualContext } from "./inrAgentVisualBrief.ts";
 import { classifyVeoFailure } from "@/lib/aiVideoReliability";
 import {
   type AiVideoProviderGenerationArgs,
@@ -313,6 +314,8 @@ export async function generateAndSaveAiMedia(args: {
   preserveOutputComposition?: boolean;
   /** Trusted Agent orchestration only; never accepted from the Studio request. */
   agentVideoFallback?: boolean;
+  /** Server-only selection, separate from the frozen editorial/credit request. */
+  agentVisualContext?: InrAgentVisualContext;
   /** Legacy internal option retained for callers; native images never receive a local logo layer. */
   agentImageLogoFallback?: boolean;
   signal?: AbortSignal;
@@ -450,8 +453,9 @@ export async function generateAndSaveAiMedia(args: {
   // À partir d'ici, seules les références décodées, validées, réorientées et
   // réencodées sans métadonnées peuvent atteindre un fournisseur, image ou
   // vidéo. Les octets bruts reçus par la route ne quittent jamais ce point.
+  const agentVisual = args.agentVisualContext;
   const providerRequest: AiMediaGenerationRequest = {
-    ...args.request,
+    ...(agentVisual ? projectInrAgentVisualRequest(args.request, agentVisual) : args.request),
     inspirationImages: preparedIdentityReferences.providerImages,
   };
   if (providerRequest.kind === "image" &&
@@ -481,7 +485,7 @@ export async function generateAndSaveAiMedia(args: {
   }
   const isFreeCreation = providerRequest.creationMode === "free";
   const isDirectVideo = isFreeCreation && providerRequest.kind === "video";
-  const activePromptVersion = isDirectVideo ? AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION : isFreeCreation ? AI_MEDIA_FREE_PROMPT_VERSION : AI_MEDIA_PROMPT_VERSION;
+  const activePromptVersion = agentVisual ? "agent-v29-visual-only" : isDirectVideo ? AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION : isFreeCreation ? AI_MEDIA_FREE_PROMPT_VERSION : AI_MEDIA_PROMPT_VERSION;
   const castingEligible = chooseAiMediaCastingVariation({
     request: providerRequest,
   });
@@ -599,6 +603,7 @@ export async function generateAndSaveAiMedia(args: {
         )
       : Promise.resolve(initialCreativePlan);
   const creativePlan = await creativePlanTask;
+  const visualPlan = agentVisual ? inrAgentVisualPlan(creativePlan) : creativePlan;
   args.signal?.throwIfAborted();
   const freeLogoPlacement = getAiMediaFreeLogoPlacement(logoBrief);
   const effectiveLogoMode = officialLogo && providerRequest.kind === "image" ? "visible"
@@ -625,7 +630,7 @@ export async function generateAndSaveAiMedia(args: {
     businessDnaContext,
     logoComposedLocally: localDnaLogo,
     deferVisibleElementsToComposer: false,
-    copy: creativePlan,
+    copy: visualPlan,
     castingDirection: castingVariation?.direction,
   });
   const prompt = isDirectVideo ? compiledPrompt
@@ -1030,13 +1035,15 @@ export async function generateAndSaveAiMedia(args: {
             .replace(/Character (\d+)\/Image (\d+):/g,
               "Character $1 within the complete scene (original reference $2):") } : {}),
         ...(nativeHeygenVisualComposition ? { nativeHeygenVisualComposition: true } : {}),
-        plan: creativePlan,
+        plan: visualPlan,
         ...(isDirectVideo ? { directVideo: overrides.identityTeamPrecomposed !== true,
           identityTeamGoogleEgressConsent: request.teamVideoVeoConsent === true } : {}),
         canonicalPrompt: prompt,
         canonicalPromptSha256: promptHash,
         providerContract,
-        creativeBrief: request.subjectSource === "custom" ? "" : buildAiMediaVideoDnaBrief(profile),
+        creativeBrief: request.subjectSource === "custom" ? "" : agentVisual
+          ? profile.business.professionLabel || profile.business.sectorLabel || ""
+          : buildAiMediaVideoDnaBrief(profile),
         brandColors: effectiveColors,
         profession: request.subjectSource === "custom" ? "" :
           profile.business.professionLabel ||
@@ -1422,7 +1429,7 @@ export async function generateAndSaveAiMedia(args: {
       providerRequest.teamVideoSpeechMode === "characters" || nativeVoiceoverRequested || !providerRequest.withNarration
         ? Promise.resolve(emptyNarrationResult())
         : measure("narration_pipeline", () =>
-            generateNarrationResult(providerRequest)
+            generateNarrationResult(agentVisual ? { ...providerRequest, idea: args.request.idea, aiInstruction: args.request.aiInstruction } : providerRequest)
           );
     // Le texte et sa piste complète doivent être disponibles avant de payer
     // les plans vidéo. Un échec éditorial ne doit pas jeter des clips facturés.

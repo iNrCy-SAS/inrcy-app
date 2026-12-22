@@ -586,6 +586,7 @@ export async function POST(request: Request) {
         supabase: supabaseAdmin,
         accountId: activeUserId,
         actorAuthUserId: authUserId || activeUserId,
+        visualContext: { focus: payload.editorialFocus, index, count: expectedCount, regenerate: true },
         idea: expectedCount > 1
           ? `${mediaIdea}\n\nIMAGE ${index + 1} SUR ${expectedCount} D’UNE MÊME SÉRIE. ${index === 0
             ? "Présente le sujet avec une vue d’ensemble claire."
@@ -635,6 +636,7 @@ export async function POST(request: Request) {
           const result = await generateInrAgentMedia({
             supabase: supabaseAdmin, accountId: activeUserId, actorAuthUserId: authUserId || activeUserId,
             idea: mediaIdea, theme, kind: "image", adminUnlimited: isAdmin,
+            visualContext: { focus: payload.editorialFocus, regenerate: true },
             studioMediaPreferencePercent: 100, studioPreferences, outputFormat, allowImageFallback: false,
             ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
             engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,

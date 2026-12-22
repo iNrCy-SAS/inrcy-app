@@ -124,6 +124,7 @@ function publicationChannelCount(item: OutboxItem): number {
 }
 
 function isPublicationVideoItem(item: OutboxItem): boolean {
+  if (item.publicationMembers?.some(isPublicationVideoItem)) return true;
   const payload = item.source === "app_events" ? (item.raw as any)?.payload : item.raw;
   if (!payload || typeof payload !== "object") return false;
   const record = payload as Record<string, any>;

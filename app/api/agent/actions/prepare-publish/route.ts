@@ -387,7 +387,7 @@ export async function POST(request: Request) {
     if (saved.error || !saved.data) throw new Error("editorial_media_snapshot_unavailable");
   };
   const mediaSnapshot: Record<string, unknown> = !fromLibrary && reuseMediaSnapshot ? { ...savedMediaSnapshot, existingAssets: existingMediaAssets } : {
-    signature: mediaSnapshotSignature, idea, theme: agentTheme,
+    signature: mediaSnapshotSignature, idea, theme: agentTheme, visualFocus: runtimeFocus,
     ...(library?.fallback ? { libraryFallback: library.fallback, requestedMediaChoice } : {}),
     studioPreferences: studioMediaPreferences,
     existingAssets: existingMediaAssets,
@@ -459,6 +459,7 @@ export async function POST(request: Request) {
     const maximumCredits = mediaChoice && !isCron && !isAdmin && outputFormat ? inrAgentManualMediaUnitBudget(kind, outputFormat)
       : imageFallback ? imagePartLimit : partLimit;
     return generateInrAgentMedia({
+      visualContext: { focus: mediaSnapshot.visualFocus, index, count: requestedImageCount },
       supabase: supabaseAdmin, accountId: userId, actorAuthUserId: actorUserId,
       idea: requestedImageCount > 1
         ? `${generationIdea}\n\nCARROUSEL COHÉRENT DE ${requestedImageCount} IMAGES — visuel ${index + 1}/${requestedImageCount}. Même sujet et identité visuelle, cadrage et détail complémentaires aux autres visuels. Aucun fait, résultat client ou chantier inventé.`
