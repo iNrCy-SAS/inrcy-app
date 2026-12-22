@@ -52,6 +52,8 @@ import { createFacebookImageMotionVideo } from "@/lib/facebookImageMotionVideo";
 import { publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
+import { epidemicModeFor } from "@/lib/epidemicSound";
+import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import {
   linkedinPublishImage,
   linkedinPublishMultiImage,
@@ -2497,7 +2499,9 @@ async function publishNowHandler(req: Request) {
     const publicationId = internalAsyncWorkerDispatch
       ? asyncPublicationId
       : randomUUID();
-    const automaticPublicationSoundtrackId = selectAiMediaSoundtrack(idea, { selectionKey: `${userId}:${publicationId}:publication-music` }).id;
+    const automaticPublicationSoundtrackId = epidemicModeFor(userId) === "scale"
+      ? MEDIA_SOUNDTRACK_NONE
+      : selectAiMediaSoundtrack(idea, { selectionKey: `${userId}:${publicationId}:publication-music` }).id;
     const publicationSoundtrackId = requestedSoundtrackId ?? automaticPublicationSoundtrackId;
     const publicationSoundtrackByChannel = resolveBoosterSoundtrackByChannel(requestedSoundtrackByChannel, requestedSoundtrackId, automaticPublicationSoundtrackId);
     let asyncChannelLockId: string | null = null;

@@ -29,6 +29,7 @@
 .explorer small { color: var(--muted); font-size: 12px; }
 .explorer .controls, .explorer .sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .explorer .controls button { min-height: 38px; font-size: 13px; font-weight: 600; }
+.explorer .controls[data-scale] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; font-size: 15px; }
 .explorer .sources { border-bottom: 1px solid #91b9f330; }
 .explorer .sources button {
   border: 0;

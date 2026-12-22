@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getBoosterSoundtrackCatalog } from "@/lib/boosterSoundtracks";
-import { epidemicMode } from "@/lib/epidemicSound";
+import { epidemicMode, EpidemicError } from "@/lib/epidemicSound";
 
 export const runtime = "nodejs";
 
@@ -11,8 +11,17 @@ export async function GET(request?: Request) {
   }
   if (epidemicMode() && request) {
     const { describeEpidemicAccess } = await import("@/lib/epidemicAccess");
-    const epidemic = await describeEpidemicAccess().catch(() => undefined);
-    return NextResponse.json({ ok: true, soundtracks: getBoosterSoundtrackCatalog(), epidemic }, {
+    let epidemic;
+    try {
+      epidemic = await describeEpidemicAccess();
+    } catch (error) {
+      if (!(error instanceof EpidemicError && (error.status === 401 || error.status === 403))) {
+        return NextResponse.json({ ok: false, code: "epidemic_unavailable" }, {
+          status: 503, headers: { "Cache-Control": "private, no-store" },
+        });
+      }
+    }
+    return NextResponse.json({ ok: true, soundtracks: epidemic?.mode === "scale" ? [] : getBoosterSoundtrackCatalog(), epidemic }, {
       headers: { "Cache-Control": "private, no-store" },
     });
   }

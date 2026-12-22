@@ -13,6 +13,7 @@
   "music_search": "Parça, sanatçı veya ruh hâli",
   "music_choose": "{name} parçasını seç",
   "music_unavailable": "Epidemic Sound şu anda kullanılamıyor. Tekrar deneyin veya iNrCy müziklerini keşfedin.",
+  "music_scale_unavailable": "Epidemic Sound şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.",
   "music_empty": "Parça bulunamadı. Başka bir kelime veya ruh hâli deneyin.",
   "music_more": "Daha fazla parça göster",
   "execution_result_account_action_confirm_message": "Facebook’ta istenen doğrulamayı tamamladınız mı ya da Instagram hesabınızı etkinleştirdiniz veya engelini kaldırdınız mı? Yalnızca başarısız olan yayınlar yeniden denenecek.",

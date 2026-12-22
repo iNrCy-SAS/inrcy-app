@@ -64,6 +64,27 @@ test("channel choices reject unknown channels and malformed values, while explic
  assert.ok(guard>route.indexOf("body = resolvedPreparation.body"));assert.ok(guard<route.indexOf("body = normalizeSiteWebPublicationPayload(body)"));assert.ok(guard<route.indexOf("const ingress = await enqueueBoosterPublication("));
 });
 
+test("Scale lists only licensed tracks, keeps the trial catalogue and never falls back to local Auto on a consent outage", async () => {
+  let state = "scale";
+  const load = runtimeModules({
+    "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
+    "@/lib/epidemicAccess": { async describeEpidemicAccess() {
+      if (state === "unavailable") throw new Error("consent unavailable");
+      return { mode: state, accepted: false };
+    } },
+    "@/lib/epidemicSound": { epidemicMode: () => state, EpidemicError: class extends Error {} },
+  });
+  const catalog = load<typeof import("../../app/api/booster/soundtracks/route.ts")>("app/api/booster/soundtracks/route.ts");
+  const read = () => catalog.GET(new Request("https://fixture.invalid/api/booster/soundtracks"));
+  const active = await read();
+  assert.equal(active.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await active.json(), { ok: true, soundtracks: [], epidemic: { mode: "scale", accepted: false } });
+  state = "trial";
+  assert.equal((await (await read()).json()).soundtracks.length, 30);
+  state = "unavailable";
+  assert.equal((await read()).status, 503);
+});
+
 test("catalogue and preview routes return actual original WAV assets and reject traversal before filesystem access",async()=>{
  const load=runtimeModules({"next/server":{NextResponse:{json:(body:unknown,options?:ResponseInit)=>Response.json(body,options)}}});
  const catalog=load<typeof import("../../app/api/booster/soundtracks/route.ts")>("app/api/booster/soundtracks/route.ts");

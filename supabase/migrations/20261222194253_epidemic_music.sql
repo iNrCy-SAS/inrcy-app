@@ -11,6 +11,38 @@ create table public.epidemic_music_licenses (
 );
 create index epidemic_music_actor on public.epidemic_music_licenses (actor_id);
 
+-- Access is revoked by the cascades above when an account is closed. Retain
+-- only pseudonymous acceptance evidence independently for the contract term
+-- and two years thereafter. Never store names, email addresses or client IPs.
+create table public.epidemic_music_receipts (
+  account_ref text not null,
+  actor_ref text not null,
+  license_version text not null,
+  license_url text not null,
+  accepted_at timestamptz not null,
+  primary key (account_ref, actor_ref, license_version)
+);
+alter table public.epidemic_music_receipts enable row level security;
+revoke all on public.epidemic_music_receipts from public, anon, authenticated, service_role;
+grant select, insert on public.epidemic_music_receipts to service_role;
+
+create function public.epidemic_record_receipt() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  insert into public.epidemic_music_receipts
+    (account_ref, actor_ref, license_version, license_url, accepted_at)
+  values (
+    encode(sha256(convert_to('inrcy-music:' || new.account_id::text, 'UTF8')), 'hex'),
+    encode(sha256(convert_to('inrcy-music-actor:' || new.actor_id::text, 'UTF8')), 'hex'),
+    new.license_version, new.license_url, new.accepted_at)
+  on conflict do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.epidemic_record_receipt() from public, anon, authenticated;
+create trigger epidemic_music_receipt after insert on public.epidemic_music_licenses
+  for each row execute function public.epidemic_record_receipt();
+
 -- One immutable source per (account, project, track). Never expose a signed URL to the browser.
 create table public.epidemic_music_assets (
   id uuid primary key default gen_random_uuid(),

@@ -26,7 +26,7 @@ test("source storage is private, licenses actor-specific and exports and project
       alter table storage.buckets owner to supabase_storage_admin;
       alter table storage.objects owner to supabase_storage_admin;
     `);
-    await db.exec(readFileSync(new URL("../../supabase/migrations/20261222170403_epidemic_music.sql", import.meta.url), "utf8"));
+    await db.exec(readFileSync(new URL("../../supabase/migrations/20261222194253_epidemic_music.sql", import.meta.url), "utf8"));
     assert.deepEqual((await db.query("select id, public, allowed_mime_types from storage.buckets")).rows,
       [{ id: "epidemic-project-audio", public: false, allowed_mime_types: ["audio/mpeg"] }]);
     const account = "10000000-0000-4000-8000-000000000001";
@@ -37,7 +37,7 @@ test("source storage is private, licenses actor-specific and exports and project
       insert into storage.objects (bucket_id, name) values ('epidemic-project-audio', 'source.mp3'), ('other', 'allowed.mp3');
       reset role;
     `);
-    const tables = ["epidemic_music_assets", "epidemic_music_exports", "epidemic_music_licenses"];
+    const tables = ["epidemic_music_assets", "epidemic_music_exports", "epidemic_music_licenses", "epidemic_music_receipts"];
     for (const role of ["anon", "authenticated"]) {
       await db.exec("set role " + role);
       for (const table of tables) await assert.rejects(db.exec("select * from " + table), /permission denied/);
@@ -64,7 +64,10 @@ test("source storage is private, licenses actor-specific and exports and project
       await assert.rejects(insert(), /duplicate key/);
     }
     assert.equal((await db.query("select 1 from epidemic_music_assets where expires_at = created_at + interval '7 days'")).rows.length, 1);
+    await assert.rejects(db.exec("delete from epidemic_music_receipts"), /permission denied/);
     await db.exec("reset role; delete from auth.users");
     assert.equal((await db.query("select 1 from epidemic_music_licenses")).rows.length, 0);
+    assert.deepEqual((await db.query("select length(actor_ref) as len, license_version, account_ref <> actor_ref as separate from epidemic_music_receipts")).rows,
+      [{ len: 64, license_version: "v1", separate: true }]);
   } finally { await db.close(); }
 });

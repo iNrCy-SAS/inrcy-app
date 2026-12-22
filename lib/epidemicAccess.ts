@@ -14,17 +14,24 @@ async function accepted(account: string, actor?: string) {
   return !!data;
 }
 
-/** Workers run with the establishment identity. Interactive consent also records the actor. */
+function accessMode(account: string, actor = account) {
+  const mode = epidemicModeFor(account);
+  if (!actor || (account !== actor && (mode === "trial" || process.env.VERCEL_ENV === "preview"))) return null;
+  return mode;
+}
+
+/** Preview workers need the account holder's own consent even on a shared database. */
 export async function assertEpidemicLicense(account: string, actor?: string) {
-  if (epidemicModeFor(account) !== "scale" || !await accepted(account, actor)) throw new EpidemicError(403, "epidemic_license_required");
+  const signer = process.env.VERCEL_ENV === "preview" ? account : actor;
+  if (accessMode(account, actor) !== "scale" || !await accepted(account, signer)) throw new EpidemicError(403, "epidemic_license_required");
 }
 
 async function currentAccess() {
   const auth = await requireUser();
   if (auth.errorResponse) throw new EpidemicError(401, "auth_required");
   const account = auth.activeUserId, actor = auth.authUserId;
-  const mode = epidemicModeFor(account);
-  if (!mode || (mode === "trial" && account !== actor)) throw new EpidemicError(403, "epidemic_access_required");
+  const mode = accessMode(account, actor);
+  if (!mode) throw new EpidemicError(403, "epidemic_access_required");
   return { account, actor, mode };
 }
 
@@ -32,6 +39,7 @@ export async function describeEpidemicAccess() {
   const { account, actor, mode } = await currentAccess();
   return {
     mode, accepted: mode === "trial" || await accepted(account, actor),
+    ...(mode === "scale" ? { licenseVersion: EPIDEMIC_LICENSE } : {}),
     licenseUrl: mode === "trial" ? "https://developers.epidemicsound.com/policy/terms/conditions/" : EPIDEMIC_LICENSE_URL,
   };
 }
@@ -49,8 +57,11 @@ export async function epidemicRoute(request: Request, preview?: string) {
     if (request.method === "POST") {
       if (mode !== "scale" || request.headers.get("origin") !== url.origin ||
           request.headers.get("content-type")?.split(";")[0] !== "application/json" ||
-          Number(request.headers.get("content-length") || 0) > 1024 ||
-          (await request.json().catch(() => null))?.acceptEpidemic !== true) throw new EpidemicError(400, "epidemic_license_required");
+          Number(request.headers.get("content-length") || 0) > 1024) throw new EpidemicError(400, "epidemic_license_required");
+      const choice = await request.json().catch(() => null);
+      if (choice?.acceptEpidemic !== true || choice.licenseVersion !== EPIDEMIC_LICENSE) {
+        throw new EpidemicError(400, "epidemic_license_required");
+      }
       const { error } = await supabaseAdmin.from("epidemic_music_licenses").upsert({
         account_id: account, actor_id: actor, license_version: EPIDEMIC_LICENSE, license_url: EPIDEMIC_LICENSE_URL,
       }, { onConflict: "account_id,actor_id,license_version", ignoreDuplicates: true });

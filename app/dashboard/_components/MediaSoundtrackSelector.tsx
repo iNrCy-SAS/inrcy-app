@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { MEDIA_SOUNDTRACK_NONE, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
 import SoundtrackExplorer, { useEpidemicSoundtracks, useSoundtrackPlayer } from "./SoundtrackExplorer";
 import styles from "./MediaSoundtrackSelector.module.css";
@@ -12,7 +12,7 @@ type Props = { soundtrackId: string | null; onChange: (id: string | null) => voi
 const ACTIVATION_EVENT = "inrcy:media-soundtrack-activate";
 const CATALOGUE_TIMEOUT_MS = 10_000;
 
-/** Controlled selection over the shared iNrCy catalogue. Previewing never generates media. */
+/** Controlled selection over the account's catalogue. Previewing never generates media. */
 export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabled = false, scopeKey = "", selectionLocked = false, compact = false, inline: embedded = false, iconOnly = false, channelLabel, unavailableHint, inactiveHint, channelStyle, assistantUiScope }: Props) {
   const t = useTranslations("booster");
   const commonT = useTranslations("common");
@@ -110,9 +110,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return response.json(); })
       .then(result => {
         if (!active || controller.signal.aborted || controllerRef.current !== controller) return;
-        const options = parseMediaSoundtrackOptions(result);
-        if (!options.length) throw new Error("catalogue_empty");
-        configure(result);
+        const options = configure(result);
         loadedScopeRef.current = scopeKey; setTracks(options); setCatalogueLoaded({ scopeKey, attempt: loadAttempt });
       })
       .catch(() => { if (active && !controller.signal.aborted && controllerRef.current === controller) setLoadError(true); })
@@ -151,10 +149,11 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     catch { fail(); }
   };
   const selected = tracks.find(track => track.id === soundtrackId);
-  const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE;
-  const savedSelectionLabel = t(tracks.length > 0 && !loading && !loadError ? "publication_music_previous" : "publication_music_selected");
+  const scale = access?.mode === "scale";
+  const noMusic = soundtrackId === MEDIA_SOUNDTRACK_NONE || (scale && soundtrackId === null);
+  const savedSelectionLabel = t((scale || tracks.length > 0) && !loading && !loadError ? "publication_music_previous" : "publication_music_selected");
   const choices = [
-    { id: null, label: t("publication_music_auto"), disabled: false },
+    ...(scale ? [] : [{ id: null, label: t("publication_music_auto"), disabled: false }]),
     { id: MEDIA_SOUNDTRACK_NONE, label: t("publication_music_none"), disabled: false },
     ...(soundtrackId && !noMusic && !selected ? [{ id: soundtrackId, label: savedSelectionLabel, disabled: true }] : []),
     ...tracks.map(track => ({ id: track.id, label: track.label, disabled: false })),
@@ -213,11 +212,11 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
   }, [open, activeChoice]);
   const title = channelLabel ? `${t("publication_music_label")} · ${channelLabel}` : t("publication_music_title");
   const assistantChannel = scopeKey.split(":").at(-1), assistantSoundtrackReady = !disabled && !selectionLocked && !unavailableHint && !loading;
-  useInrAssistantLocalInterface(assistantChannel === "instagram" ? "publication_soundtrack_instagram" : "publication_soundtrack_facebook", { open, showUnavailableHint, soundtrackId, playingId, playbackActive, loadAttempt, ready: catalogueLoaded?.scopeKey === scopeKey && catalogueLoaded.attempt === loadAttempt && !loading && !loadError && tracks.length > 0, scopeKey, selectionLocked, disabled, available: !unavailableHint, catalogue: tracks.map(track => track.id) }, {
+  useInrAssistantLocalInterface(assistantChannel === "instagram" ? "publication_soundtrack_instagram" : "publication_soundtrack_facebook", { open, showUnavailableHint, soundtrackId, playingId, playbackActive, loadAttempt, ready: catalogueLoaded?.scopeKey === scopeKey && catalogueLoaded.attempt === loadAttempt && !loading && !loadError, scopeKey, selectionLocked, disabled, available: !unavailableHint, catalogue: tracks.map(track => track.id) }, {
     ...(!disabled && !loading && !unavailableHint ? { open: { invoke: () => { if (inline) openInlineList(); else { activate(); setOpen(true); } }, matches: (snapshot: unknown) => !!snapshot && typeof snapshot === "object" && (snapshot as { open?: boolean }).open === true } } : {}),
     ...((open || showUnavailableHint) ? { close: { invoke: close, matches: (snapshot: unknown) => !!snapshot && typeof snapshot === "object" && (snapshot as { open?: boolean; showUnavailableHint?: boolean }).open === false && (snapshot as { showUnavailableHint?: boolean }).showUnavailableHint === false } } : {}),
     ...(assistantSoundtrackReady ? { select: {
-      invoke: (value: string | null) => { const index = value === "auto" ? 0 : choices.findIndex(choice => choice.id === value && !choice.disabled); if (index < 0) throw new Error("soundtrack_choice_unavailable"); pickChoice(index); },
+      invoke: (value: string | null) => { const index = choices.findIndex(choice => choice.id === (value === "auto" ? null : value) && !choice.disabled); if (index < 0) throw new Error("soundtrack_choice_unavailable"); pickChoice(index); },
       matches: (snapshot: unknown, value: string | null) => !!snapshot && typeof snapshot === "object" && (snapshot as { soundtrackId?: string | null }).soundtrackId === (value === "auto" ? null : value),
     } } : {}),
     ...(assistantSoundtrackReady && selected ? { play: {

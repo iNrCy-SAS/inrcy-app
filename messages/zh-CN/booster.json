@@ -13,6 +13,7 @@
   "music_search": "曲名、艺人或风格",
   "music_choose": "选择《{name}》",
   "music_unavailable": "Epidemic Sound 暂时不可用，请重试或浏览 iNrCy 的音乐。",
+  "music_scale_unavailable": "Epidemic Sound 暂时不可用，请稍后重试。",
   "music_empty": "找不到曲目，请尝试其他关键词或风格。",
   "music_more": "显示更多曲目",
   "execution_result_account_action_confirm_message": "您是否已完成 Facebook 要求的核验，或已激活或解除 Instagram 账户的限制？仅会重试发布失败的内容。",

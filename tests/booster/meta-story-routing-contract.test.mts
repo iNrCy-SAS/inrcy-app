@@ -172,8 +172,10 @@ test("Auto resolves once and each Meta channel keeps its own music for Stories a
   const selectionSource = [...initializers].map(([name, initializer]) => `const ${name}=(${initializer});`).join("\n");
   const helpers = runtimeModules()<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts");
   const calls: Array<{ prompt: string; selectionKey?: string }> = [];
+  let scale = false;
   const choose = (requestedSoundtrackId: string | null, requestedSoundtrackByChannel: import("../../lib/boosterSoundtracks.ts").BoosterSoundtrackByChannel = {}) => execute<{ publicationSoundtrackId: string; publicationSoundtrackByChannel: Record<string, string> }>(`${selectionSource};return {publicationSoundtrackId,publicationSoundtrackByChannel};`, {
     requestedSoundtrackId, requestedSoundtrackByChannel, idea: "Notre atelier", userId: "account", publicationId: "same-parent", resolveBoosterSoundtrackByChannel: helpers.resolveBoosterSoundtrackByChannel,
+    epidemicModeFor: () => scale ? "scale" : null, MEDIA_SOUNDTRACK_NONE: "none",
     selectAiMediaSoundtrack: (prompt: string, options: { selectionKey?: string }) => { calls.push({ prompt, ...options }); return selectAiMediaSoundtrack(prompt, options); },
   });
   const automatic = choose(null);
@@ -189,6 +191,13 @@ test("Auto resolves once and each Meta channel keeps its own music for Stories a
   assert.deepEqual(choose("none", { instagram: "atelier-vivant" }).publicationSoundtrackByChannel,
     { facebook: "none", instagram: "atelier-vivant" });
   assert.equal(payloadSelections.length, 6, "Fanout, both motion factories, Stories and executable snapshots must carry resolved music");
+  scale = true;
+  const countBeforeScale = calls.length;
+  assert.deepEqual(choose(null).publicationSoundtrackByChannel, { facebook: "none", instagram: "none" });
+  assert.deepEqual(choose("horizon-clair", { instagram: "es-4162" }).publicationSoundtrackByChannel,
+    { facebook: "horizon-clair", instagram: "es-4162" });
+  assert.equal(calls.length, countBeforeScale);
+  scale = false;
   assert.deepEqual(payloadSelections.map(value => value.getText(source)), ["publicationSoundtrackId", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel.facebook", "publicationSoundtrackByChannel.instagram", "publicationSoundtrackId"]);
   const resolvedByChannel: Record<string, string> = selected.publicationSoundtrackByChannel;
   for (const channel of ["facebook", "instagram", "gmb", "threads", "tiktok"]) {

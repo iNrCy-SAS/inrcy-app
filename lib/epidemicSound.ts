@@ -14,10 +14,21 @@ export function epidemicMode(): Mode | null {
   return (mode === "trial" || mode === "scale") && process.env.EPIDEMIC_SOUND_API_KEY?.trim() ? mode : null;
 }
 
-/** An explicit list is mandatory in trial, and can restrict the first Scale rollout as well. */
+function configuredAccounts() {
+  const accounts = (process.env.EPIDEMIC_SOUND_ACCOUNTS || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (process.env.VERCEL_ENV === "preview" && accounts.includes("*")) return [];
+  return accounts;
+}
+
+/** A Preview can share the production database. An empty list means no work.
+ * Production still owns cleanup and pending reports for former subscribers. */
+export function epidemicPreviewAccounts() {
+  return process.env.VERCEL_ENV === "preview" ? configuredAccounts() : null;
+}
+
 export function epidemicModeFor(accountId: string): Mode | null {
   const mode = epidemicMode();
-  const accounts = (process.env.EPIDEMIC_SOUND_ACCOUNTS || "").split(",").map(s => s.trim()).filter(Boolean);
+  const accounts = configuredAccounts();
   if (!accountId || (!accounts.includes(accountId) && !(mode === "scale" && accounts.includes("*")))) return null;
   return mode;
 }
@@ -48,7 +59,8 @@ export function validateEpidemicUrl(input: unknown) {
 
 async function request(accountId: string, endpoint: string, usage?: object): Promise<unknown> {
   const key = process.env.EPIDEMIC_SOUND_API_KEY?.trim();
-  if (!key || !accountId || (!usage && !epidemicModeFor(accountId))) throw new EpidemicError(403, "epidemic_access_required");
+  const allowed = usage ? process.env.VERCEL_ENV !== "preview" || epidemicModeFor(accountId) === "scale" : epidemicModeFor(accountId);
+  if (!key || !accountId || !allowed) throw new EpidemicError(403, "epidemic_access_required");
   const response = await fetch("https://api.epidemicsound.com/v0/" + endpoint, {
     method: usage ? "POST" : "GET",
     headers: {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
-import { MEDIA_SOUNDTRACK_NONE, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
+import { MEDIA_SOUNDTRACK_NONE, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
 import SoundtrackExplorer, { useEpidemicSoundtracks, useSoundtrackPlayer } from "./SoundtrackExplorer";
 import styles from "./StudioMusicLibrary.module.css";
 
@@ -61,9 +61,7 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
       .then(async response => { if (!response.ok) throw new Error("catalogue_unavailable"); return response.json(); })
       .then(result => {
         if (!active || controller.signal.aborted) return;
-        const options = parseMediaSoundtrackOptions(result);
-        if (!options.length) throw new Error("catalogue_empty");
-        configure(result); setTracks(options); setLoadedScope(scopeKey);
+        setTracks(configure(result)); setLoadedScope(scopeKey);
       })
       .catch(() => { if (active && !controller.signal.aborted) setLoadError(true); })
       .finally(() => { window.clearTimeout(timeout); if (active && !controller.signal.aborted) setLoading(false); });
@@ -93,14 +91,15 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
     try { await play(track, stopPreview, fail); if (playbackEpoch.current === epoch && !audio.paused) setPlaybackActive(true); }
     catch { fail(); }
   };
-  const ready = loadedScope === scopeKey && !loading && !loadError && tracks.length > 0;
+  const ready = loadedScope === scopeKey && !loading && !loadError;
+  const allowAuto = !loading && access?.mode !== "scale";
   useInrAssistantLocalInterface("studio_video_music", { open, withMusic, soundtrackId, ready, catalogue: ready ? tracks.map(track => track.id) : [], playingId, playbackActive, scopeKey, loadAttempt: attempt }, {
     open: { invoke: () => { if (disabled || !available) throw new Error("studio_music_unavailable"); onOpen(); }, matches: snapshot => !!snapshot && typeof snapshot === "object" && (snapshot as { open?: boolean }).open === true },
     close: { invoke: () => { if (disabled) throw new Error("studio_music_busy"); stopPreview(); onClose(); }, matches: snapshot => !!snapshot && typeof snapshot === "object" && (snapshot as { open?: boolean }).open === false },
     select: {
       invoke: value => {
         if (disabled || !available || !open) throw new Error("studio_music_unavailable");
-        if (value === "auto") choose(true, null);
+        if (value === "auto" && allowAuto) choose(true, null);
         else if (value === "off") choose(false, null);
         else if (ready && tracks.some(track => track.id === value)) choose(true, value);
         else throw new Error("studio_music_choice_unavailable");
@@ -131,11 +130,11 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
         choose(id !== MEDIA_SOUNDTRACK_NONE, id === MEDIA_SOUNDTRACK_NONE ? null : id);
       }} /> : <>
     <div className={styles.defaults} role="group" aria-label={t("ai_generator_music_title")}>
-      <button type="button" aria-pressed={withMusic && !soundtrackId} disabled={disabled} data-studio-music-auto onClick={() => choose(true, null)}>{musicT("publication_music_auto")}</button>
+      {allowAuto ? <button type="button" aria-pressed={withMusic && !soundtrackId} disabled={disabled} data-studio-music-auto onClick={() => choose(true, null)}>{musicT("publication_music_auto")}</button> : null}
       <button type="button" aria-pressed={!withMusic} disabled={disabled} data-studio-music-off onClick={() => choose(false, null)}>{t("ai_generator_music_off")}</button>
     </div>
     {loading ? <p role="status">{musicT("publication_music_loading")}</p> : null}
-    {loadError ? <div className={styles.notice} role="alert"><p>{musicT("publication_music_unavailable")}</p><button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>{commonT("retry")}</button></div> : null}
+    {loadError ? <div className={styles.notice} role="alert"><p>{musicT(allowAuto ? "publication_music_unavailable" : "music_scale_unavailable")}</p><button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>{commonT("retry")}</button></div> : null}
     <ul className={styles.tracks} aria-label={t("ai_generator_music_title")}>
       {localTracks.map(track => <li key={track.id}>
         <button type="button" className={styles.choice} data-studio-music-track={track.id} aria-pressed={withMusic && soundtrackId === track.id} disabled={disabled} onClick={() => choose(true, track.id)}>

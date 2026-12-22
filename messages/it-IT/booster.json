@@ -13,6 +13,7 @@
   "music_search": "Titolo, artista o atmosfera",
   "music_choose": "Scegli {name}",
   "music_unavailable": "Epidemic Sound non è disponibile. Riprova o esplora la musica di iNrCy.",
+  "music_scale_unavailable": "Epidemic Sound non è disponibile. Riprova più tardi.",
   "music_empty": "Nessun brano trovato. Prova con un’altra parola o atmosfera.",
   "music_more": "Mostra altri brani",
   "execution_result_account_action_confirm_message": "Hai completato la verifica richiesta su Facebook o attivato o sbloccato il tuo account Instagram? Verranno riprovate solo le pubblicazioni non riuscite.",

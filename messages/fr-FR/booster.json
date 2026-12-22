@@ -13,6 +13,7 @@
   "music_search": "Titre, artiste ou ambiance",
   "music_choose": "Choisir {name}",
   "music_unavailable": "Epidemic Sound est indisponible. Réessayez ou explorez les musiques iNrCy.",
+  "music_scale_unavailable": "Epidemic Sound est indisponible. Réessayez plus tard.",
   "music_empty": "Aucun morceau trouvé. Essayez un autre mot ou une autre ambiance.",
   "music_more": "Afficher plus de morceaux",
   "execution_result_account_action_confirm_message": "Avez-vous terminé la vérification demandée sur Facebook ou activé ou débloqué votre compte Instagram ? Seules les publications en échec seront relancées.",

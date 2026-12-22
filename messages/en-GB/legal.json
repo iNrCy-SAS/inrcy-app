@@ -1,4 +1,11 @@
 {
+  "epidemic_sound_annex": "Addendum of 22 December 2026 – Epidemic Sound music",
+  "epidemic_sound_license": "Epidemic Sound API End-User Licence",
+  "epidemic_sound_privacy": "Epidemic Sound Privacy Notice",
+  "cga_0460_epidemic_license": "iNrCy uses music and sound effects from Epidemic Sound. The Epidemic Sound API End-User Licence linked below governs all use of these works and other Epidemic Sound content in or through iNrCy. It is a separate agreement between you and Epidemic Sound AB, which may update it from time to time. By using this content in iNrCy, you agree to that licence.",
+  "cga_0461_epidemic_rights": "iNrCy grants you no rights in this content beyond those in the licence. If these Terms conflict with the licence regarding this content, the licence prevails. Epidemic Sound AB may enforce this clause directly.",
+  "confidentialite_0632_epidemic_data": "When you use the catalogue, iNrCy sends Epidemic Sound AB a stable pseudonymous identifier for your establishment, your search terms and the identifiers of the tracks you request. When you export a video, iNrCy may also indicate its destination, such as a local download or a social network. This enables music delivery and usage tracking. Each company acts as an independent data controller.",
+  "confidentialite_0633_epidemic_proof": "As evidence of acceptance, iNrCy records your establishment and account identifiers, the date and time of acceptance, the version of the licence shown to you and its link. The agreement requires iNrCy to retain this record throughout its Epidemic Sound subscription and for two years afterwards. To check eligibility, Epidemic Sound AB may request this record, your business name, country and identifier, and confirmation that your revenue is below the threshold set in the licence.",
   "version_francaise_reference_2d7d7eab": "The French version constitutes the reference legal version. Translations are provided for informational purposes; in the event of a discrepancy, the French version prevails.",
   "mentions_legales_0001_8259f691": "Website and software publisher",
   "mentions_legales_0002_416cc2b9": "This website as well as the online software iNrCy are published by:",

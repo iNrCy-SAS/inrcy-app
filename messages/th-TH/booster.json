@@ -13,6 +13,7 @@
   "music_search": "ชื่อเพลง ศิลปิน หรืออารมณ์เพลง",
   "music_choose": "เลือก {name}",
   "music_unavailable": "Epidemic Sound ไม่พร้อมใช้งาน โปรดลองอีกครั้งหรือดูเพลงของ iNrCy",
+  "music_scale_unavailable": "Epidemic Sound ไม่พร้อมใช้งาน โปรดลองอีกครั้งในภายหลัง",
   "music_empty": "ไม่พบเพลง ลองใช้คำหรืออารมณ์เพลงอื่น",
   "music_more": "แสดงเพลงเพิ่มเติม",
   "execution_result_account_action_confirm_message": "คุณได้ดำเนินการตรวจสอบที่ Facebook ขอ หรือเปิดใช้งานหรือปลดบล็อกบัญชี Instagram แล้วหรือไม่ ระบบจะลองใหม่เฉพาะโพสต์ที่ล้มเหลวเท่านั้น",

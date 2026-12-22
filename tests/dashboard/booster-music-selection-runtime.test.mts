@@ -58,13 +58,14 @@ window.fetch=async (url,options)=>{
     window.consents.push(JSON.parse(options.body));
     return Response.json({ok:window.consents.length>1},{status:window.consents.length>1?200:503});
   }
-  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:catalogue,epidemic:{mode,accepted:mode==='trial',licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
+  if(url==='/api/booster/soundtracks')return Response.json({ok:true,soundtracks:mode==='trial'?catalogue:[],epidemic:{mode,accepted:mode==='trial',licenseVersion:mode==='scale'?'scale-fixture-version':undefined,licenseUrl:'https://www.epidemicsound.com/policy/scale-api-end-user-license/'}});
   if(url==='/api/booster/soundtracks/'+id+'/preview?v=24')return Response.json({ok:true,url:window.malicious?'https://epidemicsound.com.example.org/no.m3u8':studioUrl});
   const params=new URL(url,'https://fixture.invalid').searchParams;
   if(params.get('provider')!=='epidemic')throw Error('Invalid music request');
   const term=params.get('q'), offset=params.get('offset');
   window.queries.push([term,offset]);
   if(term==='empty')return Response.json({ok:true,soundtracks:[],nextOffset:null});
+  if(term==='outage')return Response.json({ok:false},{status:503});
   const track=makeTrack(id,term||'Night Cafe');
   if(params.get('id')===id)return Response.json({ok:true,soundtracks:[track],nextOffset:null});
   return Response.json({ok:true,soundtracks:offset==='20'?[track,makeTrack('es-414243','Second page')]:[track],nextOffset:offset==='20'?null:20});
@@ -76,7 +77,7 @@ window.configure({inline:true});
 `;
 
 type MusicWindow = FixtureState & {queries:Array<[string,string]>;previews:string[];consents:unknown[];malicious:boolean;hlsDestroyed:number};
-test("Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback",async()=>{
+test("the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale",async()=>{
  const browser=await chromium.launch();
  try {
   for(const mode of ["trial","scale"] as const){
@@ -94,6 +95,9 @@ test("Epidemic search, consent, previews and provider choices use the real compa
    if(mode==="scale"){
     const consent=dialog.locator("[data-music-consent]");
     await consent.waitFor();
+    assert.equal((await trigger.innerText()).trim(),"Aucune","A former Auto selection adds no music on Scale");
+    assert.equal(await dialog.getByRole("button",{name:/^(iNrCy|Auto|Epidemic Sound)$/}).count(),0);
+    assert.equal(await dialog.getByRole("button",{name:"Aucune",pressed:true}).count(),1);
     assert.equal(await dialog.getByRole("link",{name:/Lire la licence/}).getAttribute("href"),"https://www.epidemicsound.com/policy/scale-api-end-user-license/");
     assert.equal(await privacy.getAttribute("href"),"https://www.epidemicsound.com/policy/v2/privacy-policy/");
     assert.equal(await privacy.getAttribute("rel"),"noopener noreferrer");
@@ -110,7 +114,7 @@ test("Epidemic search, consent, previews and provider choices use the real compa
     await dialog.getByRole("alert").waitFor();
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
     await consent.click();
-    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[{acceptEpidemic:true},{acceptEpidemic:true}]);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),Array(2).fill({acceptEpidemic:true,licenseVersion:"scale-fixture-version"}));
    }
    await item.waitFor();
    assert.equal(await privacy.count(),mode==="scale"?1:0);
@@ -148,6 +152,9 @@ test("Epidemic search, consent, previews and provider choices use the real compa
    if(mode==="trial"){
     assert.equal(await choose.count(),0);
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
+    await dialog.getByRole("button",{name:"iNrCy",exact:true}).click();
+    await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/}).click();
+    assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents.at(-1)),catalogue[0].id);
    } else {
     assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).hlsDestroyed),1);
     await choose.click();
@@ -156,10 +163,24 @@ test("Epidemic search, consent, previews and provider choices use the real compa
     await dialog.waitFor({state:"hidden"});
     assert.equal((await trigger.innerText()).trim(),"Funk & Jazz");
     await trigger.click();
+    await item.waitFor();
+    assert.equal(await dialog.getByRole("button",{name:/^(iNrCy|Auto|Epidemic Sound)$/}).count(),0);
+    await search.fill("outage");
+    const alert=dialog.getByRole("alert");
+    await alert.waitFor();
+    assert.doesNotMatch(await alert.innerText(),/iNrCy/);
+    await dialog.getByRole("button",{name:"Aucune"}).click();
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    await page.evaluate(id=>(window as unknown as MusicWindow).restoreSoundtrack(id),catalogue[0].id);
+    await trigger.getByText("Sélection précédente").waitFor();
+    await trigger.click();
+    await item.waitFor();
+    await dialog.getByText(/Sélection précédente/).waitFor();
+    assert.equal(await dialog.locator('[data-track]:not([data-track^="es-"])').count(),0);
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,"none"],"Reopening a local draft never rewrites the selection");
    }
-   await dialog.getByRole("button",{name:"iNrCy",exact:true}).click();
-   await dialog.locator(`[data-track="${catalogue[0].id}"]`).getByRole("button",{name:/Choisir/}).click();
-   assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents.at(-1)),catalogue[0].id);
    assert.deepEqual(errors,[]);
    await page.close();
   }

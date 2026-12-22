@@ -2065,7 +2065,7 @@
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:5ea715724f238587:1",
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:2586e370b5ca7ca7:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:6a83a659f9342b1d:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:8b7ef7275a28b855:1"
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:d36bb18c8855f60b:1"
     ],
     "additionalProofs": [
       {
@@ -2086,7 +2086,7 @@
       },
       {
         "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
-        "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback"
+        "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale"
       },
       {
         "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
@@ -5623,7 +5623,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
-        "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback"
+        "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale"
       }
     ]
   },
@@ -5675,7 +5675,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/booster-music-selection-runtime.test.mts",
-        "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback"
+        "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale"
       }
     ]
   },
@@ -15413,7 +15413,7 @@
       },
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "Studio retains an Epidemic selection across reopen, shows track credits and switches back to local music"
+        "testAnchor": "Studio on Scale retains Epidemic credits, hides local choices and supports turning music off"
       }
     ]
   },
@@ -16829,8 +16829,8 @@
     "handoffReason": "Le professionnel choisit les mots à transmettre au service externe, le catalogue, les ambiances et les pages à consulter. Aucun pilote local ne soumet la recherche de titres au fournisseur.",
     "controlIds": [
       "app/dashboard/_components/SoundtrackExplorer.tsx#input:b60c4af38ae7351e:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:f979d174d1731ba2:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:3904c4a7eb5b07ec:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:4d4af0caf32ac4a1:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:bcfe837b0d4d28ff:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:844501c29ca0d3ec:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:ac316f24ab691436:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:64361be83e41ccce:1"
@@ -16838,11 +16838,11 @@
     "testFiles": [
       "tests/dashboard/booster-music-selection-runtime.test.mts"
     ],
-    "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback",
+    "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale",
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "Studio retains an Epidemic selection across reopen, shows track credits and switches back to local music"
+        "testAnchor": "Studio on Scale retains Epidemic credits, hides local choices and supports turning music off"
       },
       {
         "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
@@ -16884,11 +16884,11 @@
     "testFiles": [
       "tests/dashboard/booster-music-selection-runtime.test.mts"
     ],
-    "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback",
+    "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale",
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "Studio retains an Epidemic selection across reopen, shows track credits and switches back to local music"
+        "testAnchor": "Studio on Scale retains Epidemic credits, hides local choices and supports turning music off"
       },
       {
         "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",
@@ -16928,11 +16928,11 @@
     "testFiles": [
       "tests/dashboard/booster-music-selection-runtime.test.mts"
     ],
-    "testAnchor": "Epidemic search, consent, previews and provider choices use the real compact selector without altering the local fallback",
+    "testAnchor": "the compact selector keeps local choices in trial and offers only Epidemic Sound or no music on Scale",
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "Studio retains an Epidemic selection across reopen, shows track credits and switches back to local music"
+        "testAnchor": "Studio on Scale retains Epidemic credits, hides local choices and supports turning music off"
       },
       {
         "file": "tests/ai-assistant/studio-soundtrack-controls.test.mts",

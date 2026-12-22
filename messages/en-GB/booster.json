@@ -13,6 +13,7 @@
   "music_search": "Title, artist or mood",
   "music_choose": "Choose {name}",
   "music_unavailable": "Epidemic Sound is unavailable. Try again or explore iNrCy music.",
+  "music_scale_unavailable": "Epidemic Sound is unavailable. Try again later.",
   "music_empty": "No tracks found. Try another word or mood.",
   "music_more": "Show more tracks",
   "execution_result_account_action_confirm_message": "Have you completed the verification requested on Facebook or activated or unblocked your Instagram account? Only failed posts will be retried.",

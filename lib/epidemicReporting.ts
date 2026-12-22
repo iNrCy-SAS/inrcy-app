@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isEpidemicSoundtrackId } from "@/lib/mediaSoundtrackSelection";
-import { reportEpidemicUsage } from "@/lib/epidemicSound";
+import { epidemicPreviewAccounts, reportEpidemicUsage } from "@/lib/epidemicSound";
 
 type ExportEvent = {
   userId: string;
@@ -33,10 +33,14 @@ export async function queueEpidemicExport(event: ExportEvent) {
 }
 
 export async function flushEpidemicExports() {
+  const accounts = epidemicPreviewAccounts();
+  if (accounts?.length === 0) return { sent: 0, failed: 0 };
   const table = () => supabaseAdmin.from("epidemic_music_exports");
   const now = new Date();
-  const { data, error } = await table().select("id,account_id,platform,track_ids,attempts")
-    .is("sent_at", null).lte("next_attempt_at", now.toISOString()).order("next_attempt_at").limit(30);
+  const due = table().select("id,account_id,platform,track_ids,attempts")
+    .is("sent_at", null).lte("next_attempt_at", now.toISOString());
+  if (accounts) due.in("account_id", accounts);
+  const { data, error } = await due.order("next_attempt_at").limit(30);
   if (error || !data) throw new Error("epidemic_export_queue_unavailable");
   let sent = 0, failed = 0;
   // Claim via compare-and-swap before each call. A crashed worker's lease expires automatically.

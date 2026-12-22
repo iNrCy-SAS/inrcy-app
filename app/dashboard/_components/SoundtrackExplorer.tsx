@@ -6,7 +6,7 @@ import { MEDIA_SOUNDTRACK_NONE, isEpidemicSoundtrackId as remoteId, parseMediaSo
 import styles from "./SoundtrackExplorer.module.css";
 
 type Track = MediaSoundtrackOption;
-type Access = { mode: "trial" | "scale"; accepted: boolean; licenseUrl: string };
+type Access = { mode: "trial" | "scale"; accepted: boolean; licenseUrl: string; licenseVersion?: string };
 const endpoint = "/api/booster/soundtracks";
 const deadline = 12_000;
 
@@ -15,13 +15,15 @@ function readAccess(payload: unknown): Access | null {
   const data = payload.epidemic as Partial<Access> | null;
   if (!data || (data.mode !== "trial" && data.mode !== "scale") || typeof data.accepted !== "boolean" ||
     typeof data.licenseUrl !== "string" || !/^https:\/\/(?:(?:www|developers)\.)?epidemicsound\.com\/policy\//.test(data.licenseUrl)) return null;
-  return { mode: data.mode, accepted: data.accepted, licenseUrl: data.licenseUrl };
+  const licenseVersion = typeof data.licenseVersion === "string" ? data.licenseVersion : undefined;
+  if (data.mode === "scale" && !data.accepted && !licenseVersion) throw new Error("license_version_missing");
+  return { mode: data.mode, accepted: data.accepted, licenseUrl: data.licenseUrl, licenseVersion };
 }
 
-async function request(query: string, signal: AbortSignal, consent = false) {
+async function request(query: string, signal: AbortSignal, licenseVersion?: string) {
   const response = await fetch(endpoint + query, {
     credentials: "same-origin", cache: "no-store", signal,
-    ...(consent ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acceptEpidemic: true }) } : {}),
+    ...(licenseVersion ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acceptEpidemic: true, licenseVersion }) } : {}),
   });
   if (!response.ok) throw new Error("soundtracks_unavailable");
   const payload = await response.json();
@@ -89,7 +91,16 @@ export function useEpidemicSoundtracks(scope: string, id: string | null) {
   const access = capability?.scope === scope ? capability.access : null;
   const canUse = access?.mode === "scale" && access.accepted;
   const selected = canUse && known?.scope === scope && known.track.id === id ? known.track : undefined;
-  const configure = useCallback((payload: unknown) => setCapability({ scope, access: readAccess(payload) }), [scope]);
+  const configure = useCallback((payload: unknown) => {
+    if (!payload || typeof payload !== "object" || !("ok" in payload) || payload.ok !== true ||
+      !("soundtracks" in payload) || !Array.isArray(payload.soundtracks)) throw new Error("catalogue_invalid");
+    const access = readAccess(payload);
+    // Scale has its own search endpoint. Never expose a legacy local list, even to assistant controls.
+    const local = access?.mode === "scale" ? [] : parseMediaSoundtrackOptions(payload);
+    if (!local.length && access?.mode !== "scale") throw new Error("catalogue_empty");
+    setCapability({ scope, access });
+    return local;
+  }, [scope]);
   const remember = useCallback((track: Track) => setKnown({ scope, track }), [scope]);
   const accepted = () => setCapability(current => current?.scope === scope && current.access
     ? { scope, access: { ...current.access, accepted: true } } : current);
@@ -126,7 +137,7 @@ const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036
 
 export default function SoundtrackExplorer({ access, localTracks, selection, selected, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
   const t = useTranslations("booster"), commonT = useTranslations("common");
-  const [remote, setRemote] = useState(!selection || selection === MEDIA_SOUNDTRACK_NONE || remoteId(selection));
+  const [trialRemote, setTrialRemote] = useState(!selection || selection === MEDIA_SOUNDTRACK_NONE || remoteId(selection));
   const [query, setQuery] = useState("");
   const [mood, setMood] = useState("");
   const [offset, setOffset] = useState(0);
@@ -142,6 +153,8 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const list = useRef<HTMLDivElement>(null);
   const term = mood || query.trim();
   const trial = access.mode === "trial";
+  const remote = !trial || trialRemote;
+  const noMusic = selection === MEDIA_SOUNDTRACK_NONE || (!trial && selection === null);
   const needsConsent = !access.accepted && !trial;
   const discover = remote && !needsConsent;
   const moods = [
@@ -151,7 +164,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
 
   useEffect(() => () => consent.current?.abort(), []);
   const accept = async () => {
-    if (disabled || consent.current) return;
+    if (disabled || consent.current || !access.licenseVersion) return;
     const controller = new AbortController();
     consent.current = controller;
     setAccepting(true); setConsentFailed(false);
@@ -160,7 +173,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     }, deadline);
     controller.signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
     try {
-      await request("", controller.signal, true);
+      await request("", controller.signal, access.licenseVersion);
       if (!controller.signal.aborted) onAccept();
     } catch { if (!controller.signal.aborted) setConsentFailed(true); }
     finally {
@@ -209,14 +222,15 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       <strong>✓ {selected?.label || t("publication_music_previous")}</strong>
       {selected && remoteId(selected.id) ? <small>{selected.description} · Epidemic Sound</small> : null}
     </div> : null}
-    <div className={styles.controls}>
-      <button type="button" disabled={disabled} aria-pressed={selection === null} onClick={() => onSelect(null)}>{t("publication_music_auto")}</button>
-      <button type="button" disabled={disabled} aria-pressed={selection === MEDIA_SOUNDTRACK_NONE} onClick={() => onSelect(MEDIA_SOUNDTRACK_NONE)}>{t("publication_music_none")}</button>
+    <div className={styles.controls} data-scale={!trial || undefined}>
+      {trial ? <button type="button" disabled={disabled} aria-pressed={selection === null} onClick={() => onSelect(null)}>{t("publication_music_auto")}</button>
+        : <strong>Epidemic Sound</strong>}
+      <button type="button" disabled={disabled} aria-pressed={noMusic} onClick={() => onSelect(MEDIA_SOUNDTRACK_NONE)}>{t("publication_music_none")}</button>
     </div>
-    <div className={styles.sources}>
-      <button type="button" aria-pressed={remote} disabled={disabled} onClick={() => { if (!remote) { reset(""); setRemote(true); } }}>Epidemic Sound</button>
-      <button type="button" aria-pressed={!remote} disabled={disabled} onClick={() => { if (remote) { reset(""); setRemote(false); } }}>iNrCy</button>
-    </div>
+    {trial ? <div className={styles.sources}>
+      <button type="button" aria-pressed={remote} disabled={disabled} onClick={() => { if (!remote) { reset(""); setTrialRemote(true); } }}>Epidemic Sound</button>
+      <button type="button" aria-pressed={!remote} disabled={disabled} onClick={() => { if (remote) { reset(""); setTrialRemote(false); } }}>iNrCy</button>
+    </div> : null}
     {remote && trial ? <p className={styles.hint}>{t("music_trial")}</p> : null}
     {remote && needsConsent ? <div className={styles.consent}>
       <p id={consentInfo}>{t("music_usage")}</p>
@@ -250,7 +264,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
               onClick={() => onSelect(track.id, track)}>{selection === track.id ? "✓" : "+"}</button>}
           </li>)}
         </ul>
-        {remote && failed ? <div role="alert" className={styles.status}>{t("music_unavailable")}
+        {remote && failed ? <div role="alert" className={styles.status}>{t(trial ? "music_unavailable" : "music_scale_unavailable")}
           <button type="button" disabled={disabled} onClick={() => setAttempt(value => value + 1)}>{commonT("retry")}</button>
         </div> : remote && loading ? <p role="status" className={styles.status}>{t("publication_music_loading")}</p>
           : remote && nextOffset !== null ? <button className={styles.more} type="button" disabled={disabled}

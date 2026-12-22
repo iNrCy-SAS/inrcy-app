@@ -50,6 +50,20 @@
   opacity: 0.9;
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 12px 0;
+}
+
+.links a {
+  color: #7dd3fc;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
 .ul {
   margin: 8px 0 12px 20px;
   opacity: 0.9;

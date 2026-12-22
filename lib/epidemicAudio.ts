@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { assertEpidemicLicense } from "@/lib/epidemicAccess";
-import { downloadEpidemicTrack, epidemicTrack, EPIDEMIC_LICENSE, EpidemicError, validateEpidemicUrl } from "@/lib/epidemicSound";
+import { downloadEpidemicTrack, epidemicPreviewAccounts, epidemicTrack, EPIDEMIC_LICENSE, EpidemicError, validateEpidemicUrl } from "@/lib/epidemicSound";
 import { assertCredentialEncryptionConfigured, decryptToken, encryptToken } from "@/lib/oauthCrypto";
 
 type Source = { id: string; userId: string; projectId: string; expectedSha256?: string };
@@ -92,7 +92,12 @@ async function reserve(source: Source) {
 
 async function readAsset(source: Source) {
   let asset = await findAsset(source);
-  if (source.expectedSha256 && asset?.sha256 !== source.expectedSha256) throw unavailable();
+  if (source.expectedSha256) {
+    if (asset?.sha256 !== source.expectedSha256) throw unavailable();
+    // A resumed render can bypass interactive selection. Recheck availability
+    // through metadata only, never buy a replacement for a recorded source.
+    await epidemicTrack(source.userId, source.id);
+  }
   if (!asset) asset = await reserve(source);
   // A concurrent Story or Reel render may already be fetching the same track.
   for (let i = 0; i < 12 && !asset?.sha256 && !asset?.encrypted_source; i++) {
@@ -141,7 +146,11 @@ export async function resolveEpidemicAudio(source: Source & { durationSeconds: 8
 }
 
 export async function expireEpidemicAudio(allowMissingTable = false) {
-  const result = await assets().select("id").lte("expires_at", new Date().toISOString()).limit(100);
+  const accounts = epidemicPreviewAccounts();
+  if (accounts?.length === 0) return 0;
+  const due = assets().select("id").lte("expires_at", new Date().toISOString());
+  if (accounts) due.in("account_id", accounts);
+  const result = await due.limit(100);
   if (allowMissingTable && result.error?.code === "PGRST205") return 0;
   if (result.error || !result.data) throw unavailable();
   const ids = result.data.map(row => row.id);
