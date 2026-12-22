@@ -183,9 +183,15 @@ test("Basic Send editor controls require visible buttons real native commits and
   const state = { editing: true, libraryOpen: false, studioTab: null as string | null }; let errors = 0, opened = 0, cleaned = 0;
   let release!: () => void;
   const launch = nativeSourceCallback("app/dashboard/mails/MailboxClient.tsx", "launchPublicationMediaGenerator", {
-    normalizeChannelKey: (value: string) => value, activePublicationEditChannelKey: "facebook", detailsItem: { id: "owned-detail" },
+    normalizeChannelKey: (value: string) => value, activePublicationEditChannelKey: "facebook",
+    detailsItem: { id: "group-lead" }, activePublicationItem: { id: "owned-detail" },
     setDetailsActionError: (value: string | null) => { if (value) errors++; },
-    createInrStudioHandoff: async () => { await new Promise<void>(resolve => { release = resolve; }); return { href: "/dashboard/generer-media?studio_handoff=owned-key", handoff: { key: "owned-key" } }; },
+    createInrStudioHandoff: async ({ context }: { context: { itemId: string; channel: string } }) => {
+      assert.equal(context.itemId, "owned-detail");
+      assert.equal(context.channel, "facebook");
+      await new Promise<void>(resolve => { release = resolve; });
+      return { href: "/dashboard/generer-media?studio_handoff=owned-key", handoff: { key: "owned-key" } };
+    },
     clearInrStudioHandoff: async (key: string) => { assert.equal(key, "owned-key"); cleaned++; }, openStudio: () => { opened++; state.studioTab = "generate"; },
   }) as (brief: string, guard: () => boolean) => Promise<void>;
   const library = nativeSourceCallback("app/dashboard/mails/_components/MailboxDetailsModal.tsx", "openPublicationMediaLibrary", { preserveDetailsModalScroll() {}, setPublicationMediaLibraryOpen: (value: boolean) => { state.libraryOpen = value; } }) as () => void;

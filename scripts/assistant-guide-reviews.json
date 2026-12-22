@@ -87,7 +87,7 @@
       }
     },
     "agent-media-engines": {
-      "guideDigest": "2bc082cc7e7033749b19922555292c454ecd4b45c2e0fb6d806523de38c68457",
+      "guideDigest": "4f279051f5d9b072ebbca70ce8aaf0345ca0af33abc8febd8763fd29b8b7187d",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "831ff79eac4a11f1faf4bf654ff3225959e6d8658dab65a71d45940666d39b9c",
         "app/api/agent/actions/route.ts": "ed3e7dae35e38a395db91e9dc78e6e8caa8d21b30cc8ba5ad42c4438eaa0e5a8",
@@ -1071,7 +1071,7 @@
       }
     },
     "send": {
-      "guideDigest": "8ecb18475576538c9cb155e0b809c90c056b7e1f7b269a96c09b2b90f8471a93",
+      "guideDigest": "36b5e17b1af1744c6aa79ea2bff3a0f460f39a4b22de9755045e62b8f4bfa18d",
       "sources": {
         "app/dashboard/_components/EditorFontControls.tsx": "3c4f573a59515a3c9c4231464904112746af77ad286546a07c95ef2c3808a67d",
         "app/dashboard/_components/EditorLinkDialog.tsx": "e5c09a48f9e6d85c326fd9b1ba245e1b55f652b41bbae7df7cdfba5929f04b12",
