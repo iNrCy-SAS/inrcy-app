@@ -10,6 +10,8 @@ import styles from "./StudioMusicLibrary.module.css";
 type Props = {
   withMusic: boolean;
   soundtrackId: string | null;
+  soundtrackStartMs?: number;
+  durationSeconds: number;
   scopeKey: string;
   disabled: boolean;
   open: boolean;
@@ -17,11 +19,11 @@ type Props = {
   onOpen: () => void;
   onClose: () => void;
   renderDialog: (content: ReactNode) => ReactNode;
-  onChange: (withMusic: boolean, soundtrackId: string | null) => void;
+  onChange: (withMusic: boolean, soundtrackId: string | null, startMs?: number) => void;
 };
 
 /** Previewing a track never starts a video render. */
-export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, disabled, open, available, onOpen, onClose, renderDialog, onChange }: Props) {
+export default function StudioMusicLibrary({ withMusic, soundtrackId, soundtrackStartMs = 0, durationSeconds, scopeKey, disabled, open, available, onOpen, onClose, renderDialog, onChange }: Props) {
   const t = useTranslations("media");
   const musicT = useTranslations("booster");
   const commonT = useTranslations("common");
@@ -74,22 +76,23 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
     };
   }, [scopeKey, attempt, open, stopPreview, configure]);
 
-  useEffect(() => { stopPreview(); }, [disabled, withMusic, soundtrackId, stopPreview]);
+  useEffect(() => { stopPreview(); }, [disabled, withMusic, soundtrackId, soundtrackStartMs, durationSeconds, stopPreview]);
 
-  const choose = (enabled: boolean, id: string | null) => {
+  const choose = (enabled: boolean, id: string | null, startMs = 0) => {
     if (disabled) return;
-    stopPreview(); onChange(enabled, id);
+    stopPreview(); onChange(enabled, id, startMs);
   };
-  const preview = async (track: MediaSoundtrackOption) => {
+  const preview = async (track: MediaSoundtrackOption, startMs = 0, clipSeconds?: number) => {
     if (disabled) return;
-    if (playingId === track.id) { stopPreview(); return; }
+    if (playingId === track.id && clipSeconds === undefined) { stopPreview(); return; }
     stopPreview(); setPreviewError(false);
     const audio = audioRef.current;
     if (!audio) return;
     const epoch = playbackEpoch.current;
     setPlayingId(track.id);
     const fail = () => { if (playbackEpoch.current === epoch) { stopPreview(); setPreviewError(true); } };
-    try { await play(track, stopPreview, fail); if (playbackEpoch.current === epoch && !audio.paused) setPlaybackActive(true); }
+    const chosen = track.id === soundtrackId && clipSeconds === undefined && withMusic;
+    try { await play(track, stopPreview, fail, chosen ? soundtrackStartMs : startMs, chosen ? durationSeconds : clipSeconds); if (playbackEpoch.current === epoch && !audio.paused) setPlaybackActive(true); }
     catch { fail(); }
   };
   const ready = loadedScope === scopeKey && !loading && !loadError;
@@ -124,10 +127,11 @@ export default function StudioMusicLibrary({ withMusic, soundtrackId, scopeKey, 
   return renderDialog(<div className={styles.library} data-studio-music-library>
     {ready && access ? <SoundtrackExplorer access={access} key={scopeKey} localTracks={localTracks}
       selection={withMusic ? soundtrackId : MEDIA_SOUNDTRACK_NONE} selected={metadata || localTracks.find(track => track.id === soundtrackId)}
+      startMs={soundtrackStartMs} durationSeconds={durationSeconds}
       playingId={playingId} disabled={disabled} onAccept={accepted} onPreview={preview} onStop={stopPreview}
-      onSelect={(id, track) => {
+      onSelect={(id, track, startMs) => {
         if (track && id?.startsWith("es-")) remember(track);
-        choose(id !== MEDIA_SOUNDTRACK_NONE, id === MEDIA_SOUNDTRACK_NONE ? null : id);
+        choose(id !== MEDIA_SOUNDTRACK_NONE, id === MEDIA_SOUNDTRACK_NONE ? null : id, startMs);
       }} /> : <>
     <div className={styles.defaults} role="group" aria-label={t("ai_generator_music_title")}>
       <button type="button" aria-pressed={withMusic && !soundtrackId} disabled={disabled} data-studio-music-auto onClick={() => choose(true, null)}>{musicT("publication_music_auto")}</button>

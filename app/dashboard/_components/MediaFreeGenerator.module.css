@@ -1544,6 +1544,31 @@
   background: linear-gradient(135deg, #16324b, #181f38);
 }
 .mediaSettingsDialog[data-media-settings-dialog="music"] { width: min(560px, calc(100vw - 32px)); max-height: min(680px, calc(100dvh - 32px)); }
+.mediaSettingsDialog[data-media-settings-dialog="music"]:has([data-soundtrack-explorer]) {
+  --music-results-height: clamp(205px, 42dvh, 550px);
+  --music-results-with-clip: clamp(155px, 30dvh, 400px);
+  width: min(1000px, calc(100vw - 40px));
+  max-height: 85dvh;
+}
+.mediaSettingsDialog[data-media-settings-dialog="music"][open]:has([data-soundtrack-explorer]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mediaSettingsDialog[data-media-settings-dialog="music"]:has([data-soundtrack-explorer]) .mediaSettingsDialogBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 700px), (max-height: 580px) {
+  .mediaSettingsDialog[data-media-settings-dialog="music"]:has([data-soundtrack-explorer]) {
+    width: min(1000px, calc(100vw - 20px));
+    max-height: calc(100dvh - 20px);
+    border-radius: 15px;
+  }
+  .mediaSettingsDialog[data-media-settings-dialog="music"]:has([data-soundtrack-explorer]) .mediaSettingsDialogBody {
+    padding: 10px;
+  }
+}
 .mediaSettingsDialog[data-media-settings-dialog="voices"] { width: min(520px, calc(100vw - 32px)); }
 .mediaSettingsDialog[data-media-settings-dialog="music"] .mediaSettingsDialogHeader,
 .mediaSettingsDialog[data-media-settings-dialog="voices"] .mediaSettingsDialogHeader {

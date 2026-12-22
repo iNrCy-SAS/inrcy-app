@@ -123,9 +123,10 @@ function parseMediaDurationSeconds(stderr: string) {
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
-async function probeNarrationDurationSeconds(args: {
+async function probeAudioDurationSeconds(args: {
   ffmpegPath: string;
   inputPath: string;
+  soundtrack?: boolean;
   signal?: AbortSignal;
 }) {
   let stderr = "";
@@ -158,7 +159,7 @@ async function probeNarrationDurationSeconds(args: {
   }
   const durationSeconds = parseMediaDurationSeconds(stderr);
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-    throw new Error("ai_narration_duration_unavailable");
+    throw new Error(args.soundtrack ? "ai_soundtrack_duration_unavailable" : "ai_narration_duration_unavailable");
   }
   return durationSeconds;
 }
@@ -253,7 +254,7 @@ export async function prepareAiMediaNarrationAudioForVideo(args: {
     const ffmpegPath = await resolveVideoNormalizationFfmpegPath();
     await writeFile(inputPath, args.audio.buffer);
     const timing = narrationTiming(args.durationSeconds);
-    const originalDurationSeconds = await probeNarrationDurationSeconds({
+    const originalDurationSeconds = await probeAudioDurationSeconds({
       ffmpegPath,
       inputPath,
       signal: args.signal,
@@ -313,7 +314,7 @@ export async function prepareAiMediaNarrationAudioForVideo(args: {
           signal: args.signal,
         }
       );
-      const compactedDurationSeconds = await probeNarrationDurationSeconds({
+      const compactedDurationSeconds = await probeAudioDurationSeconds({
         ffmpegPath,
         inputPath: compactedPath,
         signal: args.signal,
@@ -372,6 +373,7 @@ function buildFilter(args: {
   hasNativeAudio: boolean;
   clipHasNativeAudio?: boolean[];
   soundtrackInputIndex: number | null;
+  soundtrackStartMs: number;
   narrationInputIndex: number | null;
   narrationDurationSeconds: number | null;
   nativeAudioMode: AiMediaNativeAudioMode;
@@ -445,6 +447,16 @@ function buildFilter(args: {
     );
   }
   if (args.soundtrackInputIndex !== null) {
+    // Trim decoded samples on the looping input. Input -ss can seek to the
+    // same point on every loop and introduce non-monotone timestamps.
+    const musicStart = args.soundtrackStartMs
+      ? `atrim=start_sample=${args.soundtrackStartMs * 48},asetpts=N/SR/TB,`
+      : "";
+    // Native avatar speech can outlast the requested duration. Repeat only
+    // the selected 30 s excerpt, keeping the complete original dialogue.
+    const repeatPassage = args.durationSeconds > 30
+      ? "atrim=duration=30,aloop=loop=-1:size=1440000,asetpts=N/SR/TB,"
+      : "";
     const fadeOutStart = Math.max(0, args.durationSeconds - 1.1);
     const soundtrackVolume =
       args.nativeAudioMode === "dialogue"
@@ -453,7 +465,7 @@ function buildFilter(args: {
         ? "0.16"
         : "0.08";
     filters.push(
-      `[${args.soundtrackInputIndex}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=duration=${args.durationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=1.1,volume=${soundtrackVolume}[music]`
+      `[${args.soundtrackInputIndex}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,${musicStart}${repeatPassage}atrim=duration=${args.durationSeconds},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=1.1,volume=${soundtrackVolume}[music]`
     );
   }
   if (args.narrationInputIndex !== null) {
@@ -636,8 +648,21 @@ export async function composeOriginalAiVideo(args: {
     const soundtrackInputIndex = args.soundtrack
       ? clipPaths.length + overlayPaths.length
       : null;
-    if (args.soundtrack)
+    let soundtrackStartMs = args.soundtrack?.startMs ?? 0;
+    if (!Number.isInteger(soundtrackStartMs) || soundtrackStartMs < 0 || soundtrackStartMs > 86_400_000) {
+      throw new Error("ai_soundtrack_start_invalid");
+    }
+    if (args.soundtrack) {
+      // Only a full provider track can start beyond the local 24 s asset.
+      // Never decode hours of repeats for a supplied out-of-range position.
+      if (soundtrackStartMs >= 24_000) {
+        const seconds = await probeAudioDurationSeconds({
+          ffmpegPath, inputPath: args.soundtrack.absolutePath, soundtrack: true, signal: args.signal,
+        });
+        soundtrackStartMs %= Math.max(1, Math.round(seconds * 1000));
+      }
       command.push("-stream_loop", "-1", "-i", args.soundtrack.absolutePath);
+    }
     const narrationInputIndex = args.narration
       ? clipPaths.length + overlayPaths.length + (args.soundtrack ? 1 : 0)
       : null;
@@ -649,7 +674,7 @@ export async function composeOriginalAiVideo(args: {
         `narration.${args.narration.extension}`
       );
       await writeFile(narrationPath, args.narration.buffer);
-      narrationDurationSeconds = await probeNarrationDurationSeconds({
+      narrationDurationSeconds = await probeAudioDurationSeconds({
         ffmpegPath,
         inputPath: narrationPath,
         signal: args.signal,
@@ -690,6 +715,7 @@ export async function composeOriginalAiVideo(args: {
         hasNativeAudio,
         clipHasNativeAudio: probes.map(probe => probe.hasAudio),
         soundtrackInputIndex,
+        soundtrackStartMs,
         narrationInputIndex,
         narrationDurationSeconds,
         nativeAudioMode,

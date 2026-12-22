@@ -1,7 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { EPIDEMIC_LICENSE, EPIDEMIC_LICENSE_URL, EpidemicError, epidemicModeFor, epidemicStream, epidemicTrack, searchEpidemic } from "@/lib/epidemicSound";
+import { EPIDEMIC_LICENSE, EPIDEMIC_LICENSE_URL, EpidemicError, epidemicModeFor, epidemicPeaks, epidemicStream, epidemicTrack, searchEpidemic } from "@/lib/epidemicSound";
 import { requireUser } from "@/lib/requireUser";
 import { hasActivePremiumSubscription } from "@/lib/premiumSocialAccess";
 import { enforceRateLimit } from "@/lib/rateLimit";
@@ -77,6 +77,9 @@ export async function epidemicRoute(request: Request, preview?: string) {
     }
     const canListen = !locked && (mode === "trial" || await accepted(account, actor));
     if (preview && !canListen) throw new EpidemicError(403, "epidemic_license_required");
+    if (preview && url.searchParams.get("peaks") === "1") {
+      return Response.json({ ok: true, peaks: await epidemicPeaks(account, preview) }, { headers });
+    }
     if (preview) return Response.json({ ok: true, url: await epidemicStream(account, preview) }, { headers });
     const id = url.searchParams.get("id"), query = url.searchParams.get("q")?.trim() || "";
     const page = id ? { soundtracks: [(await epidemicTrack(account, id)).option], nextOffset: null }

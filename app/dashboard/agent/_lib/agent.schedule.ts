@@ -1217,6 +1217,9 @@ export function scheduledEditUpdateFromAction(
       ...(Object.hasOwn(payload, "soundtrackByChannel") || Object.hasOwn(publishPayload, "soundtrackByChannel") ? {
         soundtrackByChannel: { ...(asRecord(publishPayload.soundtrackByChannel) || {}), ...(asRecord(payload.soundtrackByChannel) || {}) },
       } : {}),
+      ...(Object.hasOwn(payload, "soundtrackStartMsByChannel") || Object.hasOwn(publishPayload, "soundtrackStartMsByChannel") ? {
+        soundtrackStartMsByChannel: { ...(asRecord(publishPayload.soundtrackStartMsByChannel) || {}), ...(asRecord(payload.soundtrackStartMsByChannel) || {}) },
+      } : {}),
       channels,
       post: firstPost,
       postByChannel: canonicalPostByChannel,

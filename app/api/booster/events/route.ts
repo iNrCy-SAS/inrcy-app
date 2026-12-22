@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { requireUser } from "@/lib/requireUser";
 import { cleanupReplacedBoosterVideoStorage } from "@/lib/boosterVideoStorageCleanup";
@@ -135,8 +136,12 @@ export async function POST(req: Request) {
 
     if (type === "publish_draft") {
       try {
-        await assertBoosterSoundtrackAccess(userId, authUserId, normalizeBoosterSoundtrackId(payload.soundtrackId),
-          ...Object.values(normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel)));
+        const id = normalizeBoosterSoundtrackId(payload.soundtrackId);
+        const ids = normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel);
+        if (payload.soundtrackStartMsByChannel !== undefined) {
+          payload.soundtrackStartMsByChannel = selectedSoundtrackStarts(normalizeSoundtrackStarts(payload.soundtrackStartMsByChannel), ids, id);
+        }
+        await assertBoosterSoundtrackAccess(userId, authUserId, id, ...Object.values(ids));
       }
       catch { return NextResponse.json({ error: "Choisissez une musique iNrCy disponible, « Auto » ou « Aucune ».", code: "booster_soundtrack_invalid" }, { status: 400 }); }
     }

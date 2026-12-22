@@ -123,6 +123,29 @@ test("five Stories and a Reel preserve shared music, explicit silence and distin
       assert.equal((await create(args)).storagePath, clip.storagePath);
     }
     assert.equal(uploads, 9, "Two silent variants are created once each");
+    const shifted = await loadAiMediaSoundtrack("", { soundtrackId: desiredSoundtrackId, startMs: 2333 });
+    const shiftedArgs = { accountId: "account", publicationId: "stable-sequence-0", imageStoragePaths: ["account/story-source-0.jpg"],
+      placement: "story" as const, soundtrackPrompt: "", loadedSoundtrack: shifted, storyAudioPosition: { index: 1, count: 2 } };
+    const shiftedStory = await createInstagramImageMotionVideo(shiftedArgs);
+    assert.ok(shiftedStory.storagePath);
+    assert.equal(shiftedStory.sourceMetadata?.soundtrackStartMs, 2333);
+    assert.notEqual(shiftedStory.storagePath, storagePaths[0]);
+    assert.equal((await createInstagramImageMotionVideo(shiftedArgs)).storagePath, shiftedStory.storagePath);
+    const shiftedPath = path.join(directory, "shifted.mp4");
+    await writeFile(shiftedPath, media.get(shiftedStory.storagePath)!.bytes);
+    const samples = async (input: string, start: string) => (await execute(ffmpeg, [
+      "-v", "error", "-i", input, "-ss", start, "-t", "1", "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1",
+    ], { encoding: "buffer", windowsHide: true, timeout: 30_000 })).stdout;
+    // At 1 s into clip two, the original must be at 2.333 + 4 + 1 s, even after AAC encoding.
+    const encoded = await samples(shiftedPath, "1"), expected = await samples(shifted.absolutePath, "7.333");
+    assert.equal(encoded.length, 96_000);
+    let dot = 0, aa = 0, bb = 0;
+    for (let i = 0; i < encoded.length; i += 2) {
+      const a = encoded.readInt16LE(i), b = expected.readInt16LE(i);
+      dot += a * b; aa += a * a; bb += b * b;
+    }
+    assert.ok(dot / Math.sqrt(aa * bb) > 0.9, "The selected passage must continue across Story boundaries");
+    assert.equal(uploads, 10, "A new offset produces one reusable clip");
   } finally {
     const resolved = path.resolve(directory);
     assert.ok(resolved.startsWith(path.resolve(tmpdir()) + path.sep) && path.basename(resolved).startsWith("inrcy-story-music-proof-"));

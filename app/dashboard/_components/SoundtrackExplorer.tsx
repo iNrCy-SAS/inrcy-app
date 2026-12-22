@@ -8,6 +8,11 @@ import styles from "./SoundtrackExplorer.module.css";
 type Access = { mode: "locked" } | { mode: "trial" | "scale"; accepted: boolean; licenseUrl: string; licenseVersion?: string };
 const endpoint = "/api/booster/soundtracks";
 const deadline = 12_000;
+const maxPassageSeconds = 30;
+
+function passageDuration(seconds: number | undefined, track: Track) {
+  return seconds && seconds > 0 ? Math.min(seconds, maxPassageSeconds) : track.durationSeconds;
+}
 
 function playable(track: Metadata): track is Track {
   return "audioPreview" in track && typeof track.audioPreview === "string";
@@ -52,20 +57,45 @@ export function useSoundtrackPlayer(audioRef: RefObject<HTMLAudioElement | null>
   const release = useCallback(() => { current.current?.abort(); current.current = null; }, []);
   useEffect(() => release, [release]);
 
-  const play = async (track: Track, onEnd: () => void, onError: () => void) => {
+  const play = async (track: Track, onEnd: () => void, onError: () => void, startMs = 0, clipSeconds?: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!remoteId(track.id)) {
-      audio.src = track.audioPreview;
-      return audio.play();
-    }
     release();
     const controller = new AbortController(), { signal } = controller;
     current.current = controller;
     const fail = () => { if (!signal.aborted) onError(); };
     const timeout = window.setTimeout(fail, 20_000);
-    const limit = () => { if (audio.currentTime >= 24) onEnd(); };
-    signal.addEventListener("abort", () => { window.clearTimeout(timeout); audio.removeEventListener("timeupdate", limit); }, { once: true });
+    const start = startMs / 1000, end = start + passageDuration(clipSeconds, track);
+    const source = track.sourceSeconds ?? track.durationSeconds;
+    let previous = 0, elapsedLoops = 0;
+    const seek = () => { if (start) audio.currentTime = start; };
+    const limit = () => {
+      if (signal.aborted || audio.seeking) return;
+      const position = audio.currentTime;
+      if (audio.loop && previous > position + 0.1) elapsedLoops += Number.isFinite(audio.duration) ? audio.duration : source;
+      previous = position;
+      if (position + elapsedLoops >= end) onEnd();
+    };
+    const attach = () => {
+      audio.loop = clipSeconds !== undefined && end > source;
+      audio.addEventListener("loadedmetadata", seek, { once: true });
+      audio.addEventListener("timeupdate", limit);
+      const ticker = clipSeconds ? window.setInterval(limit, 40) : undefined;
+      signal.addEventListener("abort", () => {
+        audio.loop = false;
+        window.clearInterval(ticker);
+        audio.removeEventListener("timeupdate", limit);
+        audio.removeEventListener("loadedmetadata", seek);
+      }, { once: true });
+    };
+    signal.addEventListener("abort", () => window.clearTimeout(timeout), { once: true });
+    if (!remoteId(track.id)) {
+      attach();
+      audio.src = track.audioPreview;
+      await audio.play();
+      window.clearTimeout(timeout);
+      return;
+    }
     const native = audio.canPlayType("application/vnd.apple.mpegurl");
     const [response, module] = await Promise.all([
       fetch(track.audioPreview, { signal, credentials: "same-origin", cache: "no-store" }),
@@ -75,11 +105,11 @@ export function useSoundtrackPlayer(audioRef: RefObject<HTMLAudioElement | null>
     const { url } = await response.json();
     if (signal.aborted) return;
     checkStream(url);
-    audio.addEventListener("timeupdate", limit);
+    attach();
     if (module) {
       const Hls = module.default;
       if (!Hls.isSupported()) throw new Error("soundtrack_hls_unsupported");
-      const stream = new Hls({ enableWorker: false, maxBufferLength: 12, maxMaxBufferLength: 24,
+      const stream = new Hls({ enableWorker: false, startPosition: start, maxBufferLength: 12, maxMaxBufferLength: 24,
         xhrSetup: (_, resource) => checkStream(resource) });
       signal.addEventListener("abort", () => stream.destroy(), { once: true });
       stream.on(Hls.Events.ERROR, (_, info) => { if (info.fatal) fail(); });
@@ -132,11 +162,13 @@ type Props = {
   localTracks: Track[];
   selection: string | null;
   selected?: Metadata;
+  startMs?: number;
+  durationSeconds?: number;
   playingId: string | null;
   disabled: boolean;
   onAccept: () => void;
-  onSelect: (id: string | null, track?: Track) => void;
-  onPreview: (track: Track) => void;
+  onSelect: (id: string | null, track?: Track, startMs?: number) => void;
+  onPreview: (track: Track, startMs?: number, clipSeconds?: number) => void;
   onStop: () => void;
 };
 
@@ -157,7 +189,108 @@ function LockIcon() {
   </svg>;
 }
 
-export default function SoundtrackExplorer({ access, localTracks, selection, selected, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
+function clock(ms: number, precision = true) {
+  const tenths = Math.round(ms / 100);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return pad(Math.floor(tenths / 600)) + ":" + pad(Math.floor(tenths / 10) % 60) + (precision ? "." + tenths % 10 : "");
+}
+
+function Passage({ track, sourceMs, startMs, durationSeconds, playingId, disabled, onSelect, onPreview, onStop }:
+  Pick<Props, "playingId" | "disabled" | "onSelect" | "onPreview" | "onStop"> &
+  { track: Track; sourceMs: number; startMs: number; durationSeconds: number }) {
+  const t = useTranslations("booster");
+  const [peaks, setPeaks] = useState<number[]>([]);
+  const [drag, setDrag] = useState<number | null>(null);
+  const anchor = useRef<{ pointer: number; shift: number } | null>(null);
+  const hint = useId();
+  const playing = track.id === playingId;
+  const clip = Math.round(durationSeconds * 1000);
+  const max = Math.max(0, Math.ceil(sourceMs / 100) * 100 - 100);
+  const position = drag ?? Math.min(startMs, max);
+  const end = position + clip;
+  const wraps = end > sourceMs;
+  const range = clock(position) + " → " + clock(wraps ? end % sourceMs : end);
+  const percent = (ms: number) => (100 * ms / sourceMs) + "%";
+  const constrain = (ms: number) => Math.min(max, Math.max(0, Math.round(ms / 100) * 100));
+  const commit = (ms: number) => {
+    anchor.current = null;
+    setDrag(null);
+    const next = constrain(ms);
+    if (!disabled && next !== startMs) onSelect(track.id, track, next);
+  };
+  const timeAt = (input: HTMLInputElement, x: number) => {
+    const rect = input.getBoundingClientRect();
+    return (x - rect.left) * sourceMs / rect.width;
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(track.audioPreview + "&peaks=1", { signal: controller.signal, credentials: "same-origin" })
+      .then(response => response.ok ? response.json() : null)
+      .then(result => {
+        const values: unknown = result?.peaks;
+        if (controller.signal.aborted || !Array.isArray(values) || !values.length || values.length > 200 ||
+            !values.every(v => Number.isInteger(v) && v >= 0 && v <= 128)) return;
+        const peak = Math.max(1, ...values);
+        setPeaks(values.map(v => Math.max(4, 90 * v / peak)));
+      }).catch(() => { /* Keep the time ruler usable independently of the waveform. */ });
+    return () => controller.abort();
+  }, [track.audioPreview]);
+  return <div className={styles.passage} data-passage>
+      <button type="button" className={styles.listen} aria-pressed={playing} disabled={disabled}
+        aria-label={t(playing ? "music_passage_stop" : "music_passage_play")}
+        onClick={() => playing ? onStop() : onPreview(track, position, durationSeconds)}>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">{playing
+          ? <rect x="4" y="4" width="12" height="12" rx="2" /> : <path d="M5 3 17 10 5 17Z" />}</svg>
+      </button>
+    <div className={styles.transport}>
+      <div className={styles.trackName} role="status">
+        <strong>{track.label}</strong>
+        <small>{track.description}{remoteId(track.id) ? " · Epidemic Sound" : ""}</small>
+      </div>
+      <div className={styles.timing}>
+        <small>{t("music_passage")} · {durationSeconds} s{wraps ? " · " + t("music_passage_loop") : ""}</small>
+        <strong>{range}</strong><small> / {clock(sourceMs, false)}</small>
+      </div>
+    </div>
+    <div className={styles.wave} dir="ltr" title={t("music_passage_hint")}>
+      {peaks.length ? <svg viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
+        {peaks.map((height, i) => <rect key={i} x={i * 800 / peaks.length} y={50 - height / 2}
+          width={560 / peaks.length} height={height} rx="1.4" />)}
+      </svg> : null}
+      {wraps ? <span className={styles.wrap} style={{ width: percent(Math.min(position, end - sourceMs)) }} /> : null}
+      <span className={styles.window} style={{ left: percent(position), width: percent(Math.min(clip, sourceMs - position)) }} />
+      <input type="range" min={0} max={max} step={100} value={position} disabled={disabled || max === 0}
+        aria-label={t("music_passage_start")} aria-valuetext={range} aria-describedby={hint}
+        onChange={event => { if (!anchor.current) commit(event.currentTarget.valueAsNumber); }}
+        onPointerDown={event => {
+          if (disabled || !event.isPrimary || event.button !== 0) return;
+          event.preventDefault();
+          const el = event.currentTarget;
+          el.focus({ preventScroll: true });
+          el.setPointerCapture(event.pointerId);
+          if (playingId) onStop();
+          const time = timeAt(el, event.clientX);
+          const shift = time >= position && time <= end && clip < sourceMs ? time - position : 0;
+          anchor.current = { pointer: event.pointerId, shift };
+          setDrag(constrain(time - shift));
+        }}
+        onPointerMove={event => {
+          if (anchor.current?.pointer === event.pointerId) setDrag(constrain(timeAt(event.currentTarget, event.clientX) - anchor.current.shift));
+        }}
+        onPointerUp={event => {
+          if (anchor.current?.pointer === event.pointerId) commit(timeAt(event.currentTarget, event.clientX) - anchor.current.shift);
+        }}
+        onLostPointerCapture={() => { anchor.current = null; setDrag(null); }} />
+    </div>
+    <div className={styles.adjust}>
+      <small id={hint} hidden>{t("music_passage_hint")}</small>
+      <button type="button" disabled={disabled || !position} aria-label={t("music_passage_back")} onClick={() => commit(position - 1000)}>−1 s</button>
+      <button type="button" disabled={disabled || position >= max} aria-label={t("music_passage_next")} onClick={() => commit(position + 1000)}>+1 s</button>
+    </div>
+  </div>;
+}
+
+export default function SoundtrackExplorer({ access, localTracks, selection, selected, startMs = 0, durationSeconds, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
   const t = useTranslations("booster"), commonT = useTranslations("common");
   const locked = access.mode === "locked";
   // The account determines the opening tab. Browsing never changes a saved choice.
@@ -323,11 +456,10 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     {!trial ? <a target="_blank" rel="noopener noreferrer" href="https://www.epidemicsound.com/policy/v2/privacy-policy/">{t("music_privacy")} ↗</a> : null}
   </>;
 
+  const active = selected && selected.id === selection && playable(selected) &&
+    (!remoteId(selected.id) || (access.mode === "scale" && access.accepted)) ? selected : null;
+  const seconds = active && (remoteId(active.id) ? active.sourceSeconds : active.durationSeconds);
   return <section className={styles.explorer} data-soundtrack-explorer aria-label={t("publication_music_label")}>
-    {selection && selection !== MEDIA_SOUNDTRACK_NONE ? <div className={styles.current} role="status">
-      <strong>✓ {selected?.label || t("publication_music_previous")}</strong>
-      {selected && remoteId(selected.id) ? <small>{selected.description} · Epidemic Sound</small> : null}
-    </div> : null}
     <div className={styles.sources} role="tablist" aria-label={t("music_tab_sources")}
       onKeyDown={event => {
         if (disabled || accepting || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -427,7 +559,11 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
               <span className={styles.info}><strong>{track.label}</strong><small>{track.description}</small></span>
               {option && (!remote || !trial) ? <button type="button" className={styles.pick}
                 aria-label={t("music_choose", { name: track.label })} aria-pressed={selection === track.id} disabled={disabled}
-                onClick={() => onSelect(option.id, option)}>{selection === track.id ? "✓" : "+"}</button> : null}
+                onClick={event => {
+                  const container = event.currentTarget.closest("[data-soundtrack-explorer]");
+                  if (selection !== option.id) onSelect(option.id, option);
+                  requestAnimationFrame(() => container?.querySelector("[data-passage]")?.scrollIntoView({ block: "nearest" }));
+                }}>{selection === track.id ? "✓" : "+"}</button> : null}
             </li>;
           })}
         </ul>
@@ -443,5 +579,12 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       {!needsConsent ? licenseLinks : null}
     </div> : null}
     </div>
+    {active && seconds ? <Passage key={active.id} track={active} sourceMs={Math.round(seconds * 1000)} startMs={startMs}
+      durationSeconds={passageDuration(durationSeconds, active)}
+      disabled={disabled} playingId={playingId} onPreview={onPreview} onStop={onStop} onSelect={onSelect} />
+    : selection && selection !== MEDIA_SOUNDTRACK_NONE ? <div className={styles.current} role="status">
+      <strong>✓ {selected?.label || t("publication_music_previous")}</strong>
+      {selected && remoteId(selected.id) ? <small>{selected.description} · Epidemic Sound</small> : null}
+    </div> : null}
   </section>;
 }

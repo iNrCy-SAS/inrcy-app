@@ -17,6 +17,7 @@ export type StudioWorkingPanel = StudioReferenceDraft & {
   heygenVideoMode?: "cinematic";
   withMusic: boolean;
   soundtrackId: string | null;
+  soundtrackStartMs?: number;
   spokenScript: string;
   spokenScriptOpen: boolean;
   exactRows: MediaExactDialogueRow[];
@@ -67,8 +68,10 @@ export async function readStudioWorkingDraft(key: string): Promise<StudioWorking
         const panel = panels[kind];
         if (!panel || typeof panel !== "object") continue;
         const characterVoiceGender = panel.characterVoiceGender === "male" ? "male" : "female";
-        const { heygenVideoMode, includeVoiceover, withVideoText, videoText, videoTextPosition, withImageText, imageText, imageTextPosition, ...savedPanel } = panel;
+        const { heygenVideoMode, includeVoiceover, withVideoText, videoText, videoTextPosition, withImageText, imageText, imageTextPosition, soundtrackStartMs, ...savedPanel } = panel;
         panels[kind] = { ...savedPanel,
+          ...(kind === "video" && panel.withMusic && panel.soundtrackId && Number.isSafeInteger(soundtrackStartMs) &&
+            soundtrackStartMs > 0 && soundtrackStartMs <= 86_400_000 ? { soundtrackStartMs } : {}),
           ...(heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" as const } : {}),
           ...(typeof includeVoiceover === "boolean" ? { includeVoiceover } : {}),
           ...(typeof withVideoText === "boolean" ? { withVideoText } : {}),

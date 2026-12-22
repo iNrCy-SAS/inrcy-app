@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts } from "../../lib/publicationSoundtrackStart.ts";
+import { getMetaMusicPreviewDuration } from "../../lib/metaImageMotionTiming.ts";
 import type { LoadedAiMediaSoundtrack } from "../../lib/aiMediaGenerationSoundtracks.ts";
 
 const account="11111111-1111-4111-8111-111111111111",publication="22222222-2222-4222-8222-222222222222",nextPublication="33333333-3333-4333-8333-333333333333";
@@ -36,7 +38,7 @@ function series(audioLoader = assets){
  });
  const api=load<typeof import("../../lib/metaStorySequenceStorage.ts")>("lib/metaStorySequenceStorage.ts");
  const args={accountId:account,publicationId:publication,channel:"instagram" as const,remoteAccountId:"12345",accessToken:"synthetic-token",soundtrackPrompt:"Une ambiance nature et détente",photos:Array.from({length:5},(_,index)=>({url:`https://storage.fixture.invalid/${index}.jpg`,storagePath:`${account}/photo-${index}.jpg`,sourceIdentity:`jpeg-sha256:${String(index+1).repeat(64)}`}))};
- return {rows,renders,native,loads,args,fail(index:number){failAt=index},run(overrides:Partial<Omit<typeof args,"channel">>&{channel?:"facebook"|"instagram";soundtrackId?:string|null;resumeRef?:unknown}={}){return api.publishPersistedMetaStorySequence({...args,...overrides})},get databaseCalls(){return databaseCalls},get leaseCalls(){return leaseCalls}};
+ return {rows,renders,native,loads,args,fail(index:number){failAt=index},run(overrides:Partial<Omit<typeof args,"channel">>&{channel?:"facebook"|"instagram";soundtrackId?:string|null;soundtrackStartMs?:number;resumeRef?:unknown}={}){return api.publishPersistedMetaStorySequence({...args,...overrides})},get databaseCalls(){return databaseCalls},get leaseCalls(){return leaseCalls}};
 }
 
 test("the public catalogue contains 30 current bundled tracks and accepts current or saved legacy IDs, Auto and explicit silence",()=>{
@@ -152,6 +154,24 @@ test("a resumed Story uses the original project's audio once, releases each temp
   assert.deepEqual(h.renders.map(render => (render as { storyAudioPosition?: { index: number } }).storyAudioPosition?.index), h.native);
 });
 
+test("resuming a Story preserves the selected passage even when a new offset is submitted", async () => {
+  const h = series();
+  h.fail(2);
+  const first = await h.run({ soundtrackId: manualId, soundtrackStartMs: 1321 });
+  assert.equal(first.ok, false);
+  assert.equal(first.soundtrack_start_ms, 1321);
+  const row = h.rows.get(String(first.story_sequence_resume_ref))!;
+  assert.equal(row.payload.soundtrackStartMs, 1321);
+  h.fail(-1);
+  const last = await h.run({ publicationId: nextPublication, resumeRef: first.story_sequence_resume_ref, soundtrackId: manualId, soundtrackStartMs: 5234 });
+  assert.equal(last.ok, true);
+  assert.equal(last.soundtrack_selection_preserved, true);
+  assert.equal(last.soundtrack_start_ms, 1321);
+  assert.deepEqual(h.native, [0, 1, 2, 2, 3, 4]);
+  assert.ok(h.renders.every(render => render.loadedSoundtrack?.startMs === 1321));
+  assert.deepEqual(h.renders.map(render => (render as { storyAudioPosition?: { index: number } }).storyAudioPosition?.index), h.native);
+});
+
 test("one manual choice loads one actual track and injects the identical asset into all five Story clips",async()=>{
  const h=series();const result=await h.run({soundtrackId:manualId});assert.equal(result.ok,true);assert.deepEqual(h.native,[0,1,2,3,4]);assert.equal(h.loads.length,1);assert.equal(h.loads[0].soundtrackId,manualId);
  assert.equal(h.renders.length,5);assert.ok(h.renders.every(render=>render.loadedSoundtrack===h.renders[0].loadedSoundtrack));
@@ -230,6 +250,20 @@ test("a silent checkpoint cannot be substituted for an existing track by changin
   assert.deepEqual(h.native, [0, 1]);
 });
 
+test("Booster accepts integer milliseconds only and never shifts Auto, silence or other channels", () => {
+  const starts = normalizeSoundtrackStarts({ facebook: 1, instagram: 86_400_000 });
+  assert.deepEqual(starts, { facebook: 1, instagram: 86_400_000 });
+  assert.deepEqual(selectedSoundtrackStarts(starts, { facebook: null, instagram: "none" }, manualId), {});
+  assert.deepEqual(selectedSoundtrackStarts(starts, { facebook: manualId }), { facebook: 1 });
+  assert.deepEqual(selectedSoundtrackStarts(undefined, { facebook: manualId }), {});
+  for (const invalid of [null, [], { google: 500 }, { instagram: -1 }, { facebook: 1.1 }, { facebook: "100" }, { instagram: 86_400_001 }]) {
+    assert.throws(() => normalizeSoundtrackStarts(invalid), /booster_soundtrack_invalid/);
+  }
+  assert.equal(getMetaMusicPreviewDuration(5, true), 20);
+  assert.equal(getMetaMusicPreviewDuration(5, false), 15);
+  assert.equal(getMetaMusicPreviewDuration(0, true), undefined);
+});
+
 test("both real Meta motion factories honor manual music for Stories and Reels and separate their cached selection",async()=>{
  const downloads:string[]=[];
  const load=runtimeModules({"@/lib/supabaseAdmin":{supabaseAdmin:{storage:{from:()=>({async download(key:string){downloads.push(key);return {data:new Blob([new Uint8Array(2048)],{type:"video/mp4"}),error:null}},getPublicUrl:(key:string)=>({data:{publicUrl:`https://storage.fixture.invalid/${key}`}})})}}}});
@@ -239,7 +273,11 @@ test("both real Meta motion factories honor manual music for Stories and Reels a
   const args={accountId:account,publicationId:publication,imageStoragePaths:[`${account}/first.jpg`,`${account}/second.jpg`],placement,soundtrackPrompt:"A nature prompt must not override a manual cinematic track",soundtrackId:manualId};
   const selected=await create(args);assert.equal(selected.sourceMetadata?.soundtrackId,manualId);
   assert.equal((await create(args)).storagePath,selected.storagePath,"Retry keeps the same track/cache key");
+  const shifted = await create({ ...args, soundtrackStartMs: 5200 });
+  assert.notEqual(shifted.storagePath, selected.storagePath);
+  assert.equal(shifted.sourceMetadata?.soundtrackStartMs, 5200);
+  assert.equal((await create({ ...args, soundtrackStartMs: 5200 })).storagePath, shifted.storagePath);
   assert.notEqual((await create({...args,soundtrackId:"horizon-clair"})).storagePath,selected.storagePath,"A different explicit track must not reuse stale audio");
  }
- assert.equal(downloads.length,12);
+ assert.equal(downloads.length,20);
 });

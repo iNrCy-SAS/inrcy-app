@@ -52,6 +52,7 @@ import { createFacebookImageMotionVideo } from "@/lib/facebookImageMotionVideo";
 import { publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts, type SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import {
   linkedinPublishImage,
   linkedinPublishMultiImage,
@@ -694,9 +695,12 @@ async function publishNowHandler(req: Request) {
     // payload rather than the small dispatch-reference envelope.
     let requestedSoundtrackId: string | null;
     let requestedSoundtrackByChannel: BoosterSoundtrackByChannel;
+    let soundtrackStartMsByChannel: SoundtrackStartMsByChannel;
     try {
       requestedSoundtrackId = normalizeBoosterSoundtrackId(body.soundtrackId);
       requestedSoundtrackByChannel = normalizeBoosterSoundtrackByChannel(body.soundtrackByChannel);
+      soundtrackStartMsByChannel = selectedSoundtrackStarts(normalizeSoundtrackStarts(body.soundtrackStartMsByChannel), requestedSoundtrackByChannel, requestedSoundtrackId);
+      body.soundtrackStartMsByChannel = soundtrackStartMsByChannel;
     }
     catch {
       return NextResponse.json({ ok: false, code: "booster_soundtrack_invalid", retryable: false, error: "Choisissez une musique iNrCy disponible, « Auto » ou « Aucune »." }, { status: 400 });
@@ -3066,6 +3070,7 @@ async function publishNowHandler(req: Request) {
           facebookPublicationSettings: canonicalFacebookPublicationSettings,
           soundtrackId: publicationSoundtrackId,
           soundtrackByChannel: publicationSoundtrackByChannel,
+          soundtrackStartMsByChannel,
           threadsPublicationSettings,
           ...(selected.includes("snapchat") ? { snapchatMode } : {}),
           ...(selected.includes("dailymotion") ? { dailymotionForKids } : {}),
@@ -3225,6 +3230,7 @@ async function publishNowHandler(req: Request) {
             ...(channel === "facebook" || channel === "instagram" ? {
               soundtrackId: publicationSoundtrackByChannel[channel],
               soundtrackByChannel: { [channel]: publicationSoundtrackByChannel[channel] },
+              soundtrackStartMsByChannel: { [channel]: soundtrackStartMsByChannel[channel] ?? 0 },
             } : {}),
             ...(channel === "pinterest"
               ? { pinterestPublicationSettings }
@@ -3633,7 +3639,7 @@ async function publishNowHandler(req: Request) {
       if (!sourcePaths.length || sourcePaths.length > 5 || expected > 0 && sourcePaths.length !== expected) return { ok: false, code: "meta_story_incomplete_sources", retryable: true, error: "Toutes les photos choisies doivent être préparées avant de commencer la séquence de Stories.", image_count: 0, expected_image_count: expected };
       try {
         const photos = await prepareMetaImageStoryPhotos({ accountId: userId, publicationId, imageStoragePaths: sourcePaths, preserveComposition: requestedOriginSource.startsWith("inr_agent") });
-        return await publishPersistedMetaStorySequence({ accountId: userId, publicationId, channel, remoteAccountId, accessToken, authMode, tokenCandidates, photos, soundtrackPrompt: idea, soundtrackId: publicationSoundtrackByChannel[channel], resumeRef: storyResumeByChannel[channel], deadlineAt: storyWorkerDeadlineAt, signal: req.signal });
+        return await publishPersistedMetaStorySequence({ accountId: userId, publicationId, channel, remoteAccountId, accessToken, authMode, tokenCandidates, photos, soundtrackPrompt: idea, soundtrackId: publicationSoundtrackByChannel[channel], soundtrackStartMs: soundtrackStartMsByChannel[channel], resumeRef: storyResumeByChannel[channel], deadlineAt: storyWorkerDeadlineAt, signal: req.signal });
       } catch (error) {
         console.error("[Booster] photo Story sequence preparation failed", { userId, publicationId, channel, error: error instanceof Error ? error.message : String(error) });
         return { ok: false, code: "meta_story_photo_preparation_failed", retryable: true, error: "Les photos de la séquence de Stories n’ont pas pu être préparées. Aucune Story supplémentaire n’a été publiée par cette tentative.", ...(storyResumeByChannel[channel] ? { story_sequence_resume_ref: storyResumeByChannel[channel] } : {}) };
@@ -4600,6 +4606,7 @@ async function publishNowHandler(req: Request) {
                 placement: facebookPublicationSettings.placement,
                 preserveComposition: requestedOriginSource.startsWith("inr_agent"),
                 soundtrackId: publicationSoundtrackByChannel.facebook,
+                soundtrackStartMs: soundtrackStartMsByChannel.facebook,
                 soundtrackPrompt: [
                   idea,
                   channelPost.title,
@@ -4960,6 +4967,7 @@ async function publishNowHandler(req: Request) {
                 placement: instagramPublicationSettings.placement,
                 preserveComposition: requestedOriginSource.startsWith("inr_agent"),
                 soundtrackId: publicationSoundtrackByChannel.instagram,
+                soundtrackStartMs: soundtrackStartMsByChannel.instagram,
                 soundtrackPrompt: [
                   idea,
                   channelPost.title,
@@ -7615,6 +7623,7 @@ async function publishNowHandler(req: Request) {
         facebookPublicationSettings: canonicalFacebookPublicationSettings,
         soundtrackId: publicationSoundtrackId,
         soundtrackByChannel: publicationSoundtrackByChannel,
+        soundtrackStartMsByChannel,
         threadsPublicationSettings,
         ...(selected.includes("snapchat") ? { snapchatMode } : {}),
         ...(selected.includes("dailymotion") ? { dailymotionForKids } : {}),

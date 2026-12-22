@@ -14,7 +14,8 @@ import { isStandardAgentActionDescriptor, isManualBoosterPublicationSchedule } f
 import { compactInrAgentScheduledPayload, hasUnauthorizedScheduledStorageReference } from "@/lib/inrAgentScheduledPayload";
 import { buildAbsoluteStorageContentUrl } from "@/lib/storageContentUrl";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackByChannel, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
-import { isInrAgentPublicationSoundtrackLocked, readInrAgentPublicationSoundtrack } from "@/lib/inrAgentPublicationSoundtrack";
+import { isInrAgentPublicationSoundtrackLocked, readInrAgentPublicationSoundtrack, readInrAgentPublicationSoundtrackStart } from "@/lib/inrAgentPublicationSoundtrack";
+import { normalizeSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import { scheduledPublicationFingerprint } from "@/lib/inrAssistantActionPreview";
 import { createScheduledPublicationMediaRevision, scheduledPublicationMediaChanged, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
 
@@ -327,15 +328,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
         for (const source of [nextPayload, nextPublishPayload]) {
           normalizeBoosterSoundtrackId(source.soundtrackId);
           normalizeBoosterSoundtrackByChannel(source.soundtrackByChannel);
+          normalizeSoundtrackStarts(source.soundtrackStartMsByChannel);
         }
       } catch {
         return NextResponse.json({ error: "Choix de musique invalide.", code: "booster_soundtrack_invalid" }, { status: 400 });
       }
       const oldPayload = asRecord(currentRow.payload) || {};
+      const oldPublishPayload = asRecord(oldPayload.publishPayload) || {};
+      // The worker dispatches the nested snapshot. A stale top-level copy must
+      // not hide a change to the actual passage after a worker claim.
       const changedChannels = (["facebook", "instagram"] as const).filter(channel =>
-        readInrAgentPublicationSoundtrack(oldPayload, channel) !== readInrAgentPublicationSoundtrack(nextPayload, channel));
+        readInrAgentPublicationSoundtrack(oldPayload, channel) !== readInrAgentPublicationSoundtrack(nextPayload, channel) ||
+        readInrAgentPublicationSoundtrackStart(oldPayload, channel) !== readInrAgentPublicationSoundtrackStart(nextPayload, channel) ||
+        readInrAgentPublicationSoundtrackStart(oldPublishPayload, channel) !== readInrAgentPublicationSoundtrackStart(nextPublishPayload, channel));
       if (changedChannels.length) {
-        const oldPublishPayload = asRecord(oldPayload.publishPayload) || {};
         if (oldPayload.sourceActionId || oldPublishPayload.inrAgentActionId) {
           return NextResponse.json({ error: "Modifiez la musique depuis la publication iNr’Agent, puis validez sa nouvelle programmation.", code: "INR_AGENT_PUBLICATION_REVIEW_REQUIRED" }, { status: 409 });
         }

@@ -166,7 +166,7 @@ const tagSchema = { type: ["array", "null"], maxItems: 20, items: { type: "strin
 const idSchema = { type: "string", pattern: UUID.source };
 function publicationForChannels(source: Row, channels: Channel[]) {
   const publish: Row = { ...source, channels };
-  for (const field of ["postByChannel", "mediaModeByChannel", "imagesByChannel", "imagesByPlacement", "imageSettingsByChannel", "videoByChannel", "videoFormatByChannel", "videoAdaptationModeByChannel", "videoSettingsByChannel", "soundtrackByChannel"]) {
+  for (const field of ["postByChannel", "mediaModeByChannel", "imagesByChannel", "imagesByPlacement", "imageSettingsByChannel", "videoByChannel", "videoFormatByChannel", "videoAdaptationModeByChannel", "videoSettingsByChannel", "soundtrackByChannel", "soundtrackStartMsByChannel"]) {
     if (source[field] !== undefined) publish[field] = Object.fromEntries(Object.entries(row(source[field])).filter(([channel]) => channels.includes(channel as Channel)));
   }
   for (const channel of ["instagram", "facebook", "threads", "pinterest", "tiktok"]) if (!channels.includes(channel as Channel)) delete publish[`${channel}PublicationSettings`];
@@ -336,7 +336,7 @@ export function createInrAssistantPublicationTools(options: {
       mediaModeByChannel: { ...Object.fromEntries(posts.map(({ channel }) => [channel, video ? "video" : images.length ? "images" : "none"])), ...(!resetMedia ? row(previous.channelMediaModes) : {}), ...row(preserved.mediaModeByChannel) } };
   }
   async function applyChannelOptions(publish: Row, changes: ChannelChange[] | null, previous: Row = {}) {
-    for (const key of ["instagramPublicationSettings", "facebookPublicationSettings", "threadsPublicationSettings", "snapchatMode", "dailymotionForKids", "pinterestPublicationSettings", "soundtrackByChannel"]) if (previous[key] !== undefined) publish[key] = previous[key];
+    for (const key of ["instagramPublicationSettings", "facebookPublicationSettings", "threadsPublicationSettings", "snapchatMode", "dailymotionForKids", "pinterestPublicationSettings", "soundtrackByChannel", "soundtrackStartMsByChannel"]) if (previous[key] !== undefined) publish[key] = previous[key];
     for (const channel of ["instagram", "facebook"]) if (previous[`${channel}PublicationSettings`] === undefined && previous[`${channel}PublicationPlacement`] !== undefined) {
       const { buildMetaPublicationSelection } = await import("@/lib/metaPublicationTargets");
       const placement = String(previous[`${channel}PublicationPlacement`]);
@@ -358,7 +358,11 @@ export function createInrAssistantPublicationTools(options: {
       else if (change.field === "threadsMode") publish.threadsPublicationSettings = { mode: value };
       else if (change.field === "soundtrackId") {
         if (value !== null && value !== "none") { const { GET } = await import("@/app/api/booster/soundtracks/route"); const response = await GET(), catalog = row(await response.json()); if (!response.ok || !Array.isArray(catalog.soundtracks) || !catalog.soundtracks.some(item => row(item).id === value)) throw new PublicationInputError("Choisissez une musique du catalogue natif Booster."); }
-        publish.soundtrackByChannel = { ...row(publish.soundtrackByChannel), [channel]: value };
+        const tracks = row(publish.soundtrackByChannel);
+        if (tracks[channel] !== value || value === null || value === "none") {
+          publish.soundtrackStartMsByChannel = { ...row(publish.soundtrackStartMsByChannel), [channel]: 0 };
+        }
+        publish.soundtrackByChannel = { ...tracks, [channel]: value };
       } else if (change.field === "cta") {
         const posts = row(publish.postByChannel), before = row(posts[channel]), patch = row(value), candidate = { ...before, ...patch };
         const { getCtaMode, getCtaWebsiteUrl, getCtaPhone, isBoosterCtaModeSupportedForChannel, normalizeBoosterPostCtaForChannel } = await import("@/lib/boosterCta");

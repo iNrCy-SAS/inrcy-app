@@ -8,6 +8,7 @@ import { normalizeCtaCallPhones } from "@/lib/ctaPhoneNumbers";
 import { NextResponse } from "next/server";
 import { normalizeRichMailHtmlForSend } from "@/lib/mailRichText";
 import { normalizeBoosterSoundtrackByChannel, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts, type SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import { POST as publishNowBooster } from "@/app/api/booster/publish-now/route";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
 import { inrAgentChannelImages } from "@/lib/inrAgentMediaFormats";
@@ -1046,12 +1047,17 @@ async function executeAgentActionHandler(request: Request) {
   }
   let soundtrackId: string | null;
   let soundtrackByChannel: ReturnType<typeof normalizeBoosterSoundtrackByChannel>;
+  let soundtrackStartMsByChannel: SoundtrackStartMsByChannel;
   try {
     soundtrackId = normalizeBoosterSoundtrackId(Object.hasOwn(payload, "soundtrackId") ? payload.soundtrackId : nestedPublishPayload.soundtrackId);
     soundtrackByChannel = {
       ...normalizeBoosterSoundtrackByChannel(nestedPublishPayload.soundtrackByChannel),
       ...normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel),
     };
+    soundtrackStartMsByChannel = selectedSoundtrackStarts({
+      ...normalizeSoundtrackStarts(nestedPublishPayload.soundtrackStartMsByChannel),
+      ...normalizeSoundtrackStarts(payload.soundtrackStartMsByChannel),
+    }, soundtrackByChannel, soundtrackId);
   } catch {
     return NextResponse.json({ error: "Une musique sélectionnée n’est plus valide.", code: "booster_soundtrack_invalid" }, { status: 400 });
   }
@@ -1224,6 +1230,7 @@ async function executeAgentActionHandler(request: Request) {
       videoSettingsByChannel,
       soundtrackId,
       soundtrackByChannel,
+      soundtrackStartMsByChannel,
       images: imagePayloads,
       imagesByChannel: preparedImages.imagesByChannel,
       imagesByPlacement: preparedImages.imagesByPlacement,

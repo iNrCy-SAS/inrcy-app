@@ -40,6 +40,7 @@ function fixture(scheduleFailure?: (payload: Json) => void, server: { rows: Map<
     buildPreparedPostsByChannel: () => posts, getImagePreparationIssue: () => "", resolveChannelMediaMode: () => "none",
     waitForPersistentWorkspaceIdle: () => waitForIdle(), buildFinalReviewItems: (_posts: Json, channels: string[]) => channels.map(channel => ({ channel, label: channel, blockers: [] as string[], blockerCodes: [] as string[], publishable: true })),
     waitForPersistentWorkspaceReadiness: async () => null, getPublicationSoundtracks: () => ({}),
+    getPublicationSoundtrackStarts: () => ({}),
     filterPostsForSelectedChannels: (value: Json, channels: string[]) => Object.fromEntries(channels.map(channel => [channel, value[channel]])),
   };
   const actionValues: Json = {
@@ -306,6 +307,17 @@ test("soundtrack edits after a partial Booster save cannot be replayed as the ol
  f.preparation.getPublicationSoundtracks=()=>({facebook:{mediaId:"another-soundtrack"}});
  await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_changed/);
  assert.equal(f.scheduled.length,2);assert.equal(f.server.verificationCalls,1);
+});
+
+test("an offset edit alone cannot reuse a partially saved schedule", async()=>{
+ let fail=true;const f=fixture(payload=>{if((payload.channels as string[]).includes("gmb")&&fail){fail=false;throw Error("network interrupted");}});
+ const selections=[{channel:"facebook" as const,scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb" as const,scheduledAt:"2099-04-06T10:00:00Z"}];
+ f.preparation.getPublicationSoundtracks=()=>({facebook:"horizon-clair"});
+ f.preparation.getPublicationSoundtrackStarts=()=>({facebook:2350});
+ await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_saved/);
+ f.preparation.getPublicationSoundtrackStarts=()=>({facebook:3250});
+ await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_changed/);
+ assert.equal(f.scheduled.length,2);
 });
 
 for (const { savedDraftChanged, originalDirty } of [{ savedDraftChanged: false, originalDirty: false }, { savedDraftChanged: true, originalDirty: false }, { savedDraftChanged: false, originalDirty: true }]) test("Booster reload " + (originalDirty ? "refuses hidden unsaved content from the original partial operation" : savedDraftChanged ? "refuses a saved draft changed after the partial operation" : "recovers reconstructed image metadata only with unchanged server draft proof"), async()=>{

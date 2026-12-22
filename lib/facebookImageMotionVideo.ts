@@ -15,6 +15,7 @@ export async function createFacebookImageMotionVideo(args: {
   placement: "reel" | "story";
   soundtrackPrompt: string;
   soundtrackId?: string | null;
+  soundtrackStartMs?: number;
   durationSeconds?: number;
   loadedSoundtrack?: LoadedAiMediaSoundtrack;
   preserveComposition?: boolean;

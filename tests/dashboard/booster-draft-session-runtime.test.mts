@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { selectedSoundtrackStarts } from "../../lib/publicationSoundtrackStart.ts";
 import type { LoadPublicationDraftContext, SavePublicationDraftContext } from "../../app/dashboard/booster/publier/publicationDraftContext.ts";
 
 type DraftSession = typeof import("../../app/dashboard/booster/publier/publicationDraftSession.ts");
@@ -24,6 +25,7 @@ function fixture() {
     mediaWorkspaceId: "workspace-a", mediaWorkspaceClientKey: "client-a", legacyMediaCutoverClientAvailable: false,
     currentPublicationDraftSnapshot: "snapshot-current", lastSavedStudioVideoDraftRef: { current: null },
     soundtrackByChannel: { facebook: "sound-a" }, threadsPublicationMode: "text", channelMediaModes: {},
+    soundtrackStartMsByChannel: { facebook: 1250 },
     videoFormatByChannel: {}, videoAdaptationModeByChannel: {}, videoSettingsByChannel: {},
     metaPilotEnabled: true, ctaDefaults: null,
     instagramPublicationPreferencesRef: { current: { reelsEnabled: true, storiesEnabled: true } },
@@ -60,6 +62,7 @@ function fixture() {
     "@/lib/metaChannelUiAccess": { filterMetaPilotPayload: (value: unknown) => value },
     "@/lib/siteWebChannel": { normalizeSiteWebPublicationPayload: (value: unknown) => value },
     "@/lib/mediaSoundtrackSelection": { normalizeMediaSoundtrackByChannel: (value: unknown) => value || {} },
+    "@/lib/publicationSoundtrackStart": { selectedSoundtrackStarts },
     "@/lib/userFacingErrors": { getClientUserFacingErrorMessage: (error: Error) => error.message },
     "@/lib/aiEnginePreference": { normalizeAiPreferredEngine: (value: string) => value },
     "@/lib/videoAiContextReference": { normalizeVideoAiContextReference: (value: unknown) => value || null, videoAiContextReferenceAliases: () => ({}) },
@@ -103,6 +106,7 @@ test("draft save reuses the workspace, links the returned ID and preserves Studi
   assert.deepEqual(payload.imageDrafts, []);
   assert.equal(payload.videoDraft, null);
   assert.deepEqual(payload.soundtrackByChannel, { facebook: "sound-a" });
+  assert.deepEqual(payload.soundtrackStartMsByChannel, { facebook: 1250 });
   assert.ok(!JSON.stringify(body).includes("local-context.pdf"));
   assert.deepEqual(f.order, ["save", "link:draft-saved"], "saving cannot overwrite the editor's exit protection");
   assert.deepEqual(f.writes.setDraftSaving, [true, false]);
@@ -134,6 +138,17 @@ test("draft restore commits the saved text and engine after media restoration an
   assert.equal(snapshot.idea, "Saved idea"); assert.equal(snapshot.creationMode, "manual");
   assert.deepEqual(f.order, ["load", "adopt:workspace-a", "restore-images"], "restoring cannot disable protection for an unfinished draft");
   assert.equal((f.context.manuallyEditedCtaChannelsRef as { current: Set<string> }).current.has("facebook"), true);
+});
+
+test("draft restoration preserves the selected passage and ignores stale offsets on Auto", async () => {
+  const f = fixture();
+  f.setPayload({ idea: "Saved music", channels: ["facebook", "instagram"],
+    soundtrackByChannel: { facebook: "horizon-clair", instagram: null },
+    soundtrackStartMsByChannel: { facebook: 3421, instagram: 875 } });
+  await f.api.loadPublicationDraft(f.context as unknown as LoadPublicationDraftContext, () => false);
+  assert.deepEqual(f.writes.setSoundtrackStartMsByChannel, [{ facebook: 3421 }]);
+  const snapshot = JSON.parse(String(f.writes.setLastPublicationDraftSnapshot[0]));
+  assert.deepEqual(snapshot.soundtrackStartMsByChannel, { facebook: 3421 });
 });
 
 test("a cancelled draft restore discards editor mutations after the media await", async () => {

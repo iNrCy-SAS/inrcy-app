@@ -184,6 +184,7 @@ export type MediaGenerationRequest = {
   withMusic?: boolean;
   /** Bundled catalogue choice; absent/null means Auto. */
   soundtrackId?: string | null;
+  soundtrackStartMs?: number;
   withNarration?: boolean;
   narrationVoice?: MediaGenerationNarrationVoice;
   narrationVoiceVariant?: MediaGenerationNarrationVoiceVariant;
@@ -338,6 +339,10 @@ export function buildGenerationAttemptKey(
     textKeywords: textMode === "ai" ? request.textKeywords : [],
     withMusic: request.kind === "video" && Boolean(request.withMusic),
     ...(request.kind === "video" && request.withMusic && request.soundtrackId ? { soundtrackId: request.soundtrackId } : {}),
+    // A different excerpt is a new render. Keep the existing key for playback from the start.
+    soundtrackStartMs: request.kind === "video" && request.withMusic && request.soundtrackId &&
+      typeof request.soundtrackStartMs === "number" && Number.isSafeInteger(request.soundtrackStartMs) &&
+      request.soundtrackStartMs > 0 && request.soundtrackStartMs <= 86_400_000 ? request.soundtrackStartMs : undefined,
     withNarration: request.kind === "video" && Boolean(request.withNarration),
     narrationVoice:
       request.kind === "video" && (request.withNarration || request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))

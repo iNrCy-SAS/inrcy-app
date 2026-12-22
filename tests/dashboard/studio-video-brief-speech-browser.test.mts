@@ -731,29 +731,113 @@ test("Voice and Script launchers share one tabbed dialog while Images isolates E
   } finally { await browser.close(); }
 });
 
+const scaleTrackId = "es-3672555065727732706f";
+async function enableStudioMusicCatalogue(page: Page, downgradeOnOpen?: number) {
+  await page.evaluate(({ trackId, downgradeOnOpen }) => {
+    const fixture = window as unknown as FixtureWindow;
+    fixture.fixtureMusicCatalogueEnabled = true;
+    const original = window.fetch;
+    const locked = () => downgradeOnOpen !== undefined && fixture.fixtureMusicCatalogueCalls >= downgradeOnOpen;
+    const peaksUrl = (id: string) => "/api/booster/soundtracks/" + id + "/preview?v=24&peaks=1";
+    window.fetch = async (input, init) => {
+      if (input === "/api/booster/soundtracks") {
+        const local = await (await original(input, init)).json();
+        return Response.json({ ...local, epidemic: locked() ? { mode: "locked" } :
+          { mode: "scale", accepted: true, licenseVersion: "scale-2026-12-02", licenseUrl: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" } });
+      }
+      if (String(input).startsWith("/api/booster/soundtracks?provider=epidemic")) {
+        const song = { id: trackId, label: "Silver Sky", description: "Fixture Artist · Chill", durationSeconds: 24, sourceSeconds: 120, audioPreview: "/api/booster/soundtracks/" + trackId + "/preview?v=24" };
+        return Response.json({ ok: true, soundtracks: [song], nextOffset: null });
+      }
+      if (init?.credentials === "same-origin" && (input === peaksUrl("piano-serein") || input === peaksUrl("guitare-solaire") ||
+          (!locked() && input === peaksUrl(trackId)))) {
+        return Response.json({ ok: true, peaks: [12, 38, 64, 51, 91, 47] });
+      }
+      return original(input, init);
+    };
+  }, { trackId: scaleTrackId, downgradeOnOpen });
+}
+
+test("Studio matches the chosen passage to 8 and 30 second videos without moving the start", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = await mount(page);
+    await enableStudioMusicCatalogue(page);
+    await page.locator('select[id$="-engine"]').selectOption("kling:720p");
+    const duration = page.locator('select[id$="-duration"]');
+    await duration.selectOption("8:single");
+    const open = page.locator("[data-video-music-button]");
+    const library = page.locator("[data-studio-music-library]");
+    const passage = library.locator("[data-passage]");
+    const slider = passage.getByRole("slider", { name: "Début du passage" });
+    const checkPassage = async (seconds: number, end: string, trackId = scaleTrackId) => {
+      await passage.locator("svg rect:nth-child(6)").waitFor();
+      assert.equal(await slider.inputValue(), "1000");
+      assert.equal(await slider.getAttribute("aria-valuetext"), "00:01.0 → " + end);
+      assert.match(await passage.innerText(), new RegExp("Passage musical · " + seconds + " s"));
+      const saved = await page.evaluate(() => (window as unknown as { fixtureWorkingPanels: { video: Record<string, unknown> } }).fixtureWorkingPanels.video);
+      assert.equal(saved.soundtrackId, trackId);
+      assert.equal(saved.soundtrackStartMs, 1000);
+      assert.equal(saved.duration, seconds);
+    };
+    await open.click();
+    await library.getByRole("button", { name: "Choisir Silver Sky" }).click();
+    await passage.getByRole("button", { name: "Avancer d’une seconde" }).click();
+    await checkPassage(8, "00:09.0");
+    for (const [seconds, end] of [[30, "00:31.0"], [8, "00:09.0"], [30, "00:31.0"]] as const) {
+      await page.keyboard.press("Escape");
+      await library.waitFor({ state: "detached" });
+      await duration.selectOption(seconds + ":single");
+      await open.click();
+      await checkPassage(seconds, end);
+      assert.doesNotMatch(await passage.innerText(), /En boucle/);
+    }
+    await library.getByRole("tab", { name: "Sons iNrCy" }).click();
+    await library.getByRole("button", { name: "Choisir piano-serein" }).click();
+    assert.equal(await slider.inputValue(), "0", "Selecting a different title resets its start");
+    await passage.getByRole("button", { name: "Avancer d’une seconde" }).click();
+    await checkPassage(30, "00:07.0", "piano-serein");
+    assert.match(await passage.innerText(), /En boucle/, "A 24 second track loops to cover the full 30 second video");
+    const audio = library.locator("audio");
+    await audio.evaluate(node => {
+      const player = node as HTMLAudioElement;
+      // Simulate only the media clock. The Studio player still controls seeking, looping and stopping.
+      Object.defineProperties(player, {
+        src: { configurable: true, writable: true, value: "" },
+        paused: { configurable: true, writable: true, value: true },
+        currentTime: { configurable: true, writable: true, value: 0 },
+        duration: { configurable: true, value: 24 },
+      });
+      player.play = async () => { Object.assign(player, { paused: false }); player.dispatchEvent(new Event("loadedmetadata")); };
+      player.pause = () => { Object.assign(player, { paused: true }); };
+      player.load = () => {};
+    });
+    await passage.getByRole("button", { name: "Écouter le passage" }).click();
+    assert.deepEqual(await audio.evaluate(node => {
+      const player = node as HTMLAudioElement;
+      const start = player.currentTime, loop = player.loop;
+      const paused = [player.paused];
+      for (const seconds of [23.9, 0, 6.9, 7]) {
+        player.currentTime = seconds;
+        player.dispatchEvent(new Event("timeupdate"));
+        paused.push(player.paused);
+      }
+      return { start, loop, paused };
+    }), { start: 1, loop: true, paused: [false, false, false, false, true] }, "Audio starts at 1 s, plays through the loop and stops after exactly 30 s");
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("Studio on Scale retains both catalogues and keeps Epidemic drafts read-only after a downgrade", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = await mount(page);
-    const id = "es-3672555065727732706f";
-    await page.evaluate(trackId => {
-      const fixture = window as unknown as FixtureWindow;
-      fixture.fixtureMusicCatalogueEnabled = true;
-      const original = window.fetch;
-      window.fetch = async (input, init) => {
-        if (input === "/api/booster/soundtracks") {
-          const local = await (await original(input, init)).json();
-          return Response.json({ ...local, epidemic: fixture.fixtureMusicCatalogueCalls >= 4 ? { mode: "locked" } :
-            { mode: "scale", accepted: true, licenseVersion: "scale-2026-12-02", licenseUrl: "https://www.epidemicsound.com/policy/scale-api-end-user-license/" } });
-        }
-        if (String(input).startsWith("/api/booster/soundtracks?provider=epidemic")) {
-          const song = { id: trackId, label: "Silver Sky", description: "Fixture Artist · Chill", durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + trackId + "/preview?v=24" };
-          return Response.json({ ok: true, soundtracks: [song], nextOffset: null });
-        }
-        return original(input, init);
-      };
-    }, id);
+    const id = scaleTrackId;
+    await enableStudioMusicCatalogue(page, 4);
     const open = page.locator("[data-video-music-button]");
     await open.click();
     const library = page.locator("[data-studio-music-library]");

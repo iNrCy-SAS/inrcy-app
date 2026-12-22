@@ -7,6 +7,7 @@ import { chromium, type Locator, type Page } from "@playwright/test";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { normalizeMediaSoundtrackByChannel, readPublicationSoundtrackId } from "../../lib/mediaSoundtrackSelection.ts";
+import { selectedSoundtrackStarts } from "../../lib/publicationSoundtrackStart.ts";
 import { buildStorySequenceResumeByChannel } from "../../lib/publicationStorySequenceRetry.ts";
 
 const require=createRequire(import.meta.url),read=(file:string)=>readFileSync(new URL(`../../${file}`,import.meta.url),"utf8");
@@ -30,7 +31,7 @@ HTMLMediaElement.prototype.pause=function(){window.audioEvents.push({kind:'pause
 HTMLMediaElement.prototype.load=function(){this.currentTime=0};
 window.fetch=async(url,options)=>{if(url!=='/api/booster/soundtracks'){window.otherCalls.push(url);throw Error('No generation, media upload or native publication request allowed')}window.catalogueCalls++;if(options.credentials!=='same-origin')throw Error('Catalogue must use same-origin credentials');return Response.json(window.catalogueFailure?{ok:false}: {ok:true,soundtracks:catalogue},{status:window.catalogueFailure?503:200})};
 let config={scopeKey:'actor:account-a',disabled:false,selectionLocked:false};
-function Fixture(props){const [id,setId]=React.useState(null);window.restoreSoundtrack=value=>setId(value);return React.createElement(Selector,{...props,soundtrackId:id,onChange:value=>{window.selectionEvents.push(value);setId(value)}})}
+function Fixture(props){const [id,setId]=React.useState(null),[start,setStart]=React.useState(0);window.restoreSoundtrack=value=>setId(value);return React.createElement(Selector,{...props,soundtrackId:id,soundtrackStartMs:start,onChange:(value,ms=0)=>{window.selectionEvents.push(value);setId(value);setStart(ms)}})}
 function PairFixture(props){const [selection,setSelection]=React.useState({facebook:null,instagram:null});return React.createElement('div',null,['facebook','instagram'].map(channel=>React.createElement('section',{'data-music-channel':channel,key:channel},React.createElement(Selector,{...props,compact:true,channelLabel:channel==='facebook'?'Facebook':'Instagram',scopeKey:props.scopeKey+':'+channel,selectionLocked:props.lockedChannel===channel,soundtrackId:selection[channel],onChange:id=>{window.channelSelectionEvents.push({channel,id});setSelection(previous=>({...previous,[channel]:id}))}}))))}
 window.configure=patch=>{config={...config,...patch};root.render(React.createElement(config.paired?PairFixture:Fixture,config))};window.unmountFixture=()=>root.unmount();window.configure({});
 `;
@@ -351,6 +352,75 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
  } finally { await browser.close(); }
 });
 
+test("music passage selection follows the clip from the waveform to playback",async()=>{
+ const browser=await chromium.launch();
+ try {
+  const page=await browser.newPage({viewport:{width:1440,height:940}});
+  page.setDefaultTimeout(7500);
+  const errors:string[]=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  await page.route("**/*",route=>route.abort());
+  await page.setContent(html);
+  await page.addScriptTag({content:fixture+mockEpidemic("scale")
+    .replace("accepted:mode==='trial'","accepted:true")
+    .replace("window.consents.length>1 ?","true ?")
+    .replace("durationSeconds:24","durationSeconds:24,sourceSeconds:180")+
+    `const baseFetch=window.fetch;
+    window.fetch=(url,options)=>url.endsWith('&peaks=1')?Promise.resolve(Response.json({ok:true,peaks:[8,40,120,23]})):baseFetch(url,options);
+    Object.defineProperty(HTMLMediaElement.prototype,"currentTime",{configurable:true,writable:true,value:0});
+    window.configure({durationSeconds:8});`});
+  const trigger=page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]');
+  await trigger.click();
+  const dialog=page.getByRole("dialog"),slider=dialog.getByRole("slider",{name:"Début du passage"});
+  const row=dialog.locator('[data-track="'+epidemicTrack+'"]');
+  await row.getByRole("button",{name:/Choisir/}).click();
+  await slider.waitFor();
+  assert.ok((await dialog.boundingBox())!.width>=900);
+  assert.equal(await dialog.locator(".wave rect").count(),4);
+  const rect=(await slider.boundingBox())!;
+  await page.mouse.move(rect.x+rect.width/90,rect.y+10);
+  await page.mouse.down();
+  await page.mouse.move(rect.x+rect.width*(47/180),rect.y+10,{steps:10});
+  assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack]);
+  await page.mouse.up();
+  assert.ok(Math.abs(Number(await slider.inputValue())-45000)<=200);
+  assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,epidemicTrack]);
+  const before=Number(await slider.inputValue());
+  await slider.press("ArrowRight");
+  await dialog.getByRole("button",{name:/Avancer d/}).click();
+  const ms=before+1100;
+  assert.equal(Number(await slider.inputValue()),ms);
+  assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).previewRequests),0);
+  await dialog.getByRole("button",{name:"Écouter le passage"}).click();
+  await page.waitForFunction(()=>(window as unknown as MusicWindow).activeAudio.size===1);
+  const audio=page.locator("audio");
+  assert.equal(await audio.evaluate(e=>{e.dispatchEvent(new Event("loadedmetadata"));return (e as HTMLMediaElement).currentTime;}),ms/1000);
+  const advance=async (seconds:number)=>audio.evaluate((e,value)=>{(e as HTMLMediaElement).currentTime=value;e.dispatchEvent(new Event("timeupdate"));return (window as unknown as MusicWindow).activeAudio.size;},seconds);
+  assert.equal(await advance(ms/1000+7.8),1);
+  assert.equal(await advance(ms/1000+8),0);
+  await page.keyboard.press("Escape");
+  await trigger.click();
+  assert.equal(Number(await slider.inputValue()),ms);
+  await page.setViewportSize({width:360,height:740});
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:30}));
+  await dialog.getByText(/Passage musical · 30 s/).waitFor();
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:45}));
+  await page.waitForFunction(()=>document.querySelector("[data-passage]")?.textContent?.includes("30 s"));
+  assert.equal(Number(await slider.inputValue()),ms,"Capping the duration never caps the start in a long track");
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await dialog.getByRole("tab",{name:"Sons iNrCy"}).click();
+  await dialog.locator('[data-track="'+catalogue[0].id+'"]').getByRole("button",{name:/Choisir/}).click();
+  assert.equal(await slider.inputValue(),"0");
+  await slider.press("End");
+  assert.equal(await slider.inputValue(),"23900");
+  await dialog.getByText(/En boucle/).waitFor();
+  await dialog.getByRole("button",{name:"Auto"}).click();
+  assert.equal(await slider.count(),0);
+  assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).previewRequests),1);
+  assert.deepEqual(errors,[]);
+ } finally { await browser.close(); }
+});
+
 test("the real compact selector stays centered under the app reset, offers Auto, Aucune and the full catalogue and stops previews on every lifecycle boundary",async()=>{
  const browser=await chromium.launch({headless:true});
  try{for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
@@ -536,7 +606,7 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
  const source=ts.createSourceFile("BoosterDraftAndSubmission.tsx",[read("app/dashboard/booster/publier/PublishModal.tsx"),read("app/dashboard/booster/publier/publicationDraftSession.ts"),read("app/dashboard/booster/publier/publicationSubmission.ts"),read("app/dashboard/booster/publier/publicationSubmissionPayload.ts")].join("\n"),ts.ScriptTarget.ES2022,true,ts.ScriptKind.TSX);
  const contexts=new Map<string,ts.ObjectLiteralExpression>(),expressions=new Map<string,ts.Expression>();let restoration:ts.Expression|undefined;
  const visit=(node:ts.Node)=>{
-  if(ts.isVariableDeclaration(node)&&node.initializer){const name=node.name.getText(source);if(name==="nextSoundtrackByChannel")restoration=node.initializer;if(["channelUsesGeneratedSoundtrack","canConfigureChannelSoundtrack","getPublicationSoundtracks"].includes(name))expressions.set(name,node.initializer)}
+  if(ts.isVariableDeclaration(node)&&node.initializer){const name=node.name.getText(source);if(name==="nextSoundtrackByChannel")restoration=node.initializer;if(["channelUsesGeneratedSoundtrack","canConfigureChannelSoundtrack","getPublicationSoundtracks","getPublicationSoundtrackStarts"].includes(name))expressions.set(name,node.initializer)}
   if(ts.isObjectLiteralExpression(node)&&node.properties.some(property=>(ts.isShorthandPropertyAssignment(property)||ts.isPropertyAssignment(property))&&property.name.getText(source)==="soundtrackByChannel")){
    const parent=node.parent;
    if(ts.isCallExpression(parent)&&parent.expression.getText(source)==="JSON.stringify"&&node.properties.some(property=>ts.isShorthandPropertyAssignment(property)&&property.name.text==="soundtrackByChannel"))contexts.set("snapshot",node);
@@ -566,9 +636,15 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
  assert.deepEqual(select(isGenerated({},"feed","feed",true),selection)(mixedChannels),{facebook:selection.facebook});
  assert.deepEqual(select(eligible,{facebook:null,instagram:selection.instagram})(mixedChannels),{facebook:null,instagram:selection.instagram});
  for(const [name,node] of contexts){
-  const properties=node.properties.filter(property=>(ts.isPropertyAssignment(property)||ts.isShorthandPropertyAssignment(property))&&["soundtrackByChannel","storySequenceResumeByChannel"].includes(property.name.getText(source)));
+  const properties=node.properties.filter(property=>(ts.isPropertyAssignment(property)||ts.isShorthandPropertyAssignment(property))&&["soundtrackByChannel","soundtrackStartMsByChannel","storySequenceResumeByChannel"].includes(property.name.getText(source)));
   for(const soundtrackByChannel of [selection,{facebook:null,instagram:selection.instagram},{facebook:'none',instagram:null},{facebook:selection.facebook,instagram:'none'}]){
-   const payload=evaluate(`({${properties.map(property=>property.getText(source)).join(",")}})`,{soundtrackByChannel,getPublicationSoundtracks:select(eligible,soundtrackByChannel),options:{retryPreviousSummary:summary},buildStorySequenceResumeByChannel,publishTargetChannels:mixedChannels,groupChannels:["instagram","gmb","threads","tiktok"]});
+   const soundtrackStartMsByChannel={facebook:1301,instagram:2399},getPublicationSoundtracks=select(eligible,soundtrackByChannel);
+   const getPublicationSoundtrackStarts=evaluate(expressions.get("getPublicationSoundtrackStarts")!.getText(source),{soundtrackStartMsByChannel,getPublicationSoundtracks,selectedSoundtrackStarts});
+   const payload=evaluate(`({${properties.map(property=>property.getText(source)).join(",")}})`,{soundtrackByChannel,soundtrackStartMsByChannel,getPublicationSoundtracks,getPublicationSoundtrackStarts,options:{retryPreviousSummary:summary},buildStorySequenceResumeByChannel,publishTargetChannels:mixedChannels,groupChannels:["instagram","gmb","threads","tiktok"]});
+   assert.deepEqual(payload.soundtrackStartMsByChannel,name==="schedule"||name==="publish"?{
+     ...(name==="publish"&&soundtrackByChannel.facebook===selection.facebook?{facebook:1301}:{}),
+     ...(soundtrackByChannel.instagram===selection.instagram?{instagram:2399}:{}),
+   }:soundtrackStartMsByChannel);
    assert.deepEqual(payload.soundtrackByChannel,name==="schedule"?{instagram:soundtrackByChannel.instagram}:soundtrackByChannel,`${name} must preserve independent music and explicit null Auto without extending non-Meta channels`);
    if(name==="publish")assert.deepEqual(payload.storySequenceResumeByChannel,{instagram:reference});
   }
@@ -589,7 +665,8 @@ test("actual Booster payloads preserve per-channel draft choices and filter publ
  assert.match(source.text,/setSoundtrackByChannel\(nextSoundtrackByChannel\)/);
  assert.match(source.text,/isSoundtrackLocked=\{\(channel\) => Boolean\(publicationSummaryForActions\?\.entries\?\.some\(entry => entry\.channel === channel && publicationStorySequenceResumeRef\(entry\.story_sequence_resume_ref\)\)\)\}/);
  const contentPanel=read('app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx');assert.doesNotMatch(contentPanel,/renderChannelSoundtrack|data-publish-content-soundtrack/);
- const board=read('app/dashboard/booster/publier/components/PublishValidationBoard.tsx');assert.match(board,/<MediaSoundtrackSelector inline/);assert.match(board,/soundtrackByChannel\?\.\[musicChannel\]/);assert.match(board,/onChange=\{id => onSoundtrackChange\(musicChannel, id\)\}/);
- assert.match(source.text,/onSoundtrackChange=\{\(channel, id\) => setSoundtrackByChannel\(current => \(\{ \.\.\.current, \[channel\]: id \}\)\)\}/);
+ const board=read('app/dashboard/booster/publier/components/PublishValidationBoard.tsx');assert.match(board,/<MediaSoundtrackSelector inline/);assert.match(board,/soundtrackByChannel\?\.\[musicChannel\]/);assert.match(board,/onChange=\{\(id, startMs\) => onSoundtrackChange\(musicChannel, id, startMs\)\}/);
+ assert.match(board,/soundtrackStartMsByChannel\?\.\[musicChannel\]/);
+ assert.match(source.text,/onSoundtrackChange=\{\(channel, id, startMs\) => \{\s+setSoundtrackByChannel\(current => \(\{ \.\.\.current, \[channel\]: id \}\)\);\s+setSoundtrackStartMsByChannel\(current => \(\{ \.\.\.current, \[channel\]: readSoundtrackStartMs\(id, startMs\) \}\)\)/);
 
 });
