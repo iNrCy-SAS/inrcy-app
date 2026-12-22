@@ -82,6 +82,18 @@ function setup(t: import("node:test").TestContext) {
     const headers = new Headers(init.headers);
     assert.equal(headers.get("authorization"), "Bearer fixture-secret");
     assert.notEqual(headers.get("x-partner-user-id"), account);
+    if (url.pathname === "/v0/tracks/parameters") {
+      return Response.json({ genres: [{id:"skate-punk",name:"Skate-Punk",parent:{id:"punk"}},{id:"bad/slug",name:"invalid"},{id:"skate-punk",name:"Skate-Punk"}] });
+    }
+    if (url.pathname === "/v0/tracks/search" && url.searchParams.has("genre")) {
+      assert.equal(url.searchParams.get("genre"), "skate-punk");
+      assert.equal(url.searchParams.get("term"), "Summer");
+      assert.equal(url.searchParams.get("offset"), "0");
+      return Response.json({ tracks: [track] });
+    }
+    if (url.pathname === "/v0/tracks/search" && url.searchParams.get("term") === "Middle Eastern oud") {
+      return Response.json({ tracks: [track] });
+    }
     if (url.pathname === "/v0/tracks/search") {
       assert.equal(url.searchParams.get("term"), "Jazz & Pop");
       assert.equal(url.searchParams.get("limit"), "20");
@@ -130,6 +142,22 @@ test("case-sensitive identity, same origin preview, no provider secret or person
   assert.deepEqual(await preview.json(), { ok:true, url:stream });
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(counts(), { calls:3, streams:1, downloads:0 });
+});
+
+test("the public catalogue supplies genre names, combines filters and preserves metadata-only access", async t => {
+  const { route, config, plan, counts } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  plan.name = "Standard";
+  const search = async (filters: string) => route.epidemicRoute(new Request(base + "?provider=epidemic&" + filters));
+  const first = await (await search("q=Jazz%20%26%20Pop&offset=20&includeGenres=1")).json();
+  assert.deepEqual(first.genres, [{id:"skate-punk",name:"Skate-Punk"}]);
+  assert.equal(first.soundtracks[0].audioPreview, undefined);
+  const second = await (await search("genre=skate-punk&q=Summer&includeGenres=1")).json();
+  assert.deepEqual(second.genres, first.genres);
+  assert.deepEqual(second.soundtracks, first.soundtracks);
+  assert.deepEqual((await (await search("genre=middle-east&q=oud")).json()).soundtracks, first.soundtracks);
+  assert.equal((await search("genre=rock%26offset%3D5")).status, 400);
+  assert.deepEqual(counts(), { calls:4, streams:0, downloads:0 });
 });
 
 test("trial cannot render, delegation cannot access trial, public or unsigned scale cannot consume credits", async t => {

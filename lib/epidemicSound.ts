@@ -111,12 +111,40 @@ export async function epidemicTrack(accountId: string, id: string) {
   return track;
 }
 
-export async function searchEpidemic(accountId: string, q: string, offset: number) {
-  if (q.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100_000) throw new EpidemicError(400, "epidemic_invalid_search");
+type Genre = { id: string; name: string };
+const validGenre = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/;
+// This is the provider's shared taxonomy only. Never cache searches, users or signed URLs.
+let taxonomy: { until: number; genres: Genre[] } | undefined;
+async function catalogueGenres(accountId: string) {
+  if (taxonomy && taxonomy.until > Date.now()) return taxonomy.genres;
+  const { genres } = obj(await request(accountId, "tracks/parameters"));
+  const unique = new Map<string, Genre>();
+  for (const entry of Array.isArray(genres) ? genres : []) {
+    const { id, name } = obj(entry);
+    if (typeof id === "string" && validGenre.test(id) && typeof name === "string" && name.trim()) {
+      unique.set(id, { id, name: name.trim().slice(0, 100) });
+    }
+  }
+  const list = [...unique.values()];
+  if (list.length) taxonomy = { until: Date.now() + 3_600_000, genres: list };
+  return list;
+}
+
+export async function searchEpidemic(accountId: string, q: string, offset: number, genre = "", includeGenres = false) {
+  if ((genre && !validGenre.test(genre)) || q.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100_000) throw new EpidemicError(400, "epidemic_invalid_search");
   const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
-  if (q) params.set("term", q);
+  // Some regional collections have a public page but no filter ID in the API.
+  const topic = genre === "middle-east" ? "Middle Eastern" : genre === "world-fusion" ? "World Fusion" : "";
+  const useTopic = topic && !taxonomy?.genres.some(item => item.id === genre);
+  const term = useTopic ? [topic, q].filter(Boolean).join(" ") : q;
+  if (genre && !useTopic) params.set("genre", genre);
+  if (term) params.set("term", term);
   else params.set("sort", "Popularity");
-  const data = obj(await request(accountId, "tracks/search?" + params));
+  const [results, genres] = await Promise.all([
+    request(accountId, "tracks/search?" + params),
+    includeGenres ? catalogueGenres(accountId).catch(() => undefined) : undefined,
+  ]);
+  const data = obj(results);
   if (!Array.isArray(data.tracks)) throw new EpidemicError(502, "epidemic_request_failed");
   const trial = epidemicModeFor(accountId) === "trial";
   const soundtracks = data.tracks.slice(0, PAGE_SIZE).flatMap(value => {
@@ -124,7 +152,7 @@ export async function searchEpidemic(accountId: string, q: string, offset: numbe
     return track && (trial || !track.previewOnly) ? [track.option] : [];
   });
   const next = obj(data.links).next;
-  return { soundtracks, nextOffset: typeof next === "string" && next && data.tracks.length ? offset + PAGE_SIZE : null };
+  return { soundtracks, nextOffset: typeof next === "string" && next && data.tracks.length ? offset + PAGE_SIZE : null, ...(genres?.length ? { genres } : {}) };
 }
 
 export async function epidemicStream(accountId: string, id: string) {

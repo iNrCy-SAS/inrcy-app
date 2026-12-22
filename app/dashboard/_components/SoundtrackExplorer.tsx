@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { MEDIA_SOUNDTRACK_NONE, isEpidemicSoundtrackId as remoteId, parseEpidemicSoundtrackMetadata, parseMediaSoundtrackOptions, type MediaSoundtrackMetadata as Metadata, type MediaSoundtrackOption as Track } from "@/lib/mediaSoundtrackSelection";
 import styles from "./SoundtrackExplorer.module.css";
@@ -142,6 +142,15 @@ type Props = {
 
 const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
+type Genre = { id: string; name: string };
+const styleKey = (text: string) => normalize(text).replace(/[\s&./’-]+/g, "");
+const styleAliases = new Map([
+  ...["oriental", "orientale", "orientales", "orientaux", "moyenorient", "middleeast", "middleeastern"].map(word => [word, "middle-east"] as const),
+  ["classique", "classical"], ["electro", "electronic"], ["electronique", "electronic"],
+  ["acoustique", "acoustic"], ["latino", "latin"], ["latine", "latin"], ["danse", "dance"],
+  ["musiquesdumonde", "world-fusion"], ["dumonde", "world-fusion"],
+]);
+
 function LockIcon() {
   return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
     <rect x="3.5" y="8.5" width="13" height="9.5" rx="2.3" /><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 4v2"/>
@@ -159,6 +168,9 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const activeTab = sourceId + (remote ? "-catalogue" : "-inrcy");
   const [query, setQuery] = useState("");
   const [mood, setMood] = useState("");
+  const [genre, setGenre] = useState("");
+  const [catalogue, setCatalogue] = useState<Genre[]>([]);
+  const requestedGenres = useRef(false);
   const [offset, setOffset] = useState(0);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [results, setResults] = useState<Metadata[]>([]);
@@ -172,6 +184,30 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const [showConsent, setShowConsent] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const term = mood || query.trim();
+  const genres = useMemo(() => {
+    const names = new Map(catalogue.map(item => [item.id, item.name]));
+    if (!names.size) {
+      for (const name of ["Pop", "Jazz", "Rock", "Hip Hop", "Funk", "Soul", "Country", "Beats", "House", "Techno", "Blues", "Ambient"]) {
+        names.set(name.toLowerCase().replace(" ", "-"), name);
+      }
+    }
+    names.set("middle-east", t("music_genre_oriental"));
+    names.set("world-fusion", t("music_genre_world"));
+    names.set("classical", t("music_genre_classical"));
+    names.set("latin", t("music_genre_latin"));
+    names.set("electronic", t("music_genre_electronic"));
+    names.set("acoustic", t("music_genre_acoustic"));
+    names.set("dance", t("music_genre_dance"));
+    return [...names].map(([id, name]) => ({ id, name, key: styleKey(name), slug: styleKey(id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalogue, t]);
+  const key = styleKey(term.replace(/^(?:musiques?|sons?)\s+/i, ""));
+  const alias = !genre && !mood ? styleAliases.get(key) : undefined;
+  const activeGenre = alias || genre;
+  const matches = !genre && !mood && !alias && key.length >= 2
+    ? genres.filter(item => item.key.includes(key) || item.slug.includes(key))
+      .sort((a, b) => Number(b.key.startsWith(key)) - Number(a.key.startsWith(key))).slice(0, 4)
+    : [];
   const trial = access.mode === "trial";
   const needsConsent = access.mode === "scale" && !access.accepted;
   const metadataOnly = locked || needsConsent;
@@ -216,9 +252,15 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       controller.abort(); setLoading(false); setFailed(true);
     }, deadline);
     const debounce = window.setTimeout(() => {
-      const params = new URLSearchParams({ provider: "epidemic", q: term, offset: String(offset) });
+      const params = new URLSearchParams({ provider: "epidemic", q: alias ? "" : term, offset: String(offset) });
+      if (activeGenre) params.set("genre", activeGenre);
+      if (!requestedGenres.current) params.set("includeGenres", "1");
       void request("?" + params, controller.signal).then(result => {
         if (controller.signal.aborted) return;
+        if (Array.isArray(result.genres) && result.genres.length) {
+          setCatalogue(result.genres);
+          requestedGenres.current = true;
+        }
         const tracks = remoteTracks(result, metadataOnly);
         if (!Array.isArray(result.soundtracks) || (result.soundtracks.length && !tracks.length)) throw new Error("soundtracks_invalid_page");
         setResults(previous => {
@@ -230,15 +272,22 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
         .finally(() => { window.clearTimeout(timeout); if (!controller.signal.aborted) setLoading(false); });
     }, offset === 0 && term && !mood ? 300 : 0);
     return () => { window.clearTimeout(timeout); window.clearTimeout(debounce); controller.abort(); };
-  }, [remote, metadataOnly, term, mood, offset, attempt]);
+  }, [remote, metadataOnly, term, mood, offset, attempt, activeGenre, alias]);
 
   const reset = (value: string, tag = "") => {
     onStop(); clearResults();
     setQuery(value); setMood(tag);
   };
+  const chooseGenre = (next: string) => {
+    const matched = genres.find(item => item.id === next);
+    const fromSearch = alias || (!mood && key && (matched?.key.includes(key) || matched?.slug.includes(key)));
+    reset(fromSearch ? "" : query, mood);
+    setGenre(next);
+  };
   const switchSource = (next: boolean) => {
     if (disabled || accepting || next === remote) return;
     reset("");
+    setGenre("");
     setShowConsent(false);
     setConsentFailed(false);
     setRemote(next);
@@ -299,6 +348,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
         {consentFailed ? <p role="alert">{t("music_accept_failed")}</p> : null}
       </div>
     </div> : null}
+      <div className={styles.filters}>
       <label className={styles.search}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
         <input type="search" autoComplete="off" disabled={disabled} maxLength={100}
@@ -306,6 +356,17 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
           onChange={event => !mood && query.trim() === event.target.value.trim() ? setQuery(event.target.value) : reset(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
       </label>
+      {remote ? <select className={styles.genre} aria-label={t("music_genre_label")} disabled={disabled}
+        value={activeGenre} onChange={event => chooseGenre(event.target.value)}>
+        <option value="">{t("music_genre_all")}</option>
+        {genres.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select> : null}
+      </div>
+      {remote && matches.length ? <div className={styles.moods} role="group" aria-label={t("music_genre_label")}>
+        {matches.map(item => <button key={item.id} type="button" disabled={disabled} onClick={() => chooseGenre(item.id)}>
+          <span aria-hidden="true">♫ </span>{item.name}
+        </button>)}
+      </div> : null}
       {remote ? <div className={styles.moods}>
         {moods.map(([term, name]) => <button key={term} type="button" disabled={disabled}
           aria-pressed={mood === term} onClick={() => reset("", mood === term ? "" : term)}>{name}</button>)}

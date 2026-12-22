@@ -16831,13 +16831,17 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Les comptes Basique, Standard et Premium voient les titres et les artistes d’Epidemic Sound. Chacun peut changer de catalogue, rechercher un titre, choisir une ambiance, charger une autre page ou réessayer après une erreur. La recherche fonctionne aussi avant accord. Les 30 morceaux iNrCy restent disponibles pour tous.",
+    "notes": "L’onglet Sons iNrCy s’ouvre en Basique et Standard, Catalogue en Premium. Changer d’onglet conserve la sélection. Tous les comptes peuvent rechercher un titre ou un artiste, choisir un genre dans la liste ou les suggestions, choisir une ambiance, charger une autre page ou réessayer après une erreur. La recherche fonctionne aussi avant accord. Les 30 morceaux iNrCy restent disponibles pour tous.",
     "coverageStatus": "human_required",
-    "handoffReason": "Le professionnel choisit les mots à transmettre au service externe, le catalogue, les ambiances et les pages à consulter. Aucun pilote local ne soumet la recherche de titres au fournisseur.",
+    "handoffReason": "Le professionnel choisit les mots à transmettre au service externe, le catalogue, les genres, les ambiances et les pages à consulter. Aucun pilote local ne soumet la recherche de titres au fournisseur.",
     "controlIds": [
       "app/dashboard/_components/SoundtrackExplorer.tsx#input:b60c4af38ae7351e:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:ca57a4bb25c6fad0:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:78bc918e7ef4f898:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#select:dca96180724f25ce:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#option:8e4cf7ba06fd9291:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#option:29e2a012c027af0e:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:037f4495e3727c8c:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:9e5295eddcafb535:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:da40c3170bd87215:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:844501c29ca0d3ec:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:ac316f24ab691436:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:64361be83e41ccce:1"

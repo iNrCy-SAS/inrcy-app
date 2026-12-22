@@ -22,7 +22,7 @@
 .explorer button:hover:not(:disabled) { border-color: #9adefc88; background: #7bc9fc20; }
 .explorer button[aria-pressed="true"] { border-color: #71d5ed99; background: #32c6ef24; color: var(--accent); }
 .explorer button:disabled { opacity: .46; cursor: default; }
-.explorer :is(button, input, a):focus-visible { outline: 2px solid #afe6ff; outline-offset: 2px; }
+.explorer :is(button, input, select, a):focus-visible { outline: 2px solid #afe6ff; outline-offset: 2px; }
 .explorer .current, .explorer .info { display: grid; min-width: 0; gap: 2px; }
 .explorer .current { border-inline-start: 2px solid var(--accent); padding-inline-start: 10px; }
 .explorer :is(strong,small) { overflow-wrap: anywhere; }
@@ -65,7 +65,24 @@
 .explorer .tabLock svg { width: 14px; }
 .explorer .lock { width: 36px; height: 36px; border-radius: 50%; background: #f9cd8210; border: 1px solid #ffdc9440; }
 .explorer .lock svg { width: 17px; }
+.explorer .filters { display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.explorer .genre {
+  flex: 1 1 158px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  padding: 8px 10px;
+  border: 1px solid #a1c9ff4f;
+  border-radius: 12px;
+  color-scheme: dark;
+  color: #e3f7ff;
+  background-color: #122443;
+  font: inherit;
+  cursor: pointer;
+}
+.explorer .genre:has(option:checked:not([value=""])) { border-color: #71d5ed99; color: var(--accent); }
 .explorer .search {
+  flex: 2 1 218px;
   position: relative;
   display: flex;
   align-items: center;
@@ -147,7 +164,7 @@
   .explorer { gap: 8px; }
   .explorer .sources button { min-height: 44px; padding-inline: 3px; gap: 4px; font-size: 12px; }
   .explorer .premium { gap: 4px 12px; padding: 8px 10px; }
-  .explorer .search input { font-size: 16px; }
+  .explorer .search input, .explorer .genre { font-size: 16px; }
   .explorer .moods button { min-height: 34px; }
   .explorer li { padding-inline: 3px; gap: 8px; }
   .explorer li .play, .explorer li .pick { width: 42px; height: 42px; }
