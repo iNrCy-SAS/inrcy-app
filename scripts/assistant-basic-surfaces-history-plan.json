@@ -294,7 +294,7 @@
     ],
     "testAnchor": "the actual scheduled soundtrack callback changes only the local action and preserves the other channel without an Agent PATCH",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#MediaSoundtrackSelector:e1a4b4e74cf9cace:1"
+      "app/dashboard/agent/AgentClient.tsx#MediaSoundtrackSelector:b2e16f89d6c2c1ac:1"
     ],
     "notes": "UI locale Basic uniquement sous scheduledEditSession et droits natifs. Le sélecteur partagé opte explicitement assistantUiScope=scheduled ; choix Auto ou ID réellement chargé par catalogue natif. La branche scheduled du callback ne fait aucun PATCH Agent. Compte/acteur/source/canal/révision et rendu contrôlés ; ne publie ni ne persiste un Agent. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },

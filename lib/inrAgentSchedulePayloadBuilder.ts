@@ -5,6 +5,7 @@ import "server-only";
 
 import { filterInrAgentPublicationChannels, inrAgentPublicationVideoPolicy } from "@/lib/inrAgentPublicationChannelSelection";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutServer";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
@@ -438,6 +439,10 @@ export async function buildScheduledPayload(
       ...normalizeBoosterSoundtrackByChannel(payload.soundtrackByChannel),
     };
     await assertBoosterSoundtrackAccess(accountId, actorAuthUserId, soundtrackId, ...Object.values(soundtrackByChannel));
+    const soundtrackStartMsByChannel = selectedSoundtrackStarts({
+      ...normalizeSoundtrackStarts(nestedPublishPayload.soundtrackStartMsByChannel),
+      ...normalizeSoundtrackStarts(payload.soundtrackStartMsByChannel),
+    }, soundtrackByChannel, soundtrackId);
     // Preserve the workspace identity when the action was prepared from the
     // unified media pipeline. It is replaced by a private snapshot immediately
     // after this endpoint creates each scheduled row.
@@ -637,6 +642,7 @@ export async function buildScheduledPayload(
           imageSettingsByChannel: preparedImages.imageSettingsByChannel,
           soundtrackId,
           soundtrackByChannel,
+          soundtrackStartMsByChannel,
           imagePreparationWarnings: preparedImages.warnings,
           video: videoPayload,
           ...(publishChannels.includes("dailymotion") ? { dailymotionForKids } : {}),

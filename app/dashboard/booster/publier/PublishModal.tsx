@@ -41,6 +41,8 @@ import { type PublicationProgressDestination } from "../../_components/PublishEx
 
 import { publicationStorySequenceResumeRef } from "@/lib/publicationStorySequenceRetry";
 import { readPublicationSoundtrackId, type MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
+import { readSoundtrackStartMs, selectedSoundtrackStarts, type SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
+import { getMetaMusicPreviewDuration } from "@/lib/metaImageMotionTiming";
 import { subscribeToChannelConnectionUpdates } from "@/lib/channelConnectionUpdates";
 import { createClient } from "@/lib/supabaseClient";
 import { prewarmBoosterGenerationContextClient } from "@/lib/boosterGenerationContextClient";
@@ -439,6 +441,7 @@ export default function PublishModal({
   const [publicationDestinations, setPublicationDestinations] = useState<PublicationProgressDestination[]>([]);
   const latestPublicationSummaryRef = useRef<PublishExecutionSummary | null>(null);
   const [soundtrackByChannel, setSoundtrackByChannel] = useState<MediaSoundtrackByChannel>({});
+  const [soundtrackStartMsByChannel, setSoundtrackStartMsByChannel] = useState<SoundtrackStartMsByChannel>({});
   const publicationActorScopeRef = useRef({ actorUserId, accountId: activeAccountId });
   const [livePublicationResult, setLivePublicationResult] = useState<{
     source: PublishExecutionSummary | null | undefined;
@@ -451,6 +454,7 @@ export default function PublishModal({
     clearPublicationScheduleBatch(scheduleStartGuardRef);
     setLivePublicationResult(null);
     setSoundtrackByChannel({});
+    setSoundtrackStartMsByChannel({});
     setContentAdjustmentSession(null);
   }, [actorUserId, activeAccountId]);
   const handlePublicationSummaryChange = useCallback((summary: PublishExecutionSummary) => {
@@ -2312,6 +2316,8 @@ export default function PublishModal({
     }
     return selection;
   };
+  const getPublicationSoundtrackStarts = (channels: readonly ChannelKey[]) =>
+    selectedSoundtrackStarts(soundtrackStartMsByChannel, getPublicationSoundtracks(channels));
 
   const setChannelMediaMode = (channel: ChannelKey, mode: ChannelMediaMode) => {
     if (mode === "images" && !channelSupportsImages(channel)) return;
@@ -2697,6 +2703,7 @@ export default function PublishModal({
       facebookPublicationPlacement,
       facebookStoryEnabled,
       soundtrackByChannel,
+      soundtrackStartMsByChannel,
       pinterestBoardId,
       pinterestBoardName,
       tiktokPublicationSettings,
@@ -2736,6 +2743,7 @@ export default function PublishModal({
     facebookPublicationPlacement,
     facebookStoryEnabled,
     soundtrackByChannel,
+    soundtrackStartMsByChannel,
     pinterestBoardId,
     pinterestBoardName,
     tiktokPublicationSettings,
@@ -2799,6 +2807,7 @@ export default function PublishModal({
       setFacebookPublicationPlacement,
       setFacebookStoryEnabled,
       setSoundtrackByChannel,
+      setSoundtrackStartMsByChannel,
       setPinterestBoardId,
       setPinterestBoardName,
       setTiktokPublicationSettings,
@@ -3062,6 +3071,7 @@ export default function PublishModal({
     latestPublicationSummaryRef.current = null;
     setLivePublicationResult(null);
     setSoundtrackByChannel({});
+    setSoundtrackStartMsByChannel({});
     clearAiCreationWork();
     clearChannelCreationWork();
     setCreationMode(null);
@@ -4277,6 +4287,7 @@ export default function PublishModal({
         uploadPublicationVideoForPublish,
         preparePublicationVideoVariants,
         getPublicationSoundtracks,
+        getPublicationSoundtrackStarts,
         filterPostsForSelectedChannels,
       },
       actions: {
@@ -4341,6 +4352,7 @@ export default function PublishModal({
       publicationDraftIdParam,
       creationMode,
       soundtrackByChannel,
+      soundtrackStartMsByChannel,
       mediaWorkspaceClientKey,
       idea,
       publicationInstruction,
@@ -5727,8 +5739,16 @@ export default function PublishModal({
                 instagramPublicationPreferences={instagramPublicationPreferences}
                 onInstagramPublicationPlacementChange={changeInstagramPublicationPlacement} onInstagramStoryEnabledChange={changeInstagramStoryEnabled} />}
               soundtrackByChannel={soundtrackByChannel} soundtrackScopeKey={`${actorUserId}:${activeAccountId}`}
+              soundtrackStartMsByChannel={soundtrackStartMsByChannel}
+              soundtrackDurationSeconds={channel => channelUsesGeneratedSoundtrack(channel) ? getMetaMusicPreviewDuration(
+                getPublishImageKeysForChannel(channel).length,
+                channel === "facebook" ? facebookPublicationPlacement === "story" || facebookStoryEnabled : instagramPublicationPlacement === "story" || instagramStoryEnabled,
+              ) : undefined}
               canSelectSoundtrack={canConfigureChannelSoundtrack}
-              onSoundtrackChange={(channel, id) => setSoundtrackByChannel(current => ({ ...current, [channel]: id }))}
+              onSoundtrackChange={(channel, id, startMs) => {
+                setSoundtrackByChannel(current => ({ ...current, [channel]: id }));
+                setSoundtrackStartMsByChannel(current => ({ ...current, [channel]: readSoundtrackStartMs(id, startMs) }));
+              }}
               isSoundtrackLocked={(channel) => Boolean(publicationSummaryForActions?.entries?.some(entry => entry.channel === channel && publicationStorySequenceResumeRef(entry.story_sequence_resume_ref)))}
               getMode={resolveChannelMediaMode}
               getSelectedImageKeys={(channel) => channelImageEditors[channel]?.imageKeys || imageKeys}

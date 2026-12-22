@@ -1,5 +1,5 @@
 export type MediaSoundtrackMetadata = { id: string; label: string; description: string; durationSeconds: number };
-export type MediaSoundtrackOption = MediaSoundtrackMetadata & { audioPreview: string };
+export type MediaSoundtrackOption = MediaSoundtrackMetadata & { audioPreview: string; sourceSeconds?: number };
 export type MediaSoundtrackChannel = "facebook" | "instagram";
 export type MediaSoundtrackByChannel = Partial<Record<MediaSoundtrackChannel, string | null>>;
 
@@ -46,6 +46,8 @@ function parseSoundtracks<T extends MediaSoundtrackMetadata>(value: unknown, rea
       item.durationSeconds !== 24) continue;
     const track = read({ id, label: item.label.trim(), description: item.description.trim(), durationSeconds: 24 }, item.audioPreview);
     if (!track) continue;
+    if ("audioPreview" in track && isEpidemicSoundtrackId(id) && typeof item.sourceSeconds === "number" &&
+        item.sourceSeconds >= 0.1 && item.sourceSeconds <= 86400) Object.assign(track, { sourceSeconds: item.sourceSeconds });
     seen.add(id);
     tracks.push(track);
   }

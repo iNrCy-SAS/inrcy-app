@@ -5619,7 +5619,7 @@
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/MediaSoundtrackSelector.tsx#button:037847c776ce47d4:1",
-      "app/dashboard/_components/MediaSoundtrackSelector.tsx#SoundtrackExplorer:5ec5d202abc32651:1"
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx#SoundtrackExplorer:e72c6f37ee52c241:1"
     ],
     "additionalProofs": [
       {
@@ -11206,7 +11206,7 @@
     "sourceFiles": [
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx"
     ],
-    "sourceAnchor": "<MediaSoundtrackSelector inline assistantUiScope=\"booster\" channelLabel={item.label} soundtrackId={readPublicationSoundtrackId(soundtrackByChannel?.[musicChannel])}\n                  channelStyle={{ \"--channel-color\": identity.color, \"--channel-rgb\": identity.rgb, \"--channel-gradient\": identity.gradient } as CSSProperties}\n                  onChange={id => onSoundtrackChange(musicChannel, id)}\n                  unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t(\"publication_music_reserved_hint\")}\n                  scopeKey={`${soundtrackScopeKey || \"\"}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />",
+    "sourceAnchor": "<MediaSoundtrackSelector inline assistantUiScope=\"booster\" channelLabel={item.label} soundtrackId={readPublicationSoundtrackId(soundtrackByChannel?.[musicChannel])}\n                  channelStyle={{ \"--channel-color\": identity.color, \"--channel-rgb\": identity.rgb, \"--channel-gradient\": identity.gradient } as CSSProperties}\n                  soundtrackStartMs={soundtrackStartMsByChannel?.[musicChannel] ?? 0}\n                  durationSeconds={soundtrackDurationSeconds?.(musicChannel)}\n                  onChange={(id, startMs) => onSoundtrackChange(musicChannel, id, startMs)}\n                  unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t(\"publication_music_reserved_hint\")}\n                  scopeKey={`${soundtrackScopeKey || \"\"}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />",
     "capabilityId": "publication.options",
     "toolNames": [
       "readPublicationOptions",
@@ -11220,7 +11220,7 @@
     "testAnchor": "native Booster options survive draft and actual dispatch, with owned channel-specific images",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#MediaSoundtrackSelector:c8714131f9e07e5f:1"
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#MediaSoundtrackSelector:11b59a2effe3a33a:1"
     ],
     "additionalProofs": [
       {
@@ -15392,8 +15392,8 @@
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:ab04f733f1387829:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:48fae5adad678436:1",
-      "app/dashboard/_components/StudioMusicLibrary.tsx#SoundtrackExplorer:2eb52f0218201aae:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:ca8d1680ddd6a659:1",
+      "app/dashboard/_components/StudioMusicLibrary.tsx#SoundtrackExplorer:aaae44c75e68fc14:1"
     ],
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -16873,6 +16873,45 @@
     ]
   },
   {
+    "id": "basic.media.music-passage",
+    "label": "Écouter et ajuster le passage musical",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx",
+      "app/dashboard/_components/MediaSoundtrackSelector.tsx",
+      "app/dashboard/_components/StudioMusicLibrary.tsx",
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx",
+      "app/dashboard/agent/AgentClient.tsx",
+      "lib/inrAssistantLocalInterface.ts"
+    ],
+    "sourceAnchor": "<input type=\"range\" min={0} max={max} step={100} value={position} disabled={disabled || max === 0}\n        aria-label={t(\"music_passage_start\")} aria-valuetext={range} aria-describedby={hint}",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "notes": "Dans Studio, Booster et le planning manuel, le professionnel peut écouter le passage d’une piste choisie, arrêter la lecture et déplacer le début sur la forme d’onde par dixième de seconde ou avec les boutons de recul et d’avance d’une seconde. La durée suit celle du montage. Si le passage dépasse la fin du morceau, la lecture reprend au début. Les restrictions d’accès au catalogue et à la préécoute restent applicables.",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le professionnel écoute et choisit lui-même le passage à synchroniser. L’assistant ne déclenche pas la lecture et ne déplace pas le point de départ à sa place.",
+    "controlIds": [
+      "app/dashboard/_components/SoundtrackExplorer.tsx#Passage:b27ee44ee232e138:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:6cf80d961a3fc3cc:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#input:63187c1d40e037f9:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:546891ce4e388dad:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:1b5dce7c338f6244:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-music-selection-runtime.test.mts"
+    ],
+    "testAnchor": "music passage selection follows the clip from the waveform to playback",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/studio-soundtrack-start-runtime.test.mts",
+        "testAnchor": "FFmpeg starts inside the selected note, loops from the beginning and fades over the unchanged video duration"
+      }
+    ]
+  },
+  {
     "id": "basic.media.epidemic-premium",
     "label": "Découvrir Premium depuis le catalogue musical",
     "domain": "studio",
@@ -16981,7 +17020,7 @@
     "handoffReason": "Le professionnel écoute et choisit la piste à synchroniser. La préécoute peut consommer le quota du fournisseur. Les résultats externes non sélectionnés ne sont pas transmis aux pilotes locaux.",
     "controlIds": [
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:678d6b623a1f02fb:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:bbac3dc68bab91cb:1"
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:8a8a8a69e61ac716:1"
     ],
     "testFiles": [
       "tests/dashboard/booster-music-selection-runtime.test.mts"

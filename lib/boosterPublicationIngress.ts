@@ -160,6 +160,7 @@ export function buildDurablePreparationInput(body: JsonRecord) {
     storySequenceResumeByChannel: body.storySequenceResumeByChannel,
     soundtrackId: body.soundtrackId,
     soundtrackByChannel: body.soundtrackByChannel,
+    soundtrackStartMsByChannel: body.soundtrackStartMsByChannel,
     threadsPublicationSettings: body.threadsPublicationSettings,
     ...(body.snapchatMode ? { snapchatMode: body.snapchatMode } : {}),
     ...(typeof body.dailymotionForKids === "boolean" ? { dailymotionForKids: body.dailymotionForKids } : {}),

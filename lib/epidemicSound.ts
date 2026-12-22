@@ -99,8 +99,10 @@ function parseTrack(value: unknown) {
     id, label: title.slice(0, 120),
     description: [artists, names(t.genres)[0], moods[0], typeof t.bpm === "number" && t.bpm > 0 ? t.bpm + " BPM" : ""].filter(Boolean).join(" · ").slice(0, 300),
     durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + id + "/preview?v=24",
+    ...(typeof t.length === "number" && t.length >= 0.1 && t.length <= 86400 ? { sourceSeconds: t.length } : {}),
   };
-  return { option, title, artists, moods, previewOnly: t.isPreviewOnly === true };
+  return { option, title, artists, moods, previewOnly: t.isPreviewOnly === true,
+    ...(typeof t.waveformUrl === "string" ? { waveformUrl: t.waveformUrl } : {}) };
 }
 export type EpidemicTrack = NonNullable<ReturnType<typeof parseTrack>>;
 
@@ -164,6 +166,34 @@ export async function searchEpidemic(accountId: string, q: string, offset: numbe
   });
   const next = obj(data.links).next;
   return { soundtracks, nextOffset: typeof next === "string" && next && data.tracks.length ? offset + PAGE_SIZE : null, ...tags };
+}
+
+/** Only return amplitude samples. A missing waveform must never require the MP3. */
+export async function epidemicPeaks(accountId: string, id: string): Promise<number[]> {
+  const { waveformUrl } = await epidemicTrack(accountId, id);
+  if (!waveformUrl) return [];
+  const response = await fetch(validateEpidemicUrl(waveformUrl), {
+    redirect: "error", credentials: "omit", signal: AbortSignal.timeout(4_000),
+  });
+  if (!response.ok || !response.body) return [];
+  const reader = response.body.getReader();
+  let raw = "";
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    raw += decoder.decode(value, { stream: true });
+    if (raw.length > 200_000) { await reader.cancel(); return []; }
+  }
+  const { data } = obj(JSON.parse(raw + decoder.decode()));
+  if (!Array.isArray(data) || data.length < 2 || !data.every(v => Number.isInteger(v) && v >= -128 && v <= 127)) return [];
+  const width = Math.min(200, Math.floor(data.length / 2));
+  const peaks = Array<number>(width).fill(0);
+  for (let i = 0; i < data.length; i++) {
+    const bin = Math.floor(i * width / data.length);
+    peaks[bin] = Math.max(peaks[bin], Math.abs(data[i]));
+  }
+  return peaks;
 }
 
 export async function epidemicStream(accountId: string, id: string) {

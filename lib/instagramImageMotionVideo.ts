@@ -52,6 +52,7 @@ function buildAttachment(args: {
   size: number;
   placement: InstagramImageMotionPlacement;
   soundtrackId: string;
+  soundtrackStartMs?: number;
   soundtrackAttribution?: string;
   sourceCount: number;
   durationSeconds: number;
@@ -89,6 +90,7 @@ function buildAttachment(args: {
       source: PIPELINE_VERSION,
       sourceImageCount: args.sourceCount,
       soundtrackId: args.soundtrackId,
+      ...(args.soundtrackStartMs ? { soundtrackStartMs: args.soundtrackStartMs } : {}),
       ...(args.soundtrackAttribution ? { soundtrackAttribution: args.soundtrackAttribution } : {}),
       soundtrackAssetDurationSeconds: args.soundtrackAssetDurationSeconds,
     },
@@ -99,6 +101,7 @@ async function readCachedAttachment(args: {
   storagePath: string;
   placement: InstagramImageMotionPlacement;
   soundtrackId: string;
+  soundtrackStartMs?: number;
   soundtrackAttribution?: string;
   sourceCount: number;
   durationSeconds: number;
@@ -169,7 +172,7 @@ async function composeVerticalFrame(source: Buffer, preserveComposition = false)
     .toBuffer();
 }
 
-function buildMotionFilter(imageCount: number, outputDurationSeconds: number, preserveComposition = false, position?: StoryAudioPosition) {
+function buildMotionFilter(imageCount: number, outputDurationSeconds: number, preserveComposition = false, position?: StoryAudioPosition, startMs = 0) {
   const clipDuration =
     (outputDurationSeconds + TRANSITION_SECONDS * (imageCount - 1)) /
     imageCount;
@@ -201,7 +204,8 @@ function buildMotionFilter(imageCount: number, outputDurationSeconds: number, pr
   );
   // Keep the phrase continuous across consecutive Stories. The short fades
   // suppress boundary clicks without restarting the song at each photo.
-  const trimStart = position?.index ? `start=${position.index * outputDurationSeconds}:` : "";
+  const startSeconds = startMs / 1000 + (position?.index ?? 0) * outputDurationSeconds;
+  const trimStart = startSeconds ? `start=${startSeconds}:` : "";
   const fadeIn = position?.index ? 0.03 : 0.3;
   const fadeOut = position && position.index < position.count - 1 ? 0.03 : 0.8;
   filters.push(
@@ -258,6 +262,7 @@ export async function createInstagramImageMotionVideo(args: {
   placement: InstagramImageMotionPlacement;
   soundtrackPrompt: string;
   soundtrackId?: string | null;
+  soundtrackStartMs?: number;
   /** Server-only compatibility override for existing eight-second Story checkpoints. */
   durationSeconds?: number;
   /** One loaded track may be shared by every Story in a series. */
@@ -289,6 +294,7 @@ export async function createInstagramImageMotionVideo(args: {
     selectionKey: `${args.accountId}:${args.publicationId}:${args.placement}`,
     durationSeconds: META_IMAGE_SOUNDTRACK_ASSET_SECONDS,
     soundtrackId: args.soundtrackId || undefined,
+    ...(args.soundtrackStartMs ? { startMs: args.soundtrackStartMs } : {}),
     accountId: args.accountId,
     projectId: args.publicationId && `booster:${args.publicationId}`,
   });
@@ -306,7 +312,8 @@ async function renderImageMotion(
   durationSeconds: number,
   soundtrack: LoadedAiMediaSoundtrack | null,
 ): Promise<PersistedVideoAttachment> {
-  const position = soundtrack?.license === "epidemic-sound-scale" && args.placement === "story" ? args.storyAudioPosition : undefined;
+  const startMs = soundtrack?.startMs ?? 0;
+  const position = args.placement === "story" ? args.storyAudioPosition : undefined;
   if (position && (!Number.isInteger(position.count) || position.count < 1 || position.count > 5 ||
     !Number.isInteger(position.index) || position.index < 0 || position.index >= position.count)) throw new Error("meta_story_audio_position_invalid");
   const signature = createHash("sha256")
@@ -318,6 +325,7 @@ async function renderImageMotion(
         placement: args.placement,
         imageStoragePaths,
         soundtrackSha256: soundtrack?.sha256 ?? null,
+        ...(startMs ? { soundtrackStartMs: startMs } : {}),
         ...(soundtrack?.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}),
         ...(position ? { storyAudioPosition: position } : {}),
         durationSeconds,
@@ -330,6 +338,7 @@ async function renderImageMotion(
     storagePath,
     placement: args.placement,
     soundtrackId: soundtrack?.id ?? MEDIA_SOUNDTRACK_NONE,
+    ...(startMs ? { soundtrackStartMs: startMs } : {}),
     ...(soundtrack?.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}),
     sourceCount: imageStoragePaths.length,
     durationSeconds,
@@ -355,7 +364,7 @@ async function renderImageMotion(
     );
     const outputPath = path.join(temporaryDirectory, "instagram-motion.mp4");
     const ffmpegPath = await resolveVideoNormalizationFfmpegPath();
-    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, args.preserveComposition, position);
+    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, args.preserveComposition, position, startMs);
     const command = ["-hide_banner", "-nostdin", "-y"];
     for (const framePath of framePaths) {
       command.push(

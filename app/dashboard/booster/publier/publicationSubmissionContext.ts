@@ -6,6 +6,7 @@ import type { useTranslations } from "next-intl";
 import type { PublishExecutionSummary } from "../../_components/PublishExecutionResultModal";
 import type { PublicationProgressDestination } from "../../_components/PublishExecutionProgress";
 import type { MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
+import type { SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import type { PublicationProgressPhaseKey } from "@/lib/boosterProgressPhases";
 import type { ChannelImageEditorState, ChannelKey, ChannelMediaMode, ChannelPost, VideoAdaptationMode, VideoFormat, ImageMeta, ThemeKey, BoosterVideoSourceMetadata } from "./publishModal.shared";
 import type { ChannelConnectionDetail, PendingImmediatePublishAfterSchedule } from "./publishModal.foundations";
@@ -91,6 +92,7 @@ export type PublicationSubmissionContext = {
     uploadPublicationVideoForPublish: ReturnType<typeof usePublishVideoController>["uploadPublicationVideoForPublish"];
     preparePublicationVideoVariants: ReturnType<typeof usePublishVideoController>["preparePublicationVideoVariants"];
     getPublicationSoundtracks: (channels: readonly ChannelKey[]) => MediaSoundtrackByChannel;
+    getPublicationSoundtrackStarts: (channels: readonly ChannelKey[]) => SoundtrackStartMsByChannel;
     filterPostsForSelectedChannels: (preparedPosts: Partial<Record<ChannelKey, ChannelPost>>, channelsToKeep: ChannelKey[]) => Partial<Record<ChannelKey, ChannelPost>>;
   };
   actions: {

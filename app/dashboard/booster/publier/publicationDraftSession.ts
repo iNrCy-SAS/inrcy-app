@@ -2,6 +2,7 @@ import { getRestoredPublishWizardStep } from "./components/publishWizard";
 import { filterMetaPilotPayload } from "@/lib/metaChannelUiAccess";
 import { normalizeSiteWebPublicationPayload } from "@/lib/siteWebChannel";
 import { normalizeMediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
+import { selectedSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import { getClientUserFacingErrorMessage as getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { normalizeAiPreferredEngine } from "@/lib/aiEnginePreference";
 import { normalizeVideoAiContextReference, videoAiContextReferenceAliases } from "@/lib/videoAiContextReference";
@@ -158,6 +159,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
     setFacebookPublicationPlacement,
     setFacebookStoryEnabled,
     setSoundtrackByChannel,
+    setSoundtrackStartMsByChannel,
     setPinterestBoardId,
     setPinterestBoardName,
     setTiktokPublicationSettings,
@@ -459,6 +461,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
       restoredFacebookSelection.includeStory &&
       facebookPublicationPreferencesRef.current.storiesEnabled;
     const nextSoundtrackByChannel = normalizeMediaSoundtrackByChannel(payload.soundtrackByChannel, payload.soundtrackId);
+    const nextSoundtrackStartMsByChannel = selectedSoundtrackStarts(payload.soundtrackStartMsByChannel, nextSoundtrackByChannel);
     const nextPinterestBoardId = String(
       payload.pinterestBoardId || "",
     ).trim();
@@ -523,6 +526,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
     setFacebookPublicationPlacement(nextFacebookPublicationPlacement);
     setFacebookStoryEnabled(nextFacebookStoryEnabled);
     setSoundtrackByChannel(nextSoundtrackByChannel);
+    setSoundtrackStartMsByChannel(nextSoundtrackStartMsByChannel);
     setPinterestBoardId(nextPinterestBoardId);
     setPinterestBoardName(nextPinterestBoardName);
     setTiktokPublicationSettings(nextTiktokPublicationSettings);
@@ -615,6 +619,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
           nextFacebookPublicationPlacement,
         facebookStoryEnabled: nextFacebookStoryEnabled,
         soundtrackByChannel: nextSoundtrackByChannel,
+        soundtrackStartMsByChannel: nextSoundtrackStartMsByChannel,
         pinterestBoardId: nextPinterestBoardId,
         pinterestBoardName: nextPinterestBoardName,
         tiktokPublicationSettings: nextTiktokPublicationSettings,
@@ -664,6 +669,7 @@ export async function savePublicationDraft(context: SavePublicationDraftContext,
     publicationDraftIdParam,
     creationMode,
     soundtrackByChannel,
+    soundtrackStartMsByChannel,
     mediaWorkspaceClientKey,
     idea,
     publicationInstruction,
@@ -783,6 +789,7 @@ export async function savePublicationDraft(context: SavePublicationDraftContext,
           status: "draft",
           creationMode,
           soundtrackByChannel,
+          soundtrackStartMsByChannel,
           mediaWorkspaceId,
           mediaWorkspaceClientKey,
           mediaPipelineCutoverV1: mediaPipelineCutoverEnabled,

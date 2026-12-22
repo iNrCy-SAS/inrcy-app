@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -87,7 +88,14 @@ test("a chosen Epidemic track cannot fall back to silence or a different title o
 
 test("the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions", async () => {
   const selected = await serverMusic(normalize({ soundtrackId: "jazz-velours" }));
-  assert.equal(selected.result.value?.id, "jazz-velours"); assert.equal(selected.result.value?.fileName, "v2/jazz-velours-8s.wav");
+  assert.equal(selected.result.value?.id, "jazz-velours"); assert.equal(selected.result.value?.fileName, "v2/jazz-velours-24s.wav");
+  const preview = readFileSync(new URL("../../assets/media-generation/soundtracks/v2/jazz-velours-24s.wav", import.meta.url));
+  assert.equal(selected.result.value?.sha256, createHash("sha256").update(preview).digest("hex"));
+  const shifted = await serverMusic(normalize({ soundtrackId: "jazz-velours", soundtrackStartMs: 17_560 }));
+  assert.equal(shifted.result.value?.startMs, 17_560);
+  assert.equal(shifted.result.value?.sha256, selected.result.value?.sha256);
+  const booster = await serverMusic(normalize({ source: "booster", soundtrackId: "jazz-velours" }, "guided"));
+  assert.equal(booster.result.value?.fileName, "v2/jazz-velours-8s.wav");
   assert.match(selected.result.value!.sha256, /^[a-f0-9]{64}$/); assert.ok(selected.result.value!.sizeBytes > 44);
   assert.equal(selected.calls[0].options?.soundtrackId, "jazz-velours"); assert.equal(selected.historyReads, 0);
   assert.deepEqual(selected.result.warnings, []);
@@ -97,6 +105,7 @@ test("Auto keeps the exact historical selection algorithm and scopes its history
   const request = normalize();
   const first = await serverMusic(request), repeated = await serverMusic(request), other = await serverMusic(request, "account-b", "job-b");
   assert.equal(first.historyReads, 1); assert.equal(first.calls[0].options?.soundtrackId, undefined);
+  assert.equal(first.result.value?.durationSeconds, 8);
   assert.equal(first.calls[0].options?.selectionKey, "account-a:job-a"); assert.equal(other.calls[0].options?.selectionKey, "account-b:job-b");
   assert.deepEqual(first.calls[0].options?.excludedIds, ["jazz-velours"]);
   assert.equal(first.result.value?.id, selectAiMediaSoundtrack(first.calls[0].prompt, first.calls[0].options).id);

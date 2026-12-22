@@ -156,13 +156,32 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   class FakeElement { isConnected = true; focus() { document.activeElement = this; } click() {} pause() {} showModal() {} close() {} querySelector() { return null; } getBoundingClientRect() { return { left: 0, top: 0, right: 560, bottom: 560 }; } }
   const document = { body: {}, activeElement: null as FakeElement | null };
   const commitRefs = (child: Element) => { for (const node of elements(child)) if (typeof node.type === "string" && node.props.ref && typeof node.props.ref === "object") { const ref = node.props.ref as { current: unknown }; ref.current ||= new FakeElement(); } };
-  const browser = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener(name: string, callback: () => void) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name)!.add(callback); }, removeEventListener(name: string, callback: () => void) { listeners.get(name)?.delete(callback); }, requestAnimationFrame() { return 1; }, setTimeout, clearTimeout };
+  const browser = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener(name: string, callback: () => void) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name)!.add(callback); }, removeEventListener(name: string, callback: () => void) { listeners.get(name)?.delete(callback); }, requestAnimationFrame() { return 1; }, setTimeout, clearTimeout, setInterval, clearInterval };
   let musicCatalogueMode: "ready" | "error" = "ready", musicCatalogueCalls = 0, musicPauses = 0, musicPlaybackDeferred = false;
   let finishMusicPlayback: (() => void) | undefined, musicAudioRef: { current: unknown } | undefined;
   const musicPlays: string[] = [];
   const musicTracks = ["piano-serein", "guitare-solaire"].map(id => ({ id, label: id, description: "Extrait local de test", durationSeconds: 24, audioPreview: `/api/booster/soundtracks/${id}/preview?v=24` }));
-  const musicAudio = { paused: true, src: "", pause() { musicPauses++; this.paused = true; }, removeAttribute(name: string) { assert.equal(name, "src"); this.src = ""; }, load() {},
-    play() { this.paused = false; musicPlays.push(this.src); return musicPlaybackDeferred ? new Promise<void>(resolve => { finishMusicPlayback = resolve; }) : Promise.resolve(); } };
+  class MusicAudio extends EventTarget {
+    paused = true;
+    src = "";
+    currentTime = 0;
+    duration = NaN;
+    seeking = false;
+    loop = false;
+    pause() { musicPauses++; this.paused = true; }
+    removeAttribute(name: string) { assert.equal(name, "src"); this.src = ""; }
+    load() { this.currentTime = 0; this.duration = NaN; }
+    play() {
+      const track = musicTracks.find(track => track.audioPreview === this.src);
+      assert.ok(track, "Only a catalogue preview can be played");
+      this.duration = track.durationSeconds;
+      this.dispatchEvent(new Event("loadedmetadata"));
+      this.paused = false;
+      musicPlays.push(this.src);
+      return musicPlaybackDeferred ? new Promise<void>(resolve => { finishMusicPlayback = resolve; }) : Promise.resolve();
+    }
+  }
+  const musicAudio = new MusicAudio();
   const fetch = async (_url: string, init: RequestInit = {}) => {
     if (_url === "/api/booster/soundtracks") { musicCatalogueCalls++; assert.equal(init.credentials, "same-origin"); return musicCatalogueMode === "error" ? Response.json({}, { status: 503 }) : Response.json({ ok: true, soundtracks: musicTracks }); }
     uploads.push(init.body as FormData);

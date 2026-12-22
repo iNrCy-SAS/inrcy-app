@@ -16,6 +16,7 @@ import { saveInrAgentPublicationRevision } from "@/lib/inrAgentPublicationRevisi
 import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 import { rescheduleAgentPublication, InrAgentScheduleMutationError } from "@/lib/inrAgentScheduleMutationServer";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
+import { validSoundtrackStartMs } from "@/lib/publicationSoundtrackStart";
 import {
   applyInrAgentPublicationSoundtrack,
   isInrAgentPublicationSoundtrackLocked,
@@ -1247,6 +1248,7 @@ export async function PATCH(request: Request) {
     placement?: unknown;
     includeStory?: unknown;
     soundtrackId?: unknown;
+    soundtrackStartMs?: unknown;
     fullScreen?: unknown;
     mode?: unknown;
     dailymotionForKids?: unknown;
@@ -1739,6 +1741,7 @@ export async function PATCH(request: Request) {
     let soundtrackId: string | null;
     try {
       soundtrackId = normalizeBoosterSoundtrackId(requestBody.soundtrackId);
+      if (requestBody.soundtrackStartMs !== undefined && !validSoundtrackStartMs(requestBody.soundtrackStartMs)) throw new Error("booster_soundtrack_invalid");
       await assertBoosterSoundtrackAccess(activeUserId, authUserId, soundtrackId);
     } catch {
       return NextResponse.json({ error: "Cette musique n’est pas disponible.", code: "booster_soundtrack_invalid" }, { status: 400 });
@@ -1765,7 +1768,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Cette publication a changé. Actualisez avant de modifier sa musique.", code: "INR_AGENT_PUBLICATION_CHANGED" }, { status: 409 });
     }
     const nextPayload = {
-      ...applyInrAgentPublicationSoundtrack(currentPayload, channel, soundtrackId),
+      ...applyInrAgentPublicationSoundtrack(currentPayload, channel, soundtrackId, requestBody.soundtrackStartMs),
       lastManualEdit: { channel, editType: "publish_channel_soundtrack", editedAt: new Date().toISOString() },
     };
     try {

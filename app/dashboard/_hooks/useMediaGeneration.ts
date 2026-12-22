@@ -1207,6 +1207,9 @@ export default function useMediaGeneration() {
             withMusic:
               request.kind === "video" ? Boolean(request.withMusic) : undefined,
             soundtrackId: request.kind === "video" && request.withMusic ? request.soundtrackId || undefined : undefined,
+            soundtrackStartMs: request.kind === "video" && request.withMusic && request.soundtrackId &&
+              typeof request.soundtrackStartMs === "number" && Number.isSafeInteger(request.soundtrackStartMs) &&
+              request.soundtrackStartMs > 0 && request.soundtrackStartMs <= 86_400_000 ? request.soundtrackStartMs : undefined,
             withNarration:
               request.kind === "video"
                 ? Boolean(request.withNarration)

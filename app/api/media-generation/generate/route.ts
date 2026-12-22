@@ -225,6 +225,7 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
     withMusic: request.withMusic,
     // Omitted for Auto so retries of pre-selection requests retain their digest.
     ...(request.withMusic && request.soundtrackId ? { soundtrackId: request.soundtrackId } : {}),
+    ...(request.withMusic && request.soundtrackId && request.soundtrackStartMs ? { soundtrackStartMs: request.soundtrackStartMs } : {}),
     withNarration: request.withNarration,
     narrationVoice: request.narrationVoice,
     narrationVoiceVariant: request.narrationVoiceVariant,
@@ -589,6 +590,7 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
         text_keyword_count: normalizedRequest.textKeywords.length,
         with_music: normalizedRequest.withMusic,
         requested_soundtrack_id: normalizedRequest.soundtrackId || null,
+        ...(normalizedRequest.soundtrackStartMs ? { requested_soundtrack_start_ms: normalizedRequest.soundtrackStartMs } : {}),
         with_narration: normalizedRequest.withNarration,
         narration_voice: normalizedRequest.narrationVoice,
         narration_voice_variant: normalizedRequest.narrationVoiceVariant,
@@ -802,6 +804,7 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
         prompt_sha256: generated.promptSha256,
         casting_variant_key: generated.castingVariantKey,
         soundtrack_id: generated.soundtrack?.id || null,
+        ...(generated.soundtrack?.startMs ? { soundtrack_start_ms: generated.soundtrack.startMs } : {}),
         video_engine_result: generated.videoEngineResult,
         pipeline_timings_ms: generated.pipelineTimingsMs,
       },

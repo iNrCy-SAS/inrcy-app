@@ -95,6 +95,7 @@ test("the real Story dispatch stages all five photos then delegates durable vide
   let expected = 5;
   const signal = new AbortController().signal;
   const run = callable<(...args: unknown[]) => Promise<Record<string, unknown>>>(routePath, "publishImageStorySequence", {
+    soundtrackStartMsByChannel: { facebook: 750, instagram: 3421 },
     getChannelImageSet: () => ({ socialFeedStoragePaths: paths, publishableStoragePaths: paths, storagePaths: paths }), getExpectedChannelImageCount: () => expected,
     prepareMetaImageStoryPhotos: async (input: Record<string, unknown>) => { calls.push({ kind: "photos", input }); return paths.map(storagePath => ({ storagePath, url: `https://storage.example/${storagePath}`, sourceIdentity: "fixture" })); },
     publishPersistedMetaStorySequence: async (input: Record<string, unknown>) => { calls.push({ kind: "sequence", input }); return { ok: true, image_count: 5 }; },
@@ -105,9 +106,11 @@ test("the real Story dispatch stages all five photos then delegates durable vide
   assert.deepEqual(calls[0].input.imageStoragePaths, paths); assert.equal(calls[1].input.resumeRef, ref); assert.equal(calls[1].input.deadlineAt, 123456); assert.equal(calls[1].input.signal, signal); assert.equal(calls[1].input.tokenCandidates, candidates);
   assert.equal(calls[1].input.soundtrackPrompt, "Notre atelier");
   assert.equal(calls[1].input.soundtrackId, "atelier-vivant");
+  assert.equal(calls[1].input.soundtrackStartMs, 3421);
   calls.length = 0;
   assert.equal((await run("facebook", "page", "token")).ok, true);
   assert.equal(calls[1].input.soundtrackId, "horizon-clair", "Each Story series uses its own channel selection");
+  assert.equal(calls[1].input.soundtrackStartMs, 750);
   expected = 6; calls.length = 0;
   assert.equal((await run("facebook", "page", "token")).ok, false); assert.equal(calls.length, 0, "A missing photo blocks the entire first Story batch");
   const source = read(routePath);
@@ -195,8 +198,9 @@ test("Auto resolves once and each Meta channel keeps its own music for Stories a
   assert.deepEqual(payloadSelections.map(value => value.getText(source)), ["publicationSoundtrackId", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel[channel]", "publicationSoundtrackByChannel.facebook", "publicationSoundtrackByChannel.instagram", "publicationSoundtrackId"]);
   const resolvedByChannel: Record<string, string> = selected.publicationSoundtrackByChannel;
   for (const channel of ["facebook", "instagram", "gmb", "threads", "tiktok"]) {
-    const payload: Record<string, unknown> = execute<Record<string, unknown>>(`return (${scopedFanout});`, { channel, publicationSoundtrackByChannel: resolvedByChannel, channelPost: { content: `Different content for ${channel}` } });
-    assert.deepEqual(payload, ["facebook", "instagram"].includes(channel) ? { soundtrackId: resolvedByChannel[channel], soundtrackByChannel: { [channel]: resolvedByChannel[channel] } } : {});
+    const soundtrackStartMsByChannel: Record<string, number> = { facebook: 250, instagram: 1931 };
+    const payload: Record<string, unknown> = execute<Record<string, unknown>>(`return (${scopedFanout});`, { channel, publicationSoundtrackByChannel: resolvedByChannel, soundtrackStartMsByChannel, channelPost: { content: `Different content for ${channel}` } });
+    assert.deepEqual(payload, ["facebook", "instagram"].includes(channel) ? { soundtrackId: resolvedByChannel[channel], soundtrackByChannel: { [channel]: resolvedByChannel[channel] }, soundtrackStartMsByChannel: { [channel]: soundtrackStartMsByChannel[channel] } } : {});
   }
   assert.match(read(routePath), /_asyncPublicationId: publicationId/);
 });

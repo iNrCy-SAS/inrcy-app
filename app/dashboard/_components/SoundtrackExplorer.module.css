@@ -131,8 +131,76 @@
 .explorer .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .explorer .suggestions button { padding: 5px 10px; font-size: 12px; }
 .explorer .suggestions button span { color: var(--accent); }
+.passage {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-areas: "play title title" "play wave adjust";
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid #9dbbe533;
+  scroll-margin-block-end: 64px;
+}
+.transport, .adjust, .trackName, .timing { display: flex; align-items: center; gap: 10px; }
+.transport { grid-area: title; min-width: 0; }
+.explorer .passage .listen {
+  grid-area: play;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  background: #94d8ff18;
+  border-color: #8ad2f869;
+  color: #b6ecff;
+}
+.explorer .passage .listen:is(:hover,[aria-pressed="true"]) { background: #97e4f8; color: #14213d; }
+.listen svg { width: 17px; }
+.trackName { flex: 1; min-width: 0; }
+.trackName :is(strong, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trackName strong { flex-shrink: 0; max-width: 65%; }
+.timing { gap: 5px; font-variant-numeric: tabular-nums; }
+.timing small:first-child { margin-inline-end: 5px; }
+.timing strong { font-size: 12px; color: #abecff; white-space: nowrap; }
+.wave {
+  grid-area: wave;
+  position: relative;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: repeating-linear-gradient(to right,#89b2ea2b 0 1px,transparent 1px 5%),#071527;
+}
+.wave:focus-within { outline: 2px solid #a9edff; outline-offset: 2px; }
+.wave svg { position: absolute; inset: 3px 0; width: 100%; height: calc(100% - 6px); fill: #738ab0; }
+.wave .window, .wave .wrap {
+  box-sizing: border-box;
+  position: absolute;
+  inset-block: 0;
+  min-width: 3px;
+  border: 2px solid #99f5ff;
+  border-radius: 6px;
+  background: linear-gradient(100deg,#26d6fa54,#807fff73);
+  mix-blend-mode: screen;
+}
+.wave .window { box-shadow: inset 2px 0 #99f5ff, inset -2px 0 #99f5ff; }
+.wave .wrap { left: 0; border-style: dashed; }
+.explorer .wave input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.wave input:active { cursor: grabbing; }
+.adjust { grid-area: adjust; gap: 6px; }
+.explorer .adjust button { padding: 5px 10px; min-height: 34px; font-size: 12px; white-space: nowrap; }
+.explorer:has(.passage) .results { max-height: var(--music-results-with-clip, 220px); }
 .explorer .results {
-  max-height: clamp(155px, calc(100dvh - 500px), 250px);
+  max-height: var(--music-results-height, clamp(155px, calc(100dvh - 500px), 250px));
   min-height: 120px;
   padding: 2px;
   overflow: auto;
@@ -186,6 +254,17 @@
 .explorer .credits { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 11px; }
 .explorer a { color: #a9defb; text-decoration: underline; text-underline-offset: 3px; }
 .explorer [role="alert"] { color: #ffcbd7; }
+@media (max-width: 700px) {
+  .passage { grid-template-areas: "play title adjust" "wave wave wave" "time time time"; gap: 6px 8px; padding-block: 8px; }
+  .transport { display: contents; }
+  .trackName { grid-area: title; flex-direction: column; align-items: stretch; gap: 1px; }
+  .trackName strong { max-width: 100%; }
+  .timing { grid-area: time; gap: 4px; }
+  .timing small:first-child { flex: 1; margin: 0; }
+  .explorer .passage small { font-size: 11px; }
+  .explorer .adjust button { min-height: 40px; padding: 4px 9px; }
+  .wave { height: 40px; }
+}
 @media (max-width: 600px) {
   .explorer { gap: 8px; }
   .explorer .sources button { min-height: 44px; padding-inline: 3px; gap: 4px; font-size: 12px; }

@@ -9,6 +9,7 @@ const other = "22222222-2222-4222-8222-222222222222";
 const track = { id: "6rUPerw2po", title: "Test", mainArtists: ["Artiste"], genres: [{ name: "Pop" }], isPreviewOnly: false };
 const id = "es-3672555065727732706f";
 const media = "https://pdn.epidemicsound.com/test.mp3?token=private";
+const waveformUrl = "https://pdn.epidemicsound.com/waveform.json?token=private";
 const stream = "https://hls-storage.epidemicsite.com/test/master.m3u8";
 const option = { id, label: "Test", description: "Artiste · Pop", durationSeconds: 24, audioPreview: "/api/booster/soundtracks/" + id + "/preview?v=24" };
 const origin = "https://app.fixture.invalid";
@@ -28,6 +29,9 @@ function setup(t: import("node:test").TestContext) {
   const assets = new Map<string, Record<string, unknown>>(), files = new Map<string, Buffer>();
   const consent = new Set<string>();
   const providerSearches: URLSearchParams[] = [];
+  const metadata: typeof track & { length?: number; waveformUrl?: string } = { ...track };
+  const waveform = { data: [-128, 12, -32, 127, 0, 0], reads: 0 };
+  let storageReads = 0;
   let calls = 0, downloads = 0, streams = 0, refuse = false, withdrawn = false;
   const db = {
     from(table: string) {
@@ -66,7 +70,7 @@ function setup(t: import("node:test").TestContext) {
       assert.equal(bucket, "epidemic-project-audio");
       return {
         async upload(path: string, data: Buffer) { files.set(path, data); return { error: null }; },
-        async download(path: string) { return { data: new Blob([new Uint8Array(files.get(path)!)]), error: null }; },
+        async download(path: string) { storageReads++; return { data: new Blob([new Uint8Array(files.get(path)!)]), error: null }; },
       };
     } },
   };
@@ -74,6 +78,12 @@ function setup(t: import("node:test").TestContext) {
     const url = new URL(input);
     calls++;
     assert.equal(init.redirect, "error");
+    if (input === waveformUrl) {
+      waveform.reads++;
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.headers, undefined);
+      return Response.json({ data: waveform.data, url: waveformUrl });
+    }
     if (input === media) {
       assert.equal(init.headers, undefined);
       const data = Buffer.alloc(8192); data.write("ID3");
@@ -94,20 +104,20 @@ function setup(t: import("node:test").TestContext) {
       assert.equal(url.searchParams.get("genre"), "skate-punk");
       assert.equal(url.searchParams.get("term"), "Summer");
       assert.equal(url.searchParams.get("offset"), "0");
-      return Response.json({ tracks: [track] });
+      return Response.json({ tracks: [metadata] });
     }
     if (url.pathname === "/v0/tracks/search" && url.searchParams.get("term") === "Middle Eastern oud") {
-      return Response.json({ tracks: [track] });
+      return Response.json({ tracks: [metadata] });
     }
     if (url.pathname === "/v0/tracks/search") {
       assert.equal(url.searchParams.get("term"), "Jazz & Pop");
       assert.equal(url.searchParams.get("limit"), "20");
       assert.equal(url.searchParams.get("offset"), "20");
-      return Response.json({ tracks: [track,{...track,id:"../bad"},{...track,isExplicit:true}], links: { next:"/v0/tracks/search?offset=40" } });
+      return Response.json({ tracks: [metadata,{...track,id:"../bad"},{...track,isExplicit:true}], links: { next:"/v0/tracks/search?offset=40" } });
     }
     if (url.pathname === "/v0/tracks/metadata") {
       assert.equal(url.searchParams.get("trackId"), track.id);
-      return Response.json(withdrawn ? [] : [track]);
+      return Response.json(withdrawn ? [] : [metadata]);
     }
     if (url.pathname === "/v0/usage" && init.method === "POST") return new Response(null, { status: 204 });
     if (url.pathname.endsWith("/stream")) { streams++; return Response.json({ url: stream }); }
@@ -131,7 +141,8 @@ function setup(t: import("node:test").TestContext) {
   const route = load<typeof import("../../lib/epidemicAccess.ts")>("lib/epidemicAccess.ts");
   const audio = load<typeof import("../../lib/epidemicAudio.ts")>("lib/epidemicAudio.ts");
   const accept = (site = origin, licenseVersion: string | null = api.EPIDEMIC_LICENSE) => route.epidemicRoute(new Request(base, { method: "POST", headers: { "Content-Type": "application/json", origin: site }, body: JSON.stringify({ acceptEpidemic: true, licenseVersion }) }));
-  return { api, route, audio, config, accept, user, plan, crypto, assets, files, providerSearches, refuse: () => { refuse = true; },
+  return { api, route, audio, config, accept, user, plan, crypto, assets, files, providerSearches, metadata, waveform,
+    storageReads: () => storageReads, refuse: () => { refuse = true; },
     withdraw: () => { withdrawn = true; }, counts: () => ({ calls, downloads, streams }) };
 }
 
@@ -147,6 +158,80 @@ test("case-sensitive identity, same origin preview, no provider secret or person
   assert.deepEqual(await preview.json(), { ok:true, url:stream });
   assert.equal(preview.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(counts(), { calls:3, streams:1, downloads:0 });
+});
+
+test("the source duration is independent of preview length and signed waveform URLs never reach a catalogue or saved draft", async t => {
+  const { config, plan, metadata, route, accept, counts } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  metadata.length = 143.625;
+  metadata.waveformUrl = waveformUrl;
+  const pages = ["?provider=epidemic&q=Jazz%20%26%20Pop&offset=20", "?provider=epidemic&id=" + id];
+  for (const name of ["Basique", "Standard", "Premium"]) {
+    plan.name = name;
+    for (const query of pages) {
+      const response = await route.epidemicRoute(new Request(base + query));
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.deepEqual(body.soundtracks, [{ id, label: option.label, description: option.description, durationSeconds: 24 }]);
+      assert.doesNotMatch(JSON.stringify(body), /waveform|token=private/);
+    }
+  }
+  assert.equal((await accept()).status, 200);
+  for (const query of pages) {
+    const body = await (await route.epidemicRoute(new Request(base + query))).json();
+    assert.deepEqual(body.soundtracks, [{ ...option, sourceSeconds: 143.625 }]);
+    assert.doesNotMatch(JSON.stringify(body), /waveform|token=private/);
+  }
+  for (const length of [0, -1, 0.01, 86_401]) {
+    metadata.length = length;
+    const body = await (await route.epidemicRoute(new Request(base + pages[1]))).json();
+    assert.deepEqual(body.soundtracks, [option]);
+  }
+  assert.deepEqual(counts(), { calls: 12, streams: 0, downloads: 0 });
+});
+
+test("only listeners get unsigned peaks, with no audio stream or purchase, even after an account or licence change", async t => {
+  const { config, plan, user, route, accept, metadata, waveform, counts } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  config.VERCEL_ENV = "production";
+  config.EPIDEMIC_SOUND_ACCOUNTS = "*";
+  metadata.waveformUrl = waveformUrl;
+  const peaks = () => route.epidemicRoute(new Request(base + "/" + id + "/preview?peaks=1"), id);
+  for (const name of ["Basique", "Standard", "Premium"]) {
+    plan.name = name;
+    const denied = await peaks();
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { ok: false, code: name === "Premium" ? "epidemic_license_required" : "epidemic_access_required" });
+  }
+  assert.equal(counts().calls, 0);
+  assert.equal((await accept()).status, 200);
+  const response = await peaks();
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await response.json(), { ok: true, peaks: [128, 127, 0] });
+  user.authUserId = other;
+  assert.equal((await peaks()).status, 403);
+  user.authUserId = account;
+  plan.active = false;
+  assert.equal((await peaks()).status, 403);
+  assert.equal(waveform.reads, 1);
+  assert.deepEqual(counts(), { calls: 2, streams: 0, downloads: 0 });
+});
+
+test("waveforms are optional, size-limited, downsampled and validated without falling back to the MP3", async t => {
+  const { api, metadata, waveform, counts } = setup(t);
+  assert.deepEqual(await api.epidemicPeaks(account, id), []);
+  metadata.waveformUrl = "https://pdn.epidemicsound.com.invalid/waveform.json";
+  await assert.rejects(api.epidemicPeaks(account, id), /epidemic_media_unavailable/);
+  assert.equal(counts().calls, 2, "Only metadata was requested");
+  metadata.waveformUrl = waveformUrl;
+  waveform.data = Array.from({ length: 800 }, (_, index) => index % 4 === 3 ? -89 : 4);
+  assert.deepEqual(await api.epidemicPeaks(account, id), Array(200).fill(89));
+  for (const data of [[2], [0, 0.25], [-129, 1], [1, 128], Array(110_000).fill(0)]) {
+    waveform.data = data;
+    assert.deepEqual(await api.epidemicPeaks(account, id), []);
+  }
+  assert.equal(waveform.reads, 6);
+  assert.deepEqual(counts(), { calls: 14, streams: 0, downloads: 0 });
 });
 
 test("the public catalogue supplies genre names, combines filters and preserves metadata-only access", async t => {
@@ -345,6 +430,42 @@ test("cron scopes both Supabase reads to Preview accounts and preserves producti
   assert.deepEqual(reads, [["epidemic_music_assets", null]]);
   assert.deepEqual(removed, [other + ".mp3", other + ".mp3"]);
   assert.equal(counts().calls, 2);
+});
+
+test("invalid passage offsets never reserve or fetch audio and changing the excerpt reuses the same project source", async t => {
+  const { audio, config, accept, metadata, counts, files, assets, storageReads } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  assert.equal((await accept()).status, 200);
+  const source = { userId: account, projectId: "studio:passage", id, durationSeconds: 16 as const };
+  for (const startMs of [-1, 0.1, NaN, Infinity, 86_400_001]) {
+    await assert.rejects(audio.resolveEpidemicAudio({ ...source, startMs }), /ai_soundtrack_start_invalid/);
+  }
+  assert.equal(counts().calls, 0, "Invalid millisecond values do not require even a metadata request");
+  await assert.rejects(audio.resolveEpidemicAudio({ ...source, startMs: 1 }), /ai_soundtrack_start_invalid/);
+  metadata.length = 143.625;
+  for (const startMs of [143_625, 143_626, 86_400_000]) {
+    await assert.rejects(audio.resolveEpidemicAudio({ ...source, startMs }), /ai_soundtrack_start_invalid/);
+  }
+  assert.equal(counts().downloads, 0);
+  assert.equal(assets.size, 0);
+  assert.equal(files.size, 0);
+  assert.equal(storageReads(), 0);
+  const original = await audio.resolveEpidemicAudio({ ...source, startMs: 42_500 });
+  await original.cleanup!();
+  assert.equal(counts().downloads, 1);
+  for (const expectedSha256 of [undefined, original.sha256]) {
+    const resume = { ...source, expectedSha256 };
+    const before = storageReads();
+    await assert.rejects(audio.resolveEpidemicAudio({ ...resume, startMs: 143_625 }), /ai_soundtrack_start_invalid/);
+    assert.equal(storageReads(), before, "Reject an invalid offset before fetching the cached file");
+    const moved = await audio.resolveEpidemicAudio({ ...resume, startMs: 143_624 });
+    await moved.cleanup!();
+    assert.equal(moved.sha256, original.sha256);
+  }
+  assert.equal(assets.size, 1);
+  assert.equal(files.size, 1);
+  assert.equal(storageReads(), 2);
+  assert.equal(counts().downloads, 1);
 });
 
 test("same project reuses immutable private asset, recovery rejects corrupted or missing source without spending again", async t => {

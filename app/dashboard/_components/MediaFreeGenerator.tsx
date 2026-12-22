@@ -250,7 +250,13 @@ export default function MediaFreeGenerator({
   const [pendingReferenceRole, setPendingReferenceRole] = useState<MediaGenerationReferenceRole | null>(null);
   const [selectedReferenceId, setSelectedReferenceId] = useState<string | null>(null);
   const [withMusic, setWithMusic] = useState(initialWorkingPanel?.withMusic ?? true);
-  const [soundtrackId, setSoundtrackId] = useState<string | null>(initialWorkingPanel?.soundtrackId ?? null);
+  const [{ soundtrackId, soundtrackStartMs }, setSoundtrack] = useState(() => ({
+    soundtrackId: initialWorkingPanel?.soundtrackId ?? null,
+    soundtrackStartMs: initialWorkingPanel?.soundtrackStartMs ?? 0,
+  }));
+  const setSoundtrackId = useCallback((id: string | null, startMs = 0) => {
+    setSoundtrack({ soundtrackId: id, soundtrackStartMs: id ? startMs : 0 });
+  }, []);
   const [voiceSourcePreference, setVoiceSourcePreference] = useState<"ai" | "provided">(initialWorkingPanel?.voiceSourcePreference ?? "ai");
   const [voiceReferenceId, setVoiceReferenceId] = useState<string | null>(initialWorkingPanel?.voiceReferenceId ?? null);
   const narrationVoiceMode = voiceSourcePreference;
@@ -685,7 +691,7 @@ export default function MediaFreeGenerator({
     fixedFormat || format, duration, sceneMode, heygenVideoMode, effectivePrompt, publicationSubject, useBusinessDna, references,
     voiceProfiles, exactRows, spokenScript, spokenScriptOpen, speechModePreference, includeVoiceover,
     voice, voiceVariant, characterVoiceGender, characterVoiceVariant, voiceSourcePreference, activeNarrationVoiceId,
-    narrationVoiceConsent, withSubtitles, withTextOverlay, overlayText, overlayTextPosition, withMusic, soundtrackId, videoResolution,
+    narrationVoiceConsent, withSubtitles, withTextOverlay, overlayText, overlayTextPosition, withMusic, soundtrackId, soundtrackStartMs, videoResolution,
     creditQuote.ready, creditQuote.authorization.expectedCredits, creditQuote.authorization.creditTariffVersion, creditQuote.authorization.creditQuoteId];
   if (generationAuthorizationContext.length !== generationAuthorizationContextRef.current.length ||
     generationAuthorizationContext.some((value, index) => !Object.is(value, generationAuthorizationContextRef.current[index]))) generationAuthorizationRevisionRef.current += 1;
@@ -739,6 +745,7 @@ export default function MediaFreeGenerator({
     if (references.length && !referenceSetId.current) referenceSetId.current = globalThis.crypto.randomUUID();
     onWorkingPanelChange?.(kind, hasDraftSettings ? {
       references, format, useBusinessDna, duration, sceneMode, withMusic, soundtrackId,
+      ...(kind === "video" && withMusic && soundtrackId && soundtrackStartMs > 0 ? { soundtrackStartMs } : {}),
       ...(heygenVideoMode ? {heygenVideoMode} : {}),
       spokenScript, spokenScriptOpen, exactRows, withSubtitles,
       ...(kind === "video" ? { withVideoText: withTextOverlay, videoText: overlayText, videoTextPosition: overlayTextPosition }
@@ -747,7 +754,7 @@ export default function MediaFreeGenerator({
       voiceSourcePreference, voiceReferenceId, voices: voiceProfiles, activeNarrationVoiceId,
     } : null);
   }, [activeNarrationVoiceId, characterVoiceGender, characterVoiceVariant, duration, exactRows, format, heygenVideoMode, hasDraftSettings, kind, onWorkingPanelChange,
-    references, sceneMode, soundtrackId, speechMode, includeVoiceover, spokenScript, spokenScriptOpen, useBusinessDna, voice,
+    references, sceneMode, soundtrackId, soundtrackStartMs, speechMode, includeVoiceover, spokenScript, spokenScriptOpen, useBusinessDna, voice,
     voiceProfiles, voiceReferenceId, voiceSourcePreference, voiceVariant, withMusic, withSubtitles, withTextOverlay, overlayText, overlayTextPosition]);
 
   const restoredWorkingPanel = useRef(Boolean(initialWorkingPanel));
@@ -858,7 +865,7 @@ export default function MediaFreeGenerator({
       sequence.current += 1;
       window.removeEventListener(ACTIVE_INRCY_ACCOUNT_EVENT, clearAccountState);
     };
-  }, [fixedFormat, kind, setPrompt]);
+  }, [fixedFormat, kind, setPrompt, setSoundtrackId]);
 
   const resetConsent = () => {
     setIdentityConsent(false);
@@ -1242,6 +1249,7 @@ export default function MediaFreeGenerator({
         sceneMode: kind === "video" ? sceneMode : undefined,
         withMusic: kind === "video" && withMusic,
         ...(kind === "video" ? { soundtrackId: withMusic ? soundtrackId : null } : {}),
+        ...(kind === "video" && withMusic && soundtrackId && soundtrackStartMs > 0 ? { soundtrackStartMs } : {}),
         ...(kind === "video" ? { withSubtitles: effectiveWithSubtitles } : {}),
         textMode: withTextOverlay ? "exact" : "none", withText: withTextOverlay, exactText: withTextOverlay ? overlayText.trim() : "",
         ...(kind === "video" ? { videoTextPosition: withTextOverlay ? overlayTextPosition : undefined } : { imageTextPosition: overlayTextPosition }),
@@ -2254,9 +2262,10 @@ export default function MediaFreeGenerator({
         {libraryPicker}
       </MediaSettingsDialog> : null}
       {kind === "video" ? <StudioMusicLibrary withMusic={withMusic} soundtrackId={soundtrackId} scopeKey={quota?.accountId ?? ""} disabled={locked}
+        soundtrackStartMs={soundtrackStartMs} durationSeconds={duration}
         open={mediaSettingsDialog === "music"} available={editorAvailable && !stopConfirmOpen && !libraryOpen && !voicePoolOpen && !exactDialogueOpen && !generationAuthorizationOpen && Boolean(quota?.accountId)}
         onOpen={() => setMediaSettingsDialog("music")} onClose={() => setMediaSettingsDialog(null)}
-        onChange={(enabled, id) => { setWithMusic(enabled); setSoundtrackId(id); }}
+        onChange={(enabled, id, startMs) => { setWithMusic(enabled); setSoundtrackId(id, startMs); }}
         renderDialog={content => <MediaSettingsDialog id={`${instanceId}-video-music-dialog`} kind="music" title={t("ai_generator_music_title")} closeLabel={t("ai_generator_video_settings_close")} closeBlocked={locked} onClose={() => setMediaSettingsDialog(null)}>{content}</MediaSettingsDialog>} /> : null}
     </div>
   );

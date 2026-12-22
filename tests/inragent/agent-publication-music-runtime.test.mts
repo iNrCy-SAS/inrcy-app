@@ -46,11 +46,14 @@ function fixture() {
     queue: compileText(read("lib/inrAgentPublicationSoundtrackSaveQueue.ts")),
     soundtrack: compileText(read("lib/inrAgentPublicationSoundtrack.ts")),
     "./mediaSoundtrackSelection.ts": compileText(read("lib/mediaSoundtrackSelection.ts")),
+    "./publicationSoundtrackStart.ts": compileText(read("lib/publicationSoundtrackStart.ts")),
+    timing: compileText(read("lib/metaImageMotionTiming.ts")),
     "./inrAgentPublicationPlacement.ts": compileText(read("lib/inrAgentPublicationPlacement.ts")),
     "./metaPublicationTargets.ts": compileText(read("lib/metaPublicationTargets.ts")),
   };
   const compiled = compileText(`const React=require('react'),styles=new Proxy({},{get:(_,key)=>String(key)}),MediaSoundtrackSelector=require('selector').default,PUBLISH_CHANNEL_IDENTITY=require('identity').PUBLISH_CHANNEL_IDENTITY;
-    const {createInrAgentPublicationSoundtrackSaveQueue}=require('queue'),{readInrAgentPublicationSoundtrack,applyInrAgentPublicationSoundtrack}=require('soundtrack');
+    const {createInrAgentPublicationSoundtrackSaveQueue}=require('queue'),{readInrAgentPublicationSoundtrack,readInrAgentPublicationSoundtrackStart,applyInrAgentPublicationSoundtrack}=require('soundtrack');
+    const {getMetaMusicPreviewDuration}=require("timing");
     const AutomationSettingsIcon=()=>React.createElement('span',null,'⚙');
     exports.default=function AgentOptions(props){
       const [channel,setChannel]=React.useState('facebook'),[placement,setPlacement]=React.useState('classic'),[story,setStory]=React.useState(false),[selection,setSelection]=React.useState({});
@@ -60,6 +63,7 @@ function fixture() {
       const publishContentFormat=${agentExpression('publishContentFormat')};window.currentPlacement={primaryPlacement:placement,includeStory:story};
       const publishPlacementOptions=['classic','reel','story'],publishPlacementEnabled=true,publishStoryOptionEnabled=true,selectedPreparedAction={id:'action-one',payload:{soundtrackByChannel:selection}},actionMutationState=props.busy?'saving':'idle';
       const publishSoundtrackDraftKey=${agentExpression('publishSoundtrackDraftKey')},publishSoundtrackId=${agentExpression('publishSoundtrackId')};
+      const publishSoundtrackStartMs=${agentExpression('publishSoundtrackStartMs')},publishImageCount=3;
       window.currentMusic={...selection,[channel]:publishSoundtrackId};window.flushMusic=()=>publishSoundtrackQueuesRef.current.get('action-one')?.flush();
       const publishSoundtrackEligible=!!activeMetaPublicationChannel&&(placement==='reel'||placement==='story'||story)&&!props.importedVideo,publishSoundtrackLocked=!!props.resumeLocked,canEditPublicationSoundtrack=!props.locked,publishPlacementSaveState='idle',publishChannelSelectionSaving=false,isAgentActionAwaitingValidation=()=>true;
       const canReviewSelectedAction=${agentExpression('canReviewSelectedAction')};

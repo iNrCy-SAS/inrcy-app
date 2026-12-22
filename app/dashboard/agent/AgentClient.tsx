@@ -118,7 +118,8 @@ import {
   type InrAgentPublicationPlacement,
 } from "@/lib/inrAgentPublicationPlacement";
 import { readInrAgentPinterestBoardSelection } from "@/lib/inrAgentPinterestBoard";
-import { readInrAgentPublicationSoundtrack, applyInrAgentPublicationSoundtrack, canConfigureInrAgentPublicationSoundtrack, isInrAgentPublicationSoundtrackLocked } from "@/lib/inrAgentPublicationSoundtrack";
+import { readInrAgentPublicationSoundtrack, readInrAgentPublicationSoundtrackStart, applyInrAgentPublicationSoundtrack, canConfigureInrAgentPublicationSoundtrack, isInrAgentPublicationSoundtrackLocked } from "@/lib/inrAgentPublicationSoundtrack";
+import { getMetaMusicPreviewDuration } from "@/lib/metaImageMotionTiming";
 import { createInrAgentPublicationSoundtrackSaveQueue, type InrAgentPublicationSoundtrackSaveQueue } from "@/lib/inrAgentPublicationSoundtrackSaveQueue";
 import MediaSoundtrackSelector from "../_components/MediaSoundtrackSelector";
 import { PUBLISH_CHANNEL_IDENTITY } from "../booster/publier/components/publishChannelIdentity";
@@ -789,7 +790,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [publishPlacementSaveState, setPublishPlacementSaveState] = useState<
     "idle" | "saving"
   >("idle");
-  const [publishSoundtrackDrafts, setPublishSoundtrackDrafts] = useState<Record<string, string | null>>({});
+  const [publishSoundtrackDrafts, setPublishSoundtrackDrafts] = useState<Record<string, { id: string | null; startMs: number }>>({});
   const publishSoundtrackVersionsRef = useRef(new Map<string, number>());
   const publishSoundtrackQueuesRef = useRef(new Map<string, InrAgentPublicationSoundtrackSaveQueue>());
   const publishSoundtrackSavedActionsRef = useRef(new Map<string, AgentPreparedAction>());
@@ -1667,9 +1668,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     : publishIncludeStory ? `${publishPlacement}_story` : publishPlacement;
   const publishSoundtrackDraftKey = `${selectedPreparedAction?.id || ""}:${activeMetaPublicationChannel || ""}`;
   const publishSoundtrackId = Object.hasOwn(publishSoundtrackDrafts, publishSoundtrackDraftKey)
-    ? publishSoundtrackDrafts[publishSoundtrackDraftKey]
+    ? publishSoundtrackDrafts[publishSoundtrackDraftKey].id
     : activeMetaPublicationChannel
       ? readInrAgentPublicationSoundtrack(selectedPreparedAction?.payload, activeMetaPublicationChannel) : null;
+  const publishSoundtrackStartMs = publishSoundtrackDrafts[publishSoundtrackDraftKey]?.startMs ??
+    (activeMetaPublicationChannel ? readInrAgentPublicationSoundtrackStart(selectedPreparedAction?.payload, activeMetaPublicationChannel) : 0);
   const publishSoundtrackEligible = Boolean(activeMetaPublicationChannel &&
     canConfigureInrAgentPublicationSoundtrack(selectedPreparedAction?.payload, activeMetaPublicationChannel));
   const publishSoundtrackLocked = Boolean(activeMetaPublicationChannel &&
@@ -3008,20 +3011,20 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     return saved && (Date.parse(saved.updatedAt || "") || 0) > (Date.parse(action.updatedAt || "") || 0) ? saved : action;
   }
 
-  function savePublishSoundtrack(soundtrackId: string | null) {
+  function savePublishSoundtrack(soundtrackId: string | null, soundtrackStartMs = 0) {
     if (!selectedPreparedAction || !activeMetaPublicationChannel || !canEditPublicationSoundtrack || publishSoundtrackLocked) return;
     const targetActionId = selectedPreparedAction.id;
     const targetChannel = activeMetaPublicationChannel;
     if (scheduledEditSession) {
       updateScheduledEditAction(action => ({ ...action,
-        payload: applyInrAgentPublicationSoundtrack(action.payload || {}, targetChannel, soundtrackId),
+        payload: applyInrAgentPublicationSoundtrack(action.payload || {}, targetChannel, soundtrackId, soundtrackStartMs),
       }));
       return;
     }
     const draftKey = `${targetActionId}:${targetChannel}`;
     const version = (publishSoundtrackVersionsRef.current.get(draftKey) || 0) + 1;
     publishSoundtrackVersionsRef.current.set(draftKey, version);
-    setPublishSoundtrackDrafts(current => ({ ...current, [draftKey]: soundtrackId }));
+    setPublishSoundtrackDrafts(current => ({ ...current, [draftKey]: { id: soundtrackId, startMs: soundtrackStartMs } }));
     let queue = publishSoundtrackQueuesRef.current.get(targetActionId);
     if (!queue) {
       queue = createInrAgentPublicationSoundtrackSaveQueue();
@@ -3039,7 +3042,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     void saveQueue.enqueue(async () => {
         const response = await fetch("/api/agent/actions", {
           method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ actionId: targetActionId, editType: "publish_channel_soundtrack", channel: targetChannel, soundtrackId }),
+          body: JSON.stringify({ actionId: targetActionId, editType: "publish_channel_soundtrack", channel: targetChannel, soundtrackId, ...(soundtrackStartMs ? { soundtrackStartMs } : {}) }),
         });
         const payload = await response.json().catch(() => null) as { action?: AgentPreparedAction; error?: string } | null;
         if (!response.ok || !payload?.action || payload.action.id !== targetActionId) {
@@ -6412,7 +6415,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                     "--channel-rgb": PUBLISH_CHANNEL_IDENTITY[activeMetaPublicationChannel].rgb,
                                     "--channel-gradient": PUBLISH_CHANNEL_IDENTITY[activeMetaPublicationChannel].gradient } as CSSProperties}
                                   soundtrackId={publishSoundtrackId}
-                                  onChange={id => { void savePublishSoundtrack(id); }}
+                                  soundtrackStartMs={publishSoundtrackStartMs}
+                                  durationSeconds={publishSoundtrackEligible ? getMetaMusicPreviewDuration(publishImageCount, publishPlacement === "story" || publishIncludeStory) : undefined}
+                                  onChange={savePublishSoundtrack}
                                   scopeKey={`${selectedPreparedAction?.id || "empty"}:${activeMetaPublicationChannel}`}
                                   disabled={!selectedPreparedAction || !canEditPublicationSoundtrack || actionMutationState === "saving"}
                                   selectionLocked={publishSoundtrackLocked}

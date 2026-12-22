@@ -279,8 +279,10 @@ export type AiMediaGenerationRequest = {
   withText: boolean;
   textKeywords: string[];
   withMusic: boolean;
-  /** Exact bundled iNrCy track; null/omitted retains the historical Auto choice. */
+  /** Explicit track from the catalogue. A missing ID retains the Auto choice. */
   soundtrackId?: string | null;
+  /** Studio music only. Omitted and zero both start at the beginning. */
+  soundtrackStartMs?: number;
   withNarration: boolean;
   narrationVoice: AiMediaNarrationVoice | null;
   narrationVoiceVariant: AiMediaNarrationVoiceVariant | null;
@@ -402,6 +404,7 @@ export type AiMediaLibraryPickerItem = {
 export type AiMediaSoundtrackResponse = {
   id: string;
   name: string;
+  startMs?: number;
 };
 
 export class AiMediaRequestValidationError extends Error {
@@ -786,6 +789,7 @@ export function normalizeAiMediaGenerationRequest(
       connectScenes: body.connectScenes,
       withMusic: body.withMusic,
       soundtrackId: body.soundtrackId,
+      soundtrackStartMs: body.soundtrackStartMs,
       withNarration: explicitEmptySpokenScript || body.teamVideoSpeechMode === "characters" ? false : body.withNarration,
       narrationVoice: body.narrationVoice, narrationVoiceVariant: body.narrationVoiceVariant,
       narrationVoiceMode: body.narrationVoiceMode, narrationVoiceSample: body.narrationVoiceSample,
@@ -830,6 +834,12 @@ export function normalizeAiMediaGenerationRequest(
     body.source === "booster" || body.source === "studio" ? body.source : null;
   if (!source) {
     throw new AiMediaRequestValidationError("Origine de génération invalide.");
+  }
+  const soundtrackStartMs = source === "studio" && soundtrack && body.soundtrackStartMs !== undefined
+    ? body.soundtrackStartMs : 0;
+  if (typeof soundtrackStartMs !== "number" || !Number.isInteger(soundtrackStartMs) || soundtrackStartMs < 0 ||
+      soundtrackStartMs > 86_400_000 || (soundtrackStartMs >= 24_000 && !isEpidemicSoundtrackId(soundtrack?.id))) {
+    throw new AiMediaRequestValidationError("Le point de départ de la musique est invalide.");
   }
 
   if (source === "studio" && kind === "video" && operation !== "modify" && creationMode !== "free" &&
@@ -1460,6 +1470,7 @@ export function normalizeAiMediaGenerationRequest(
     textKeywords: textMode === "ai" ? normalizedTextKeywords : [],
     withMusic,
     soundtrackId: soundtrack?.id ?? null,
+    ...(soundtrackStartMs ? { soundtrackStartMs } : {}),
     withNarration,
     narrationVoice:
       kind === "video" && (withNarration || exactHasAiNarrator)

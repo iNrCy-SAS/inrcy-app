@@ -21,6 +21,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     // The exact catalogue lookup above prevents filesystem input/path traversal.
     const bytes = await readFile(path.join(process.cwd(), "assets", "media-generation", "soundtracks", getAiMediaSoundtrackAssetRelativePath(soundtrackId, META_IMAGE_SOUNDTRACK_ASSET_SECONDS)));
     if (bytes.byteLength < 44 || bytes.byteLength > 4_000_000 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") throw new Error("soundtrack_preview_invalid");
+    if (_request?.url && new URL(_request.url).searchParams.get("peaks") === "1") {
+      // iNrCy originals are 16-bit mono PCM, with a 44-byte WAV header.
+      const peaks = Array<number>(200).fill(0);
+      for (let i = 44; i + 1 < bytes.length; i += 16) {
+        const bin = Math.floor((i - 44) * peaks.length / (bytes.length - 44));
+        peaks[bin] = Math.max(peaks[bin], Math.round(Math.abs(bytes.readInt16LE(i)) / 256));
+      }
+      return Response.json({ ok: true, peaks }, { headers: { "Cache-Control": "public, max-age=86400" } });
+    }
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "audio/wav",

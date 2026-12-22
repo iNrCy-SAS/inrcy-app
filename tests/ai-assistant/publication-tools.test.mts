@@ -345,8 +345,14 @@ const mixedMessage = "Programme Facebook le 2026-10-27 à 18h puis programme Lin
 const mixedPlan = { draftId: DRAFT, mode: "schedule", scheduledAt: null, timezone: "Europe/Paris", channelSchedules: [{ channel: "facebook", scheduledAt: "2026-10-27T18:00:00+01:00" }, { channel: "linkedin", scheduledAt: "2026-10-28T19:00:00+01:00" }], immediateChannels: ["threads"] };
 test("per-channel future dates and explicit immediate channels use native grouped schedules and filtered dispatch with stable receipts", async () => {
   const payload = { ...storedPayload(["facebook", "linkedin", "threads"]), imageSettingsByChannel: { facebook: { native: "fb" }, linkedin: { native: "li" } }, videoSettingsByChannel: { linkedin: { format: "16_9", adaptationMode: "safe_frame" } } };
+  Object.assign(payload, { soundtrackByChannel: { facebook: "atelier-calm" }, soundtrackStartMsByChannel: { facebook: 3421 } });
   const h = harness({ payload, message: mixedMessage }), result = await h.tools.executePublication.execute(mixedPlan);
   assert.equal(result.status, "queued"); const schedules = h.calls.filter(call => call.action === "schedule"), dispatch = h.calls.find(call => call.action === "publish")!.body!;
+  for (const { body } of schedules) {
+    const snapshot = record(record(body!.payload).publishPayload);
+    assert.deepEqual({ ...record(snapshot.soundtrackStartMsByChannel) }, (body!.channels as string[]).includes("facebook") ? { facebook: 3421 } : {});
+  }
+  assert.deepEqual({ ...record(dispatch.soundtrackStartMsByChannel) }, {});
   assert.equal(schedules.length, 2); assert.deepEqual(schedules.map(call => call.body!.scheduledAt), ["2026-10-27T17:00:00.000Z", "2026-10-28T18:00:00.000Z"]);
   for (const item of schedules) { const body = item.body!, publish = record(record(body.payload).publishPayload), channel = (body.channels as string[])[0]; assert.deepEqual(Object.keys(record(publish.postByChannel)), [channel]); assert.deepEqual(Object.keys(record(publish.imageSettingsByChannel)), [channel]); }
   assert.deepEqual(dispatch.channels, ["threads"]); assert.deepEqual(Object.keys(record(dispatch.postByChannel)), ["threads"]); assert.equal(record(dispatch.videoSettingsByChannel).linkedin, undefined);
@@ -387,6 +393,22 @@ test("an explicit global media replacement clears the old workspace and derivati
   const h = harness({ payload }); assert.equal((await h.tools.preparePublication.execute({ ...prepare, draftId: DRAFT, mediaIds: [IMAGE] })).status, "draft");
   assert.equal((await h.tools.executePublication.execute(publish)).status, "queued"); const body = h.calls.find(call => call.action === "publish")!.body!;
   assert.equal(body.mediaWorkspaceId, null); assert.equal(body.mediaPipelineCutoverV1, false); assert.deepEqual(body.imagesByPlacement, {}); assert.deepEqual(body.imagesByChannel, {}); assert.equal((body.images as Row[])[0].mediaId, IMAGE); assert.doesNotMatch(JSON.stringify(body), new RegExp(FOREIGN_MEDIA));
+});
+
+test("the assistant keeps the reviewed passage per channel, clears it on a new track and cannot choose an offset", async () => {
+  const payload = { ...storedPayload(["facebook", "instagram"]), soundtrackByChannel: { facebook: "original", instagram: "atelier-calm" },
+    soundtrackStartMsByChannel: { facebook: 1250, instagram: 6340 } };
+  const h = harness({ payload, message: "Prépare une publication et publie-la sur tous mes canaux maintenant" });
+  const posts = ["facebook", "instagram"].map(channel => ({ ...post, channel }));
+  const drafted = await h.tools.preparePublication.execute({ ...prepare, posts, draftId: DRAFT, mediaIds: [IMAGE],
+    channelChanges: [{ channel: "facebook", field: "soundtrackId", valueJson: '"atelier-calm"' }] });
+  assert.equal(drafted.status, "draft");
+  assert.equal((await h.tools.executePublication.execute(publish)).status, "queued");
+  const body = h.calls.find(call => call.action === "publish")!.body!;
+  assert.deepEqual({ ...record(body.soundtrackStartMsByChannel) }, { facebook: 0, instagram: 6340 });
+  const invalid = harness();
+  await assert.rejects(invalid.tools.preparePublication.execute({ ...prepare,
+    channelChanges: [{ channel: "facebook", field: "soundtrackStartMs", valueJson: "5000" }] }));
 });
 
 test("native Booster options survive draft and actual dispatch, with owned channel-specific images", async () => {

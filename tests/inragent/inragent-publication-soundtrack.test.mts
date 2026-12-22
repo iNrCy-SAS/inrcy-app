@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { normalizeSoundtrackStarts, selectedSoundtrackStarts, validSoundtrackStartMs } from "../../lib/publicationSoundtrackStart.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 import {
   applyInrAgentPublicationSoundtrack,
   canConfigureInrAgentPublicationSoundtrack,
   isInrAgentPublicationSoundtrackLocked,
   readInrAgentPublicationSoundtrack,
+  readInrAgentPublicationSoundtrackStart,
 } from "../../lib/inrAgentPublicationSoundtrack.ts";
 import { isInrAgentActionId } from "../../lib/inrAgentActionId.ts";
 import { isInrAgentMetaChannel } from "../../lib/inrAgentPublicationPlacement.ts";
@@ -145,7 +147,7 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
       if (!allowEpidemic) throw new Error("licence required");
     } },
   })<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts");
-  const bindings = { ...musicHelpers, normalizeBoosterSoundtrackId, assertBoosterSoundtrackAccess, isInrAgentActionId, isInrAgentMetaChannel,
+  const bindings = { ...musicHelpers, normalizeBoosterSoundtrackId, validSoundtrackStartMs, assertBoosterSoundtrackAccess, isInrAgentActionId, isInrAgentMetaChannel,
     preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, supabaseAdmin: db,
     rowToInrAgentAction: toAction, isPublishAction: (action: Row) => action.targetTool === "booster" && action.actionType === "publication",
     saveInrAgentPublicationRevision: revision.saveInrAgentPublicationRevision,
@@ -157,6 +159,19 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
   const run = new Function(...Object.keys(bindings), compiled)(...Object.values(bindings)) as (body: Row) => Promise<{ status: number; body: Row }>;
   return { run, reads, writes, rpcs, row };
 }
+
+test("the actual Agent PATCH saves a passage at both levels and rejects malformed offsets", async () => {
+  const h = patchHarness({ payload: applyInrAgentPublicationSoundtrack(publicationPayload(), "instagram", "jazz-velours", 587) });
+  assert.equal((await h.run({ channel: "facebook", soundtrackId: "horizon-clair", soundtrackStartMs: 2145 })).status, 200);
+  const payload = record(h.row.payload);
+  assert.deepEqual(payload.soundtrackStartMsByChannel, { instagram: 587, facebook: 2145 });
+  assert.deepEqual(record(payload.publishPayload).soundtrackStartMsByChannel, payload.soundtrackStartMsByChannel);
+  for (const soundtrackStartMs of [null, -1, 0.3, "1000", 86_400_001]) {
+    const invalid = patchHarness({});
+    assert.equal((await invalid.run({ channel: "facebook", soundtrackId: "horizon-clair", soundtrackStartMs })).status, 400);
+    assert.equal(invalid.writes.length, 0);
+  }
+});
 
 test("Agent validates the active account's licence before saving an Epidemic selection", async () => {
   const id = "es-3672555065727732706f";
@@ -273,6 +288,32 @@ function scheduledHarness({ attemptCount = 0, status = "scheduled", sourceLinked
   return { run, writes, reads, row };
 }
 
+test("an offset-only scheduled edit goes through save, worker dispatch and retry without resetting the other channel", async () => {
+  const { scheduledEditUpdateFromAction, preparedActionDirtySignature } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
+  const initial = applyInrAgentPublicationSoundtrack(applyInrAgentPublicationSoundtrack(publicationPayload(), "facebook", "jazz-velours", 4300), "instagram", "horizon-clair", 2000);
+  const payload = applyInrAgentPublicationSoundtrack(initial, "instagram", "horizon-clair", 9751);
+  assert.notEqual(preparedActionDirtySignature({ payload } as never), preparedActionDirtySignature({ payload: initial } as never));
+  const saved = scheduledEditUpdateFromAction({ id: actionId, automationKey: "publish", targetTool: "booster",
+    actionType: "publication", payload, targetChannels: ["facebook", "instagram"], title: "Photos", summary: "Présentation" } as never,
+    { scheduledAt: "2100-01-01T12:00:00.000Z", channels: ["facebook", "instagram"] });
+  const h = scheduledHarness();
+  h.row.payload = initial;
+  assert.equal((await h.run(record(saved.payload))).status, 200);
+  const row = { id: "schedule", channels: ["facebook", "instagram"], payload: record(h.row.payload) };
+  const dispatch = buildScheduledPublicationRequest(row);
+  assert.ok(dispatch);
+  assert.deepEqual(dispatch.body.soundtrackStartMsByChannel, { facebook: 4300, instagram: 9751 });
+  assert.deepEqual(buildScheduledPublicationRequest(row), dispatch);
+  for (const id of [null, "none", "horizon-clair"]) {
+    assert.equal(readInrAgentPublicationSoundtrackStart(applyInrAgentPublicationSoundtrack(payload, "instagram", id), "instagram"), 0);
+  }
+  const locked = scheduledHarness({ attemptCount: 1 });
+  locked.row.payload = initial;
+  assert.equal((await locked.run(record(saved.payload))).status, 409);
+  assert.equal((await locked.run({ ...initial, publishPayload: payload.publishPayload })).status, 409);
+  assert.equal(locked.writes.length, 0);
+});
+
 test("an explicit no-music choice survives a scheduled edit, storage and worker dispatch", async () => {
   const { scheduledEditUpdateFromAction } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
   const payload = applyInrAgentPublicationSoundtrack({ ...publicationPayload(), soundtrackId: "horizon-clair",
@@ -314,7 +355,7 @@ test("the actual immediate-dispatch literal forwards the validated channel map w
     if (ts.isBlock(node)) {
       const start = node.statements.findIndex(statement => ts.isVariableStatement(statement)
         && statement.declarationList.declarations.some(declaration => declaration.name.getText(tree) === "soundtrackId"));
-      if (start >= 0) normalizeStatements = node.statements.slice(start, start + 3).map(statement => statement.getText(tree)).join("\n");
+      if (start >= 0) normalizeStatements = node.statements.slice(start, start + 4).map(statement => statement.getText(tree)).join("\n");
     }
     if (ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(tree) === "publishBody")) publishStatement = node.getText(tree);
     ts.forEachChild(node, visit);
@@ -322,9 +363,11 @@ test("the actual immediate-dispatch literal forwards the validated channel map w
   visit(tree); assert.ok(normalizeStatements); assert.ok(publishStatement);
   const { normalizeBoosterSoundtrackByChannel } = load<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts");
   const requested = applyInrAgentPublicationSoundtrack({ ...publicationPayload(), soundtrackId: "horizon-clair",
+    soundtrackStartMsByChannel: { facebook: 5843, instagram: 2190 },
     soundtrackByChannel: { instagram: "jazz-velours" } }, "facebook", null);
   const bindings: Row = {
     payload: requested, nestedPublishPayload: record(requested.publishPayload), normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel,
+    normalizeSoundtrackStarts, selectedSoundtrackStarts,
     projectInrAgentThreadsPublishPayload: (value: unknown) => value,
     publishChannels: ["facebook", "instagram"], firstPost: {}, normalizedPostByChannel: {}, cleanText: (value: unknown) => value,
     action: { summary: "Photos" }, activeMediaMode: "images", mediaModeByChannel: {}, videoSettingsByChannel: {}, imagePayloads: [media],
@@ -337,6 +380,7 @@ test("the actual immediate-dispatch literal forwards the validated channel map w
     { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const run = new Function(...Object.keys(bindings), javascript)(...Object.values(bindings));
   assert.deepEqual(run().soundtrackByChannel, { facebook: null, instagram: "jazz-velours" });
+  assert.deepEqual(run().soundtrackStartMsByChannel, { instagram: 2190 });
   assert.equal(run().soundtrackId, "horizon-clair");
   const silent = applyInrAgentPublicationSoundtrack(requested, "instagram", "none");
   const silentRun = new Function(...Object.keys(bindings), javascript)(...Object.values({

@@ -11,7 +11,7 @@ import { assertEpidemicLicense } from "@/lib/epidemicAccess";
 import { downloadEpidemicTrack, epidemicPreviewAccounts, epidemicTrack, EPIDEMIC_LICENSE, EpidemicError, validateEpidemicUrl } from "@/lib/epidemicSound";
 import { assertCredentialEncryptionConfigured, decryptToken, encryptToken } from "@/lib/oauthCrypto";
 
-type Source = { id: string; userId: string; actorAuthUserId?: string; projectId: string; expectedSha256?: string };
+type Source = { id: string; userId: string; actorAuthUserId?: string; projectId: string; expectedSha256?: string; startMs?: number };
 type Asset = { id: string; name: string; attribution: string; sha256: string | null; encrypted_source: string | null; expires_at: string };
 const MAX_BYTES = 24 * 1024 * 1024;
 const ASSET_FIELDS = "id,name,attribution,sha256,encrypted_source,expires_at";
@@ -57,11 +57,19 @@ async function downloadMp3(url: string) {
   return bytes;
 }
 
+async function checkPassage(source: Source) {
+  const track = await epidemicTrack(source.userId, source.id);
+  if (source.startMs && (!track.option.sourceSeconds || source.startMs >= track.option.sourceSeconds * 1000)) {
+    throw new Error("ai_soundtrack_start_invalid");
+  }
+  return track;
+}
+
 // Reserve before calling the chargeable endpoint. Never silently retry a download
 // with an uncertain result. Once issued, reuse the encrypted URL until storage succeeds.
 async function reserve(source: Source) {
   assertCredentialEncryptionConfigured();
-  const track = await epidemicTrack(source.userId, source.id);
+  const track = await checkPassage(source);
   const name = track.title + " — " + track.artists;
   const { data, error } = await assets().insert({
     account_id: source.userId, project_id: source.projectId, track_id: source.id,
@@ -96,7 +104,9 @@ async function readAsset(source: Source) {
     if (asset?.sha256 !== source.expectedSha256) throw unavailable();
     // A resumed render can bypass interactive selection. Recheck availability
     // through metadata only, never buy a replacement for a recorded source.
-    await epidemicTrack(source.userId, source.id);
+    await checkPassage(source);
+  } else if (asset && source.startMs) {
+    await checkPassage(source);
   }
   if (!asset) asset = await reserve(source);
   // A concurrent Story or Reel render may already be fetching the same track.
@@ -132,6 +142,9 @@ async function readAsset(source: Source) {
 }
 
 export async function resolveEpidemicAudio(source: Source & { durationSeconds: 8 | 16 | 24 }): Promise<LoadedAiMediaSoundtrack> {
+  if (source.startMs !== undefined && (!Number.isSafeInteger(source.startMs) || source.startMs < 0 || source.startMs > 86_400_000)) {
+    throw new Error("ai_soundtrack_start_invalid");
+  }
   if (!/^(?:booster|studio):[\w:.-]{1,190}$/.test(source.projectId)) throw unavailable();
   await assertEpidemicLicense(source.userId, source.actorAuthUserId);
   const { bytes, sha256, name, attribution } = await readAsset(source);

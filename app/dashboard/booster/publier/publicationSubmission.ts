@@ -99,6 +99,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       uploadPublicationVideoForPublish,
       preparePublicationVideoVariants,
       getPublicationSoundtracks,
+      getPublicationSoundtrackStarts,
       filterPostsForSelectedChannels,
     } = context.preparation;
     const {
@@ -811,6 +812,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         ),
         creationMode,
         soundtrackByChannel: getPublicationSoundtracks(publishTargetChannels),
+        soundtrackStartMsByChannel: getPublicationSoundtrackStarts(publishTargetChannels),
         mediaWorkspaceId:
           unifiedMediaConsumptionClientAvailable && readyMediaWorkspaceId
             ? readyMediaWorkspaceId
@@ -1194,6 +1196,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       uploadPublicationVideoForPublish,
       preparePublicationVideoVariants,
       getPublicationSoundtracks,
+      getPublicationSoundtrackStarts,
       filterPostsForSelectedChannels,
     } = context.preparation;
     const {
@@ -1529,6 +1532,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       // Snapshot every group before the first write, including groups that a
       // lost earlier response would otherwise prevent the loop from reaching.
       const soundtrackByChannel = getPublicationSoundtracks(channelsToSchedule);
+      const soundtrackStartMsByChannel = getPublicationSoundtrackStarts(channelsToSchedule);
       const requests = scheduleGroups.map(([scheduledAt, groupChannels], index) => {
         if (!stillCurrent()) throw new Error(i18nT("connections_loading"));
         const labels = groupChannels
@@ -1567,6 +1571,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
               publishPayload: {
                 creationMode,
                 soundtrackByChannel: getPublicationSoundtracks(groupChannels),
+                soundtrackStartMsByChannel: getPublicationSoundtrackStarts(groupChannels),
                 mediaWorkspaceId:
                   unifiedMediaConsumptionClientAvailable && readyMediaWorkspaceId
                     ? readyMediaWorkspaceId
@@ -1657,7 +1662,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         creationMode, idea, theme, imageMetaByKey, images: images.map(file => [file.name, file.size, file.lastModified]),
         video: videoFile ? [videoFile.name, videoFile.size, videoFile.lastModified] : null,
         videoSettingsByChannel, videoFormatByChannel, videoAdaptationModeByChannel,
-        soundtrackByChannel, channelSettings,
+        soundtrackByChannel, soundtrackStartMsByChannel, channelSettings,
         snapchatMode, dailymotionForKids, threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
         facebookStoryEnabled, pinterestBoardId, pinterestBoardName,
       });

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createScheduledPublicationMediaRevision, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
+import { normalizeSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import {
   scheduledActionToDbRow,
   rowToInrAgentScheduledAction,
@@ -276,6 +277,7 @@ export async function POST(request: Request) {
     try {
       const payload = asRecord(record?.payload);
       const publishPayload = asRecord(payload?.publishPayload);
+      for (const source of [payload, publishPayload]) normalizeSoundtrackStarts(source?.soundtrackStartMsByChannel);
       const ids = [payload, publishPayload].flatMap(source => [
         normalizeBoosterSoundtrackId(source?.soundtrackId),
         ...Object.values(normalizeBoosterSoundtrackByChannel(source?.soundtrackByChannel)),

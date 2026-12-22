@@ -53,6 +53,15 @@ type Manifest = {
   metadata: Record<string, unknown>;
 };
 
+function soundtrackStartMs(value: unknown, id: unknown): number {
+  if (value === undefined || value === 0) return 0;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 ||
+      (isEpidemicSoundtrackId(id) ? value > 86_400_000 : !findAiMediaSoundtrack(id) || value >= 24_000)) {
+    throw new Error("ai_media_composition_soundtrack_invalid");
+  }
+  return value;
+}
+
 /** Persist diagnostics only: brief/prompt and unrelated dialogue never enter metadata. */
 function safeMetadata(input: Record<string, unknown>) {
   const output: Record<string, unknown> = {};
@@ -69,6 +78,8 @@ function safeMetadata(input: Record<string, unknown>) {
   const soundtrack = input.soundtrack as { id?: unknown } | undefined;
   const definition = findAiMediaSoundtrack(soundtrack?.id);
   if (definition) output.soundtrack_id = definition.id;
+  const startMs = soundtrackStartMs(input.soundtrack_start_ms, output.soundtrack_id);
+  if (startMs) output.soundtrack_start_ms = startMs;
   if (isEpidemicSoundtrackId(output.soundtrack_id) && typeof input.soundtrack_sha256 === "string" && /^[a-f0-9]{64}$/.test(input.soundtrack_sha256)) {
     output.soundtrack_sha256 = input.soundtrack_sha256;
   }
@@ -264,7 +275,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       if (finishingRequested && metadata.video_text_overlay_required !== true) metadata.warnings = [...new Set([...(Array.isArray(metadata.warnings) ? metadata.warnings : []),"video_finishing_unavailable_original_retained"])];
       // The basic receipt must also retain a licensed choice if the optional
       // overlay upload never completes. The audio itself is private to the job.
-      if (!isEpidemicSoundtrackId(metadata.soundtrack_id)) delete metadata.soundtrack_id;
+      if (!isEpidemicSoundtrackId(metadata.soundtrack_id) && !metadata.soundtrack_start_ms) delete metadata.soundtrack_id;
       const fallback: PendingReceipt = { version:1, accountId:checkpoint.accountId, jobId:checkpoint.jobId, actorAuthUserId:uuid(args.authUserId), manifestPath:folder+"manifest.json",
         manifest: { version:2, accountId:checkpoint.accountId, jobId:checkpoint.jobId, width:args.input.width, height:args.input.height, durationSeconds:args.input.durationSeconds,
           nativeAudioMode:layout.nativeAudioMode,preserveComposition:task.model === "heygen-avatar-iv",
@@ -329,6 +340,12 @@ export async function persistAiMediaCompositionCheckpoint(args: {
     }
     let soundtrack: Manifest["soundtrack"] = null;
     const metadata = safeMetadata(args.metadata);
+    // Both the bundled WAV and a project-scoped licensed file use the same timeline.
+    const startMs = soundtrackStartMs(args.input.soundtrack?.startMs, args.input.soundtrack?.id);
+    if (args.input.soundtrack && startMs) {
+      metadata.soundtrack_id = args.input.soundtrack.id;
+      metadata.soundtrack_start_ms = startMs;
+    }
     if (args.input.soundtrack && isEpidemicSoundtrackId(args.input.soundtrack.id)) {
       const track = args.input.soundtrack;
       if (track.license !== "epidemic-sound-scale" || !/^[a-f0-9]{64}$/.test(track.sha256)) throw new Error("ai_media_composition_soundtrack_invalid");
@@ -484,6 +501,10 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     const licensedId = manifest.metadata?.soundtrack_id;
     const licensedSha = manifest.metadata?.soundtrack_sha256;
     const requiresLicensedAudio = typeof licensedId === "string" && isEpidemicSoundtrackId(licensedId);
+    const startMs = soundtrackStartMs(manifest.metadata?.soundtrack_start_ms, licensedId);
+    if (startMs && manifest.soundtrack && (manifest.soundtrack.id !== licensedId || manifest.soundtrack.durationSeconds !== 24)) {
+      throw new Error("ai_media_composition_soundtrack_invalid");
+    }
     if (requiresLicensedAudio && (storageBucket !== BUCKET || manifest.soundtrack || typeof licensedSha !== "string" || !/^[a-f0-9]{64}$/.test(licensedSha))) {
       throw new Error("ai_media_composition_soundtrack_invalid");
     }
@@ -612,11 +633,18 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
         accountId: checkpoint.accountId, projectId: `studio:${checkpoint.jobId}`, soundtrackId: licensedId,
         actorAuthUserId: uuid(row.actor_auth_user_id),
         expectedSha256: String(licensedSha), durationSeconds: manifest.durationSeconds,
+        ...(startMs ? { startMs } : {}),
       });
       soundtrack = licensedAudio;
+    } else if (pendingProvider && startMs && !manifest.soundtrack && manifest.metadata.video_finishing_requested === false) {
+      // The provider receipt can survive an interrupted upload of the local WAV.
+      const definition = findAiMediaSoundtrack(licensedId);
+      if (!definition) throw new Error("ai_media_composition_soundtrack_invalid");
+      const { loadAiMediaSoundtrack } = await import("@/lib/aiMediaGenerationSoundtracks");
+      soundtrack = await loadAiMediaSoundtrack("", { soundtrackId: definition.id, durationSeconds: 24, startMs });
     }
     const composeMutedProviderVideo = async () => {
-      if (!originalProviderMedia || (manifest.nativeAudioMode !== "mute" && !licensedAudio) || manifest.narration || requiredTextOverlay) {
+      if (!originalProviderMedia || (manifest.nativeAudioMode !== "mute" && !soundtrack) || manifest.narration || requiredTextOverlay) {
         throw new Error("ai_media_composition_audio_policy_required");
       }
       // The paid render remains reusable, but an unrequested native voice must
@@ -625,10 +653,10 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
         background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
       return composeOriginalAiVideo({ clips, overlays: clips.map(() => emptyOverlay),
         width: manifest.width, height: manifest.height, durationSeconds: compositionDurationSeconds,
-        nativeAudioMode: manifest.nativeAudioMode, soundtrack: licensedAudio, narration: null, durationFromAudio: true, preserveComposition: true });
+        nativeAudioMode: manifest.nativeAudioMode, soundtrack, narration: null, durationFromAudio: true, preserveComposition: true });
     };
     if (originalProviderMedia && manifest.metadata.video_finishing_requested === false && !requiredTextOverlay && !manifest.narration) {
-      media = mayRetainOriginalProvider && !licensedAudio ? originalProviderMedia : await composeMutedProviderVideo();
+      media = mayRetainOriginalProvider && !soundtrack ? originalProviderMedia : await composeMutedProviderVideo();
       originalProviderMuted = !mayRetainOriginalProvider;
     } else {
       try {
@@ -641,7 +669,8 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           directory = await mkdtemp(path.join(tmpdir(), "inrcy-composition-recovery-"));
           const absolutePath = path.join(directory, "soundtrack.wav");
           await writeFile(absolutePath, await readAsset(track, "soundtrack.wav"));
-          soundtrack = { ...definition, absolutePath, fileName: "soundtrack.wav", sha256: track.sha256, sizeBytes: track.bytes, durationSeconds: track.durationSeconds };
+          soundtrack = { ...definition, absolutePath, fileName: "soundtrack.wav", sha256: track.sha256, sizeBytes: track.bytes,
+            durationSeconds: track.durationSeconds, ...(startMs ? { startMs } : {}) };
         }
         let narration: AiMediaCompositionInput["narration"] = null;
         if (manifest.narration) {
@@ -655,12 +684,12 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           ...(manifest.subtitles ? { subtitles: { script: manifest.subtitles.script, ...(manifest.subtitles.source === "native" ? {source:"native" as const} : {}) } } : {}),
           preserveComposition: pendingProvider ? pendingProvider.model === "heygen-avatar-iv" : manifest.preserveComposition === true });
       } catch (error) {
-        if (!originalProviderMedia || requiredTextOverlay || manifest.narration || requiresLicensedAudio) throw error;
+        if (!originalProviderMedia || requiredTextOverlay || manifest.narration || requiresLicensedAudio || startMs) throw error;
         // Optional finishing cannot discard a successful paid render or relax
         // its audio policy. If muting also fails, keep the checkpoint for retry.
+        soundtrack = null;
         media = mayRetainOriginalProvider ? originalProviderMedia : await composeMutedProviderVideo();
         originalProviderMuted = !mayRetainOriginalProvider;
-        soundtrack = null;
         finishingUnavailable = true;
         console.warn("[ai-media] provider video retained without optional finishing", { jobId: checkpoint.jobId, nativeAudioMode: manifest.nativeAudioMode });
       }
@@ -668,7 +697,10 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     await rpc("assert_ai_media_composition_lease", parameters(checkpoint));
     stage = "persist";
     const metadata = safeMetadata(manifest.metadata || {});
-    if (!soundtrack) delete metadata.soundtrack_id;
+    if (!soundtrack) {
+      delete metadata.soundtrack_id;
+      delete metadata.soundtrack_start_ms;
+    }
     if (pendingProvider) {
       metadata.duration_seconds = compositionDurationSeconds;
       metadata.requested_duration_seconds = manifest.durationSeconds;
@@ -696,6 +728,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           native_character_dialogue_preserved: metadata.native_character_dialogue_preserved, native_voiceover_preserved: metadata.native_voiceover_preserved,
           estimated_cost_micro_usd: metadata.estimated_cost_micro_usd, warnings, quality_assurance: { policy: "provider_output", blocking: false, final_video: { status: "not_requested" } } },
         soundtrack: soundtrack ? { id: soundtrack.id, name: soundtrack.name, file_name: soundtrack.fileName,
+          ...(soundtrack.startMs ? { start_ms: soundtrack.startMs } : {}),
           ...(soundtrack.attribution ? { attribution: soundtrack.attribution } : {}),
           duration_seconds: soundtrack.durationSeconds, license: soundtrack.license, sha256: soundtrack.sha256, size_bytes: soundtrack.sizeBytes } : null,
       } });

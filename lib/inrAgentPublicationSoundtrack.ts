@@ -1,4 +1,5 @@
 import { normalizeMediaSoundtrackId, readPublicationSoundtrackId } from "./mediaSoundtrackSelection.ts";
+import { readSoundtrackStartMs, validSoundtrackStartMs } from "./publicationSoundtrackStart.ts";
 import {
   isInrAgentMetaChannel,
   readInrAgentPublicationSelection,
@@ -20,8 +21,16 @@ export function readInrAgentPublicationSoundtrack(payload: unknown, channel: Inr
   return readPublicationSoundtrackId(Object.hasOwn(root, "soundtrackId") ? root.soundtrackId : nested.soundtrackId);
 }
 
+export function readInrAgentPublicationSoundtrackStart(payload: unknown, channel: InrAgentMetaChannel): number {
+  const root = record(payload), nested = record(root.publishPayload);
+  const starts = record(root.soundtrackStartMsByChannel);
+  return readSoundtrackStartMs(readInrAgentPublicationSoundtrack(payload, channel),
+    Object.hasOwn(starts, channel) ? starts[channel] : record(nested.soundtrackStartMsByChannel)[channel]);
+}
+
 /** Keep explicit Auto and the other channel at both persistence boundaries. */
-export function applyInrAgentPublicationSoundtrack(payload: Payload, channel: InrAgentMetaChannel, id: unknown): Payload {
+export function applyInrAgentPublicationSoundtrack(payload: Payload, channel: InrAgentMetaChannel, id: unknown, startMs: unknown = 0): Payload {
+  if (!validSoundtrackStartMs(startMs)) throw new Error("booster_soundtrack_invalid");
   if (!isInrAgentMetaChannel(channel) || (id !== null && (typeof id !== "string" || normalizeMediaSoundtrackId(id) !== id))) {
     throw new Error("booster_soundtrack_invalid");
   }
@@ -31,7 +40,13 @@ export function applyInrAgentPublicationSoundtrack(payload: Payload, channel: In
     ...record(payload.soundtrackByChannel),
     [channel]: id,
   };
-  return { ...payload, soundtrackByChannel, publishPayload: { ...nested, soundtrackByChannel: { ...soundtrackByChannel } } };
+  const soundtrackStartMsByChannel = {
+    ...record(nested.soundtrackStartMsByChannel),
+    ...record(payload.soundtrackStartMsByChannel),
+    [channel]: readSoundtrackStartMs(id, startMs),
+  };
+  return { ...payload, soundtrackByChannel, soundtrackStartMsByChannel,
+    publishPayload: { ...nested, soundtrackByChannel: { ...soundtrackByChannel }, soundtrackStartMsByChannel: { ...soundtrackStartMsByChannel } } };
 }
 
 /** Existing video audio is preserved; photo videos are rendered at dispatch. */

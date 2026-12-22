@@ -8,12 +8,12 @@ import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInt
 import SoundtrackExplorer, { useEpidemicSoundtracks, useSoundtrackPlayer } from "./SoundtrackExplorer";
 import styles from "./MediaSoundtrackSelector.module.css";
 
-type Props = { soundtrackId: string | null; onChange: (id: string | null) => void; disabled?: boolean; scopeKey?: string; selectionLocked?: boolean; compact?: boolean; inline?: boolean; iconOnly?: boolean; channelLabel?: string; unavailableHint?: string; inactiveHint?: string; channelStyle?: CSSProperties; assistantUiScope?: "booster" | "scheduled" };
+type Props = { soundtrackId: string | null; soundtrackStartMs?: number; durationSeconds?: number; onChange: (id: string | null, startMs?: number) => void; disabled?: boolean; scopeKey?: string; selectionLocked?: boolean; compact?: boolean; inline?: boolean; iconOnly?: boolean; channelLabel?: string; unavailableHint?: string; inactiveHint?: string; channelStyle?: CSSProperties; assistantUiScope?: "booster" | "scheduled" };
 const ACTIVATION_EVENT = "inrcy:media-soundtrack-activate";
 const CATALOGUE_TIMEOUT_MS = 10_000;
 
 /** Controlled selection over the account's catalogue. Previewing never generates media. */
-export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabled = false, scopeKey = "", selectionLocked = false, compact = false, inline: embedded = false, iconOnly = false, channelLabel, unavailableHint, inactiveHint, channelStyle, assistantUiScope }: Props) {
+export default function MediaSoundtrackSelector({ soundtrackId, soundtrackStartMs = 0, durationSeconds, onChange, disabled = false, scopeKey = "", selectionLocked = false, compact = false, inline: embedded = false, iconOnly = false, channelLabel, unavailableHint, inactiveHint, channelStyle, assistantUiScope }: Props) {
   const t = useTranslations("booster");
   const commonT = useTranslations("common");
   const titleId = useId(), selectionId = useId();
@@ -72,7 +72,7 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     };
   }, [scopeKey, embedded, stopPreview]);
 
-  useEffect(() => { stopPreview(); setPreviewError(false); }, [soundtrackId, stopPreview]);
+  useEffect(() => { stopPreview(); setPreviewError(false); }, [soundtrackId, soundtrackStartMs, durationSeconds, stopPreview]);
   useEffect(() => { if (disabled || unavailableHint) close(); }, [disabled, unavailableHint, close]);
   useEffect(() => { if (selectionLocked) stopPreview(); }, [selectionLocked, stopPreview]);
 
@@ -134,10 +134,15 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     return () => { if (dialog.open) dialog.close(); trigger?.focus({ preventScroll: true }); };
   }, [open, inline]);
 
-  const choose = (id: string | null) => { if (!disabled && !selectionLocked && !unavailableHint) { stopPreview(); onChange(id); } };
-  const preview = async (track: MediaSoundtrackOption) => {
+  const choose = (id: string | null, startMs?: number) => {
     if (disabled || selectionLocked || unavailableHint) return;
-    if (playingRef.current === track.id) { stopPreview(); return; }
+    stopPreview();
+    if (startMs) onChange(id, startMs);
+    else onChange(id);
+  };
+  const preview = async (track: MediaSoundtrackOption, startMs = 0, clipSeconds?: number) => {
+    if (disabled || selectionLocked || unavailableHint) return;
+    if (playingRef.current === track.id && clipSeconds === undefined) { stopPreview(); return; }
     activate();
     stopPreview(); setPreviewError(false);
     const audio = audioRef.current;
@@ -145,7 +150,8 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
     playingRef.current = track.id; setPlayingId(track.id);
     const epoch = playbackEpoch.current;
     const fail = () => { if (playbackEpoch.current === epoch) { stopPreview(); setPreviewError(true); } };
-    try { await play(track, stopPreview, fail); }
+    const chosen = track.id === soundtrackId && clipSeconds === undefined && !!access;
+    try { await play(track, stopPreview, fail, chosen ? soundtrackStartMs : startMs, chosen ? durationSeconds : clipSeconds); }
     catch { fail(); }
   };
   const selected = tracks.find(track => track.id === soundtrackId);
@@ -289,10 +295,11 @@ export default function MediaSoundtrackSelector({ soundtrackId, onChange, disabl
       {selectionLocked ? <p className={styles.description} role="status">{t("publication_music_resume_locked")}</p> : null}
       {access ? <div className={styles.explorerPanel}>
         <SoundtrackExplorer key={scopeKey} access={access} localTracks={localTracks} selection={soundtrackId} selected={selected || metadata}
+          startMs={soundtrackStartMs} durationSeconds={durationSeconds}
           disabled={disabled || selectionLocked || Boolean(unavailableHint)} playingId={playingId} onAccept={accepted}
-          onPreview={preview} onStop={stopPreview} onSelect={(id, track) => {
+          onPreview={preview} onStop={stopPreview} onSelect={(id, track, startMs) => {
             if (track && id?.startsWith("es-")) remember(track);
-            choose(id);
+            choose(id, startMs);
           }} />
       </div> : <fieldset className={styles.options} disabled={disabled || selectionLocked || Boolean(unavailableHint)}>
         <legend className={styles.srOnly}>{t("publication_music_title")}</legend>

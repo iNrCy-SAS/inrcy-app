@@ -8,6 +8,7 @@ import type { PublishFinalReviewItem } from "./PublishFinalReviewModal";
 import { PUBLISH_CHANNEL_IDENTITY } from "./publishChannelIdentity";
 import MediaSoundtrackSelector from "@/app/dashboard/_components/MediaSoundtrackSelector";
 import { readPublicationSoundtrackId, type MediaSoundtrackByChannel, type MediaSoundtrackChannel } from "@/lib/mediaSoundtrackSelection";
+import type { SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import css from "./PublishValidationBoard.module.css";
 
 type ReviewItem = PublishFinalReviewItem & { blockerCodes?: string[]; mediaBlockerCodes?: string[]; contentBlockers?: string[]; contentWarnings?: string[]; mediaBlockers?: string[]; mediaWarnings?: string[] };
@@ -24,9 +25,11 @@ type Props = {
   onSelectChannel: (channel: ChannelKey) => void;
   activePreview: PublicationPreview | null; disabled: boolean;
   soundtrackByChannel?: MediaSoundtrackByChannel;
+  soundtrackStartMsByChannel?: SoundtrackStartMsByChannel;
+  soundtrackDurationSeconds?: (channel: MediaSoundtrackChannel) => number | undefined;
   soundtrackScopeKey?: string;
   canSelectSoundtrack?: (channel: ChannelKey) => boolean;
-  onSoundtrackChange?: (channel: MediaSoundtrackChannel, id: string | null) => void;
+  onSoundtrackChange?: (channel: MediaSoundtrackChannel, id: string | null, startMs?: number) => void;
   isSoundtrackLocked?: (channel: MediaSoundtrackChannel) => boolean;
   renderChannelOptions?: (channel: ChannelKey) => ReactNode;
   optionWarningsByChannel?: Partial<Record<ChannelKey, string[]>>;
@@ -50,7 +53,7 @@ function ReviewStatus({ tone, label, warningLabel, messages, id, open, onToggle 
   return tone === "warning" ? <span className={css.readyWithWarning}><span className={css.state} data-tone="ready">{label}</span>{notice}</span> : notice;
 }
 
-export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview, disabled, soundtrackByChannel, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
+export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview, disabled, soundtrackByChannel, soundtrackStartMsByChannel, soundtrackDurationSeconds, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
   const t = useTranslations("booster");
   const [modal, setModal] = useState<"preview" | null>(null);
   const [previewDevice, setPreviewDevice] = useState<PublicationPreviewDevice>("desktop");
@@ -169,7 +172,9 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
               <div className={css.channelMusic} aria-label={t("publication_music_title")}>
                 <MediaSoundtrackSelector inline assistantUiScope="booster" channelLabel={item.label} soundtrackId={readPublicationSoundtrackId(soundtrackByChannel?.[musicChannel])}
                   channelStyle={{ "--channel-color": identity.color, "--channel-rgb": identity.rgb, "--channel-gradient": identity.gradient } as CSSProperties}
-                  onChange={id => onSoundtrackChange(musicChannel, id)}
+                  soundtrackStartMs={soundtrackStartMsByChannel?.[musicChannel] ?? 0}
+                  durationSeconds={soundtrackDurationSeconds?.(musicChannel)}
+                  onChange={(id, startMs) => onSoundtrackChange(musicChannel, id, startMs)}
                   unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t("publication_music_reserved_hint")}
                   scopeKey={`${soundtrackScopeKey || ""}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />
               </div>

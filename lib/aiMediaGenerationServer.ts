@@ -1537,8 +1537,11 @@ export async function generateAndSaveAiMedia(args: {
             actorAuthUserId: args.authUserId,
             projectId: args.jobId && `studio:${args.jobId}`,
             excludedIds: recentSoundtrackIds,
-            durationSeconds,
+            // Studio previews the 24 s master. The shorter WAVs have their own endings.
+            durationSeconds: providerRequest.source === "studio" && providerRequest.soundtrackId && !requiresLicensedAudio
+              ? 24 : durationSeconds,
             ...(providerRequest.soundtrackId ? { soundtrackId: providerRequest.soundtrackId } : {}),
+            ...(providerRequest.soundtrackStartMs ? { startMs: providerRequest.soundtrackStartMs } : {}),
           },
         );
         return { value, warnings: [] as string[] };
@@ -1621,6 +1624,9 @@ export async function generateAndSaveAiMedia(args: {
           prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:error.task.stage === "voice_preparation" ? [] : [error.task.videoId],
           estimated_cost_micro_usd:error.task.estimatedCostMicroUsd,warnings:[],video_finishing_requested:finishingRequested,
           ...(licensedAudio ? { soundtrack_id: licensedAudio.id, soundtrack_sha256: licensedAudio.sha256 } : {}),
+          ...(providerRequest.soundtrackStartMs ? {
+            soundtrack_id: providerRequest.soundtrackId, soundtrack_start_ms: providerRequest.soundtrackStartMs,
+          } : {}),
           ...(requiredVideoText ? { video_text_overlay_required: true } : {}),
           native_character_dialogue_preserved:characterDialogueRequested,native_voiceover_preserved:nativeVoiceoverRequested};
         const finishingTasks = [soundtrackTask,overlaysTask,narrationTask] as const;
@@ -2038,6 +2044,7 @@ export async function generateAndSaveAiMedia(args: {
           text_keyword_count: providerRequest.textKeywords.length,
           with_music: providerRequest.withMusic,
           requested_soundtrack_id: providerRequest.soundtrackId || null,
+          ...(providerRequest.soundtrackStartMs ? { requested_soundtrack_start_ms: providerRequest.soundtrackStartMs } : {}),
           with_narration: providerRequest.withNarration,
           narration_voice: providerRequest.narrationVoice,
           narration_voice_variant: providerRequest.narrationVoiceVariant,
@@ -2111,6 +2118,7 @@ export async function generateAndSaveAiMedia(args: {
               name: soundtrack.name,
               file_name: soundtrack.fileName,
               duration_seconds: soundtrack.durationSeconds,
+              ...(soundtrack.startMs ? { start_ms: soundtrack.startMs } : {}),
               license: soundtrack.license,
               ...(soundtrack.attribution ? { attribution: soundtrack.attribution } : {}),
               sha256: soundtrack.sha256,
@@ -2134,7 +2142,7 @@ export async function generateAndSaveAiMedia(args: {
   return {
     item,
     soundtrack: soundtrack
-      ? { id: soundtrack.id, name: soundtrack.name }
+      ? { id: soundtrack.id, name: soundtrack.name, ...(soundtrack.startMs ? { startMs: soundtrack.startMs } : {}) }
       : null,
     model,
     videoEngineResult,

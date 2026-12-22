@@ -6,6 +6,7 @@ import type { useTranslations } from "next-intl";
 import type { PublishWizardStep } from "./components/publishWizard";
 import type { useRouter } from "next/navigation";
 import type { MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
+import type { SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import type { VideoAiContextReference } from "@/lib/videoAiContextReference";
 import type { BoosterCtaDefaults, ChannelImageEditorState, ChannelKey, ChannelMediaMode, ChannelPost, VideoAdaptationMode, VideoFormat, ImageMeta, PublicationMediaType, StyleKey, ThemeKey, BoosterVideoSourceMetadata, BoosterVideoStorageContext, VideoPayload } from "./publishModal.shared";
@@ -67,6 +68,7 @@ export type LoadPublicationDraftContext = {
   setFacebookPublicationPlacement: Dispatch<SetStateAction<MetaPublicationPlacement>>;
   setFacebookStoryEnabled: Dispatch<SetStateAction<boolean>>;
   setSoundtrackByChannel: Dispatch<SetStateAction<MediaSoundtrackByChannel>>;
+  setSoundtrackStartMsByChannel: Dispatch<SetStateAction<SoundtrackStartMsByChannel>>;
   setPinterestBoardId: Dispatch<SetStateAction<string>>;
   setPinterestBoardName: Dispatch<SetStateAction<string>>;
   setTiktokPublicationSettings: Dispatch<SetStateAction<TiktokPublicationSettings | null>>;
@@ -121,6 +123,7 @@ export type SavePublicationDraftContext = {
   publicationDraftIdParam: string;
   creationMode: BoosterCreationMode | null;
   soundtrackByChannel: MediaSoundtrackByChannel;
+  soundtrackStartMsByChannel: SoundtrackStartMsByChannel;
   mediaWorkspaceClientKey: string | null;
   idea: string;
   publicationInstruction: string;
