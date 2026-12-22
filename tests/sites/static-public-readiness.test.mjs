@@ -39,5 +39,63 @@ test('publication availability and navigation cancellation support older AbortSi
   });
  }finally{for(const[name,descriptor]of descriptors){if(descriptor)Object.defineProperty(AbortSignal,name,descriptor);else Reflect.deleteProperty(AbortSignal,name);}}
 });
-function effectScope(name,scope){const file=[ROOT,BASE].map(root=>path.join(root,'app/dashboard/sites/'+name)).find(fs.existsSync),source=fs.readFileSync(file,'utf8'),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let selected;function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.arguments[0]?.getText(ast).includes('await waitForDirectPublicAvailability'))selected=n.arguments[0];ts.forEachChild(n,visit);}visit(ast);assert.ok(selected);return new Function(...Object.keys(scope),ts.transpileModule('const selected='+selected.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText+'return selected;')(...Object.values(scope));}
-test('the actual initial QuickCreate effect exposes no ready URL until its exact public proof succeeds',async()=>{const f=fixture(),events=[];let resolve;const scope={restoredPreview:{current:null},startup:undefined,canPublishTechnical:true,canManageDomains:true,scopeReady:true,active:true,result:{project:f.publication.project},cacheKey:'account-scope',scopeRef:{current:'account-scope'},alive:{current:true},domainReadSequence:{current:0},accountId:ACCOUNT,setPublicationMatchesPreview:v=>events.push(['match',v]),setPublishedRecovery:value=>assert.equal(value,null,'the matching local project needs no recovery prompt'),setMatchedDomainProject:()=>{},setVerifiedDomain:v=>events.push(['domain',v]),setTechnicalUrl:v=>events.push(['url',v]),setPublicPending:()=>{},setDomainLaunch:()=>{},setDomainLaunchAllowed:()=>{},readSiteDomainLaunchState:async()=>({launch:null,launchAllowed:true}),readDirectSiteState:async()=>f.wire,waitForDirectPublicAvailability:()=>new Promise(done=>{resolve=done;}),directProjectHash:async()=>f.publication.project_hash,siteDomainMatchesProject:async()=>false};const cleanup=effectScope('SiteQuickCreate.tsx',scope)();await new Promise(setImmediate);assert.deepEqual(events,[['match',false],['url',null]]);resolve(f.proof(true));await new Promise(setImmediate);assert.ok(events.some(e=>e[0]==='domain'&&e[1]===null),'the unconfigured domain stays unverified');assert.ok(events.some(e=>e[0]==='url'&&e[1]===URL));assert.ok(events.some(e=>e[0]==='match'&&e[1]===true));cleanup();});
+function effectScope(name,scope){const file=[ROOT,BASE].map(root=>path.join(root,'app/dashboard/sites/'+name)).find(fs.existsSync),source=fs.readFileSync(file,'utf8'),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let selected;function visit(n){if(ts.isCallExpression(n)&&n.expression.getText(ast)==='useEffect'&&n.arguments[0]?.getText(ast).includes('waitForDirectPublicAvailability('))selected=n.arguments[0];ts.forEachChild(n,visit);}visit(ast);assert.ok(selected);return new Function(...Object.keys(scope),ts.transpileModule('const selected='+selected.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText+'return selected;')(...Object.values(scope));}
+function previewEffect(f,probe,canManageDomains=true,failDomains=false){
+  const events=[],checks=[];
+  let domainReads=0;
+  const links={domain:{live:true},allowed:true};
+  const scope={
+    restoredPreview:{current:null},openingReads:{current:null},canManageDomains,scopeReady:true,active:true,
+    publicationProject:f.publication.project,cacheKey:'account-scope',scopeRef:{current:'account-scope'},
+    alive:{current:true},domainReadSequence:{current:0},accountId:ACCOUNT,
+    setPublicationMatchesPreview:v=>events.push(['match',v]),
+    setPublishedRecovery:value=>assert.equal(value,null,'the matching local project needs no recovery prompt'),
+    setMatchedDomainProject:()=>{},setVerifiedDomain:v=>events.push(['domain',v]),setTechnicalUrl:v=>events.push(['url',v]),
+    setPublicationRead:next=>checks.push(next?.state??null),setDomainLaunch:value=>links.domain=value,setDomainLaunchAllowed:value=>links.allowed=value,
+    readSiteDomainLaunchState:async()=>{domainReads++;if(failDomains)throw Error('offline');return {launch:null,launchAllowed:true};},
+    readDirectSiteState:async()=>f.wire,waitForDirectPublicAvailability:probe,
+    directProjectHash:async()=>f.publication.project_hash,siteDomainMatchesProject:async()=>false,
+  };
+  const cleanup=effectScope('SiteQuickCreate.tsx',scope)();
+  return {events,checks,domainReads,links,cleanup};
+}
+test('the actual initial QuickCreate effect exposes no ready URL until its exact public proof succeeds',async()=>{
+  const f=fixture(),proof=Promise.withResolvers();
+  const {events,checks,cleanup,domainReads}=previewEffect(f,()=>proof.promise);
+  assert.equal(domainReads,1);
+  await new Promise(setImmediate);
+  assert.deepEqual(events,[['match',false],['url',null],['domain',null]]);
+  assert.deepEqual(checks,[null]);
+  proof.resolve(f.proof(true));
+  await new Promise(setImmediate);
+  assert.ok(events.some(e=>e[0]==='domain'&&e[1]===null),'the unconfigured domain stays unverified');
+  assert.ok(events.some(e=>e[0]==='url'&&e[1]===URL));
+  assert.ok(events.some(e=>e[0]==='match'&&e[1]===true));
+  assert.deepEqual(checks,[null,'checked']);
+  cleanup();
+});
+test('an aborted or failed public proof never claims draft or live status and a non-manager never reads domains',async()=>{
+  const f=fixture();
+  for(const cancelled of [false,true]){
+    const proof=Promise.withResolvers();
+    const {events,checks,cleanup,domainReads}=previewEffect(f,()=>proof.promise,false);
+    await new Promise(setImmediate);
+    assert.equal(domainReads,0);
+    if(cancelled){cleanup();proof.resolve(f.proof(true));}
+    else proof.reject(Error('offline'));
+    await new Promise(setImmediate);
+    assert.deepEqual(events,[['match',false],['url',null],['domain',null]]);
+    assert.deepEqual(checks,cancelled?[null]:[null,'unavailable']);
+    cleanup();
+  }
+});
+test('a failed domain read drops the old live link when the direct site has no configured domain',async()=>{
+  const f=fixture();
+  const {events,checks,links,cleanup}=previewEffect(f,async()=>f.proof(true),true,true);
+  await new Promise(setImmediate);
+  assert.deepEqual(checks,[null,'checked']);
+  assert.deepEqual(links,{domain:null,allowed:false});
+  assert.deepEqual(events.filter(([name])=>name==='domain').at(-1),['domain',null]);
+  assert.deepEqual(events.filter(([name])=>name==='url').at(-1),['url',URL]);
+  cleanup();
+});

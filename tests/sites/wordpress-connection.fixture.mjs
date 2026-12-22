@@ -6,7 +6,7 @@ import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
 const words = {...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).hero,...JSON.parse(fs.readFileSync(choose('messages/fr-FR/settings.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/booster.json'),'utf8')),...JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace};
 const { chromium, webkit } = require('@playwright/test');
 const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressSiteOverview','WordPressCompanionSetup','WordPressDictation','WordPressSeo','wordPressSeoOptimization','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
-  .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/VideoCreditRecharge.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
+  .concat(['app/dashboard/sites/SiteWorkspaceLoading.module.css','app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/VideoCreditRecharge.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
 const styleModules = Object.fromEntries(styleFiles.map(filename=>{
   const sheet=require('lightningcss').transform({filename,code:fs.readFileSync(choose(filename)),cssModules:true});
   return [path.basename(filename),{css:sheet.code.toString(),classes:Object.fromEntries(Object.entries(sheet.exports).map(([key,value])=>[key,value.name]))}];
@@ -27,6 +27,8 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
 for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
   'app/dashboard/sites/WordPressSiteOverview.tsx','app/dashboard/sites/wordPressSitePlan.ts','lib/sites/wordpressSiteOverview.ts','app/dashboard/sites/WordPressSpacing.tsx',
   'lib/sites/wordpressWidgetStyle.ts','lib/sites/wordpressAppearanceIntent.ts',
+  'app/dashboard/sites/SiteWorkspaceLoading.tsx',
+  'app/dashboard/sites/SiteEditorControls.tsx','app/dashboard/sites/siteEditorHost.ts',
   'app/dashboard/sites/WordPressWidgetList.tsx',
   'app/dashboard/_components/VideoCreditRecharge.tsx','lib/boutique/videoCreditPacks.ts','lib/boutique/imageCreditPacks.ts',
   'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx',

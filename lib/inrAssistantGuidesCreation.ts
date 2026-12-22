@@ -23,6 +23,7 @@ Le propriétaire vérifie le prorata et confirme le supplément. « Ajouter des 
 Choisissez le format, le style et les photos. Le logo vient du compte. La génération inclut 14, 22 ou 30 visuels. Une photo IA supplémentaire ou une retouche IA coûte 10 crédits.
 Écrivez ou dictez votre consigne. Cliquez sur « Générer mon site ». Après interruption, utilisez « Reprendre ma demande » si proposé. À 100 %, le brouillon est enregistré.
 « Aperçu » ou « Modifier le brouillon » ouvre le site. Sélectionnez un bloc pour changer texte, couleurs ou photo, ajouter ou déplacer une section compatible ou utiliser « Modifier avec l’IA ». Comparez « Avant » et « Après ». Annuler et rétablir sont gratuits.
+« Design » règle les couleurs. Zoom de 50 à 125 % (clic pour 100 %), mobile et plein écran sont dans « … » sur petit écran.
 « Optimiser SEO » ouvre l’audit gratuit par page. Corrigez titre, description et photos manuellement, essayez une suggestion gratuite si disponible ou lancez une optimisation IA pour 30 crédits.
 Vérifiez les coordonnées et les « Informations légales ». L’adresse technique est publique, hors indexation. Suivez la validation DNS et HTTPS. En démo, seule la version validée est publiée, sans indexation, formulaire, actualités ni réseaux sociaux.
 Le propriétaire peut retirer le site et ses brouillons via « Supprimer mon site » puis « Supprimer définitivement » après confirmation. Domaine, abonnement et délai restent inchangés. Si un domaine est lié ou une commande en cours, contactez l’assistance.`,

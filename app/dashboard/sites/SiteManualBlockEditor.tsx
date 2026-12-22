@@ -11,6 +11,8 @@ import css from "./SiteFullPreview.module.css";
 export type SectionColor={colorTarget:"headingColor"|"bodyColor"|"ctaColor"|"background";shade:string};
 type SectionCommand=import("@/lib/sites/siteSectionEdit").SiteSectionEdit|SectionColor;
 type Props = {
+  design?: boolean;
+  onCloseDesign?: () => void;
   canvas?:RefObject<HTMLDivElement|null>;selector?:string|null;source?:string;
   paletteText:string; previewColor:(op:SectionColor)=>string; invalidHint:string;
   onCommand?:(op:SectionCommand)=>Promise<boolean>;canUp?:boolean;canDown?:boolean;canAdd?:boolean;canRemove?:boolean;canColor?:boolean;
@@ -55,7 +57,7 @@ export function useSiteSurfacePreview(canvas:Props["canvas"],selector:Props["sel
   },[canvas,selector,source,shade,text]);
 }
 
-export default function SiteManualBlockEditor({ section, heading, longForm, busy, onSave,onDirtyChange,canvas,selector,source,onCommand,canUp,canDown,canAdd,canRemove,canColor,paletteText,previewColor,invalidHint }: Props) {
+export default function SiteManualBlockEditor({ section, heading, longForm, busy, design,onCloseDesign,onSave,onDirtyChange,canvas,selector,source,onCommand,canUp,canDown,canAdd,canRemove,canColor,paletteText,previewColor,invalidHint }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const [title, setTitle] = useState(heading);
   const [body, setBody] = useState(section.body);
@@ -70,7 +72,7 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
   const invalidItems=lines.length>6||lines.some(line=>line.length>maxItem);
   const valid=!invalidTitle && label.length<=60 && body.length<=maxBody && !invalidItems;
   const changed = title !== heading || body !== section.body || items !== section.items.join("\n") || label !== (section.cta?.label ?? "") || Boolean(label.trim() && action !== section.cta?.action);
-  const [change,setChange]=useState<"color"|"remove"|"add"|null>(null);
+  const [change,setChange]=useState<"color"|"remove"|"add"|null>(design?"color":null);
   const [newTitle,setNewTitle]=useState(""), [newBody,setNewBody]=useState("");
   const [colorTarget,setColorTarget]=useState<SectionColor["colorTarget"]>("headingColor");
   const [initialShade,setInitialShade]=useState("#3745bd"), [shade,setShade]=useState("#3745bd");
@@ -85,7 +87,14 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
     const current=section.presentation?.[target]??(rgb?"#"+rgb.slice(1).map(s=>Number(s).toString(16).padStart(2,"0")).join(""):"#3745bd");
     setColorTarget(target);setShade(current.toLowerCase());setInitialShade(current.toLowerCase());
   };
+  const initialDesign=useRef(design);
+  useLayoutEffect(()=>{
+    if(!initialDesign.current)return;
+    initialDesign.current=false;
+    chooseColor("headingColor");
+  });
   const reset=()=>{
+    if(design)onCloseDesign?.();
     setChange(null);setStatus(null);setNewTitle("");setNewBody("");
     setTitle(heading);setBody(section.body);setItems(section.items.join("\n"));
     setLabel(section.cta?.label??"");setAction(section.cta?.action??"contact");
@@ -191,7 +200,7 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
   const exec=async (op:SectionCommand)=>{
     if(!onCommand || changed || busy || status==="working")return;
     setStatus("working");
-    try{const saved=await onCommand(op);setStatus(saved?null:"error");if(saved){setChange(null);setNewTitle("");setNewBody("");}}
+    try{const saved=await onCommand(op);setStatus(saved?null:"error");if(saved){if(design)onCloseDesign?.();setChange(null);setNewTitle("");setNewBody("");}}
     catch{setStatus("error");}
   };
   return <fieldset className={css.manualFields} data-unsaved={pending||undefined} disabled={busy || status === "working"} onChange={() => setStatus(null)}>

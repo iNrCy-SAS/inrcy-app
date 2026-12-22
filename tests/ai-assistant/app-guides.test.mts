@@ -32,6 +32,11 @@ function load(relativePath: string, parent = root): unknown {
 }
 const runtime = load("./lib/inrAssistantAppGuides.ts") as typeof Guides;
 
+test("Studio level badge guide explains discovery by hover, click and keyboard", () => {
+  const dashboard = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "dashboard-navigation")!;
+  assert.match(dashboard.content, /pastille à côté d’iNr’Studio.*Basique, Standard ou Premium.*Survolez-la, cliquez.*clavier.*couronne correspond à Premium/);
+});
+
 test("Site Web guide explains the Premium beta badge and feedback without promising access on other plans", () => {
   const dashboard = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "dashboard-navigation")!;
   assert.match(dashboard.content, /Site Web est disponible avec Premium[\s\S]*« i »[\s\S]*« Nouveau »[\s\S]*bêta[\s\S]*retours/);

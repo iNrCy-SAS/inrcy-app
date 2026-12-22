@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
 import test from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { chromium, webkit } from "@playwright/test";
+import { chromium, webkit, type Page } from "@playwright/test";
 import ts from "typescript";
 import * as workspacePolicy from "../../lib/inrAgentWorkspaces.ts";
 import * as editionPolicy from "../../lib/dashboardEdition.ts";
+import * as mediaPlan from "../../lib/aiMediaPlanLimits.ts";
 
 const require = createRequire(import.meta.url);
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
@@ -22,7 +24,7 @@ for (const name of ["DashboardModulesCard", "DashboardAgentLogoButton", "Dashboa
 type Props = Record<string, unknown>;
 
 /** Real tool/agent markup and styles; only routing, entitlement and account hooks are isolated. */
-function markup(locale: string, standard: boolean, sites = false, basic = false) {
+function markup(locale: string, standard: boolean, sites = false, basic = false, openingSites = false) {
   const edition = basic ? "basic" : standard ? "standard" : "premium";
   const messages = Object.fromEntries(["dashboard", "shell", "agent", "settings"].map(name => [name, JSON.parse(read(`messages/${locale}/${name}.json`))]));
   const cache = new Map<string, { exports: { default?: ComponentType<Props> } }>();
@@ -38,15 +40,22 @@ function markup(locale: string, standard: boolean, sites = false, basic = false)
       if (id === "next/image") return { __esModule: true, default: ({ src, alt, className, width, height }: Props) => createElement("img", { src, alt, className, width, height }) };
       if (id === "next/dynamic") return { __esModule: true, default: () => () => null };
       if (id === "next/navigation") return { usePathname: () => "/dashboard", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: noOp }) };
-      if (id === "next-intl") return { useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`.split(".").reduce<unknown>((value, part) => value && typeof value === "object" ? (value as Props)[part] : undefined, messages) };
+      if (id === "next-intl") return { useTranslations: (namespace: string) => (key: string, values: Props = {}) => {
+        const label = `${namespace}.${key}`.split(".").reduce<unknown>((value, part) => value && typeof value === "object" ? (value as Props)[part] : undefined, messages);
+        return typeof label === "string" ? label.replace(/\{(\w+)\}/gu, (_, field) => String(values[field] ?? `{${field}}`)) : label;
+      } };
       if (id === "../_hooks/useDashboardI18n") return { useDashboardI18n: () => ({ ...messages.dashboard, locale }) };
       if (id === "../_hooks/useInrAgentPendingCount") return { useInrAgentPendingCount: () => 0 };
       if (id === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked: false }) };
       if (id === "./DashboardEditionProvider") return { useDashboardEdition: () => edition, useDashboardSubscriptionEdition: () => edition };
       if (id === "./DashboardToolWarmup") return { requestDashboardToolWarmup: noOp };
-      if (id === "@/hooks/useDelayedPendingAction") return { useDelayedPendingAction: () => ({ pendingKey: null, beginAction: () => true, completeAction: noOp, isVisible: () => false }) };
+      if (id === "@/hooks/useDelayedPendingAction") return { useDelayedPendingAction: () => ({
+        pendingKey: openingSites ? "route:/dashboard/sites" : null, beginAction: () => true, completeAction: noOp,
+        isVisible: (key: string) => openingSites && key === "route:/dashboard/sites",
+      }) };
       if (id === "@/lib/inrAgentWorkspaces") return workspacePolicy;
       if (id === "@/lib/dashboardEdition") return editionPolicy;
+      if (id === "@/lib/aiMediaPlanLimits") return mediaPlan;
       if (id === "../dashboard.scroll") return { DASHBOARD_GEARBOX_ANCHOR_ID: "gearbox" };
       if (id === "./WorkflowBaseModal" || id === "./AdsChannelInfoModal") return { __esModule: true, default: () => null };
       return load(id.replace(/^\.\//, ""));
@@ -57,6 +66,162 @@ function markup(locale: string, standard: boolean, sites = false, basic = false)
     overview: { leadsWeek: 125, leadsMonth: 689, oppTotal: 286, estimatedValue: 5720 },
   }));
 }
+
+async function checkToolBadges(page: Page, context: string) {
+  const site = await page.locator(".siteCard").evaluate(root => {
+    const info = root.querySelector<HTMLButtonElement>("button[data-inrcy-tooltip-toggle]")!;
+    const b = info.getBoundingClientRect(), card = root.getBoundingClientRect();
+    const overlaps = [...root.querySelectorAll(".signatureLogo, h4, p, .pilotArtwork, .toolButton")].filter(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.left < b.right && rect.right > b.left && rect.top < b.bottom && rect.bottom > b.top;
+    }).map(element => element.tagName);
+    return {
+      label: info.innerText.trim(), title: info.dataset.inrcyTooltipTitle, description: info.dataset.inrcyTooltipDescription,
+      icon: info.querySelector("[aria-hidden]")?.textContent,
+      top: b.top - card.top, right: card.right - b.right, overlaps,
+      inside: b.width > 0 && b.height > 0 && b.left >= card.left && b.right <= card.right && b.bottom <= root.querySelector(".signatureCopy p")!.getBoundingClientRect().top + 1,
+      badgeOverflow: info.scrollWidth - info.clientWidth,
+      cardOverflow: root.scrollWidth - root.clientWidth,
+    };
+  });
+  const details = context + " " + JSON.stringify(site);
+  assert.ok(site.label && site.title && site.description && site.inside, details);
+  assert.ok(site.badgeOverflow <= 1 && site.cardOverflow <= 1, details);
+  assert.equal(site.icon, "i", details);
+  assert.ok(site.top >= 0 && site.top <= 16 && site.right >= 0 && site.right <= 16, details);
+  assert.deepEqual(site.overlaps, [], details);
+  const studio = await page.locator(".studioCard").evaluate(root => {
+    const badge = root.querySelector<HTMLButtonElement>("[data-studio-edition]")!;
+    const b = badge.getBoundingClientRect(), card = root.getBoundingClientRect();
+    const heading = root.querySelector("h4")!.getBoundingClientRect();
+    const clear = [...root.querySelectorAll(".signatureLogo, h4, p, .studioLibrary, .pilotArtwork, .toolButton")].every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= b.right || rect.right <= b.left || rect.top >= b.bottom || rect.bottom <= b.top;
+    });
+    return {
+      round: b.width === b.height && b.width >= 32 && getComputedStyle(badge).borderRadius === "50%",
+      inside: b.top >= card.top && b.right <= card.right && b.bottom <= card.bottom && b.left >= card.left,
+      gap: b.left - heading.right, centered: Math.abs(heading.top + heading.height / 2 - b.top - b.height / 2) <= 1, clear,
+    };
+  });
+  assert.ok(studio.round && studio.inside && studio.centered && studio.clear && studio.gap >= 4 && studio.gap <= 10,
+    context + " " + JSON.stringify(studio));
+}
+
+/** Mount the actual global tooltip portal over the real, isolated card markup. */
+async function installTooltips(page: Page) {
+  const compile = (file: string) => ts.transpileModule(read(file), {
+    fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const pkg = (name: string, file: string) => readFileSync(path.join(path.dirname(require.resolve(name + "/package.json")), "cjs", file), "utf8");
+  await page.addStyleTag({ content: read("app/_components/InrcyTooltipProvider.module.css") });
+  await page.evaluate(sources => {
+    const cache = new Map<string, { exports: Record<string, unknown> }>();
+    function load(name: string) {
+      if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
+      if (cache.has(name)) return cache.get(name)!.exports;
+      const record = { exports: {} };
+      cache.set(name, record);
+      new Function("require", "module", "exports", sources[name as keyof typeof sources])(load, record, record.exports);
+      return record.exports;
+    }
+    new Function("require", `
+      const React = require("react");
+      const Provider = require("provider").default;
+      require("react-dom/client").createRoot(document.body.appendChild(document.createElement("div"))).render(React.createElement(Provider));
+    `)(load);
+  }, {
+    react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
+    "react-dom": pkg("react-dom", "react-dom.production.js"), "react-dom/client": pkg("react-dom", "react-dom-client.production.js"),
+    scheduler: pkg("scheduler", "scheduler.production.js"),
+    "@/lib/inrcyTooltip": compile("lib/inrcyTooltip.ts"), provider: compile("app/_components/InrcyTooltipProvider.tsx"),
+  });
+  await page.locator("[data-studio-edition][data-inrcy-tooltip-managed]").waitFor();
+}
+
+test("Studio level supports desktop hover, keyboard, click and WebKit tap with accessible dismissal", async () => {
+  for (const engine of [chromium, webkit]) {
+    const touch = engine === webkit;
+    const browser = await engine.launch();
+    try {
+      for (const edition of mediaPlan.AI_MEDIA_EDITIONS) {
+        const page = await browser.newPage({ viewport: { width: touch ? 320 : 1440, height: 900 }, isMobile: touch, hasTouch: touch, deviceScaleFactor: 2 });
+        page.setDefaultTimeout(5000);
+        await page.route("**/*", route => route.abort());
+        await page.setContent(`<html lang="fr-FR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}${css}</style><body>${markup("fr-FR", edition === "standard", false, edition === "basic")}</body></html>`);
+        await installTooltips(page);
+        const badge = page.locator(`[data-studio-edition="${edition}"]`);
+        const tip = page.getByRole("tooltip");
+        await badge.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+        // Check the actual hit target after scroll, then tap it in visual viewport
+        // coordinates. This also catches overlays that cover a visible badge.
+        const tapBadge = async () => {
+          const point = await badge.evaluate(async button => {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const before = button.getBoundingClientRect();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const rect = button.getBoundingClientRect();
+            if (rect.left !== before.left || rect.top !== before.top || rect.width !== before.width || rect.height !== before.height)
+              throw new Error("Unstable Studio badge");
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            return { x, y, hit: button.contains(document.elementFromPoint(x, y)), enabled: !button.matches(":disabled") };
+          });
+          assert.ok(point.hit && point.enabled, JSON.stringify({ edition, point }));
+          await page.touchscreen.tap(point.x, point.y);
+        };
+        const shown = async () => {
+          await tip.waitFor();
+          assert.equal(await tip.getAttribute("id"), await badge.getAttribute("aria-describedby"));
+          assert.equal(await tip.locator("strong").textContent(), await badge.getAttribute("aria-label"));
+          assert.equal(await tip.locator(".description").textContent(), await badge.getAttribute("data-inrcy-tooltip-description"));
+          assert.ok(await tip.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+          }));
+        };
+        const hidden = async () => {
+          await tip.waitFor({ state: "detached" });
+          assert.equal(await badge.getAttribute("aria-describedby"), null);
+        };
+        if (touch) await tapBadge();
+        else await badge.hover();
+        await shown();
+        if (process.env.INRCY_STUDIO_BADGE_SCREENSHOTS) {
+          const card = (await page.locator(".studioCard").boundingBox())!, bubble = (await tip.boundingBox())!;
+          const viewport = page.viewportSize()!;
+          const x = Math.max(0, Math.min(card.x, bubble.x) - 8), y = Math.max(0, Math.min(card.y, bubble.y) - 8);
+          const width = Math.min(viewport.width, Math.max(card.x + card.width, bubble.x + bubble.width) + 8) - x;
+          const height = Math.min(viewport.height, Math.max(card.y + card.height, bubble.y + bubble.height) + 8) - y;
+          await page.screenshot({ animations: "disabled", clip: { x, y, width, height }, path: path.join(process.env.INRCY_STUDIO_BADGE_SCREENSHOTS, `studio-${edition}-${engine.name()}.png`) });
+        }
+        if (touch) {
+          await tapBadge();
+          await hidden();
+          await tapBadge();
+          await shown();
+          await page.touchscreen.tap(2, 2);
+        } else {
+          await badge.click();
+          await page.mouse.move(2, 2);
+          await shown();
+          await badge.click();
+          await hidden();
+          await page.mouse.move(2, 2);
+          await page.keyboard.press("Tab");
+          await page.keyboard.press("Shift+Tab");
+          await shown();
+          await page.keyboard.press("Escape");
+          await hidden();
+          await page.keyboard.press("Enter");
+          await shown();
+          await page.keyboard.press("Space");
+        }
+        await hidden();
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  }
+});
 
 test("Basic shares the Standard tool layout and the Sites card keeps its artwork clear of the controls", async()=>{
   const browser=await chromium.launch();
@@ -77,6 +242,7 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
      assert.equal(await open.getAttribute("data-dashboard-prefetch"), null);
      for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:900});
+       await checkToolBadges(page, `${edition}, admin=${admin}, ${width}px`);
        assert.equal(await card.getByText("À venir", {exact:true}).count(), 0);
        assert.ok(await info.getByText("Nouveau", {exact:true}).isVisible());
        assert.match(await open.innerText(), /Ouvrir/);
@@ -109,6 +275,32 @@ test("Basic shares the Standard tool layout and the Sites card keeps its artwork
   }finally{await browser.close();}
 });
 
+test("Sites keeps the loading action and its badge clear at narrow breakpoints", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    await page.route("**/*", route => route.abort());
+    for (const locale of ["fr-FR", "de-DE", "en-GB", "it-IT", "es-ES", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
+      await page.setContent(`<html lang="${locale}"><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:14px Arial}${css}</style>${markup(locale, false, true, false, true)}</html>`);
+      for (const width of [320, 701, 1101, 1280]) {
+        await page.setViewportSize({ width, height: 768 });
+        const context = `${locale} ${width}px`;
+        await checkToolBadges(page, context);
+        const action = await page.getByTestId("dashboard-sites-open").evaluate(button => {
+          const art = button.parentElement!.querySelector(".pilotArtwork")!.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return {
+            disabled: button.matches(":disabled[aria-busy=true]"),
+            clear: art.right <= box.left + 1 || art.bottom <= box.top + 1,
+            animation: getComputedStyle(button.querySelector("span")!).animationName,
+          };
+        });
+        assert.deepEqual(action, { disabled: true, clear: true, animation: "none" }, context);
+      }
+    }
+  } finally { await browser.close(); }
+});
+
 test("Campaigns mail keeps its artwork and agent clear of both touch actions on narrow phones", async t => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -126,14 +318,7 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
             return { card: { x: b.x, y: b.y, right: b.right, bottom: b.bottom }, manual: rect(".manualToolActions > button"), pilot: rect("[data-agent-workspace=campaigns]"), robot: rect(".compactCampaignAgent img"), art: rect(".pilotArtwork"), description: rect(".signatureCopy"), copy: rect(".signatureCopy p"), heading: rect(".signatureCopy h4"), calendar: rect(".planningButton"), overflow: root.scrollWidth > root.clientWidth + 1 };
           });
           const context = `${locale}, ${edition}, ${width}px`;
-          const site = await page.locator(".siteCard").evaluate(root => {
-            const info = root.querySelector<HTMLButtonElement>("button[data-inrcy-tooltip-toggle]")!;
-            const b = info.getBoundingClientRect(), card = root.getBoundingClientRect();
-            return { label: info.innerText.trim(), title: info.dataset.inrcyTooltipTitle, description: info.dataset.inrcyTooltipDescription,
-              inside: b.width > 0 && b.height > 0 && b.left >= card.left && b.right <= card.right && b.bottom <= root.querySelector(".signatureCopy p")!.getBoundingClientRect().top + 1,
-              clipped: info.scrollWidth > info.clientWidth + 1 || root.scrollWidth > root.clientWidth + 1 };
-          });
-          assert.ok(site.label && site.title && site.description && site.inside && !site.clipped, context + " " + JSON.stringify(site));
+          await checkToolBadges(page, context);
           for (const [name, rect] of Object.entries({ manual: bounds.manual, pilot: bounds.pilot, robot: bounds.robot, art: bounds.art })) {
             assert.ok(rect.x >= bounds.card.x && rect.right <= bounds.card.right + 1 && rect.y >= bounds.card.y && rect.bottom <= bounds.card.bottom + 1, `${context}: ${name} stays inside its card`);
           }
@@ -181,6 +366,7 @@ test("Campaigns mail keeps its two actions legible on compact desktop cards", as
           };
         });
         const context = `${locale} ${width}×${height} ${JSON.stringify(info)}`;
+        await checkToolBadges(page, context);
         assert.ok(!info.overflow && !info.agent.overflow && !info.manual.overflow, context);
         assert.ok(info.titleRight <= info.calendar.x - 3 && info.description.y >= info.calendar.bottom + 2, context);
         assert.ok(info.manual.width >= 60 && info.agent.width >= 60 && info.manual.right <= info.agent.x - 7, context);
@@ -205,6 +391,7 @@ test("the dashboard tool cards keep their actions visible in touch WebKit tablet
       await page.setContent(`<html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}button{font-family:inherit}${css}</style></head><body>${markup(locale, false)}</body></html>`);
       for (const viewport of [{ width: 768, height: 1024 }, { width: 820, height: 1180 }, { width: 834, height: 1194 }, { width: 1024, height: 768 }]) {
         await page.setViewportSize(viewport);
+        await checkToolBadges(page, `WebKit ${locale}, ${viewport.width}px`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${locale}, ${viewport.width}px: the dashboard has no horizontal page scroll`);
         const cards = await page.locator(".signatureCard, .boosterCard").evaluateAll(elements => elements.map(root => {
           const rectangle = (e: Element) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };

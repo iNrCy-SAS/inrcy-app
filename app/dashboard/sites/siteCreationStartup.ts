@@ -12,6 +12,9 @@ export function startSiteCreationReads(accountId: string, signal: AbortSignal, c
   ]);
   let pending: { direct: typeof direct; recovery: typeof recovery } | null = { direct, recovery };
   return {
+    availableFor(account: string, publish: boolean) {
+      return account === accountId && canPublish === publish && !signal.aborted && pending !== null;
+    },
     directForPreview(account: string) {
       if (account !== accountId || signal.aborted || !pending) return null;
       const read = pending.direct;

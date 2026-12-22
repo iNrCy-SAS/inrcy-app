@@ -14,6 +14,9 @@ export type SiteDraftRecovery = { project: SiteGeneratedProject; intent: SiteLau
   directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; checkpoint: SitePreflightCheckpoint | null; savedAt: string | null };
 /** Recover accepted direct snapshots and common preflight drafts without any pool request. */
 export async function readSiteDraftRecovery(accountId: string, signal: AbortSignal, initial?: ReturnType<typeof readDirectSiteState> | null): Promise<SiteDraftRecovery | null> {
+  // Only overlap the two authorised GETs on opening. An accepted publication
+  // still takes precedence, even if the draft finishes first or fails.
+  const openingDraft = initial ? Promise.allSettled([readSavedSitePreflight(accountId, signal)]) : null;
   let direct: Awaited<ReturnType<typeof readSavedDirectLaunch>> = null;
   try { if (initial !== null) direct = await readSavedDirectLaunch(accountId, signal, initial); }
   catch (issue) { signal.throwIfAborted(); if (issue instanceof SiteConnectionRequestError && ["SITE_ACCOUNT_CHANGED", "SITE_TIMEOUT"].includes(issue.code)) throw issue; }
@@ -22,7 +25,9 @@ export async function readSiteDraftRecovery(accountId: string, signal: AbortSign
     ? { ...direct, ...(publishedFileProjectId?{publishedFileProjectId}:{}), intent: createSiteLaunchIntent(accountId), domain: null, checkpoint: null, savedAt: null } : null;
   if (direct && direct.directIntent.status !== "applied") return recoveredDirect();
   try {
-    const saved = await readSavedSitePreflight(accountId, signal);
+    const first = openingDraft && (await openingDraft)[0];
+    if (first?.status === "rejected") throw first.reason;
+    const saved = first ? first.value : await readSavedSitePreflight(accountId, signal);
     if (saved && (!isLegacyFileSite(saved.project) || saved.publishedFileProjectId===saved.project.id || publishedFileProjectId===saved.project.id))
       return { ...saved, ...(isLegacyFileSite(saved.project)?{publishedFileProjectId:saved.project.id}:{}), publicationRequested: false };
   } catch (issue) {

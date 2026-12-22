@@ -79,7 +79,7 @@
 .openFailure p { margin:0; color:var(--wp-muted); }
 .openFailureActions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
 .modalContent { white-space: pre-line; line-height: 1.65; }
-.loading, .workspaceEmpty { margin: auto; padding: 16px; text-align: center; color: var(--wp-muted); }
+.workspaceEmpty { margin: auto; padding: 16px; text-align: center; color: var(--wp-muted); }
 .panes {
   display: grid; flex: 1 1 0; min-width: 0; min-height: 280px;
   grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px;
@@ -526,36 +526,9 @@
   .widgetSearch input::placeholder {font-size:13px;}
 }
 
-.canvasLoading {
-  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:12px; flex: 1 1 0; min-height: 100px; min-width: 0;
-  background: var(--wp-inset); border: 1px solid var(--wp-line); border-radius: 11px;
-}
-.canvasLoading p { margin:0; color:var(--wp-muted); font-size:13px; }
-.canvasLoading > div {
-  position:relative; width:min(216px,70%); height:min(132px,80%);
-  border:1px solid var(--wp-line); border-radius:10px; opacity:.8;
-  background:
-    radial-gradient(circle, var(--wp-muted) 2px, transparent 2.5px) 7% 9%/8px 8px,
-    linear-gradient(var(--wp-line),var(--wp-line)) 90% 11%/26% 4px,
-    linear-gradient(var(--wp-line),var(--wp-line)) 0 21%/100% 1px,
-    linear-gradient(var(--wp-tint),var(--wp-tint)) 91% 55%/33% 44%,
-    linear-gradient(var(--wp-line),var(--wp-line)) 13% 37%/36% 8px,
-    linear-gradient(var(--wp-tint),var(--wp-tint)) 15% 54%/45% 5px,
-    linear-gradient(var(--wp-tint),var(--wp-tint)) 13% 65%/36% 5px;
-  background-repeat:no-repeat;
-}
-.canvasLoading span {
-  position:absolute; inset: auto 8% 10%; overflow:hidden; height:3px;
-  border-radius: 4px; background: var(--wp-line);
-}
-.canvasLoading span::after {
-  content: ""; display: block; width: 50%; height: 100%; border-radius: inherit;
-  background: linear-gradient(90deg, #51c7ff, #ac88ff); animation: previewLoading 1.15s ease-in-out infinite alternate;
-}
-@keyframes previewLoading { to { transform: translateX(100%); } }
-@media (prefers-reduced-motion: reduce) { .canvasLoading span::after { animation: none; width: 100%; } }
+.canvasLoading { display: flex; flex: 1 1 0; min-height: 100px; min-width: 0; }
 .reader .canvasLoading { position: absolute; inset: 0; }
-.reader[aria-busy=true] > :is(.canvasViewport, .canvasHint, .canvasFallback) { visibility: hidden; }
+.canvasViewport[aria-busy=true], .canvasViewport[aria-busy=true] ~ :is(.canvasHint, .canvasFallback) { visibility: hidden; }
 .canvasViewport {
   position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; overflow: clip;
   border-radius: 11px; outline: 1px solid var(--wp-line); outline-offset: -1px;

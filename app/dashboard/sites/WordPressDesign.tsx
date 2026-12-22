@@ -8,8 +8,9 @@ import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {palettes,designOptions,optionKeys,designCss,parseDesign,sameDesign,type Design,type WordPressDesignState} from "@/lib/sites/wordpressDesign";
 import {siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
-import {recentWordPressTheme,readWordPressTheme,requestWordPressJson,type WordPressPreviewQualityHandler} from "./wordPressReads";
+import {recentWordPressTheme,readWordPressTheme,requestWordPressJson,wordPressThemeUnavailable,type WordPressPreviewQualityHandler} from "./wordPressReads";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import {designCopy} from "./wordPressDesignCopy";
 import css from "./WordPressDesign.module.css";
 
@@ -28,10 +29,11 @@ export default function WordPressDesign(props:Props) {
 }
 function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpent,onAiEditsRefresh,onInteractionChange,onRefresh,onPreviewQuality,proposal}:Props) {
   const locale=useLocale(), c=designCopy(locale), t=useTranslations("dashboard.siteWorkspace");
-  const initialTheme = recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)})}`,accountId);
+  const previewPath = `/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)})}`;
   const [scope,setScope]=useState<"page"|"site">(proposal?.scope??"page");
   const [state,setState]=useState(page.design);
-  const [theme,setTheme]=useState<string|null>(()=>initialTheme?.html ?? null),[loading,setLoading]=useState(!initialTheme);
+  const [theme,setTheme]=useState<string|null>(()=>recentWordPressTheme(page,previewPath,accountId)?.html ?? null);
+  const [loading,setLoading]=useState(!theme),[painted,setPainted]=useState(false);
   const [mobile,setMobile]=useState(false),[after,setAfter]=useState(!!proposal);
   const [zoom,setZoom]=useState(100),[previewSize,setPreviewSize]=useState({width:1024,height:740});
   const previewViewport=useRef<HTMLDivElement|null>(null);
@@ -71,18 +73,19 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
   },[loading,theme]);
   useEffect(()=>{
     const request=new AbortController();
-    const params=new URLSearchParams({connectionId:context.connectionId,connectionVersion:String(context.connectionVersion)});
     async function read() {
-      if (!page.url || page.status!=="publish") {setLoading(false);return;}
+      if (!page.url || page.status!=="publish" || !reload && wordPressThemeUnavailable(page,previewPath,accountId)) {
+        setLoading(false);return;
+      }
       try {
-        const preview=await readWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal,false,onPreviewQuality);
+        const preview=await readWordPressTheme(page,previewPath,accountId,request.signal,false,onPreviewQuality);
         if (!request.signal.aborted) setTheme(previous=>previous && editing.current?previous:preview.html);
-      } catch { if (!request.signal.aborted && !recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId)) setTheme(null); }
+      } catch { if (!request.signal.aborted && !recentWordPressTheme(page,previewPath,accountId)) {setTheme(null);setPainted(false);} }
       finally {if (!request.signal.aborted) setLoading(false);}
     }
     void read();
     return ()=>request.abort();
-  },[context,page,accountId,reload,onPreviewQuality]);
+  },[previewPath,page,accountId,reload,onPreviewQuality]);
   const source=useMemo(()=>{
     if (!theme) return "";
     // Use the sanitized snapshot, disable every script and replace only our own style.
@@ -143,7 +146,7 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
       if (uncertain) {setChoice(null);setUncertain(false);}
     } finally {setBusy(false);}
   };
-  if (loading) return <p role="status">{t("workspaceLoading")}</p>;
+  if (loading) return <SiteWorkspaceLoading label={t("workspaceLoading")} detail={t("workspacePreviewCurrent")}/>;
   if (!theme) return <div className={css.empty}><p>{c.limited}</p>
     {page.status==="publish" && <button type="button" onClick={()=>{setLoading(true);setReload(v=>v+1);}}>{c.reload}</button>}
     {active ? <p>{c.notice}</p> : <WordPressCompanionSetup design accountId={accountId} connection={connection} onRefresh={reloadPage} onInteractionChange={setInstall}/>}</div>;
@@ -175,8 +178,9 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
         </div>
       </div>
       <div className={css.viewport} ref={previewViewport} data-design-viewport>
-        <div className={css.pageSurface} style={{width:frameWidth*scale,height:previewSize.height*scale}}>
-          <iframe referrerPolicy="no-referrer" sandbox="" {...{credentialless:""}} title={after?c.compare:c.original}
+        {!painted && <SiteWorkspaceLoading className={css.loading} label={t("workspaceLoading")} detail={t("workspacePreviewCurrent")}/>}
+        <div className={css.pageSurface} aria-busy={!painted} style={{width:frameWidth*scale,height:previewSize.height*scale}}>
+          <iframe onLoad={()=>setPainted(true)} referrerPolicy="no-referrer" sandbox="" {...{credentialless:""}} title={after?c.compare:c.original}
             data-preview-zoom={zoom} style={{width:frameWidth,height:previewSize.height,transform:`scale(${scale})`}} srcDoc={after && valid?source:theme}/>
         </div>
       </div>

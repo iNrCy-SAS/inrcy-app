@@ -6,7 +6,7 @@ import { ast, choose, require, ts } from './page-selection.fixture.mjs';
 
 const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
 const asset=name=>fs.readFileSync(choose(name),'utf8');
-const styles=Object.fromEntries(['sites','SiteConnections','SiteWorkspaceOverview','SiteQuickCreate'].map(name=>{
+const styles=Object.fromEntries(['sites','SiteConnections','SiteWorkspaceOverview','SiteQuickCreate','SiteWorkspaceLoading'].map(name=>{
  const filename='app/dashboard/sites/'+name+'.module.css';
  const sheet=require('lightningcss').transform({filename,code:Buffer.from(asset(filename)),cssModules:true});
  return ['./'+name+'.module.css',{css:sheet.code.toString(),classes:Object.fromEntries(Object.entries(sheet.exports).map(([key,value])=>[key,value.name]))}];
@@ -20,6 +20,8 @@ function browserApp() {
   sources[name]=fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',file),'utf8');
  }
  for(const name of ['SitesClient','SiteWorkspaceOverview','SiteWorkspaceMark','sitePreparation'])compile('./'+name,asset('app/dashboard/sites/'+name+(name==='sitePreparation'?'.ts':'.tsx')));
+ compile('./siteEditorHost',asset('app/dashboard/sites/siteEditorHost.ts'));
+ compile('./SiteWorkspaceLoading',asset('app/dashboard/sites/SiteWorkspaceLoading.tsx'));
  compile('../_components/DashboardWorkspaceHeader',asset('app/dashboard/_components/DashboardWorkspaceHeader.tsx'));
  compile('../_components/BusinessDnaIcon',asset('app/dashboard/_components/BusinessDnaIcon.tsx'));
  compile('@/lib/sites/siteDesignSystems',asset('lib/sites/siteDesignSystems.ts'));

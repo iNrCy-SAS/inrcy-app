@@ -99,10 +99,11 @@ for (const [label, serverIdentity, actor, account] of [
 
 test("the matching Sites card delegates to the existing protected Site Web callback", () => {
   const opened = [];
-  const callback = instantiateEntry(identity, admin, admin, panel => opened.push(panel));
+  const decision = Promise.resolve(false);
+  const callback = instantiateEntry(identity, admin, admin, panel => { opened.push(panel); return decision; });
   assert.equal(typeof callback, "function");
   assert.deepEqual(opened, []);
-  callback();
+  assert.equal(callback(), decision, "the button receives the guard decision");
   assert.deepEqual(opened, ["site_web"]);
 });
 

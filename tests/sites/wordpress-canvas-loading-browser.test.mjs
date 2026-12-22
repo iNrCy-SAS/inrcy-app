@@ -14,6 +14,56 @@ const preview = {
 const editor = page => page.getByRole('article', { name: 'Accueil', exact: true }).getByRole('button', { name: words.wpEdit, exact: true });
 
 for (const engine of [chromium, webkit]) {
+  test(engine.name() + ' keeps Design covered from cold click through frame load, then reuses a verified pair', async () => {
+    const browser = await engine.launch();
+    const response = Promise.withResolvers(), stylesheet = Promise.withResolvers();
+    try {
+      const item = {id:current.id, title:current.title.raw, url:current.url, slug:'accueil', status:'publish', modifiedAt:current.modifiedAt};
+      const themed = {
+        ...render('<html><head><link rel="stylesheet" href="/theme.css"></head><body><p>Nos prestations</p></body></html>', current.url),
+        scriptsDisabled:true, revision:current.revision,
+      };
+      const {page, requests, errors} = await openFixture(browser, site, async req => {
+        if (req.prefetch) return {ok:false, code:'SITE_TIMEOUT'};
+        if (req.path.endsWith('/content')) return {...base, kind:'pages', page:1, perPage:10, totalPages:1, items:[item]};
+        if (req.path.endsWith('/pages/12')) {
+          await response.promise;
+          return {...base, document:current, preview:themed};
+        }
+        if (req.path.endsWith('/preview')) return {...base, preview:themed};
+      });
+      await page.route(site.siteUrl + '/theme.css', async route => {
+        await stylesheet.promise;
+        await route.fulfill({ contentType:'text/css', body:'body{background:#e5edf5}' });
+      });
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const open = () => page.getByRole('article',{name:'Accueil',exact:true}).getByRole('button',{name:'Design',exact:true}).click();
+      const loading = page.locator('[data-site-workspace-loading]');
+      const frame = page.locator('[data-design-viewport] iframe');
+      await open();
+      await loading.waitFor();
+      assert.ok((await loading.innerText()).includes(words.workspaceLoading));
+      assert.equal(await loading.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+      assert.equal(await frame.count(),0);
+      response.resolve();
+      await frame.waitFor({state:'attached'});
+      await page.locator('[data-design-viewport] [data-site-workspace-loading]').waitFor();
+      assert.equal(await frame.isVisible(),false);
+      assert.equal(await loading.evaluate(el=>el.scrollWidth > el.clientWidth+1),false);
+      stylesheet.resolve();
+      await frame.waitFor();
+      assert.equal(await loading.count(),0);
+      await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
+      await open();
+      await frame.waitFor();
+      const reads=requests.filter(req=>!req.prefetch && req.path.includes('/pages/12'));
+      assert.equal(reads.length,1);
+      assert.equal(reads[0].query.get('includePreview'),'1');
+      assert.ok(requests.every(req=>req.method==='GET'));
+      assert.deepEqual(errors,[]);
+    } finally { response.resolve(); stylesheet.resolve(); await browser.close(); }
+  });
+
   test(engine.name() + ' switches the live WordPress viewport to mobile in both editor layouts without losing draft text', async () => {
     const browser = await engine.launch();
     try {
@@ -179,11 +229,20 @@ for (const engine of [chromium, webkit]) {
             if (node instanceof HTMLElement && (node.matches('[data-wordpress-canvas="content"]') || node.querySelector('[data-wordpress-canvas="content"]'))) {
               window.seenCanvases.push('text');
             }
+            if (node instanceof HTMLElement && (node.matches('iframe') || node.querySelector('iframe'))) {
+              window.seenCanvases.push(document.querySelector('[data-wordpress-canvas-loading] [role=status]') ? 'covered' : 'blank');
+            }
           }
         }).observe(document.body, { childList: true, subtree: true });
       });
       await editor(page).click();
-      await page.locator('[data-wordpress-canvas-loading]').waitFor();
+      const progress = page.locator('[data-wordpress-canvas-loading] [data-site-workspace-loading]');
+      await progress.waitFor();
+      assert.equal(await progress.getAttribute('role'), 'status');
+      assert.equal(await progress.getAttribute('aria-live'), 'polite');
+      assert.ok((await progress.innerText()).includes(words.workspaceLoading));
+      assert.ok(await page.getByRole('button', {name:words.workspaceBack, exact:true}).isEnabled());
+      assert.equal(await page.getByRole('progressbar').count(), 0);
       assert.equal(await page.locator('iframe').count(), 0);
       assert.equal(await page.getByText(words.workspaceLoading, { exact: true }).count(), 0);
       releaseScore?.();
@@ -192,7 +251,8 @@ for (const engine of [chromium, webkit]) {
       const frame = page.locator('iframe').contentFrame();
       await frame.getByText('Thème complet').waitFor();
       await frame.locator('p[data-inrcy-ready]').fill('Mon premier texte');
-      assert.deepEqual(await page.evaluate(() => window.seenCanvases), []);
+      assert.deepEqual(await page.evaluate(() => window.seenCanvases), ['covered']);
+      assert.equal(await progress.count(), 0);
       assert.equal(requests.filter(req => req.path.endsWith('/preview')).length, warm ? 1 : 0);
       assert.equal(requests.find(req => req.path.endsWith('/pages/12') && !req.prefetch).query.get('includePreview'), warm ? null : '1');
       assert.deepEqual(errors, []);

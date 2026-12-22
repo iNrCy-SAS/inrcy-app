@@ -28,8 +28,8 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    aliases[file][id] = target;
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
-   else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
-   else if (target.endsWith('/WordPressDictation.tsx') || target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx') || target.endsWith('/SiteDeleteDialog.tsx')) collect(target);
+   else if (includeEditor && /\/(SiteFullPreview|SiteEditorControls|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
+   else if (target.endsWith('/SiteWorkspaceLoading.tsx') || target.endsWith('/WordPressDictation.tsx') || target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx') || target.endsWith('/SiteDeleteDialog.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
    else if (target !== 'css') collect(target);

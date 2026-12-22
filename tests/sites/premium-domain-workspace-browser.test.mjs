@@ -13,7 +13,7 @@ const harness=fixture.slice(fixture.indexOf('function workspaceBundle('),fixture
  .replace("else if (target.endsWith('.tsx'))", "else if (['/DomainSelection.tsx','/DomainRegistrationPanel.tsx','/SiteDomainLaunchStatus.tsx'].some(name=>target.endsWith(name))) collect(target); else if (target.endsWith('.tsx'))")
  .replace('aliases[file][id] = target;', "aliases[file][id] = sheets[base] ? base : target;");
 const sheets={};
-for(const name of ['SiteQuickCreate','DomainSelection','DomainRegistrationPanel','SiteCreateMedia','SiteConstructionProgress','SitePageSubscription']){
+for(const name of ['SiteQuickCreate','SiteWorkspaceLoading','DomainSelection','DomainRegistrationPanel','SiteCreateMedia','SiteConstructionProgress','SitePageSubscription']){
  const file='app/dashboard/sites/'+name+'.module.css';
  const css=require('lightningcss').transform({filename:file,code:fs.readFileSync(choose(file)),cssModules:true});
  sheets[file]={text:css.code.toString(),classes:Object.fromEntries(Object.entries(css.exports).map(([k,v])=>[k,v.name]))};
@@ -151,7 +151,7 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
       const records=[{type:'TXT',name:'ovhcontrol.atelier-lorme.com',value:'synthetic-dns-proof'},
         {type:'A',name:domain,value:'192.0.2.1'},{type:'AAAA',name:domain,value:'2001:db8::1'}];
       const errors=[],unexpected=[],requests=[],contexts=[];
-      let saved=null,release={site:null,publication:null},launch=null,published=0;
+      let saved=null,release={site:null,publication:null},launch=null,published=0,directReads=0;
       page.setDefaultTimeout(7500);
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',route=>{
@@ -160,6 +160,7 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
         if(request.resourceType()==='image')return route.fulfill({contentType:'image/png',body:fs.readFileSync(choose('public/agent/terrasse-preview.png'))});
         if(address.origin==='https://studio.example.test'&&request.method()==='GET'){
           if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+'</style><main></main>'});
+          if(path==='/api/sites/direct')directReads++;
           const {site,publication}=release;
           const reply={'/api/sites/drafts':{draft:saved},'/api/sites/direct':release,[endpoint]:{launch,launchAllowed:true},
             '/api/sites/direct/verify':publication&&{publicVerified:true,siteId:site.id,publicationId:publication.id,projectHash:publication.projectHash,
@@ -175,7 +176,11 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
             saved={...body,id:ACCOUNT,version:body.expectedDraftVersion+1,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:01Z'};
             return send({draft:saved});
           }
-          if(path==='/api/sites/direct'){published++;release=directRelease(body);return send(release);}
+          if(path==='/api/sites/direct'){
+            published++;release=directRelease(body);
+            if(engine===chromium&&published===1)return route.fulfill({status:503,json:{ok:false,error:'SITE_STATIC_UNAVAILABLE'}});
+            return send(release);
+          }
           if(path===endpoint){
             requests.push(body);
             if(body.action==='prepare'&&!launch){
@@ -206,7 +211,25 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
       await dialog.locator('[data-domain-retain]').click();
       await dialog.getByText(dictionary.domainExistingNoOrder,{exact:true}).waitFor();
       assert.equal(published,0);assert.deepEqual(requests,[]);
+      assert.equal(directReads,1,'retaining a domain must not invalidate or refetch the publication');
       await button(dictionary.domainConfirmSelection.replace('{domain}',domain)).click();
+      if(engine===chromium){
+        // The technical site was published but the reply was lost. A retry from
+        // the dashboard verifies that same site, and never starts another POST.
+        await dialog.getByRole('alert').waitFor();
+        await button(dictionary.generationBack).click();
+        const unknown=page.locator('[data-publication-state="unavailable"]');
+        await unknown.waitFor();
+        assert.equal(await unknown.locator('a').count(),0);
+        const previous=directReads;
+        await unknown.getByRole('button',{name:dictionary.connectionRetry,exact:true}).click();
+        await page.locator('[data-publication-state="matched"]').waitFor();
+        assert.equal(directReads,previous+1);
+        assert.equal(published,1);
+        assert.deepEqual(requests,[]);
+        await open.click();
+        await button(dictionary.domainConfirmSelection.replace('{domain}',domain)).click();
+      }
       for(const [status,details] of [['needs_verification',[proof]],['waiting_dns',records],['waiting_tls',[]],['live',[]]]){
         const statusPanel=dialog.locator('[data-site-domain-status="'+status+'"]');
         await statusPanel.waitFor().catch(async error=>{
@@ -218,6 +241,8 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
         assert.equal(await dialog.getByRole('link').count(),0);
         if(status==='waiting_dns'){
           await button(dictionary.generationBack).click();
+          await page.locator('[data-publication-state="matched"]').waitFor();
+          assert.ok(await open.isEnabled(),'continuing an existing launch cannot strand the public proof');
           await open.click();await statusPanel.waitFor();
         }
         await button(dictionary.domainLaunchContinue).click();
@@ -231,6 +256,91 @@ for (const [engine,width] of [[chromium,1366],[webkit,390]]) {
       assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
     } finally {await browser.close();}
   });
+}
+
+for(const [engine,width,height] of [[chromium,1440,900],[webkit,390,844]]){
+ test(engine.name()+' opens once, with a large preview and stable actions while public proof is pending',{timeout:45000},async t=>{
+  const saved=JSON.parse(draft());
+  const release=directRelease({project:saved.result.project,idempotencyKey:'50000000-0000-4000-8000-000000000005'});
+  const {site,publication}=release;
+  saved.directIntent=data('app/dashboard/sites/siteDirectClient.ts').directIntentFromPublication(ACCOUNT,publication);
+  const browser=await engine.launch();
+  const direct=Promise.withResolvers(),verify=Promise.withResolvers(),domains=Promise.withResolvers();
+  try{
+    const page=await browser.newPage({viewport:{width,height},locale:'fr-FR'});
+    const errors=[],calls=[];
+    page.setDefaultTimeout(7500);
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/*',async route=>{
+      const request=route.request(),url=new URL(request.url()),path=url.pathname;
+      if(url.origin==='https://studio.example.test'&&request.method()==='GET'){
+        if(path==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>'+styles+'</style><main></main>'});
+        calls.push(path);
+        if(path==='/api/sites/direct')await direct.promise;
+        if(path==='/api/sites/direct/domains')await domains.promise;
+        if(path==='/api/sites/direct/verify')await verify.promise;
+        const reply={
+          '/api/sites/drafts':{draft:null},'/api/sites/direct':release,
+          '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},
+          '/api/sites/direct/verify':{publicVerified:true,siteId:site.id,publicationId:publication.id,projectHash:publication.projectHash,
+            version:publication.version,manifestHash:publication.manifestHash,baseUrl:publication.baseUrl},
+        }[path];
+        if(reply)return route.fulfill({json:{ok:true,accountId:ACCOUNT,...reply}});
+      }
+      if(request.method()==='GET'&&request.resourceType()==='image')return route.fulfill({contentType:'image/png',body:fs.readFileSync(choose('public/agent/terrasse-preview.png'))});
+      errors.push([request.method(),path]);return route.abort();
+    });
+    await page.goto('https://studio.example.test/studio');
+    await page.evaluate(([key,raw])=>{
+      localStorage.setItem(key,raw);
+      window.states=[];
+      new MutationObserver(()=>{
+        const state=document.querySelector('[data-publication-state]')?.dataset.publicationState;
+        if(state&&window.states.at(-1)!==state)window.states.push(state);
+      }).observe(document.querySelector('main'),{childList:true,subtree:true,attributes:true,attributeFilter:['data-publication-state']});
+    },[drafts.quickDraftKey('studio'),drafts.encodeSiteQuickDraft(saved)]);
+    const pending=['direct','drafts','direct/domains','generation-journal'].map(name=>'/api/sites/'+name);
+    const reads=pending.map(name=>page.waitForRequest(request=>new URL(request.url()).pathname===name));
+    await page.addScriptTag({content:bundle});
+    await Promise.all(reads);
+    assert.ok(await page.locator('[data-site-workspace-loading]').isVisible());
+    assert.equal(await page.locator('[data-publication-state],[data-site-preparation]').count(),0);
+    const proof=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/sites/direct/verify');
+    direct.resolve();
+    // The domains read must not hold up the public probe.
+    await proof;
+    const panel=page.locator('[data-publication-state]');
+    await page.locator('[data-publication-state=checking]').waitFor();
+    assert.equal(await panel.locator('a').count(),0);
+    assert.equal(await panel.getByRole('heading').textContent(),dictionary.workspaceVerifying);
+    assert.ok(await panel.getByRole('button',{name:dictionary.siteDraftEdit}).isEnabled());
+    assert.ok(await panel.getByRole('button',{name:dictionary.wpOptimize+' SEO'}).isEnabled());
+    const measure=()=>panel.evaluate(async el=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const rect=node=>{const {x,y,width,height}=node.getBoundingClientRect();return {x,y,width,height};};
+      const quick=el.closest('[data-site-quick-create]');
+      return {box:rect(el),frame:rect(el.querySelector('iframe')),thumbnail:rect(el.querySelector('[data-site-result-thumbnail]')),
+        buttons:[...el.querySelectorAll('button')].map(rect),horizontal:quick.scrollWidth>quick.clientWidth+1};
+    });
+    const before=await measure();
+    domains.resolve();verify.resolve();
+    await page.locator('[data-publication-state=matched]').waitFor();
+    const after=await measure();
+    assert.equal(await panel.getByRole('link',{name:dictionary.sitePublishedOpen}).getAttribute('href'),site.technicalUrl);
+    assert.deepEqual(await page.evaluate(()=>window.states),['checking','matched']);
+    assert.equal(before.horizontal||after.horizontal,false);
+    assert.ok(after.box.height>=height-90&&after.box.width>=width-90,JSON.stringify(after));
+    assert.ok(after.thumbnail.width>width*(width>740?.6:.8)&&after.thumbnail.height>height*(width>740?.82:.25),JSON.stringify(after));
+    for(const key of ['height','width'])assert.ok(Math.abs(after.frame[key]-after.thumbnail[key])<2,JSON.stringify(after));
+    assert.equal(before.buttons.length,after.buttons.length);
+    assert.ok(after.buttons.length>=6);
+    const shift=Math.max(...before.buttons.flatMap((button,index)=>['x','y','width','height'].map(key=>Math.abs(button[key]-after.buttons[index][key]))));
+    assert.ok(shift<=1,JSON.stringify({before,after}));
+    t.diagnostic(width+'px: preview '+Math.round(after.thumbnail.width)+'×'+Math.round(after.thumbnail.height)+', action shift '+shift+'px');
+    assert.deepEqual(calls.sort(),[...pending,'/api/sites/direct/verify'].sort());
+    assert.deepEqual(errors,[]);
+  }finally{direct.resolve();domains.resolve();verify.resolve();await browser.close();}
+ });
 }
 
 test('a footer-only refresh of the current technical publication reaches confirmation without publishing',{timeout:45000},async()=>{

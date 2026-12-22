@@ -1103,6 +1103,16 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/SiteEditorControls.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Les commandes de zoom, de rendu mobile et de plein écran appartiennent aux éditeurs Site Web accessibles au compte Premium actif ou au pilote autorisé.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/SiteFullPreview.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",

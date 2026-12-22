@@ -163,7 +163,13 @@
 .pathBar button:disabled { opacity:.55; cursor:default; }
 .pathBar button:focus-visible, .pathError button:focus-visible { outline:3px solid var(--inrcy-theme-focus-ring,#85bdff); outline-offset:2px; }
 .pathError { padding:9px 14px; border:1px solid var(--site-rim); border-radius:10px; color:var(--inrcy-theme-text-primary,#f0f5ff); background:var(--site-glass); }
+.routeLoading { display:flex; box-sizing:border-box; height:100dvh; padding:8px clamp(8px,1vw,18px); background:var(--inrcy-theme-page-background,#0b142c); }
 .content { display:flex; flex-direction:column; }
+.content[data-editor-open] { position:relative; }
+.content[data-editor-open] > [data-site-creation] { visibility:hidden; pointer-events:none; }
+.pathLanding:has(> [data-site-workspace-loading]) { align-content:stretch; }
+.page[data-active-path="create"]:has([data-site-full-preview][data-expanded]) { padding:0; gap:0; grid-template-rows:minmax(0,1fr); }
+.page[data-active-path="create"]:has([data-site-full-preview][data-expanded]) :global(header[data-dashboard-workspace-header]) { display:none !important; }
 .content > [data-site-creation], .content > section { flex:1; min-height:0; }
 @media (max-width:550px) { .pathBar { padding:0 2px; } .pathBar button { min-height:36px; font-size:12px; } }
 

@@ -13,6 +13,7 @@ import type { SiteDraftHandoff } from "./sitePreflightDraftClient";
 
 import type { SiteUsageProps } from "./siteUsage";
 import { startSiteCreationReads, type SiteCreationReads } from "./siteCreationStartup";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 
 type Mode = "questionnaire" | "plan";
 export type CreationSaveState = { save: (() => void) | null; canSave: boolean };
@@ -169,7 +170,7 @@ export default function SiteCreationWorkspace({ generationWindow, aiEdits, onAiE
     const question = state?.questions.find(item => item.id === id);
     return Array.isArray(value) ? value.map(item => question && "options" in question ? optionLabel(question, item) : item).join(" · ") : question && "options" in question ? optionLabel(question, String(value)) : String(value);
   };
-  if (!state && !error && enabled) return <p hidden={!active} role="status">{t("creationLoading")}</p>;
+  if (!state && !error && enabled) return active ? <SiteWorkspaceLoading label={t("creationLoading")} /> : null;
   return <section ref={workspaceRef} className={css.workspace} hidden={!active} data-site-creation data-dna-review-required={dnaReviewRequired || undefined} data-view={showDetails ? mode : "generation"}>
     {error ? <div className={css.notice} role="alert"><span>{t(error)}</span><button type="button" disabled={busy} onClick={() => dnaReviewRequired ? void read(true) : !state ? void read() : setDetails(error)}>{t(dnaReviewRequired ? "creationRefresh" : !state ? "connectionRetry" : "workspaceDetails")}</button></div> : null}
     {state ? <div className={css.generation} data-creation-generation hidden={showDetails}><SiteGenerationExperience startup={startup} generationWindow={generationWindow} aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onRecharge={onRecharge} onDeleted={onDeleted}

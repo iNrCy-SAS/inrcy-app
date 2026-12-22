@@ -85,10 +85,12 @@ for(const engine of [chromium,webkit]){
 
   for(const action of ['edit','audit'])test(engine.name()+` opens foreground ${action} immediately and cancels held SEO before any warmup`,async()=>{
     const browser=await engine.launch();
+    const opening=Promise.withResolvers();
     try{
       let releaseSeo,seoStarted;const seoHeld=new Promise(resolve=>{seoStarted=resolve;});
       const {page,requests,errors}=await openFixture(browser,site,async request=>{
         if(request.path.endsWith('/seo-scores')){await new Promise(resolve=>{releaseSeo=resolve;seoStarted();});return scores;}
+        if(request.path.endsWith(action==='audit'?'/pages/13/audit':'/pages/13'))await opening.promise;
         return replies(request);
       });
       await seoHeld;await page.getByRole('article',{name:'Page 13',exact:true}).waitFor();
@@ -98,18 +100,25 @@ for(const engine of [chromium,webkit]){
       const foreground=page.waitForRequest(request=>new URL(request.url()).pathname.endsWith(action==='audit'?'/pages/13/audit':'/pages/13'));
       await page.getByRole('article',{name:'Page 13',exact:true}).getByRole('button',{name:action==='edit'?words.wpEdit:words.wpOptimize,exact:true}).click();
       await foreground;
+      const progress=page.locator('[data-site-workspace-loading]');
+      await progress.waitFor();
+      assert.ok((await progress.innerText()).includes(action==='edit'?words.workspaceLoading:words.workspaceAudit));
+      assert.equal(await progress.locator('xpath=ancestor::*[@aria-busy="true"]').count(),0);
+      assert.ok(await page.getByRole('button',{name:words.workspaceBack,exact:true}).isEnabled());
+      opening.resolve();
       if(action==='edit')await page.locator('iframe').contentFrame().getByText('Contenu de la page 13',{exact:true}).waitFor();
       else {
         await page.getByRole('button',{name:'Google',exact:true}).click();
         await page.locator('#wordpress-rank-math-snippet textarea').first().waitFor();
       }
       assert.equal(warmRequests(requests).length,0,'opening the user action must never await the held score response');
+      assert.equal(await progress.count(),0);
       releaseSeo();
       assert.match((await cancelled).failure().errorText,/abort|cancel/i);
       await page.waitForTimeout(100);
       assert.equal(warmRequests(requests).length,0);
       assert.equal(requests.filter(request=>request.method!=='GET').length,0);
       assert.deepEqual(errors,[]);
-    }finally{await browser.close();}
+    }finally{opening.resolve();await browser.close();}
   });
 }

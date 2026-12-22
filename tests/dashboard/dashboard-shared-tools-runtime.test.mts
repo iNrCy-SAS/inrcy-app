@@ -7,18 +7,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as workspacePolicy from "../../lib/inrAgentWorkspaces.ts";
 import * as editionPolicy from "../../lib/dashboardEdition.ts";
+import * as mediaPlan from "../../lib/aiMediaPlanLimits.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
 const dashboardMessages = JSON.parse(read("messages/fr-FR/dashboard.json"));
 const shellMessages = JSON.parse(read("messages/fr-FR/shell.json"));
-const localeMessages = new Map([["fr-FR", { dashboard: dashboardMessages, shell: shellMessages, agent: JSON.parse(read("messages/fr-FR/agent.json")), settings: JSON.parse(read("messages/fr-FR/settings.json")) }]]);
+const localeMessages = new Map([["fr-FR", { dashboard: dashboardMessages, shell: shellMessages, agent: JSON.parse(read("messages/fr-FR/agent.json")), settings: JSON.parse(read("messages/fr-FR/settings.json")), booster: JSON.parse(read("messages/fr-FR/booster.json")) }]]);
 function messagesFor(locale: string) {
   if (!localeMessages.has(locale)) localeMessages.set(locale, {
     dashboard: JSON.parse(read(`messages/${locale}/dashboard.json`)),
     shell: JSON.parse(read(`messages/${locale}/shell.json`)),
     agent: JSON.parse(read(`messages/${locale}/agent.json`)),
     settings: JSON.parse(read(`messages/${locale}/settings.json`)),
+    booster: JSON.parse(read(`messages/${locale}/booster.json`)),
   });
   return localeMessages.get(locale)!;
 }
@@ -36,6 +38,9 @@ type Effect = () => void | (() => void);
 type HarnessOptions = {
   accountingAccess?: boolean;
   edition?: editionPolicy.DashboardEdition;
+  subscriptionEdition?: editionPolicy.DashboardEdition;
+  viewerIsAdmin?: boolean;
+  paidActionsLocked?: boolean;
   adapter?: boolean;
   props?: Props;
   query?: string;
@@ -123,10 +128,10 @@ function harness(options: HarnessOptions = {}) {
       },
       useEffect: (effect: Effect) => { effects.push(effect); },
     };
-    if (specifier === "next-intl") return { useTranslations: (namespace: string) => (key: string) => {
+    if (specifier === "next-intl") return { useTranslations: (namespace: string) => (key: string, values: Props = {}) => {
       const value: unknown = `${namespace}.${key}`.split(".").reduce<unknown>((current, segment) => current && typeof current === "object" ? (current as Props)[segment] : undefined, messages);
       assert.equal(typeof value, "string", `Missing translation ${locale}/${namespace}.${key}`);
-      return value;
+      return String(value).replace(/\{(\w+)\}/gu, (_, field) => String(values[field] ?? `{${field}}`));
     } };
     if (specifier === "next/navigation") return {
       usePathname: () => pathname, useSearchParams: () => query,
@@ -143,8 +148,11 @@ function harness(options: HarnessOptions = {}) {
     if (specifier === "@/hooks/useDelayedPendingAction") return { useDelayedPendingAction: () => pending };
     if (specifier === "@/lib/inrAgentWorkspaces") return workspacePolicy;
     if (specifier === "@/lib/dashboardEdition") return editionPolicy;
-    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked: false, accountingAccess: options.accountingAccess }) };
-    if (specifier === "./DashboardEditionProvider") return { useDashboardEdition: () => options.edition ?? "premium", useDashboardSubscriptionEdition: () => options.edition ?? "premium" };
+    if (specifier === "@/lib/aiMediaPlanLimits") return mediaPlan;
+    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({
+      viewerIsAdmin: options.viewerIsAdmin, paidActionsLocked: options.paidActionsLocked ?? false, accountingAccess: options.accountingAccess,
+    }) };
+    if (specifier === "./DashboardEditionProvider") return { useDashboardEdition: () => options.edition ?? "premium", useDashboardSubscriptionEdition: () => options.subscriptionEdition ?? options.edition ?? "premium" };
     if (specifier === "../dashboard.scroll") return { DASHBOARD_GEARBOX_ANCHOR_ID: "dashboard-gearbox" };
     const localName = specifier.replace(/^\.\//u, "");
     assert.ok(compiled.has(localName), `Unexpected dashboard dependency: ${specifier}`);
@@ -368,7 +376,7 @@ test("Stats settings reuse the supplied generator settings action without interc
 });
 
 test("the shared visual copy and Ads channel information are translated in all ten locales", () => {
-  const keys = ["createTitle", "pilotTitle", "basicActivityTitle", "basicMediaTitle", "standardAgentHint", "premiumTitle", "mailCampaigns", "mailCampaignDescription", "businessSpace", "amplify", "imagine", "automate", "adsDescription", "createCampaign", "comingSoon", "openStudio", "access", "manage", "open", "viewStats", "dnaDescription"].sort();
+  const keys = ["createTitle", "pilotTitle", "basicActivityTitle", "basicMediaTitle", "standardAgentHint", "premiumTitle", "mailCampaigns", "mailCampaignDescription", "businessSpace", "amplify", "imagine", "automate", "adsDescription", "createCampaign", "comingSoon", "openStudio", "studioPlanDescription", "studioPlanLocked", "studioPlanAdmin", "access", "manage", "open", "viewStats", "dnaDescription"].sort();
   const adsInfoKeys = ["open", "title", "close", "google", "pinterest", "openai", "meta", "linkedin", "tiktok", "x"].sort();
   for (const locale of ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const translated = messagesFor(locale).dashboard.signatureTools as Record<string, string | Record<string, string>>;
@@ -463,6 +471,41 @@ test("Basic and Standard keep Premium tools locked and open the offer from the s
   }
 });
 
+test("Studio shows the subscription level and plan credits independently of temporary Premium access", () => {
+  for (const locale of ["fr-FR", "de-DE", "en-GB", "it-IT", "es-ES", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
+    const messages = messagesFor(locale);
+    const icons = new Set<string>();
+    for (const subscriptionEdition of mediaPlan.AI_MEDIA_EDITIONS) {
+      const view = harness({ locale, edition: "premium", subscriptionEdition });
+      const studio = card(view.render().tree, "studioCard");
+      const badge = find(studio, node => node.props["data-studio-edition"] === subscriptionEdition);
+      const label = subscriptionEdition === "basic" ? messages.settings.subscription_basic_name : subscriptionEdition === "standard" ? "Standard" : "Premium";
+      const credits = mediaPlan.getAiMediaMonthlyCredits(subscriptionEdition).toLocaleString(locale);
+      assert.equal(badge.type, "button");
+      assert.equal(badge.props.type, "button");
+      assert.equal(badge.props["data-inrcy-tooltip-toggle"], "");
+      assert.equal(badge.props["aria-label"], "iNr’Studio — " + label);
+      assert.equal(badge.props["data-inrcy-tooltip-title"], badge.props["aria-label"]);
+      assert.equal(badge.props["data-inrcy-tooltip-description"], messages.dashboard.signatureTools.studioPlanDescription.replace("{credits}", credits));
+      assert.ok(String(badge.props["data-inrcy-tooltip-description"]).includes(credits));
+      assert.equal(badge.props["data-dashboard-prefetch"], undefined);
+      assert.equal(badge.props.onClick, undefined, "only the shared tooltip handles this action");
+      icons.add(String(find(badge, node => node.type === "path").props.d));
+      assert.deepEqual(view.calls.routes, []);
+      assert.deepEqual(view.calls.warmups, []);
+    }
+    assert.equal(icons.size, 3);
+    for (const [options, expected] of [
+      [{ viewerIsAdmin: true }, messages.dashboard.signatureTools.studioPlanAdmin],
+      [{ paidActionsLocked: true }, messages.dashboard.signatureTools.studioPlanLocked],
+    ] as const) {
+      const badge = find(harness({ ...options, locale }).render().tree, node => hasClass(node, "studioEdition"));
+      assert.ok(expected);
+      assert.equal(badge.props["data-inrcy-tooltip-description"], expected);
+    }
+  }
+});
+
 test("Sites beta information is visible for every edition and only an authorized callback opens the workspace", () => {
   for (const variant of [...basicVariants, ...variants]) {
     const unavailable = harness(variant);
@@ -470,16 +513,21 @@ test("Sites beta information is visible for every edition and only an authorized
     const button = action(tree, "siteCard");
     assert.equal(button.props.disabled, true);
     assert.equal(button.props.onClick, undefined);
+    assert.equal(button.props.onPointerEnter, undefined);
+    assert.equal(button.props.onFocus, undefined);
     assert.equal(button.props["data-dashboard-prefetch"], undefined);
     assert.equal(content(button), dashboardMessages.siteWorkspace.cardAction + "→");
     const info = find(card(tree, "siteCard"), node => node.props["data-inrcy-tooltip-toggle"] === "");
     assert.equal(info.type, "button");
     assert.equal(info.props.type, "button");
+    assert.equal(info.props.onPointerEnter, undefined);
+    assert.equal(info.props.onFocus, undefined);
     assert.equal(info.props["data-dashboard-prefetch"], undefined);
     assert.equal(info.props["data-inrcy-tooltip-description"], dashboardMessages.siteWorkspace.cardBetaDescription);
     assert.equal(info.props["data-inrcy-tooltip-title"], dashboardMessages.siteWorkspace.cardBetaTitle);
     assert.equal(content(info), dashboardMessages.siteWorkspace.cardNew + "i");
-    assert.equal(elements(tree).filter(node => node.props["data-inrcy-tooltip-toggle"] === "").length, 1);
+    assert.equal(elements(card(tree, "siteCard")).filter(node => node.props["data-inrcy-tooltip-toggle"] === "").length, 1);
+    assert.equal(elements(tree).filter(node => node.props["data-inrcy-tooltip-toggle"] === "").length, 2);
     assert.deepEqual(unavailable.calls.routes, []);
     assert.deepEqual(unavailable.calls.panels, []);
     assert.deepEqual(unavailable.calls.warmups, []);
@@ -496,6 +544,35 @@ test("Sites beta information is visible for every edition and only an authorized
     assert.deepEqual(available.calls.panels, []);
     assert.deepEqual(available.calls.warmups, []);
   }
+});
+
+test("Sites waits for intent, prevents duplicate clicks, releases cancellation and follows the protected route", async () => {
+  const key = "route:/dashboard/sites";
+  let requests = 0;
+  const props = { onOpenSites: async () => ++requests > 1 };
+  const view = harness({ props });
+  const button = action(view.render().tree, "siteCard");
+  assert.deepEqual(view.calls.warmups, []);
+  (button.props.onPointerEnter as () => void)();
+  (button.props.onFocus as () => void)();
+  assert.deepEqual(view.calls.warmups, ["/dashboard/sites", "/dashboard/sites"]);
+  assert.equal(requests, 0);
+  const open = button.props.onClick as () => Promise<void>;
+  await Promise.all([open(), open()]);
+  assert.equal(requests, 1);
+  assert.deepEqual(view.calls.completed, [key], "refusal releases the button");
+  await Promise.all([open(), open()]);
+  assert.equal(requests, 2);
+  assert.deepEqual(view.calls.begun, [key, key]);
+  assert.deepEqual(view.calls.completed, [key], "approval waits for the actual route");
+  view.navigate("/dashboard/sites");
+  view.render();
+  view.flushEffects();
+  assert.deepEqual(view.calls.completed, [key, key]);
+  const slow = action(harness({ props, pendingKey: key, visibleKey: key }).render().tree, "siteCard");
+  assert.equal(slow.props.disabled, true);
+  assert.equal(slow.props["aria-busy"], true);
+  assert.ok(content(slow).includes(shellMessages.chargement_01cba1df));
 });
 
 test("Premium and Founder retain direct tool routes, settings panels and the real campaign chooser", () => {
