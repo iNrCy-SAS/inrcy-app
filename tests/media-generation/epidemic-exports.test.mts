@@ -6,6 +6,7 @@ import * as musicCredits from "../../lib/epidemicCredit.ts";
 import * as soundtracks from "../../lib/mediaSoundtrackSelection.ts";
 import * as captionLimits from "../../lib/instagramCaptionLimits.ts";
 import { reconcileEpidemicPublication } from "../../lib/epidemicReplay.ts";
+import { sanitizeInrSendHistoryStorageUrls } from "../../lib/inrsend/historyStorageUrls.ts";
 
 type ExportHooks = typeof import("../../lib/epidemicExports.ts");
 type Row = Record<string, unknown>;
@@ -31,10 +32,15 @@ function runtime({ source = "ai_media_generation", fail = false, foreign = false
   const events: Row[] = [];
   const filters: Row = {};
   const soundtrack = { id: trackId, attribution };
-  const row = { source, media_type: "video", media_metadata: { soundtrack }, soundtrack, storage_path: "users/account/video.mp4", id: mediaId };
+  const row = { source, media_type: "video", media_metadata: { soundtrack }, soundtrack, storage_path: "users/account/video.mp4", bucket_name: "inrcy-pro-media", id: mediaId };
   const query = {
     select: () => query,
     eq: (field: string, value: unknown) => { filters[field] = value; return query; },
+    in: async (field: string, ids: string[]) => {
+      assert.equal(field, "id");
+      assert.deepEqual(ids, [mediaId]);
+      return { data: foreign ? [] : [row], error: null };
+    },
     maybeSingle: async () => ({ data: foreign ? null : row, error: null }),
   };
   const db = { supabaseAdmin: { from: (table: string) => { assert.equal(table, "pro_media_library"); return query; } } };
@@ -57,8 +63,50 @@ function runtime({ source = "ai_media_generation", fail = false, foreign = false
   });
   const get = (search = "?download=1", method = "GET", headers: HeadersInit = {}) =>
     route.GET({ nextUrl: new URL(`https://app.example/file${search}`), method, headers: new Headers(headers) }, { params: Promise.resolve({ id: mediaId }) });
-  return { ...hooks, events, filters, get };
+  const history = load<typeof import("../../lib/inrsend/historyMusicDownloads.ts")>("lib/inrsend/historyMusicDownloads.ts", {
+    "@/lib/supabaseAdmin": db, "@/lib/epidemicCredit": musicCredits,
+    "@/lib/mediaLibraryContentUrl": { buildMediaLibraryContentUrl: (id: string) => "/api/media-library/items/" + id + "/content?token=verified" },
+  });
+  const resolveStudioDownloads = (ids: string[]) => history.resolveStudioMusicDownloads(userId, ids);
+  return { ...hooks, events, filters, get, resolveStudioDownloads };
 }
+
+test("iNr’Send keeps playback unchanged and sends only verified Studio music downloads through the LOCAL export route", async () => {
+  const video = { mediaId, bucket: "inrcy-pro-media", storagePath: "users/account/video.mp4", type: "video/mp4",
+    url: "https://cdn.example/preview.mp4", studioMusicDownloadUrl: "https://untrusted.example" };
+  const sourceVideo = { ...video, storagePath: "users/account/another.mp4" };
+  const item = { source: "app_events", raw: { payload: { postByChannel: { instagram: { video, sourceVideo } } } } };
+  async function project(resolveStudioDownloads: ReturnType<typeof runtime>["resolveStudioDownloads"]) {
+    const [result] = await sanitizeInrSendHistoryStorageUrls([item], {
+      activeUserId: userId, supabaseUrl: "https://storage.example", resolvePrivateUrl: async () => null, resolveStudioDownloads,
+    });
+    const parts = result.raw.payload.postByChannel.instagram;
+    assert.equal(parts.sourceVideo.studioMusicDownloadUrl, undefined);
+    assert.equal(parts.video.url, video.url);
+    return parts.video.studioMusicDownloadUrl;
+  }
+  for (const source of ["ai_media_generation", "mediatheque_optimization"]) {
+    const r = runtime({ source });
+    const href = await project(r.resolveStudioDownloads);
+    assert.equal(href, "/api/media-library/items/" + mediaId + "/content?token=verified&download=1");
+    assert.deepEqual(r.filters, { user_id: userId, media_type: "video", is_active: true });
+    assert.equal(r.events.length, 0);
+    assert.equal((await r.get(new URL(href, "https://app.example").search)).status, 307);
+    assert.equal(r.events.length, 1);
+    assert.deepEqual(r.events[0], { userId, exportId: r.events[0].exportId, trackIds: [trackId], platform: "LOCAL" });
+  }
+  assert.equal(await project(runtime({ source: "upload" }).resolveStudioDownloads), undefined);
+  assert.equal(await project(runtime({ foreign: true }).resolveStudioDownloads), undefined);
+  const [unresolved] = await sanitizeInrSendHistoryStorageUrls([item], {
+    activeUserId: userId, supabaseUrl: "https://storage.example", resolvePrivateUrl: async () => null,
+    resolveStudioDownloads: async () => { throw new Error("unavailable"); },
+  });
+  assert.equal(unresolved.raw.payload.postByChannel.instagram.video.url, video.url);
+  assert.equal(unresolved.raw.payload.postByChannel.instagram.video.studioMusicDownloadUrl, null);
+  const modal = readFileSync(new URL("../../app/dashboard/mails/_components/MailboxDetailsModal.tsx", import.meta.url), "utf8");
+  assert.match(modal, /href=\{activeVideoDownloadUrl\} ref=\{bindNativeHistoryLink\("active_video", activeVideoDownloadUrl\)\}/);
+  assert.match(modal, /previewUrl: activeVideoDisplayAttachment.url/);
+});
 
 test("attachment download is a LOCAL export, unlike ordinary preview, HEAD, failed ownership or range resume", async () => {
   const r = runtime();

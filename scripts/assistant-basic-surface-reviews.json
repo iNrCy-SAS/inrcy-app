@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "4480cce3d30e93f795f56d53ca8646dd3153483281c0dbfa482e7f3aa7d22ade",
+  "fragmentsDigest": "4264f69ce7d1b93048956610c56487e8396e04aef7a5e76c1548512ca4b99f65",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -71,7 +71,7 @@
     "app/api/inr-search/analytics/route.ts": "fd8208511522d02f68f75ff5603b8fb47d62a45cedbf622b377e2131b0ef8b04",
     "app/api/inr-search/settings/route.ts": "28d5d0cc54d51b9a14a6c831fb24434a344ec38a8fb2778d03086b73e7e1802d",
     "app/api/inrbadge/settings/route.ts": "cac46ebf6679b0fe6c3049f224f1aed8a8e966125007d05385f94ea25e11a9dd",
-    "app/api/inrsend/history/route.ts": "8fcf828930bb6188f570f9c442a680c22ef5ed8fd778a2b14135f8d8489891e3",
+    "app/api/inrsend/history/route.ts": "1480c678327854776385593c1ca4664be9bc72dbcaa47c86ff18a98d15320a85",
     "app/api/inrsend/publications/[publicationId]/facebook/route.ts": "708a0b98f1355aa712a768112ab5eb21fb4abf32e8d35e3c5d05d2064f4049ec",
     "app/api/inrsend/publications/[publicationId]/gmb/route.ts": "fb1fcfde741cb77dd0fc88e28e4a922846ca9ddcf774c1eb0d31fd24cad0b48a",
     "app/api/inrsend/publications/[publicationId]/inr-search/route.ts": "a2a0e8a0276a4753b1160e3e265fa9610aaf499faf62dbf8c5e495e2132de489",
@@ -337,7 +337,7 @@
     "app/dashboard/_components/SiteWebWidgetSettings.tsx": "566bc2285e0a59bcbcb36d5193826bb75460a60d80b388705ac71240d66fbeba",
     "app/dashboard/_components/SocialSettingsSteps.module.css": "b643450ddc41365d7c5e44698e532405247b595f57fb18b18c57f8f68b1436b8",
     "app/dashboard/_components/SoundtrackExplorer.module.css": "d9a1087039be23fb245f2d618d5d4fbe1b959b45e4d88e16ba993db5ae836c92",
-    "app/dashboard/_components/SoundtrackExplorer.tsx": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+    "app/dashboard/_components/SoundtrackExplorer.tsx": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
     "app/dashboard/_components/StatusMessage.tsx": "356ee2c3b826f86e17dc56e6d893af507edddaa682e3357f23975b0536c6af42",
     "app/dashboard/_components/StudioExactDialogueEditor.module.css": "8a3fc278296d5914e5ac63813a11a531d4cd299375b575842f57b322bd8fda2c",
     "app/dashboard/_components/StudioExactDialogueEditor.tsx": "deead6a0845076014101c60b071c0c117b8da881b67f07e2fb32ad35b3f9c5d7",
@@ -676,7 +676,7 @@
     "app/dashboard/mails/_components/AdsCampaignsFolder.tsx": "87b93f970bcb3dfbe6ce53fb8f1bb7670e682819362f317994d3ead5e3f719ed",
     "app/dashboard/mails/_components/FolderTabs.tsx": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
     "app/dashboard/mails/_components/MailboxComposeModal.tsx": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
-    "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
+    "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "adcfb8be06dbff8f6a82a7d01557b9029cf16050798c4f7e38835d1f4758f1de",
     "app/dashboard/mails/_components/MailboxHeader.tsx": "e184e437bfe13d69592c0b27c22fe6fce8178e1d7961dcc995811c267153d18b",
     "app/dashboard/mails/_components/MailboxList.tsx": "0dfacc0218302a8b8fe674a0eb88894bd41a4d0f005e07ae990cc334e6a5bc83",
     "app/dashboard/mails/_components/MailboxSearchPanel.tsx": "9eedceca2294d31463a20cd245288465068fcf9ffe0f8c31d961d0bfe9411613",
@@ -693,7 +693,7 @@
     "app/dashboard/mails/_lib/mailboxComposeCampaign.foundations.ts": "5d6a224866f6a46857fd341b011c1fedbeb3d814a01e56ff932d0b7651f1b87d",
     "app/dashboard/mails/_lib/mailboxDetails.foundations.ts": "4b95b480e5435b0bd46cb2b03175177431eff2bc77d0cab6b70a3662c97e1528",
     "app/dashboard/mails/_lib/mailboxHistoryPreload.ts": "e75b11b3781a21df85d199f4650ec9b8e2bcd53e20df473f7f6be9f265d3734c",
-    "app/dashboard/mails/_lib/mailboxPhase1.tsx": "fc527009f4560288784f9e8c964b097e41954b721398cb7ea5e23d69504e69e9",
+    "app/dashboard/mails/_lib/mailboxPhase1.tsx": "be838d716f81bf755d4f75d247cb12849c7c93817113128cab4acc9f35b0e967",
     "app/dashboard/mails/_lib/mailboxPhase25.ts": "acc8989239673ef8006f35ae40d0d959069c6dc41bf1fd8ed6405487585342c3",
     "app/dashboard/mails/_lib/mailboxPublicationVideo.foundations.ts": "4e5d5f2c3b0cd17050c2d287e3833d34c0dab037ba757ca4812c769cdd1880b5",
     "app/dashboard/mails/_lib/mailboxStudioSnapshot.ts": "7fa93cce8fe29c8d2b22492b951c4d81779bc3770e44ec9e7b34693837918c22",
@@ -1512,7 +1512,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "e71aa030051a53e20bcddb70934fe86cbabe8f0ab3dc598ef02e2c8893160524",
+    "lib/inrAssistantCodeIndex.generated.ts": "b7d71861baee7d667ba993f4a1cfd3214f9bfa87ec921e478f4a0f88dc2397e3",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1546,7 +1546,7 @@
     "lib/inrAssistantGuidesAccount.ts": "9b810fc7e9d4a4f8f4d5e3900c519271467291459a1e95b3eba7e43bc58a94af",
     "lib/inrAssistantGuidesBasic.ts": "d5968adcd90cce47980af0f797f08971d356d87f3ced8d30abccfd809a97e2b4",
     "lib/inrAssistantGuidesContentLimits.ts": "882ef3391328b926790ba7165a5f1be3bca008dba9dd23130f28ed888acc9e8b",
-    "lib/inrAssistantGuidesCreation.ts": "982827e03608caae84643d34eaf9d66d9e82482afeaef5b2a2a0a4f362c41a09",
+    "lib/inrAssistantGuidesCreation.ts": "be52b933b7be8ee8c91931b36ac3e9689c3a7cb30e022ce5cc09dc5695479b38",
     "lib/inrAssistantGuidesManagement.ts": "a8dff738ad1e16b64e675297bf9c12363ba096d6fd3df900bb50208589369b4c",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
@@ -1686,7 +1686,8 @@
     "lib/inrsend/commercialMailAccess.ts": "a2e7f884c2076a862430ad628300f229e98aa145d6a5f21398c564dc01378d75",
     "lib/inrsend/googleBusinessVideoPreparation.ts": "baef1c8c3d1a8315b0cfdca5913db0fd344756b377e3d5f0ebd0fbda1a01c468",
     "lib/inrsend/historyFiles.ts": "a811fbea0bc554f16e4fd2d068026d5a20c6f4f981438a34fbce03da7595f768",
-    "lib/inrsend/historyStorageUrls.ts": "782df416f4ab939d0288eefe542f737a67766410294ba1b6711a477c7fc640de",
+    "lib/inrsend/historyMusicDownloads.ts": "03837427b426227c678a7aa3f0df0b2395863a20eb4b3622522ad843ea72f502",
+    "lib/inrsend/historyStorageUrls.ts": "692dc34e22c719d80a6ce4208ed0919265c9401a339e94923d523ad287cd6b29",
     "lib/inrsend/instagramCapabilities.ts": "0046f1b02ecd7670ccf6f2890c45772be148292aba4e935590ccf68c48b53989",
     "lib/inrsend/instagramDeletionStatus.ts": "45a9364d05e201b08cdf6257574e24ee7f2863b1552b69051fe49a69b333f5f9",
     "lib/inrsend/instagramPublicationDeletion.ts": "d604a5775ceffd0c86cf0f5f6c948822bc3f51306ca4c630e42bdf6cb45cdfbc",
@@ -2624,7 +2625,7 @@
     "tests/dashboard/booster-channel-account-labels.test.mts": "cfe556640b29a8375d9393b7b10d62a5a66d4ae7deca8ab7be45759bf07507e3",
     "tests/dashboard/booster-content-links.test.mts": "cb41d4b8e602012bee192fbc6a58d3ca3b3c7a1aee6edb95a6bcf4e6d69e9722",
     "tests/dashboard/booster-duration-readiness-fixture.mts": "ac809b7b347a2f42fe06ce166ce415b52684ed3e41c6e2a7fb6e7672458c522b",
-    "tests/dashboard/booster-music-selection-runtime.test.mts": "5f3a40257929179abbfd19f3bfe11b9000c43e5dd36c1bef7f25cc1e444b7f35",
+    "tests/dashboard/booster-music-selection-runtime.test.mts": "243636d2c966de8c292a286501078169175ac1dc1ec8152e976c5f14ee45bb2f",
     "tests/dashboard/booster-result-render-runtime.test.mts": "3b3f02056206c27e75e13e128baa1e769649a051ee23a485171d3b05d46e120b",
     "tests/dashboard/booster-validation-layout-browser.test.mts": "8964e2bd4db97aa4499298e78f1a347cb87207e0fc0105838047d913a611993d",
     "tests/dashboard/booster-validation-options-runtime.test.mts": "aa703d51e6462c6a6f0ae130fa9a9f34094c02acbd51d0213595cff63c0fe80a",
@@ -2684,7 +2685,7 @@
     "tests/inrsend/mailbox-controllers-runtime.test.mts": "fbb2e32d15a92476659c85ef7bc6c6d08e23375d1eb6c0c385e08378a55f6757",
     "tests/inrsend/mailbox-instagram-edit-validation.test.mts": "50a19c5806dbe7fd7a7e1a14420c6dd444e20550e51576c317cb433c628d9027",
     "tests/inrsend/mailbox-pinterest-edit-validation.test.mts": "0d0ad43a0c8718ae7895ed8b21ade9dbf358d0b615a3690887704b35c8c70fd6",
-    "tests/media-generation/epidemic-exports.test.mts": "37be437fe605a5f3666d0c2f6c0c9cc82f3e6cf71b0a91d8f2fd52bb93dc8efa"
+    "tests/media-generation/epidemic-exports.test.mts": "7ee121886977a22d01ca4431caa4e28df9aaf1fb5623867e09522f904d65e280"
   },
   "files": {
     "app/_components/CookieConsentBanner.tsx": {
@@ -4546,22 +4547,22 @@
         "lib/epidemicSound.ts"
       ],
       "gateAnchor": "export function epidemicModeFor(accountId: string)",
-      "sourceDigest": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+      "sourceDigest": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
       "controlIds": [
+        "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:1",
+        "app/dashboard/_components/SoundtrackExplorer.tsx#a:176932d87a6ff9ef:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:6a83a659f9342b1d:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:8b7ef7275a28b855:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:f979d174d1731ba2:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:3904c4a7eb5b07ec:1",
-        "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:1",
-        "app/dashboard/_components/SoundtrackExplorer.tsx#button:e8e76286f0132a5f:1",
+        "app/dashboard/_components/SoundtrackExplorer.tsx#button:659ce347dbfc2d3b:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#input:b60c4af38ae7351e:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:844501c29ca0d3ec:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:4e9bf19e54ffe28c:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:c5787489ad4f62a8:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:ac316f24ab691436:1",
         "app/dashboard/_components/SoundtrackExplorer.tsx#button:64361be83e41ccce:1",
-        "app/dashboard/_components/SoundtrackExplorer.tsx#a:ce4e617392c8eb87:1",
-        "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:2"
+        "app/dashboard/_components/SoundtrackExplorer.tsx#a:ce4e617392c8eb87:1"
       ]
     },
     "app/dashboard/_components/StudioExactDialogueEditor.tsx": {
@@ -9126,7 +9127,7 @@
           ]
         }
       },
-      "sourceDigest": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
+      "sourceDigest": "adcfb8be06dbff8f6a82a7d01557b9029cf16050798c4f7e38835d1f4758f1de",
       "controlIds": [
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:16aafe5adee7d673:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#div:27537defa7f82816:1",
@@ -9183,7 +9184,7 @@
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:715bb324831c674d:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:929826fdbbc41276:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:d8b60a1a0b26dd78:1",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:bd4d1f295a2fca47:1",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:f10a7cb3a165e46f:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:715bb324831c674d:2",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:bbf3e01591e2222a:1",
         "app/dashboard/mails/_components/MailboxDetailsModal.tsx#button:7c882a15ebd1fce7:1",

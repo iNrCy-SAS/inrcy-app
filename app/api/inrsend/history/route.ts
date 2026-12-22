@@ -11,6 +11,7 @@ import { runTransientPostgrestRead } from "@/lib/supabaseTransientRetry";
 import { getInrSendRetentionCutoffIso, getOldestAutoRetentionCutoffIso, isInrSendItemRetained } from "@/lib/inrsendRetention";
 import { fetchInrSendHistoryFiles } from "@/lib/inrsend/historyFiles";
 import { sanitizeInrSendHistoryStorageUrls } from "@/lib/inrsend/historyStorageUrls";
+import { resolveStudioMusicDownloads } from "@/lib/inrsend/historyMusicDownloads";
 import {
   INRCY_WORKFLOW_ACTIONS,
   INRSEND_GROUPED_FOLDERS,
@@ -1838,6 +1839,7 @@ export async function GET(req: Request) {
       activeUserId,
       supabaseUrl: String(process.env.NEXT_PUBLIC_SUPABASE_URL || ""),
       resolvePrivateUrl: resolvePrivateHistoryStorageUrl,
+      resolveStudioDownloads: ids => resolveStudioMusicDownloads(activeUserId, ids),
     });
 
     if (!includeCounts) {

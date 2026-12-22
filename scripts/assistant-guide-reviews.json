@@ -46,7 +46,7 @@
         "lib/adsPublishMode.ts": "cc9116ce2486d7cf068e39c77d41516bdaef0f9253d983508f26329fd1f6fb9e",
         "lib/dashboardEdition.ts": "e9181b5a5b59254a02f2fdb489dc10a88c9f718a555dabd728253bfcf38ab7b9",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/booster.json": "280ba0fc704c55773b2762a38cf6c12686f5e05a47f71c6d93f628943d8c4082"
+        "messages/fr-FR/booster.json": "f8ac53438e1cce359d118f960fec87bb3553787a3a0cbab1003a7e7d0549083a"
       }
     },
     "ads-platforms": {
@@ -322,7 +322,7 @@
         "lib/publicationScheduleBatchProof.ts": "9d0dc3e0463ef7754bd79fb529aaebff46e02617a27bc217ed582e4ef878845a",
         "lib/publicationScheduleBatchServer.ts": "66b7ce78ed82262b4722efabee5964d7ed31ec1adb4cc7ec1c7e62ae8a486576",
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
-        "messages/fr-FR/booster.json": "280ba0fc704c55773b2762a38cf6c12686f5e05a47f71c6d93f628943d8c4082"
+        "messages/fr-FR/booster.json": "f8ac53438e1cce359d118f960fec87bb3553787a3a0cbab1003a7e7d0549083a"
       }
     },
     "basic-business-dna": {
@@ -470,7 +470,7 @@
         "app/dashboard/_components/MediaFreeGenerator.tsx": "d81ceae1aa24e3d1384fd01d73e2674558cb5ff4536375b60d21b336f387a6c4",
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "00be8eae57a844d2f305ad0b5cae49737c737ace6f2b2c5e3c34f739c55021dc",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
-        "app/dashboard/_components/SoundtrackExplorer.tsx": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+        "app/dashboard/_components/SoundtrackExplorer.tsx": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "8b2878f5f634fb2306b5dff96fae867db91f37a50f7c3f44da65ad4f23ff6ee7",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
         "app/dashboard/_hooks/useMediaCreditQuote.ts": "70097482799ea0a76b750a24b257178e2d67a69b64b48387412931c5d97006e8",
@@ -543,7 +543,7 @@
       "sources": {
         "app/dashboard/_components/DashboardAssistantSession.tsx": "ded7bbbec3fe28e8b38d113085af7335d97ecac32d170422417ece79610c2ec9",
         "app/dashboard/_components/MediaEngineCreditControls.tsx": "a3262176dea000c49026c8323d05c06081e13d48f3e87a82809664213fd476c4",
-        "app/dashboard/_components/SoundtrackExplorer.tsx": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+        "app/dashboard/_components/SoundtrackExplorer.tsx": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
         "app/dashboard/_components/dashboardAssistantSessionState.ts": "599ec8985a874e039477f7d496d1ba036842859559a2bdf7551b25727eaadce9",
         "lib/aiMediaBrandKit.ts": "3711eaf56c9181feebee007647cc14bf7e3bd40541332769a3a7d74ace665de3",
         "lib/aiMediaBrandRenderer.ts": "913a888d075b3f98e8df9189bdc730e67f72967f4031625e694c4129c27556e0",
@@ -610,7 +610,7 @@
         "lib/publicationScheduleBatchServer.ts": "66b7ce78ed82262b4722efabee5964d7ed31ec1adb4cc7ec1c7e62ae8a486576",
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
         "lib/scheduledPublicationMediaRevision.ts": "d3ef9eae417d48fe850f0c37b7512a9ea75bde574481385df3cd79e57109d5f5",
-        "messages/fr-FR/booster.json": "280ba0fc704c55773b2762a38cf6c12686f5e05a47f71c6d93f628943d8c4082"
+        "messages/fr-FR/booster.json": "f8ac53438e1cce359d118f960fec87bb3553787a3a0cbab1003a7e7d0549083a"
       }
     },
     "business-dna": {
@@ -919,7 +919,7 @@
         "app/dashboard/fideliser/page.tsx": "64d166b1ee4219949dc217d7dd253e45a13e84d920ec4f93604ce64548943b5f",
         "app/dashboard/mails/MailboxClient.tsx": "b99af3c84cdc075eb463e37171a054218044b41fd7b52efbbe6bafd790870031",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "adcfb8be06dbff8f6a82a7d01557b9029cf16050798c4f7e38835d1f4758f1de",
         "app/dashboard/propulser/components/offrir/OffrirModal.tsx": "9a12d00970f756e2412af2479269cc58a02ff89368e08638d69c16e505bfbd9c",
         "app/dashboard/propulser/components/recolter/RecolterModal.tsx": "1719244748120f5b0d3bc3d76fd27146aad4e346899f96c2dd7b95bb654256c9",
         "app/dashboard/propulser/components/valoriser/ValoriserModal.tsx": "42172e47096998c43c6e3c204b138a53ddfb317eb6c6fed1a8ba7ac0c883b8ce",
@@ -1094,7 +1094,7 @@
         "app/dashboard/mails/MailboxClient.tsx": "b99af3c84cdc075eb463e37171a054218044b41fd7b52efbbe6bafd790870031",
         "app/dashboard/mails/_components/FolderTabs.tsx": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
         "app/dashboard/mails/_components/MailboxComposeModal.tsx": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
-        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "7ccf10e6824257bc77ae4e0a3d899f00bade5afa9e183e6a287b721b468954b8",
+        "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "adcfb8be06dbff8f6a82a7d01557b9029cf16050798c4f7e38835d1f4758f1de",
         "app/dashboard/mails/_components/MailboxToolbar.tsx": "79398ed35be4f76caf208a750056b75070e53fffb571f9d9534cd7196e8ba949",
         "lib/dashboardEdition.ts": "e9181b5a5b59254a02f2fdb489dc10a88c9f718a555dabd728253bfcf38ab7b9",
         "lib/facebookPostActions.ts": "49b67246698a1aa9d30302e3ad8176e488c8c143c147332a1e68161d0ff71e42",
@@ -1414,7 +1414,7 @@
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "00be8eae57a844d2f305ad0b5cae49737c737ace6f2b2c5e3c34f739c55021dc",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
         "app/dashboard/_components/MediaModifier.tsx": "ddccb2ab2a4df9d1d627d7c03bb2945bdecda6c4d02fa6c5b18ecc72df61bf61",
-        "app/dashboard/_components/SoundtrackExplorer.tsx": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+        "app/dashboard/_components/SoundtrackExplorer.tsx": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "8b2878f5f634fb2306b5dff96fae867db91f37a50f7c3f44da65ad4f23ff6ee7",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
         "app/dashboard/_hooks/useMediaCreditQuote.ts": "70097482799ea0a76b750a24b257178e2d67a69b64b48387412931c5d97006e8",
@@ -1531,7 +1531,7 @@
         "app/dashboard/_hooks/useInrStudioSession.tsx": "d6aeb230b1a82b4878df64b390dbde07bc25058bb228c2c655cc5653545d640a",
         "app/dashboard/booster/publier/PublishModal.tsx": "e244a90f4651e28f19ea1b4960788853cdcdd0a8b887daf1894dfcc1de79c82b",
         "lib/inrStudioNavigation.ts": "4586467a30adf62611b9e1c0a7aff2b60da0d2cd724f5fb34321a06152b082bb",
-        "messages/fr-FR/booster.json": "280ba0fc704c55773b2762a38cf6c12686f5e05a47f71c6d93f628943d8c4082"
+        "messages/fr-FR/booster.json": "f8ac53438e1cce359d118f960fec87bb3553787a3a0cbab1003a7e7d0549083a"
       }
     },
     "subscription": {
@@ -1591,13 +1591,13 @@
       }
     },
     "music-catalog": {
-      "guideDigest": "c20da09cf5370b916d6e15b72094454672a732829248e605bc4c045cb1c6956c",
+      "guideDigest": "e939b413932f51ffe8e247bc7ff26dd76b227bd6a98e0e8aeb7c246175b712b9",
       "sources": {
         "app/api/booster/soundtracks/[id]/preview/route.ts": "720d93d49c99e8e80087f1822e1ec95243d220d4992654cb80b43d03704bff13",
         "app/api/booster/soundtracks/route.ts": "35d2303478f08ca242b580145e86e626848a28e0f528c372c600078487650609",
         "app/dashboard/_components/MediaFreeGenerator.tsx": "d81ceae1aa24e3d1384fd01d73e2674558cb5ff4536375b60d21b336f387a6c4",
         "app/dashboard/_components/MediaSoundtrackSelector.tsx": "eb7ede0ac18d36fbb04871baf3a6716bd5b9197e21d63f310db8c11833a0b8d6",
-        "app/dashboard/_components/SoundtrackExplorer.tsx": "00fdd105539e85c044d054c915eca29f85d28b06ac12ac8419f3c9867547cc6d",
+        "app/dashboard/_components/SoundtrackExplorer.tsx": "df9aa90ab325ba71efa59d88278517869479fb8ff6095d35cc289148af4629f0",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "8b2878f5f634fb2306b5dff96fae867db91f37a50f7c3f44da65ad4f23ff6ee7",
         "app/dashboard/agent/AgentClient.tsx": "31b14921f31567eaa4e554f338294fd2da3ef3eed2c0f415ef721cfe7321258e",
         "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": "2ee8da702a6d295d050e71e43d74003c118b42e6edf9044418e49241d3422b4b",
@@ -1609,7 +1609,7 @@
         "lib/epidemicSound.ts": "8a05bb7919e3332c255bf4eae2dc2bcf704b084965f87808b27a7aa106abf474",
         "lib/mediaLibraryArchive.ts": "5ec5bfe42d0785bf20d250977af656e56e7ed8609b0fe63d3b80f9ef8c379ae1",
         "lib/mediaSoundtrackSelection.ts": "1aa00000a30f2d664b5da6fce9f6b6f2e50a5ee96146ffa671f8d1ee0b70bebb",
-        "messages/fr-FR/booster.json": "280ba0fc704c55773b2762a38cf6c12686f5e05a47f71c6d93f628943d8c4082",
+        "messages/fr-FR/booster.json": "f8ac53438e1cce359d118f960fec87bb3553787a3a0cbab1003a7e7d0549083a",
         "messages/fr-FR/media.json": "f8de6b4a707b41baf8566c0ff546fc70afc1fa3e57ef6b33ecb8218341e74f34"
       }
     }

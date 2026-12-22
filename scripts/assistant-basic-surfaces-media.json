@@ -16866,7 +16866,7 @@
       "lib/epidemicSound.ts",
       "lib/inrAssistantLocalInterface.ts"
     ],
-    "sourceAnchor": "<button type=\"button\" data-music-consent disabled={disabled || accepting} onClick={() => void accept()}>",
+    "sourceAnchor": "<button type=\"button\" data-music-consent aria-describedby={consentInfo} disabled={disabled || accepting} onClick={() => void accept()}>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -16876,9 +16876,9 @@
     "coverageStatus": "human_required",
     "handoffReason": "La consultation du site tiers et la vérification des droits reviennent au professionnel. Lui seul peut accepter le contrat pour son activité.",
     "controlIds": [
-      "app/dashboard/_components/SoundtrackExplorer.tsx#button:e8e76286f0132a5f:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#button:659ce347dbfc2d3b:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:1",
-      "app/dashboard/_components/SoundtrackExplorer.tsx#a:1934361f7c21f60a:2",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#a:176932d87a6ff9ef:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#a:ce4e617392c8eb87:1"
     ],
     "testFiles": [

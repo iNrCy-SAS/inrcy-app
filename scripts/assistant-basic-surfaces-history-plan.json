@@ -3196,7 +3196,7 @@
     "sourceFiles": [
       "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
     ],
-    "sourceAnchor": "<a className={styles.attachmentDownloadHint} href={activeVideoDisplayAttachment.url} ref={bindNativeHistoryLink(\"active_video\", activeVideoDisplayAttachment.url)} target=\"_blank\" rel=\"noreferrer\" style={{ justifySelf: \"start\" }}>\n          ",
+    "sourceAnchor": "<a className={styles.attachmentDownloadHint} href={activeVideoDownloadUrl} ref={bindNativeHistoryLink(\"active_video\", activeVideoDownloadUrl)} target=\"_blank\" rel=\"noreferrer\" style={{ justifySelf: \"start\" }}>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -3208,7 +3208,7 @@
     ],
     "testAnchor": "Basic Send native links click only an exact rendered owned-detail target and expose no URL in hints",
     "controlIds": [
-      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:bd4d1f295a2fca47:1"
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:f10a7cb3a165e46f:1"
     ],
     "notes": "send_links cible une ref native effectivement rendue pour le détail Publication owned : compte/post/vidéo ou pièce jointe ordinale. URL jamais fournie par le modèle, protocole et href courant revérifiés ; ACK handed_to_browser, ni page externe chargée ni fichier reçu présumés. Contrôle natif MailboxDetailsModal ; restrictions du compte et de l’offre conservées.",
     "handoffReason": "Le lien natif de la pièce jointe ou de la vidéo est transmis au navigateur. Le choix et la réception effective du téléchargement dépendent de ce navigateur ; l’acquittement ne prouve ni fichier reçu ni accès local autorisé."

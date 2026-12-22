@@ -21,7 +21,17 @@ Configurer uniquement côté serveur sur une branche de prévisualisation proté
 3. Sur un seul compte pilote, configurer la clé du plan commercial et `EPIDEMIC_SOUND_MODE=scale`. Faire accepter la licence par l’utilisateur effectif. Un changement de version de licence impose d’actualiser `EPIDEMIC_LICENSE` et de recueillir un nouvel accord.
 4. Tester sur ce compte une vidéo, un téléchargement, un Reel et une Story autorisés, puis leur reprise. Contrôler les crédits d’auteur, les exports dans le portail et le solde avant tout élargissement. Vérifier les contraintes propres aux destinations et le traitement des réclamations. Prévoir un plafond budgétaire avant toute ouverture large.
 
+## Vérifications avant le pilote
+
+Préparer la clause des conditions d’utilisation avec le lien vers la [licence utilisateur](https://www.epidemicsound.com/policy/scale-api-end-user-license/). Faire valider le texte, la procédure de notification de son URL à Epidemic Sound et le délai applicable avant de lancer le service. Conserver une preuve de l’accord de chaque utilisateur. Proposition interne à valider avant publication :
+
+> iNrCy propose des musiques fournies par Epidemic Sound. Leur utilisation dans iNrCy ou par son intermédiaire implique l’acceptation de la licence utilisateur de l’API Epidemic Sound, qui constitue un accord distinct entre vous et Epidemic Sound AB, dans sa version mise à jour. iNrCy ne vous accorde aucun droit supplémentaire sur ces contenus. En cas de conflit à leur sujet, la licence Epidemic Sound prévaut. Epidemic Sound AB peut se prévaloir directement de cette clause.
+
+Le test privé a utilisé un seul téléchargement de développement pour vérifier les pistes audio et les mentions d’auteur d’une Story Instagram, d’un Reel Facebook et d’une vidéo Studio. Le stockage de projet était simulé. Il reste à tester le stockage réel et les déclarations commerciales en conditions de pilote. Pour rejouer les contrôles de montage hors ligne sur des données de test, utiliser `node --experimental-strip-types scripts/verify-epidemic-mix.mjs --offline`. Garder les tests consommant des crédits hors de la compilation ordinaire.
+
 ## Exploitation
+
+Sur Scale, parcourir le catalogue, écouter les extraits et sélectionner une piste ne consomme aucun crédit. Le premier appel de téléchargement réussi pour le montage utilise 1 000 crédits, même si le pro renonce à publier. La même piste peut être réutilisée tant que la source privée reste disponible pour la même publication Booster ou le même traitement Studio. Une nouvelle publication ou un nouveau traitement peut déclencher un nouvel appel. La diffusion d’un fichier déjà monté ne redemande pas le morceau. Le plafond de mise sur liste d’autorisation des vidéos est distinct du solde de crédits. Suivre les deux compteurs dans le [portail développeurs](https://developers.epidemicsound.com/).
 
 D’après le [barème des crédits](https://developers.epidemicsound.com/docs/report-usage/), la recherche est gratuite, un flux consomme 100 crédits sur Free et un appel de téléchargement réussi 1 000 crédits. Ces crédits fournisseur sont distincts des crédits IA iNrCy. Le choix de la piste ne déclenche aucun achat. Le rendu utilise une source privée par compte, projet et piste. Après une réponse réseau incertaine, vérifier l’identifiant de réservation dans le portail et les journaux avant toute intervention. Ne jamais relancer un téléchargement à l’aveugle.
 

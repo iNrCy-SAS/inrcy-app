@@ -90,9 +90,21 @@ test("Epidemic search, consent, previews and provider choices use the real compa
    const trigger=page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]');
    await trigger.click();
    const dialog=page.getByRole("dialog"),item=dialog.locator(`[data-track="${epidemicTrack}"]`);
+   const privacy=dialog.getByRole("link",{name:/Confidentialité/});
    if(mode==="scale"){
     const consent=dialog.locator("[data-music-consent]");
     await consent.waitFor();
+    assert.equal(await dialog.getByRole("link",{name:/Lire la licence/}).getAttribute("href"),"https://www.epidemicsound.com/policy/scale-api-end-user-license/");
+    assert.equal(await privacy.getAttribute("href"),"https://www.epidemicsound.com/policy/v2/privacy-policy/");
+    assert.equal(await privacy.getAttribute("rel"),"noopener noreferrer");
+    assert.match(await consent.innerText(),/J’accepte la licence Epidemic Sound/);
+    const notice=await consent.evaluate(el=>document.getElementById(el.getAttribute("aria-describedby") || "")?.innerText || "");
+    assert.match(notice,/propres vidéos.*agences.*campagnes pour des tiers/);
+    assert.match(notice,/sociétés affiliées.*inférieur à 25 millions de dollars US.*dernier exercice/);
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.setViewportSize({width:1280,height:840});
+    assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[]);
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).queries),[]);
     await consent.click();
     await dialog.getByRole("alert").waitFor();
@@ -101,6 +113,8 @@ test("Epidemic search, consent, previews and provider choices use the real compa
     assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).consents),[{acceptEpidemic:true},{acceptEpidemic:true}]);
    }
    await item.waitFor();
+   assert.equal(await privacy.count(),mode==="scale"?1:0);
+   assert.equal(await dialog.locator("[data-music-consent]").count(),0);
    assert.match(await item.innerText(),/Fixture Artist/);
    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    assert.equal(await dialog.getByRole("link",{name:/Epidemic Sound/}).count(),1);

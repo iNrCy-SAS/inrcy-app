@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { MEDIA_SOUNDTRACK_NONE, isEpidemicSoundtrackId as remoteId, parseMediaSoundtrackOptions, type MediaSoundtrackOption } from "@/lib/mediaSoundtrackSelection";
 import styles from "./SoundtrackExplorer.module.css";
@@ -138,6 +138,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
   const [accepting, setAccepting] = useState(false);
   const [consentFailed, setConsentFailed] = useState(false);
   const consent = useRef<AbortController | null>(null);
+  const consentInfo = useId();
   const list = useRef<HTMLDivElement>(null);
   const term = mood || query.trim();
   const trial = access.mode === "trial";
@@ -198,6 +199,10 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     if (list.current) list.current.scrollTop = 0;
   };
   const tracks = remote ? results : localTracks.filter(track => normalize(track.label + " " + track.description).includes(normalize(term)));
+  const licenseLinks = <>
+    <a target="_blank" rel="noopener noreferrer" href={access.licenseUrl}>{t("music_read_terms")} ↗</a>
+    {!trial ? <a target="_blank" rel="noopener noreferrer" href="https://www.epidemicsound.com/policy/v2/privacy-policy/">{t("music_privacy")} ↗</a> : null}
+  </>;
 
   return <section className={styles.explorer} data-soundtrack-explorer aria-label={t("publication_music_label")}>
     {selection && selection !== MEDIA_SOUNDTRACK_NONE ? <div className={styles.current} role="status">
@@ -214,9 +219,9 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     </div>
     {remote && trial ? <p className={styles.hint}>{t("music_trial")}</p> : null}
     {remote && needsConsent ? <div className={styles.consent}>
-      <p>{t("music_usage")}</p>
-      <a target="_blank" rel="noopener noreferrer" href={access.licenseUrl}>{t("music_read_terms")} ↗</a>
-      <button type="button" data-music-consent disabled={disabled || accepting} onClick={() => void accept()}>{t("music_accept")}</button>
+      <p id={consentInfo}>{t("music_usage")}</p>
+      <div className={styles.credits}>{licenseLinks}</div>
+      <button type="button" data-music-consent aria-describedby={consentInfo} disabled={disabled || accepting} onClick={() => void accept()}>{t("music_accept")}</button>
       {consentFailed ? <p role="alert">{t("music_accept_failed")}</p> : null}
     </div> : <>
       <label className={styles.search}>
@@ -255,7 +260,7 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
     </>}
     {remote ? <div className={styles.credits}>
       <a target="_blank" rel="noopener noreferrer" href="https://www.epidemicsound.com/">Epidemic Sound ↗</a>
-      {!needsConsent ? <a target="_blank" rel="noopener noreferrer" href={access.licenseUrl}>{t("music_read_terms")} ↗</a> : null}
+      {!needsConsent ? licenseLinks : null}
     </div> : null}
   </section>;
 }

@@ -1,3 +1,5 @@
+begin;
+
 -- Internal service tables only. A preview never creates a paid download.
 create table public.epidemic_music_licenses (
   account_id uuid not null references auth.users(id) on delete cascade,
@@ -48,3 +50,16 @@ grant select, insert, update, delete on public.epidemic_music_licenses, public.e
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('epidemic-project-audio', 'epidemic-project-audio', false, 25165824, array['audio/mpeg']);
+
+-- A private bucket alone does not override existing permissive Storage policies.
+-- Protect both existing rows and moves into the bucket. The worker uses service_role.
+create policy epidemic_music_objects_internal_only on storage.objects
+  as restrictive for all to anon, authenticated
+  using (bucket_id is distinct from 'epidemic-project-audio')
+  with check (bucket_id is distinct from 'epidemic-project-audio');
+create policy epidemic_music_bucket_internal_only on storage.buckets
+  as restrictive for all to anon, authenticated
+  using (id <> 'epidemic-project-audio')
+  with check (id <> 'epidemic-project-audio');
+
+commit;

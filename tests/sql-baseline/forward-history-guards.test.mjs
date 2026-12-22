@@ -69,7 +69,7 @@ test("every reviewed forward SQL payload retains its exact declared name and fin
     { name: "20261220205416_retain_admin_pilot_https_receipt_on_site_retirement.sql", sha256: "7a343ef01dc9ac2876ed55c39a2d6be97cb8e62b7254c9f908f1f2610b491f95" },
     { name: "20261220210207_site_generated_deletion.sql", sha256: "edeff91ecebd39d37b03c9bf392bdbdbac7ea7a44f3369acad7e9fab7c83e353" },
     { name: "20261221204503_site_domain_order_notices.sql", sha256: "299bfc33baca504bd3711737489987dd3550599783f3ada26e6c7c225eded306" },
-    { name: "20261222170403_epidemic_music.sql", sha256: "d978a79ee1efec167c60b2603a0285009710c1252e22a0d026fd2fcdeb026526" },
+    { name: "20261222170403_epidemic_music.sql", sha256: "f82140a73064b5a579209525eab374c7b26c87d315e9a1bff95307fecaf02151" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {
