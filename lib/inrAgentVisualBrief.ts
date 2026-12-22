@@ -18,7 +18,7 @@ export function inrAgentVisualSubject(idea: string, focus?: unknown): string {
   const subject = compact(item.subject) || source.match(/traite le sujet\s*«\s*([^»]+)»/iu)?.[1];
   // The business focus often includes a generic sales promise after the
   // service. The scene illustrates the work itself. The caption carries it.
-  const legacy = source.split(/(?:FOCUS ÉDITORIAL|PLAN ÉDITORIAL|RÉGÉNÉRATION (?:GLOBALE|DU MÉDIA)|CARROUSEL COHÉRENT|IMAGE \d+ SUR \d+|Choisir un angle nettement différent)/iu)[0];
+  const legacy = source.split(/(?:FOCUS ÉDITORIAL|PLAN ÉDITORIAL|RÉGÉNÉRATION (?:GLOBALE|DU MÉDIA)|CARROUSEL COHÉRENT|SÉRIE COHÉRENTE\s*:\s*image \d+\/\d+|IMAGE \d+ SUR \d+|Choisir un angle nettement différent)/iu)[0];
   const job = legacy.match(/professionnel\s+(.+?)(?= dans la zone| à | : |, sans |, avec |$)/iu)?.[1];
   const fallback = /^Préparer une publication/iu.test(legacy) ? job : legacy;
   const topic = compact(professional || priority || service || subject || fallback);
