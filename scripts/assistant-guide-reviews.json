@@ -1605,7 +1605,7 @@
         "lib/aiMediaGenerationSoundtracks.ts": "9cd283fa0946164a24025631695c688238288a468817ae78a2358148ec5bc5d3",
         "lib/boosterSoundtracks.ts": "024f1447a19c777fb82a2f20e1f8713d3b77c38fb91fa881936fcef7d7ccb8d8",
         "lib/epidemicAccess.ts": "4e65c14107ee6f7dc456036c93deea3c626b37454854a90104bb6d5f6c7e011e",
-        "lib/epidemicAudio.ts": "25c0b98724d54aa3634a5757cdf68912f9ec93a5e37f895382b5d5e596075ad0",
+        "lib/epidemicAudio.ts": "c5fe3d8c70782669350a51155e2e5f6cdf6a3bce4595871335cf554778320b3a",
         "lib/epidemicSound.ts": "8a05bb7919e3332c255bf4eae2dc2bcf704b084965f87808b27a7aa106abf474",
         "lib/mediaLibraryArchive.ts": "5ec5bfe42d0785bf20d250977af656e56e7ed8609b0fe63d3b80f9ef8c379ae1",
         "lib/mediaSoundtrackSelection.ts": "1aa00000a30f2d664b5da6fce9f6b6f2e50a5ee96146ffa671f8d1ee0b70bebb",

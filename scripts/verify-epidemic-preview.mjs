@@ -1,8 +1,10 @@
 // Opt-in trial smoke test. Never log keys, user IDs, signed URLs or raw responses.
 const env = process.env;
-if (env.VERCEL_ENV === "preview" && env.EPIDEMIC_SOUND_MODE === "trial" &&
-    env.VERCEL_GIT_COMMIT_REF === "codex/epidemic-sound-library" &&
-    env.VERCEL_GIT_COMMIT_MESSAGE?.includes("[check-music]")) {
+if (env.VERCEL_ENV !== "preview" || env.EPIDEMIC_SOUND_MODE !== "trial" || !env.VERCEL_URL ||
+    process.argv[2] !== "--confirm-one-preview") {
+  console.error("Music trial: requires a trial preview and --confirm-one-preview (100 Free credits)");
+  process.exitCode = 1;
+} else {
   let phase = "configuration";
   try {
     const account = env.EPIDEMIC_SOUND_ACCOUNTS?.trim();

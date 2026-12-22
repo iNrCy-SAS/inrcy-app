@@ -13,10 +13,11 @@ const origin = "https://app.fixture.invalid";
 const base = origin + "/api/booster/soundtracks";
 
 function setup(t: import("node:test").TestContext) {
-  const keys = ["EPIDEMIC_SOUND_API_KEY", "EPIDEMIC_SOUND_MODE", "EPIDEMIC_SOUND_ACCOUNTS"];
+  const keys = ["EPIDEMIC_SOUND_API_KEY", "EPIDEMIC_SOUND_MODE", "EPIDEMIC_SOUND_ACCOUNTS", "VERCEL_ENV"];
   const before = keys.map(k => process.env[k]);
   t.after(() => keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; }));
   const config = process.env;
+  config.VERCEL_ENV = "preview";
   config.EPIDEMIC_SOUND_API_KEY = "fixture-secret";
   config.EPIDEMIC_SOUND_ACCOUNTS = account;
   config.EPIDEMIC_SOUND_MODE = "trial";
@@ -92,17 +93,18 @@ function setup(t: import("node:test").TestContext) {
     }
     throw new Error("unexpected request");
   });
+  const crypto = { assertCredentialEncryptionConfigured: () => {}, encryptToken: (url: string) => "fixture-" + url, decryptToken: (v: string) => v.slice(8) };
   const load = runtimeModules({
     "@/lib/requireUser": { requireUser: async () => user },
     "@/lib/rateLimit": { enforceRateLimit: async () => null },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
-    "@/lib/oauthCrypto": { encryptToken: (url: string) => "fixture-" + url, decryptToken: (v: string) => v.slice(8) },
+    "@/lib/oauthCrypto": crypto,
   });
   const api = load<typeof import("../../lib/epidemicSound.ts")>("lib/epidemicSound.ts");
   const route = load<typeof import("../../lib/epidemicAccess.ts")>("lib/epidemicAccess.ts");
   const audio = load<typeof import("../../lib/epidemicAudio.ts")>("lib/epidemicAudio.ts");
   const accept = (site = origin) => route.epidemicRoute(new Request(base, { method: "POST", headers: { "Content-Type": "application/json", origin: site }, body: JSON.stringify({ acceptEpidemic: true }) }));
-  return { api, route, audio, config, accept, user, assets, files, refuse: () => { refuse = true; }, counts: () => ({ calls, downloads, streams }) };
+  return { api, route, audio, config, accept, user, crypto, assets, files, refuse: () => { refuse = true; }, counts: () => ({ calls, downloads, streams }) };
 }
 
 test("case-sensitive identity, same origin preview, no provider secret or personal identifier in search", async t => {
@@ -122,6 +124,9 @@ test("case-sensitive identity, same origin preview, no provider secret or person
 test("trial cannot render, delegation cannot access trial, public or unsigned scale cannot consume credits", async t => {
   const { audio, route, config, counts, accept, user } = setup(t);
   await assert.rejects(audio.assertEpidemicSelection(account, id));
+  config.VERCEL_ENV = "production";
+  assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
+  config.VERCEL_ENV = "preview";
   user.authUserId = "delegate";
   assert.equal((await route.epidemicRoute(new Request(base), id)).status,403);
   user.authUserId = account;
@@ -156,6 +161,16 @@ test("same project reuses immutable private asset, recovery rejects corrupted or
   files.get("1.mp3")![20] = 4;
   await assert.rejects(audio.resolveEpidemicAudio(resume));
   assert.equal(counts().downloads,1);
+});
+
+test("missing encryption credentials fail before reserving or purchasing a track", async t => {
+  const { audio, config, counts, accept, crypto, assets } = setup(t);
+  config.EPIDEMIC_SOUND_MODE = "scale";
+  await accept();
+  crypto.assertCredentialEncryptionConfigured = () => { throw new Error("credentials missing"); };
+  await assert.rejects(audio.resolveEpidemicAudio({ userId:account, projectId:"studio:demo", id, durationSeconds:24 }), /credentials missing/);
+  assert.equal(counts().downloads, 0);
+  assert.equal(assets.size, 0);
 });
 
 test("failed download with uncertain billing never triggers another charge", async t => {

@@ -9,7 +9,7 @@ import type { LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { assertEpidemicLicense } from "@/lib/epidemicAccess";
 import { downloadEpidemicTrack, epidemicTrack, EPIDEMIC_LICENSE, EpidemicError, validateEpidemicUrl } from "@/lib/epidemicSound";
-import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { assertCredentialEncryptionConfigured, decryptToken, encryptToken } from "@/lib/oauthCrypto";
 
 type Source = { id: string; userId: string; projectId: string; expectedSha256?: string };
 type Asset = { id: string; name: string; attribution: string; sha256: string | null; encrypted_source: string | null; expires_at: string };
@@ -60,6 +60,7 @@ async function downloadMp3(url: string) {
 // Reserve before calling the chargeable endpoint. Never silently retry a download
 // with an uncertain result. Once issued, reuse the encrypted URL until storage succeeds.
 async function reserve(source: Source) {
+  assertCredentialEncryptionConfigured();
   const track = await epidemicTrack(source.userId, source.id);
   const name = track.title + " — " + track.artists;
   const { data, error } = await assets().insert({
@@ -75,13 +76,18 @@ async function reserve(source: Source) {
     // Definitive refusals incur no charge. Network timeouts may have been billed.
     if (reason instanceof EpidemicError && [402, 429].includes(reason.status)) {
       await assets().delete().eq("id", data.id).is("encrypted_source", null).is("sha256", null);
-    }
+    } else console.error("[epidemic] verify download before retry", { assetId: data.id });
     throw reason;
   }
-  const encrypted = encryptToken(url);
-  const saved = await assets().update({ encrypted_source: encrypted }).eq("id", data.id).select("id").single();
-  if (saved.error) throw unavailable();
-  return { ...data, encrypted_source: encrypted } as Asset;
+  try {
+    const encrypted = encryptToken(url);
+    const saved = await assets().update({ encrypted_source: encrypted }).eq("id", data.id).select("id").single();
+    if (saved.error) throw unavailable();
+    return { ...data, encrypted_source: encrypted } as Asset;
+  } catch {
+    console.error("[epidemic] download issued but not persisted", { assetId: data.id });
+    throw unavailable();
+  }
 }
 
 async function readAsset(source: Source) {
@@ -134,8 +140,9 @@ export async function resolveEpidemicAudio(source: Source & { durationSeconds: 8
   } catch (error) { await cleanup(); throw error; }
 }
 
-export async function expireEpidemicAudio() {
+export async function expireEpidemicAudio(allowMissingTable = false) {
   const result = await assets().select("id").lte("expires_at", new Date().toISOString()).limit(100);
+  if (allowMissingTable && result.error?.code === "PGRST205") return 0;
   if (result.error || !result.data) throw unavailable();
   const ids = result.data.map(row => row.id);
   if (!ids.length) return 0;

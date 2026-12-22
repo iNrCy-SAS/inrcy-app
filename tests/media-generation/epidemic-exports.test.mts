@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as musicCredits from "../../lib/epidemicCredit.ts";
 import * as soundtracks from "../../lib/mediaSoundtrackSelection.ts";
 import * as captionLimits from "../../lib/instagramCaptionLimits.ts";
+import { reconcileEpidemicPublication } from "../../lib/epidemicReplay.ts";
 
 type ExportHooks = typeof import("../../lib/epidemicExports.ts");
 type Row = Record<string, unknown>;
@@ -157,6 +158,59 @@ test("failed queue write retries only reporting and leaves an accepted social de
   assert.equal(result.ok, true);
   assert.equal(result.music_reporting_pending, true);
   assert.equal(result.soundtrack_id, trackId);
+  assert.deepEqual(result.music_reporting_context, {
+    platform: "INSTAGRAM", exportIds: ["social:instagram:post:publication-123"], trackId,
+  });
+});
+
+test("manual reconciliation is scoped, preview-only by default and reuses the original queue keys for confirmed clips", async () => {
+  const target = { userId: mediaId, publicationId: "10000000-0000-4000-8000-000000000002", channel: "facebook" };
+  const r = runtime({ fail: true });
+  const result: Row = { ok: false, story_ids: ["clip1", "clip2"], soundtrack_id: trackId, soundtrack_attribution: attribution };
+  await r.reportPublishedMusic({ ...target, result, placement: "story" });
+  const lock = {
+    user_id: target.userId, scope: "booster_publish_channel", status: "completed", idempotency_key: target.publicationId + ":facebook:story",
+    metadata: { publicationId: target.publicationId, channel: target.channel, asyncDispatch: true },
+    result: { ok: false, publication_id: target.publicationId, channel: target.channel, result, asyncDispatch: true },
+  };
+  const filters: Row = {}, writes: Row[] = [];
+  const query = {
+    select: () => query,
+    eq: (field: string, value: string) => { filters[field] = value; return query; },
+    like: (field: string, value: string) => { filters[field] = value; return query; },
+    limit: async () => ({ data: [lock], error: null }),
+  };
+  const db = { from(table: string) {
+    if (table === "execution_idempotency_locks") return query;
+    assert.equal(table, "epidemic_music_exports");
+    return { upsert: async (rows: Row[], options: Row) => {
+      assert.deepEqual(options, { onConflict: "account_id,platform,export_id", ignoreDuplicates: true });
+      writes.push(...rows); return { error: null };
+    } };
+  } } as unknown as Parameters<typeof reconcileEpidemicPublication>[0];
+  const ids = ["social:facebook:story:clip1", "social:facebook:story:clip2"];
+  assert.deepEqual(await reconcileEpidemicPublication(db, target), { mode: "preview", exports: ids });
+  assert.deepEqual(filters, {
+    user_id: target.userId, scope: lock.scope, status: "completed", idempotency_key: target.publicationId + ":%",
+    "result->>publication_id": target.publicationId, "result->>channel": "facebook", "result->result->>music_reporting_pending": "true",
+  });
+  assert.equal(writes.length, 0);
+  const apply = () => reconcileEpidemicPublication(db, { ...target, apply: true });
+  lock.status = "running";
+  await assert.rejects(apply, /invalid_lock/);
+  lock.status = "completed";
+  lock.user_id = target.publicationId;
+  await assert.rejects(apply, /invalid_lock/);
+  lock.user_id = target.userId;
+  result.story_ids = ["clip1"];
+  await assert.rejects(apply, /invalid_story_ids/);
+  result.story_ids = ["clip1", "clip2"];
+  result.soundtrack_id = "none";
+  await assert.rejects(apply, /unverified_track/);
+  result.soundtrack_id = trackId;
+  assert.equal(writes.length, 0);
+  assert.deepEqual(await apply(), { mode: "upsert", exports: ids });
+  assert.deepEqual(writes, ids.map(export_id => ({ account_id: target.userId, export_id, platform: "FACEBOOK", track_ids: [trackId] })));
 });
 
 test("the outbox validates every event before one atomic upsert keyed by account, platform and export", async () => {

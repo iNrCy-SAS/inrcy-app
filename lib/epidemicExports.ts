@@ -93,18 +93,23 @@ export async function reportPublishedMusic(args: ExportArgs) {
   const externalId = typeof result.external_id === "string" ? result.external_id.trim() : "";
   const exportIds = sequence ? storyIds.map(id => `social:${channel}:story:${id}`)
     : [`social:${channel}:${placement || "post"}:${externalId || publicationId}`];
+  let music = motion;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const music = motion ?? await lookupStudioCredit(userId, studioMediaId || "");
+      music ??= await lookupStudioCredit(userId, studioMediaId || "");
       if (!music) return;
       result.soundtrack_id = music.id;
       result.soundtrack_attribution = music.attribution;
-      await queueEpidemicExports(exportIds.map(exportId => ({ userId, exportId, platform: platformFor(channel), trackIds: [music.id] })));
+      const trackId = music.id;
+      await queueEpidemicExports(exportIds.map(exportId => ({ userId, exportId, platform: platformFor(channel), trackIds: [trackId] })));
       return;
     } catch {
       if (attempt === 0) continue;
       result.music_reporting_pending = true;
-      console.error("[epidemic] export queue unavailable", { publicationId, channel });
+      // Retain the exact export identities in the server's completed channel
+      // lock. Never derive the soundtrack from a draft during reconciliation.
+      result.music_reporting_context = { platform: platformFor(channel), exportIds, trackId: music?.id ?? null };
+      console.error("[epidemic] export queue unavailable", { publicationId, channel, userId });
     }
   }
 }
