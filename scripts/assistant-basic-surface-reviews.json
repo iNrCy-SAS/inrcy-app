@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "7bcc4ef16ec1fbd2e2951a002e8dd6e856946943c34bd50b64fa944c1bf5575e",
+  "fragmentsDigest": "8b2fca526e78a28ffbad41f9ceb517269ee03cd17c436a371bc9eddcb03a1380",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -2632,7 +2632,7 @@
     "tests/dashboard/booster-channel-account-labels.test.mts": "cfe556640b29a8375d9393b7b10d62a5a66d4ae7deca8ab7be45759bf07507e3",
     "tests/dashboard/booster-content-links.test.mts": "cb41d4b8e602012bee192fbc6a58d3ca3b3c7a1aee6edb95a6bcf4e6d69e9722",
     "tests/dashboard/booster-duration-readiness-fixture.mts": "ac809b7b347a2f42fe06ce166ce415b52684ed3e41c6e2a7fb6e7672458c522b",
-    "tests/dashboard/booster-music-selection-runtime.test.mts": "2ac992d249163b9ef541bb7bd9ceed5a4c093312cb10529ef63bf7837e7b3054",
+    "tests/dashboard/booster-music-selection-runtime.test.mts": "dbe30423b2914dc75227efe3ce09441da62a9bb14031ddb59a743cbbc0410609",
     "tests/dashboard/booster-result-render-runtime.test.mts": "3b3f02056206c27e75e13e128baa1e769649a051ee23a485171d3b05d46e120b",
     "tests/dashboard/booster-validation-layout-browser.test.mts": "8964e2bd4db97aa4499298e78f1a347cb87207e0fc0105838047d913a611993d",
     "tests/dashboard/booster-validation-options-runtime.test.mts": "aa703d51e6462c6a6f0ae130fa9a9f34094c02acbd51d0213595cff63c0fe80a",

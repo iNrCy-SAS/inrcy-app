@@ -16894,7 +16894,7 @@
     "coverageStatus": "human_required",
     "handoffReason": "Le professionnel écoute et choisit lui-même le passage à synchroniser. L’assistant ne déclenche pas la lecture et ne déplace pas le point de départ à sa place.",
     "controlIds": [
-      "app/dashboard/_components/SoundtrackExplorer.tsx#Passage:cef8710e4717971b:1",
+      "app/dashboard/_components/SoundtrackExplorer.tsx#Passage:b27ee44ee232e138:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:6cf80d961a3fc3cc:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#input:63187c1d40e037f9:1",
       "app/dashboard/_components/SoundtrackExplorer.tsx#button:546891ce4e388dad:1",

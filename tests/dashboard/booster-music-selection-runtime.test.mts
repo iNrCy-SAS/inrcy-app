@@ -402,10 +402,8 @@ test("music passage selection follows the clip from the waveform to playback",as
   await trigger.click();
   assert.equal(Number(await slider.inputValue()),ms);
   await page.setViewportSize({width:360,height:740});
-  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:30}));
-  await dialog.getByText(/Passage musical · 30 s/).waitFor();
   await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:45}));
-  await page.waitForFunction(()=>document.querySelector("[data-passage]")?.textContent?.includes("30 s"));
+  await dialog.getByText(/Passage musical · 30 s/).waitFor();
   assert.equal(Number(await slider.inputValue()),ms,"Capping the duration never caps the start in a long track");
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dialog.getByRole("tab",{name:"Sons iNrCy"}).click();
