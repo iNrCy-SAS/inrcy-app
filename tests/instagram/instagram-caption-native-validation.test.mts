@@ -218,7 +218,10 @@ function scheduledMixedPreflightHarness(options: {
   const pilotChecks: string[] = [];
   const caption = boosterHarness();
   if (options.captionContextUnavailable) caption.foreignWorkspace();
+  const music = runtimeModules()<typeof import("../../lib/boosterSoundtracks.ts")>("lib/boosterSoundtracks.ts");
   const deps: Row = {
+    ...music,
+    actorAuthUserId: options.manualActor ? "actor" : undefined,
     NextResponse: Response,
     cronUserId: options.manualActor ? "" : "account",
     userId: "account",
@@ -266,7 +269,12 @@ function scheduledMixedPreflightHarness(options: {
   for (const name of ["normalizeClientPreflightFailuresByChannel", "normalizeClientPreflightFailuresByTarget"]) {
     deps[name] = actualFunction(name, deps, "lib/boosterPublicationIngress.ts");
   }
-  const preflight = evaluateFunction(`(async function (body) { ${section} return { body, dispatchableSelected }; })`, deps) as
+  const preflight = evaluateFunction(`(async function (body) {
+    const requestedSoundtrackId = normalizeBoosterSoundtrackId(body.soundtrackId);
+    const requestedSoundtrackByChannel = normalizeBoosterSoundtrackByChannel(body.soundtrackByChannel);
+    ${section}
+    return { body, dispatchableSelected };
+  })`, deps) as
     (body: Row) => Promise<Response | { body: Row; dispatchableSelected: string[] }>;
   return { preflight, integrationReads, instagramPlacementChecks, pilotChecks, tokenRefreshes };
 }

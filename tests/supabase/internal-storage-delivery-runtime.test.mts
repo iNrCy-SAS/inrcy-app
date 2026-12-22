@@ -153,7 +153,7 @@ test("commercial mail requires both an explicit grant and a live subscription, i
 
 function scheduledRoute(file: string) {
   const actionPreview = load("lib/inrAssistantActionPreview.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses });
-  const soundtrackCatalog = load("lib/aiMediaSoundtrackCatalog.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses, "./aiMediaSoundtrackDefinitions.ts": soundtrackDefinitions });
+  const soundtrackCatalog = load("lib/aiMediaSoundtrackCatalog.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses, "./aiMediaSoundtrackDefinitions.ts": soundtrackDefinitions, "./mediaSoundtrackSelection.ts": load("lib/mediaSoundtrackSelection.ts", {}) });
   const soundtrackSelection = load("lib/boosterSoundtracks.ts", {
     "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog,
     "@/lib/mediaSoundtrackSelection": load("lib/mediaSoundtrackSelection.ts", {}),
