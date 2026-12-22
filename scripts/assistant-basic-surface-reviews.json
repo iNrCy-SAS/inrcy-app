@@ -2631,7 +2631,7 @@
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "10e388d4149ad35d384908b01cfed6ee35a46c7ac43a5f636697c91d3294de98",
     "tests/dashboard/dashboard-assistant-runtime-harness.mts": "7390205832769714a3d42b7e6edfc4c424053c61bbcc499432e629aef5dd585e",
     "tests/dashboard/dashboard-assistant-ui-actions-browser.test.mts": "3d80e49c7516e1acf0061f843f12415f8eba000e14c532b30f7c1636ef219763",
-    "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts": "e9f295c19f05a56ac91d3d514e6fff2b5baf4816dd94aefe5ea6548b74018d9a",
+    "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts": "a22482b303c04267839b94d802690f249200fc28a36245bb59bf329e82c1346e",
     "tests/dashboard/dashboard-desktop-dock-runtime.test.mts": "e39421716be961472d106c6abec15997fc5d1e0f08278fa6cce1bbdbc6929361",
     "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts": "49350a94cea194f0f31a5c21261dea39805b5cf8044ae6795c167572d0a3333f",
     "tests/dashboard/dashboard-help-navigation-runtime.test.mts": "564176b3e5de1dbc4046cda7637683fae709c37341581f83b7843e8267d6a0a5",
