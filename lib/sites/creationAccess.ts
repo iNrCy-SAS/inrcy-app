@@ -54,23 +54,29 @@ export async function readGenerationWindow(access: SiteAccess, signal: AbortSign
   return {available:row.available,nextEligibleAt:row.nextEligibleAt === null ? null : new Date(row.nextEligibleAt).toISOString(),pending:row.pending};
 }
 
+async function readDomainAccess(current: SiteAccess, allowed: boolean, signal: AbortSignal) {
+  if (current.canManageInfrastructure) return { canManageDomains: true, canPurchaseDomains: true };
+  if (!allowed || !siteProfessionalPublicationEnabled()) return { canManageDomains: false, canPurchaseDomains: false };
+  const domains = await import("./siteProfessionalDomains");
+  const canManageDomains = await domains.siteDomainOwnerReady(current, signal);
+  return { canManageDomains, canPurchaseDomains: canManageDomains && await domains.professionalPurchaseConfigured() };
+}
+
 export async function readSiteCreationAccessState(request: Request): Promise<SiteCreationAccessState> {
   const current = await requireSiteAccess(request);
   if (current.canManageInfrastructure) await requireSiteCreationRecoveryAccess(current.accountId, current.actorId, { signal: request.signal });
   const allowed = current.canManageInfrastructure || await professionalSiteCreationReady(current.accountId,current.actorId,request.signal);
-  const [timing,aiEdits] = await Promise.all([allowed ? readGenerationWindow(current,request.signal) : null,readSiteEditAllowance(current,request.signal)]);
+  const [timing,aiEdits,{canManageDomains,canPurchaseDomains}] = await Promise.all([
+    allowed ? readGenerationWindow(current,request.signal) : null,
+    readSiteEditAllowance(current,request.signal),
+    readDomainAccess(current,allowed,request.signal),
+  ]);
   let generationWindow: SiteGenerationWindow | null = null;
   if (timing && aiEdits) {
     const insufficient = !aiEdits.unlimited && aiEdits.remaining < aiEdits.generationCost;
     const reason = timing.pending ? "pending" : !aiEdits.unlimited && !timing.available ? "cooldown" : insufficient ? "insufficient_credits" : null;
     const dates = [timing.nextEligibleAt,insufficient ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
     generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending || aiEdits.unlimited ? null : dates.sort().at(-1) ?? null};
-  }
-  let canManageDomains = current.canManageInfrastructure, canPurchaseDomains = current.canManageInfrastructure;
-  if (!current.canManageInfrastructure && allowed && siteProfessionalPublicationEnabled()) {
-    const domains = await import("./siteProfessionalDomains");
-    canManageDomains = await domains.siteDomainOwnerReady(current, request.signal);
-    canPurchaseDomains = canManageDomains && await domains.professionalPurchaseConfigured();
   }
   return { ok: true, accountId: current.accountId, entitled: true, allowed, generationWindow, aiEdits, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canSelectDomain: allowed, canManageDomains, canPurchaseDomains,
     reason: current.canManageInfrastructure ? "internal_admin" : allowed ? "premium" : "deployment_pending", requiredPlan: "premium", offer: SITE_CREATION_OFFER };

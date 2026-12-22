@@ -1,4 +1,5 @@
 "use client";
+import SiteEditorControls from "./SiteEditorControls";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -27,6 +28,7 @@ import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
 import WordPressDictation from "./WordPressDictation";
 import {canColorBlock,adjacentBlock,canReplaceSource,changeBlock,type BlockOperation} from "@/lib/sites/wordpressBlocks";
 import WordPressCanvas, { WordPressCanvasLoading } from "./WordPressCanvas";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import SpacingPanel, {spacingBlocks,spacingIntent,spacingWidget,sameWidgetStyle,visualRequest,type BlockSpace,type LayoutReport,type SpaceSuggestion,type LookSuggestion} from "./WordPressSpacing";
 import {parseWidgetStyle,supportsWidgetFont,type WidgetStyle} from "@/lib/sites/wordpressWidgetStyle";
 import {appearanceFields} from "@/lib/sites/wordpressAppearanceIntent";
@@ -70,9 +72,6 @@ const icons = {
   pencil:"M4 20l5-1L21 7l-4-4L5 15zM13 7l4 4",
   trash:"M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7",
   optimize:"M4 20V4m0 16h16M8 14l4-5 3 2 5-7m-5 0h5v5",
-  desktop:"M3 4h18v13H3zM12 17v4M8 21h8",
-  mobile:"M6 2h12v20H6zM11 18h2",
-  expand:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
   text:"M4 7V4h16v3m-8-3v16m-4 0h8",
   design:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 1-2.8h2a4 4 0 0 0 4-4C21 6.4 17 3 12 3z M7 10h.01M10 6h.01M15 7h.01M6 14h.01",
 
@@ -462,21 +461,23 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     const item=list?.items.find(entry=>entry.id===id);
     setOpeningTitle(plainSiteText(item?.title || ""));
     setPublishedSpace(null);setPublishedStyle(null);setLayout(null);
-    const cached=view!=="detail" ? snapshot : snapshot && item && snapshot.status===item.status
+    const cached=view==="audit" ? snapshot : snapshot && item && snapshot.status===item.status
       && (!item.url || snapshot.url===item.url)
       && plainSiteText(snapshot.title.rendered)===plainSiteText(item.title)
       && (!item.modifiedAt || snapshot.modifiedAt && Date.parse(snapshot.modifiedAt)===Date.parse(item.modifiedAt)) ? snapshot : null;
     setTrashInfo(null); setScreen(view); setDocument(cached); setAudit(cached?recentWordPressAudit(key,cached.revision):null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
     if (view === "audit") void loadSeoDocument(id);
     else {
-      if (view==="detail" && cached && cached.status==="publish" && cached.siteUrl===connection.siteUrl
+      if (cached && cached.status==="publish" && cached.siteUrl===connection.siteUrl
         && cached.url && cached.url===item?.url && item.modifiedAt && listRequestKey && freshWordPressList(listRequestKey)
         && freshWordPressEditor(key,cached,previewPath(id),accountId)) {
         controller.current?.abort(); sequence.current++;
         setPending(null); setErrorCode(null); setRecovery(null); setNotice(null);
         return;
       }
-      const includePreview = view === "detail" && !cached;
+      // Both the editor and Design need the same sanitized preview. On a
+      // cold open reuse this authenticated read instead of reading it twice.
+      const includePreview = !cached;
       const path = documentPath(id) + (includePreview ? "&includePreview=1" : "");
       void perform<SiteContentDetail & { preview?: WordPressTheme | null }>(path, "detail", result => {
         acceptDocument(id, result);
@@ -961,7 +962,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     : screen === "create" && errorCode === "SITE_INVALID_REQUEST" ? "wpPageTextOnly"
     : screen === "create" && errorCode === "SITE_CHANGE_NOT_FOUND" ? "workspaceErrorAi"
     : errorCode === "SITE_AI_EDITS_EXHAUSTED" ? quotaError : errorCode ? siteConnectionErrorKey(errorCode) : null;
-  const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
+  const dateFormat = useMemo(()=>new Intl.DateTimeFormat(locale, {dateStyle:"short"}),[locale]);
+  const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)) : "—";
   const status = (value: string) => t(({ publish: "workspacePublished", draft: "workspaceDraft", private: "workspacePrivate", pending: "workspacePending", future: "workspaceScheduled" } as Record<string, string>)[value] || "workspaceOtherStatus");
   const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
   const nativeReadFailed = nativeSeo && recovery?.history === false;
@@ -975,7 +977,11 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const reviewOutdated = Boolean(document && change && ["proposed", "failed"].includes(change.status) && change.baseRevision !== document.revision);
   const hasVisibleContent = screen==="list" ? Boolean(displayedList) : screen==="history" ? Boolean(history) : screen==="audit" ? Boolean(audit) : Boolean(document);
   const openingFailed = !document && (screen==="detail" || screen==="audit" || screen==="design") && !pending && errorKey && recovery && !recovery.history;
-  const loading = pending && !busy && !hasVisibleContent ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null;
+  const loading = !hasVisibleContent && !errorKey && !busy && (pending || screen === "list")
+    ? screen === "detail" ? <WordPressCanvasLoading/> : <SiteWorkspaceLoading label={t("workspaceLoading")}
+        detail={screen === "list" ? t(`workspace_${kind}`) : screen === "audit" ? t("workspaceAudit")
+          : screen === "design" ? ec.design : screen === "history" ? t("workspaceHistory") : undefined}/>
+    : null;
   const quote = (cost:number) => unlimited ? t("siteCreditsUnlimited") : studio && remaining !== undefined
     ? [t("studioCost",{cost}),t("studioBalance",{remaining})].join(" · ") : undefined;
   const seoPrice = quote(seoCost);
@@ -1143,23 +1149,12 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
             <button type="button" aria-pressed={screen==="design"} disabled={busy} onClick={()=>screen!=="design" && openScreen("design")}><Icon name="design"/>{ec.design}</button>
             {change && <button type="button" aria-pressed={screen==="review"} disabled={busy} onClick={()=>screen!=="review" && openScreen("review")}>{t("workspaceReview")}</button>}
           </div>}
-          {document && !mobile && (screen==="detail" || screen==="proposal") &&
-            <div className={css.canvasZoom} role="group" aria-label={zoomCopy.zoom}>
-              <button type="button" data-wp-zoom-out aria-label={zoomCopy.zoomOut} title={zoomCopy.zoomOut}
-                disabled={zoom<=50} onClick={()=>setZoom(value=>Math.max(50,value===125 ? 120 : value-10))}>−</button>
-              <button type="button" data-wp-zoom-reset aria-label={zoomCopy.resetZoom} title={zoomCopy.resetZoom}
-                onClick={()=>setZoom(100)}><span aria-live="polite">{zoom} %</span></button>
-              <button type="button" data-wp-zoom-in aria-label={zoomCopy.zoomIn} title={zoomCopy.zoomIn}
-                disabled={zoom>=125} onClick={()=>setZoom(value=>Math.min(125,value+10))}>+</button>
-            </div>}
-          {document && <div className={css.utility}>
-            {(screen==="detail" || screen==="proposal") && <>
-              <button type="button" title={t("wpMobile")} aria-label={t("wpMobile")} aria-pressed={mobile} onClick={()=>setMobile(v=>!v)}><Icon name={mobile?"desktop":"mobile"}/></button>
-              <button type="button" title={t("wpFull")} aria-label={t("wpFull")} aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name="expand"/></button>
-            </>}
+          {document && <SiteEditorControls zoom={zoom} setZoom={setZoom} mobile={mobile} setMobile={setMobile}
+            expanded={expanded} setExpanded={setExpanded} showViewport={screen==="detail" || screen==="proposal"}
+            zoomClass={css.canvasZoom} utilityClass={css.utility}>
             <button type="button" title={t("workspaceHistory")} aria-label={t("workspaceHistory")} aria-pressed={screen==="history"} disabled={busy} onClick={()=>screen!=="history" && openScreen("history")}><Icon name="history" /></button>
             {manualHref && <a href={manualHref} target="_blank" rel="noopener noreferrer" aria-label={t("siteEditManual")} title={t("siteEditManual")}><Icon name="link"/></a>}
-          </div>}
+          </SiteEditorControls>}
         </header>
         {openingFailed && errorKey && recovery && <div className={css.openFailure} role="alert" data-wordpress-open-error>
           <div className={css.openFailureIcon}><Icon name={kind==="pages"?"page":"post"}/></div>
@@ -1170,7 +1165,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
             <button type="button" onClick={()=>setDetails(errorKey)}>{t("workspaceDetails")}</button>
           </div>
         </div>}
-        {loading && screen === "detail" ? <WordPressCanvasLoading/> : loading}
+        {loading}
         {screen === "create" && <WordPressNewPage value={newPage} onChange={setNewPage} onGenerate={generatePage} recover={recoverPage}
           onSave={() => void savePage()} canGenerate={canCreateWithAi} price={!unlimited && <span className={css.cost}>{studio ? t("studioCost",{cost:pageCost}) : t("siteEditCreditCost")}</span>} credits={credits} busy={busy}
           saving={pending === "createPage"} generating={pending === "generatePage"}/>}
@@ -1324,7 +1319,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           suggestion={snippetSuggestion} onSnippet={reviewSnippet}
           onEdit={()=>openScreen("detail")} onReturn={()=>openScreen("audit")}
           onHistory={recovery?.history ? recovery.run : undefined}/>}
-        {document && screen === "audit" ? <div className={css.auditView}>{audit ? <>
+        {document && screen === "audit" && !loading ? <div className={css.auditView}>{audit ? <>
           <div className={css.seoScroll}>
             <WordPressSeo audit={audit} document={document} pending={busy || pending === "audit" || nativeReadFailed} writing={busy || nativeReadFailed || nativeSeo && pending==="audit"} progress={pending==="proposal" ? progress : undefined} aiPrice={seoPrice} canGenerate={canOptimize && canEditSeo && !seoOutdated && !recovery?.history && !rankInteraction.dirty}
               focus={seoFocus} onFocusChange={setSeoFocus} draft={seoDraft} onDraftChange={setSeoDraft}
@@ -1413,7 +1408,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           </footer>
         </div> : null}
 
-        {document && screen === "history" ? <div className={css.historyView}>
+        {document && screen === "history" && !loading ? <div className={css.historyView}>
           <div className={css.list} key={historyPage}>
             {!pending && history && !history.items.length ? <p className={css.workspaceEmpty}>{t("workspaceNoHistory")}</p> : null}
             {history?.items.map(item => <button type="button" className={css.listItem} key={item.id} disabled={busy} onClick={() => openChange(item.id)}>

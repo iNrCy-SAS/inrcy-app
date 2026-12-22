@@ -10,6 +10,7 @@ import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCod
 import { clearWordPressReads, requestWordPressJson, wordPressReadScope, recentWordPressState, rememberWordPressState } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import { WordPressInstallation } from "./WordPressCompanionSetup";
 import { wordPressSetupCopy } from "./wordPressElementorCopy";
 import css from "./SiteConnections.module.css";
@@ -329,7 +330,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : canVerify ? "installation" : ready && connection ? "error" : "setup"}>
     {headerHost && actions ? createPortal(actions, headerHost) : actions}
     {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("overviewConnectTitle")}</h2> : null}
-    {loading && !snapshot && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
+    {loading && !snapshot && <SiteWorkspaceLoading label={t("connectionLoading")} detail="WordPress"/>}
     {loadError && <div className={css.wpEmpty}><p role="alert">{t("connectionLoadError")}</p>{retry}</div>}
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
     {showPages && connection && <>

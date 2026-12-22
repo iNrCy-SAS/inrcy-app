@@ -8,6 +8,7 @@ import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {invalidatesWordPressRead,recentWordPressTheme,readWordPressTheme,wordPressThemeUnavailable, type WordPressPreviewQualityHandler, type WordPressTheme as Theme} from "./wordPressReads";
 import {siteRequestErrorCode} from "./siteConnectionClient";
 import {sitePreviewDocument} from "./sitePreview";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import {previewMatches, type TextPart} from "./wordPressText";
 import type {LayoutReport, SpacingPreview} from "./WordPressSpacing";
 import css from "./WordPressManagement.module.css";
@@ -66,6 +67,10 @@ function connectCanvas(html:string) {
     addEventListener("DOMContentLoaded", () => {
       const nodes = [...document.querySelectorAll("[data-inrcy-wp-id]")];
       const images = [...document.images].filter(el=>!el.closest("nav,header,footer,aside"));
+      // The sanitized frame cannot replace media. Index each source once
+      // rather than scanning every image on every keystroke or selection.
+      const bySrc=new Map();
+      for(const img of images) bySrc.set(img.src,bySrc.has(img.src)?null:img);
       const send = (kind,id,value) => parent.postMessage({kind,id,value},"*");
       // Measure rendered text in the opaque frame. Report only known widget
       // identifiers and geometry, never markup or commands to the parent.
@@ -242,8 +247,6 @@ function connectCanvas(html:string) {
           node.toggleAttribute("data-inrcy-selected",key === id);
           if (typeof value==="string" && node!==document.activeElement && node.textContent!==value) node.textContent=value;
         }
-        const bySrc=new Map();
-        for(const img of images) bySrc.set(img.src,bySrc.has(img.src)?null:img);
         for(const item of media) {
           const img=bySrc.get(item.src);
           if(!img) continue;
@@ -278,16 +281,10 @@ function connectCanvas(html:string) {
   return source.replace('content="no-referrer">', match=>match+script);
 }
 
-export function WordPressCanvasLoading() {
+export function WordPressCanvasLoading({rendering=false}:{rendering?:boolean}) {
   const t = useTranslations("dashboard.siteWorkspace");
-  const [slow,setSlow]=useState(false);
-  useEffect(()=>{
-    const timer=window.setTimeout(()=>setSlow(true),3000);
-    return ()=>window.clearTimeout(timer);
-  },[]);
-  return <div className={css.canvasLoading} data-wordpress-canvas-loading role="status" aria-label={t("workspaceLoading")}>
-    <div aria-hidden="true"><span/></div>
-    {slow && <p>WordPress · {t("workspaceLoading")}</p>}
+  return <div className={css.canvasLoading} data-wordpress-canvas-loading>
+    <SiteWorkspaceLoading label={"WordPress · "+t("workspaceLoading")} detail={rendering ? t("workspacePreviewCurrent") : undefined}/>
   </div>;
 }
 
@@ -337,7 +334,10 @@ function Canvas({accountId,target,page,parts,selection,draft,onSelect,onText,onI
     const images=list.flatMap(({start,src})=>{
       try {return [{start,src:new URL(src,page.url || page.siteUrl).href}];} catch {return [];}
     });
-    return images.filter(i=>images.filter(j=>j.src===i.src).length===1);
+    // A duplicated URL can't identify an editable image unambiguously.
+    const counts=new Map<string,number>();
+    for (const {src} of images) counts.set(src,(counts.get(src) ?? 0)+1);
+    return images.filter(({src})=>counts.get(src)===1);
   },[page]);
   useLayoutEffect(()=>{
     const handle = (event:MessageEvent)=>{
@@ -378,9 +378,9 @@ function Canvas({accountId,target,page,parts,selection,draft,onSelect,onText,onI
   // the inverse viewport before the browser scales painting and hit testing.
   const scale=Number.isFinite(zoom) ? Math.min(1.25,Math.max(.5,zoom)) : 1;
   const extent=(100/scale)+"%";
-  return <div className={css.reader} data-wordpress-canvas={theme?"theme":"content"} aria-busy={!ready}>
-    {!ready && <WordPressCanvasLoading/>}
-    <div className={css.canvasViewport} data-wordpress-viewport>
+  return <div className={css.reader}>
+    {!ready && <WordPressCanvasLoading rendering/>}
+    <div className={css.canvasViewport} data-wordpress-viewport data-wordpress-canvas={theme?"theme":"content"} aria-busy={!ready}>
       <iframe key={theme ? "theme" : "content"} ref={frame} title={t("workspacePreviewCurrent")} sandbox="allow-scripts"
         style={{width:extent,height:extent,transform:"scale("+scale+")"}}
         referrerPolicy="no-referrer" {...{credentialless:""}} srcDoc={source} onLoad={()=>setReady(true)} />

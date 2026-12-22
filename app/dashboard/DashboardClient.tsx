@@ -4145,7 +4145,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
         renderSelected={item => <DashboardChannelWorkspace socialConnections={socialConnections} onPremiumSocialChange={onPremiumSocialChange} key={completionAccountId + ":" + item.key} item={item} siteWebPanelProps={siteWebPanelProps} gmbPanelProps={gmbPanelProps} facebookPanelProps={facebookPanelProps} instagramPanelProps={instagramPanelProps} linkedinPanelProps={linkedinPanelProps} tiktokPanelProps={tiktokPanelProps} threadsChannel={threadsChannel} inrBadgeSettingsProps={inrBadgeSettingsProps} inrSearchConnected={inrSearchConnected} inrSearchUrl={inrSearchUrl} inrSearchDirectoryEnabled={inrSearchDirectoryEnabled} nativeChannelStates={nativeChannelStates} />}
         goToModule={goToModule}
         openPanel={openPanel}
-        onOpenSites={siteAdminPilotIdentity && siteAdminPilotIdentity.actorId === actorUserId && siteAdminPilotIdentity.accountId === activeAccountId ? () => { void openPanel("site_web"); } : undefined}
+        onOpenSites={siteAdminPilotIdentity && siteAdminPilotIdentity.actorId === actorUserId && siteAdminPilotIdentity.accountId === activeAccountId ? () => openPanel("site_web") : undefined}
         onOpenChannelsHelp={() => setHelpCanauxOpen(true)}
         onOpenStats={openStatsModule}
         onOpenBoosterPublish={openBoosterPublish}

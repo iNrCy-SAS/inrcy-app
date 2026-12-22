@@ -213,12 +213,23 @@
 .pilotPanel { border-color: #9971c08c; background: radial-gradient(ellipse at 0% 0%, #0868d63b, transparent 60%), radial-gradient(ellipse at 100% 100%, #762e993d, transparent 65%), linear-gradient(120deg, #0a2048ed, #171b45ed 64%, #291746ed); }
 
 .signatureGrid { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(200px, auto) minmax(164px, 1fr); gap: 10px; min-width: 0; }
-.signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding-right: 0; }
+.signatureGrid.premiumGrid > .signatureCard.siteCard {
+  container: site-card / inline-size;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy { display: contents; }
+.signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy h4 { grid-area: 1 / 2; align-self: center; margin: 0; padding-right: 0; }
+.signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy p { grid-area: 2 / 1 / auto / -1; margin-top: 6px; }
+.signatureGrid.premiumGrid > .signatureCard.siteCard .cardActions { grid-row: 3; }
 .siteBeta {
-  display: inline-flex;
+  grid-area: 1 / 3;
+  place-self: start end;
+  display: inline-grid;
+  grid-template-columns: max-content 16px;
   align-items: center;
   gap: 6px;
-  max-width: 100%;
+  width: max-content;
   min-height: 28px;
   padding: 3px 6px 3px 10px;
   border: 1px solid #65eee0ab;
@@ -235,7 +246,6 @@
 .siteBeta > [aria-hidden] {
   display: grid;
   place-items: center;
-  flex: 0 0 16px;
   height: 16px;
   border-radius: 50%;
   background: #adfff1;
@@ -247,6 +257,12 @@
 .siteBeta:hover, .siteBeta:focus-visible { background: #086c76; border-color: #bffff0; }
 .siteBeta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (pointer: coarse) { .siteBeta { min-height: 36px; font-size: 12px; } }
+@container site-card (max-width: 218px) {
+  .siteBeta { grid-column: 2 / -1; }
+  .signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy h4 { grid-area: 2 / 1 / auto / -1; margin-top: 5px; }
+  .signatureGrid.premiumGrid > .signatureCard.siteCard .signatureCopy p { grid-row: 3; }
+  .signatureGrid.premiumGrid > .signatureCard.siteCard .cardActions { grid-row: 4; }
+}
 .signatureCard { --tool-accent: #3aacff; position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 42px minmax(0, 1fr); align-content: stretch; align-items: start; gap: 0 10px; min-width: 0; min-height: 164px; padding: 14px; border: 1px solid #1d9cecac; border-radius: 14px; background: linear-gradient(120deg, #06417ec2, #0b2356c7 57%, #081e4ebd); }
 .signatureLogo { display: grid; place-items: center; grid-row: 1; width: 42px; height: 42px; border-radius: 50%; color: var(--tool-accent); filter: drop-shadow(0 0 9px #028bef3b); }
 .signatureLogo img { width: 100%; height: 100%; object-fit: contain; }
@@ -269,6 +285,26 @@
 .calendarCard .toolButton { background: linear-gradient(110deg, #86613e, #624233); border-color: #e7ac5acc; }
 .siteCard { --tool-accent: #20d5e9; border-color: #24b6e1c2; background: linear-gradient(120deg, #004368d4, #0d2b59c7 57%, #122869de); }
 .siteCard .toolButton { background: linear-gradient(110deg, #0082a9, #066ac1); border-color: #5ddcffc2; }
+.siteCard .toolButton:active:not(:disabled) { transform: none; filter: brightness(.92); }
+.signatureGrid.premiumGrid > .siteCard .toolButton[aria-busy="true"] {
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+  cursor: progress;
+  opacity: 1;
+}
+.siteCard .toolButton[aria-busy="true"] > span {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  font-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .siteCard .toolButton[aria-busy="true"] > span { animation: siteOpening .8s linear infinite; }
+}
+@keyframes siteOpening { to { transform: rotate(1turn); } }
 
 .relationshipCard { position: relative; isolation: isolate; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 84px; min-width: 0; overflow: hidden; padding: 14px 18px; border: 1px solid #d14d9ba6; border-radius: 14px; }
 .relationshipLogo { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #ed939bb0; border-radius: 50%; color: #ffd0bc; background: radial-gradient(circle at 30% 20%, #d776616e, #ad335248); box-shadow: inset 0 1px 5px #ffc9b827, 0 0 15px #f9686330; }
@@ -712,7 +748,6 @@
 .compactCampaignAgent { justify-content: flex-end; }
 .premiumGrid .campaignCard .cardActions { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .premiumGrid .campaignCard .manualToolActions { width: auto; flex: 1; }
-.signatureGrid .studioCard .signatureCopy h4 { padding-right: 27px; }
 .signatureGrid > .signatureCard:not(.statsCard) .manualToolActions {
   justify-content: space-between;
   flex-wrap: nowrap;
@@ -781,6 +816,7 @@
   .signatureGrid > .signatureCard:last-child .cardActions { grid-column: 1 / -1; grid-row: 2; margin-top: 0; padding-top: 16px; }
   /* The artwork grows inside the existing 40px action row, without moving its CTA. */
   .pilotArtwork { flex-basis: 84px; width: 84px; height: 40px; transform: scale(1.2); transform-origin: left center; opacity: .8; }
+  .siteCard .manualToolActions { column-gap: 26px; }
   .creationGrid .signatureCard .manualToolActions { justify-content: flex-end; }
   .creationGrid .signatureCard .toolButton,
   .creationGrid .creationCard .cardButton { min-height: 40px; padding: 9px 15px; }
@@ -822,10 +858,57 @@
 .premiumHeadingIcon { width: 32px; height: 32px; color: #ffd67f; filter: drop-shadow(0 0 7px #ffaf5766); }
 .premiumHeadingIcon svg { width: 32px; height: 32px; }
 .premiumCardAccent { position: absolute; z-index: -1; pointer-events: none; right: 10%; top: 38%; width: 88px; height: 58px; color: var(--tool-accent); opacity: .13; }
-.signatureGrid .studioCard .signatureCopy h4 { display: inline-flex; align-items: center; gap: 6px; }
-.studioEdition { display: inline-flex; flex: 0 0 22px; width: 22px; height: 22px; color: #a5eaff; filter: drop-shadow(0 0 5px #58baff66); }
-.studioEdition svg { width: 22px; height: 22px; }
-.studioEdition[data-studio-edition="premium"] { filter: drop-shadow(0 0 5px #ffd47866); }
+.studioHeading {
+  display: flex;
+  grid-area: 1 / 2;
+  align-items: center;
+  align-self: center;
+  gap: 7px;
+  padding-right: 36px;
+}
+.signatureGrid > .signatureCard.studioCard .studioHeading h4 { margin: 0; padding: 0; white-space: nowrap; }
+.studioEdition {
+  --rim: #c1d9ff;
+  --tint: #445e8e;
+  --glow: #8db9ff47;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 34% 4%, #ffffff38, transparent 54%) padding-box,
+    linear-gradient(155deg, var(--tint), #101e43 86%) padding-box,
+    linear-gradient(145deg, #fff, var(--rim) 48%, var(--tint) 75%, var(--rim)) border-box;
+  box-shadow: inset 0 0 0 2px #07183866, inset 0 1px 5px #fff3, 0 2px 4px #0413328c, 0 0 10px var(--glow);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: filter .16s ease, box-shadow .16s ease;
+}
+.studioEdition[data-studio-edition="standard"] { --rim: #6afff4; --tint: #086c9a; --glow: #20ddff59; }
+.studioEdition[data-studio-edition="premium"] { --rim: #ffd15f; --tint: #99552f; --glow: #ffba3d63; }
+.studioEdition svg { width: 70%; height: 70%; filter: drop-shadow(0 1px 2px #020f2c99); pointer-events: none; }
+.studioEdition:is(:hover, :focus-visible, [aria-describedby]) {
+  filter: brightness(1.16);
+  box-shadow: inset 0 0 0 2px #07183855, 0 0 0 1px var(--rim), 0 0 14px var(--glow);
+}
+.studioEdition:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.studioEdition:active { filter: brightness(.92); }
+@media (max-width: 1100px) {
+  .studioHeading { margin-bottom: 5px; }
+  .studioEdition { width: 40px; height: 40px; }
+}
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .studioHeading { padding-right: 0; }
+}
+@media (forced-colors: active) {
+  .studioEdition { border-color: ButtonText; }
+  .studioEdition svg { forced-color-adjust: none; }
+}
 .signatureGrid > .signatureCard:not(.statsCard) .pilotArtwork { flex: 0 1 108px; width: 108px; min-width: 56px; height: 70px; opacity: .88; visibility: visible; }
 .premiumGrid > .signatureCard:not(.statsCard) .pilotArtwork { flex-basis: 128px; width: 128px; height: 82px; opacity: .92; }
 .signatureGrid > .signatureCard:not(.statsCard) .cardActions { align-items: flex-end; }

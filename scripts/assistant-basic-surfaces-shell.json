@@ -1043,6 +1043,37 @@
     "coverageStatus": "implemented"
   },
   {
+    "id": "shell-956dd38980d58710",
+    "label": "Consulter le niveau de la formule iNr’Studio",
+    "domain": "support",
+    "sourceFiles": [
+      "app/dashboard/_components/DashboardModulesCard.tsx",
+      "lib/inrAssistantGuidesAccount.ts"
+    ],
+    "sourceAnchor": "data-inrcy-tooltip-description={studioDescription}",
+    "capabilityId": "support.guide",
+    "toolNames": [
+      "readAppGuide"
+    ],
+    "mode": "read",
+    "testFiles": [
+      "tests/ai-assistant/app-guides.test.mts"
+    ],
+    "testAnchor": "Studio level badge guide explains discovery by hover, click and keyboard",
+    "controlIds": [
+      "app/dashboard/_components/DashboardModulesCard.tsx#button:956dd38980d58710:1"
+    ],
+    "status": "implemented",
+    "notes": "Le guide d’accueil explique comment afficher la formule du Studio depuis la pastille.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "see_named_test",
+      "provider": "not_certified"
+    },
+    "coverageStatus": "server_equivalent"
+  },
+  {
     "id": "shell-3845a4b3ae199f69",
     "label": "Lire les informations sur la version bêta de Site Web",
     "domain": "support",
@@ -1091,7 +1122,7 @@
     ],
     "testAnchor": "Basic keeps publication, Stats, Studio, media library and Send history usable through either renderer",
     "controlIds": [
-      "app/dashboard/_components/DashboardModulesCard.tsx#button:f4b499c0fe3f6edf:1"
+      "app/dashboard/_components/DashboardModulesCard.tsx#button:12f36f638c91f6c0:1"
     ],
     "status": "implemented",
     "notes": "Les cartes Basic ouvrent Stats, Studio, iNrSend, Booster et le planning manuel. La carte Site Web affiche Nouveau et une information sur la version bêta. L’accès à l’outil reste réservé aux établissements Premium et à l’administrateur autorisé.",

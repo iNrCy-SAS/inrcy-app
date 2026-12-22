@@ -6,6 +6,7 @@ import test from 'node:test';
 import{pathToFileURL}from'node:url';
 const root=process.env.INRCY_UI_TEST_ROOT??path.resolve(import.meta.dirname,'../..'),require=createRequire(path.join(root,'package.json')),ts=require('typescript');
 const editionPolicy=await import(pathToFileURL(path.join(root,'lib/dashboardEdition.ts')));
+const mediaPlan=await import(pathToFileURL(path.join(root,'lib/aiMediaPlanLimits.ts')));
 const dashboard=JSON.parse(fs.readFileSync(path.join(root,'messages/fr-FR/dashboard.json'),'utf8'));
 const messages=Object.fromEntries(['dashboard','crm','shell','booster','agent','settings'].map(name=>[name,JSON.parse(fs.readFileSync(path.join(root,`messages/fr-FR/${name}.json`),'utf8'))]));
 function fixture(relative,{edition='premium',accountingAccess=false,props={}}={}){
@@ -31,6 +32,7 @@ function fixture(relative,{edition='premium',accountingAccess=false,props={}}={}
   if(name.endsWith('useUnsavedExitGuard'))return{useUnsavedExitGuard:options=>{ctx.guard=options;}};
   if(name.endsWith('DashboardUnsavedNavigationProvider'))return{useDashboardUnsavedNavigation:()=>({requestNavigation})};
   if(name==='@/lib/dashboardEdition')return editionPolicy;
+  if(name==='@/lib/aiMediaPlanLimits')return mediaPlan;
   if(name==='@/hooks/useDelayedPendingAction')return{useDelayedPendingAction:()=>({pendingKey:null,beginAction:()=>true,completeAction(){},isVisible:()=>false})};
   if(name==='@/lib/inrAgentWorkspaces')return{INR_AGENT_WORKSPACES:Object.fromEntries(['stats','publications','campaigns'].map(key=>[key,{href:`/dashboard/agent/${key}`}]))};
   if(name.endsWith('DashboardToolWarmup'))return{requestDashboardToolWarmup(){}};

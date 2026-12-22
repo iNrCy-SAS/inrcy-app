@@ -12,7 +12,8 @@ import BaseModal from "./WorkflowBaseModal";
 import { useDashboardI18n } from "../_hooks/useDashboardI18n";
 import { requestDashboardToolWarmup } from "./DashboardToolWarmup";
 import { useDelayedPendingAction } from "@/hooks/useDelayedPendingAction";
-import { hasAccountingDashboardAccess, isStandardDashboardEdition } from "@/lib/dashboardEdition";
+import { hasAccountingDashboardAccess, isStandardDashboardEdition, type DashboardEdition } from "@/lib/dashboardEdition";
+import { getAiMediaMonthlyCredits } from "@/lib/aiMediaPlanLimits";
 import { useDashboardEdition, useDashboardSubscriptionEdition } from "./DashboardEditionProvider";
 import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
 import { DASHBOARD_GEARBOX_ANCHOR_ID } from "../dashboard.scroll";
@@ -44,7 +45,7 @@ type DashboardModulesCardProps = {
   goToModule: (path: string) => void;
   openPanel: (panel: DashboardPanelName) => void;
   onOpenStats?: () => void;
-  onOpenSites?: () => void;
+  onOpenSites?: () => Promise<boolean> | void;
   onOpenGeneratorSettings?: () => void;
   onOpenBoosterPublish?: () => void;
   onOpenBoosterStats?: () => void;
@@ -55,6 +56,34 @@ type DashboardModulesCardProps = {
 
 function ArrowIcon() {
   return <span aria-hidden="true">→</span>;
+}
+
+function StudioEditionIcon({ edition }: { edition: DashboardEdition }) {
+  const id = `studio-gem-${useId().replace(/:/g, "")}`;
+  if (edition === "premium") return <DashboardPremiumCrown />;
+  const basic = edition === "basic";
+  return (
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" strokeLinejoin="round">
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="9" y1="5" x2="22" y2="28">
+          <stop stopColor="#fff" />
+          <stop offset=".46" stopColor={basic ? "#d4e5ff" : "#6bfff1"} />
+          <stop offset="1" stopColor={basic ? "#819ed8" : "#258bff"} />
+        </linearGradient>
+      </defs>
+      {basic ? <>
+        <path d="M15 3c1.8 8.3 4.7 11.2 13 13-8.3 1.8-11.2 4.7-13 13C13.2 20.7 10.3 17.8 2 16 10.3 14.2 13.2 11.3 15 3Z" fill={`url(#${id})`} stroke="#e1efff" />
+        <path d="M15 5v11H5c6.3-1.6 8.6-4.1 10-11Z" fill="#fff" />
+        <path d="M15 27V16h10c-6.3 1.6-8.6 4.1-10 11Z" fill="#7395cf" />
+        <path d="m25 3 1.1 3.1L29 7l-2.9 1L25 11l-1-3-3-1 3-1Z" fill="#fff" />
+      </> : <>
+        <path d="m3 13 6-7h14l6 7-13 15Z" fill={`url(#${id})`} stroke="#bffffa" strokeWidth="1.4" />
+        <path d="M3 13h8l5 15Zm26 0h-8l-5 15Z" fill="#177cca" />
+        <path d="m9 6 2 7 5-7 5 7 2-7M3 13h26M11 13l5 15 5-15" stroke="#dcfffc" strokeWidth="1.2" />
+        <path d="m10 7-5 5h6Z" fill="#fff" />
+      </>}
+    </svg>
+  );
 }
 
 function SettingsIcon() {
@@ -135,7 +164,7 @@ function ToolCardDecor({ tone }: { tone: string }) {
   );
 }
 
-export default function DashboardModulesCard({ cockpit, generator, overview, goToModule, openPanel, onOpenStats, onOpenSites, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, adsPilotEnabled = false, inrAgentEnabled = true, standardMode: standardModeOverride = false }: DashboardModulesCardProps) {
+export default function DashboardModulesCard({ cockpit, generator, overview, goToModule, openPanel, onOpenStats, onOpenSites: requestSitesNavigation, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, adsPilotEnabled = false, inrAgentEnabled = true, standardMode: standardModeOverride = false }: DashboardModulesCardProps) {
   const i18nT = useTranslations("shell");
   const standardT = useTranslations("dashboard.standard");
   const signatureT = useTranslations("dashboard.signatureTools");
@@ -149,9 +178,12 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const dashboardEdition = useDashboardEdition();
-  const { paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
+  const { paidActionsLocked, accountingAccess, viewerIsAdmin } = useDashboardViewerAccess();
   const studioEdition = useDashboardSubscriptionEdition();
   const studioTitle = `iNr’Studio — ${studioEdition === "basic" ? settingsT("subscription_basic_name") : studioEdition === "standard" ? "Standard" : "Premium"}`;
+  const studioDescription = paidActionsLocked ? signatureT("studioPlanLocked")
+    : viewerIsAdmin ? signatureT("studioPlanAdmin")
+    : signatureT("studioPlanDescription", { credits: getAiMediaMonthlyCredits(studioEdition).toLocaleString(t.locale) });
   const standardMode = standardModeOverride || isStandardDashboardEdition(dashboardEdition);
   const basicMode = dashboardEdition === "basic";
   const accountingEnabled = hasAccountingDashboardAccess(dashboardEdition, accountingAccess);
@@ -279,6 +311,18 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   };
 
   const routeKey = (path: string) => `route:${path}`;
+  const warmSites = requestSitesNavigation ? () => requestDashboardToolWarmup("/dashboard/sites") : undefined;
+  const onOpenSites = requestSitesNavigation ? async () => {
+    const key = routeKey("/dashboard/sites");
+    if (!beginAction(key)) return;
+    let accepted = false;
+    try {
+      accepted = await requestSitesNavigation() === true;
+    } finally {
+      // The shared route watcher handles success. A dismissed guard stays here.
+      if (!accepted) completeAction(key);
+    }
+  } : undefined;
   const isModuleLoadingVisible = (path: string) => isVisible(routeKey(path));
   const isPanelLoadingVisible = (panel: DashboardPanelName) => isVisible(`panel:${panel}`);
   const studioPath = "/dashboard/generer-media";
@@ -335,16 +379,24 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
       {tool.premiumOnly || tool.glyph === "website" ? <PremiumCardAccent tone={tool.glyph === "website" ? "website" : tool.tone} /> : null}
       <span className={signatureStyles.signatureLogo} aria-hidden="true">{tool.logo ? <Image src={tool.logo} alt="" width={52} height={52} /> : <ToolGlyph kind={tool.glyph} />}</span>
-      <div className={signatureStyles.signatureCopy}><h4>{tool.title}{tool.tone === "studioCard" ? <span className={signatureStyles.studioEdition} data-studio-edition={studioEdition} role="img" aria-label={studioTitle} title={studioTitle}>
-        {studioEdition === "basic" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#b6c5e3" strokeWidth="1.6" /><path d="M8 12h8M12 8v8" stroke="#dce8ff" strokeWidth="1.8" strokeLinecap="round" /></svg> : studioEdition === "standard" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2 9 10-9 10L3 12 12 2Z" fill="#48baff" fillOpacity=".2" stroke="#89e4ff" strokeWidth="1.6" /><path d="m8 12 3 3 5-6" stroke="#cefbff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : <DashboardPremiumCrown />}
-      </span> : null}
+      <div className={signatureStyles.signatureCopy}>
+      {tool.tone === "studioCard" ? (
+        <div className={signatureStyles.studioHeading}>
+          <h4>{tool.title}</h4>
+          <button type="button" className={signatureStyles.studioEdition} data-studio-edition={studioEdition}
+            aria-label={studioTitle} title={studioTitle} data-inrcy-tooltip-toggle=""
+            data-inrcy-tooltip-title={studioTitle} data-inrcy-tooltip-description={studioDescription}>
+            <StudioEditionIcon edition={studioEdition} />
+          </button>
+        </div>
+      ) : <h4>{tool.title}</h4>}
       {tool.glyph === "website" && (
         <button type="button" className={signatureStyles.siteBeta} data-inrcy-tooltip-toggle=""
           aria-label={`${siteT("cardNew")} — ${siteT("cardBetaTitle")}`}
           data-inrcy-tooltip-title={siteT("cardBetaTitle")} data-inrcy-tooltip-description={siteT("cardBetaDescription")}>
           <span>{siteT("cardNew")}</span><span aria-hidden="true">i</span>
         </button>
-      )}</h4><p title={tool.description}>{tool.description}</p></div>
+      )}<p title={tool.description}>{tool.description}</p></div>
       {tool.tone === "studioCard" ? (
         <button type="button" className={`${signatureStyles.settingsButton} ${signatureStyles.studioLibrary}`}
           aria-label={t.userMenu.media} title={t.userMenu.media} data-dashboard-prefetch="/dashboard/mediatheque"
@@ -391,6 +443,8 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
           className={signatureStyles.toolButton}
           data-testid={tool.testId}
           data-dashboard-prefetch={tool.unavailable || tool.onOpen || standardMode && tool.premiumOnly ? undefined : tool.path}
+          onPointerEnter={tool.glyph === "website" ? warmSites : undefined}
+          onFocus={tool.glyph === "website" ? warmSites : undefined}
           onClick={tool.unavailable ? undefined : standardMode && tool.premiumOnly ? () => startPanelOpening("abonnement") : tool.onOpen || (tool.path === "/dashboard/stats" ? openStats : () => startModuleNavigation(tool.path))}
           disabled={Boolean(standardMode && tool.premiumOnly) || tool.unavailable || tool.loading || isModuleLoadingVisible(tool.path)}
           aria-busy={(standardMode && tool.premiumOnly ? isPanelLoadingVisible("abonnement") : tool.loading || isModuleLoadingVisible(tool.path)) || undefined}

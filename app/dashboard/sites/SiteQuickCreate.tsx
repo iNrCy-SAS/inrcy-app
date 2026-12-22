@@ -32,7 +32,8 @@ import { waitForDirectPublicAvailability } from "./siteDirectAvailabilityClient"
 import { checkpointSiteDraftPreview, checkpointSitePreflight, savedSitePreflightFromDraft, validateSiteDraftHandoff, type SiteDraftHandoff } from "./sitePreflightDraftClient";
 import { abandonSiteGenerationRequest, readSiteGenerationJournal, resumeSiteGeneration, siteGenerationReference, type SiteGenerationRequestJournal, type SiteRecoveredGeneration } from "./siteGenerationRecoveryClient";
 import { readSiteDraftRecovery, siteDraftFromRecovery, siteDraftRecoveryDisposition, type SiteDraftRecovery } from "./siteDraftRecoveryClient";
-import type { SiteCreationReads } from "./siteCreationStartup";
+import { startSiteCreationReads, type SiteCreationReads } from "./siteCreationStartup";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import SiteCreateMedia from "./SiteCreateMedia";
 import { enrichSiteProjectMedia, fetchSiteCreateMediaLibrary, selectSiteCreateMedia, siteCreationImageCredits, siteCreationMediaPlan, siteCreationMediaPolicy, siteCreationMediaPolicyPlan, siteMediaPolicyMatchesSelection, parseSiteCreateMediaSelection } from "./siteCreateMediaClient";
 import SiteFullPreview from "./SiteFullPreview";
@@ -161,7 +162,9 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [preview, setPreview] = useState<boolean | "edit" | "seo">(false), [error, setError] = useState<string | null>(null);
   const [queued,setQueued] = useState(false);
-  const [publicPending, setPublicPending] = useState(false);
+  const [publicationRead, setPublicationRead] = useState<{ project: SiteGeneratedProject; state: "checked" | "queued" | "unavailable"; publicationId?: string } | null>(null);
+  const [publicationAttempt, setPublicationAttempt] = useState(0);
+  const openingReads = useRef<SiteCreationReads | null>(null);
   const [recoveryCandidate, setRecoveryCandidate] = useState<SiteDraftRecovery | null>(null), [recoveryKeptLocal, setRecoveryKeptLocal] = useState(false);
   const [recoveryReadKey, setRecoveryReadKey] = useState<string | null>(null), recoveryCheckedKey = useRef<string | null>(null);
   const [recoveryFailure, setRecoveryFailure] = useState<string | null>(null), [readAttempt, setReadAttempt] = useState(0);
@@ -191,16 +194,20 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   const revisionSizes = result && revision.mode === "extend" ? SITE_NEW_PAGE_COUNTS.filter(count => count > result.project.pages.length) : SITE_NEW_PAGE_COUNTS;
   const currentDomainLaunch = canManageDomains && domainLaunch?.domain === domain?.domain ? domainLaunch : null;
   const registration = currentDomainLaunch && canShowDomainRegistration(currentDomainLaunch,domain?.mode,domain?.domain) ? currentDomainLaunch : null;
-  const publishedDomain = domainLaunch?.live ? domainLaunch : (technicalUrl && verifiedDomain?.technicalUrl === technicalUrl ? verifiedDomain : null);
-  const publishedUrl = publishedDomain?.publicUrl || technicalUrl;
-  const domainMatchesPreview = Boolean(currentDomainLaunch?.live && result?.project === matchedDomainProject);
+  const publicationProject = canPublishTechnical && draft.enrichmentComplete ? result?.project : undefined;
+  const publicPending = Boolean(publicationProject && publicationProject !== publicationRead?.project);
+  const publicState = publicPending ? "checking" : publicationProject ? publicationRead?.state : undefined;
+  const confirmedUrl = publicState === "checked" ? technicalUrl : null;
+  const publishedDomain = confirmedUrl && verifiedDomain?.technicalUrl === confirmedUrl ? verifiedDomain : null;
+  const publishedUrl = publishedDomain?.publicUrl || confirmedUrl;
+  const domainMatchesPreview = Boolean(currentDomainLaunch?.live && publishedDomain?.domain === currentDomainLaunch.domain && result?.project === matchedDomainProject);
   const operationBusy = busy || mediaBusy || dictating || deleteOpen, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
   const generationPending = scopeReady && pendingGeneration(draft.generationJournal);
-  const seoBaseUrl = (currentDomainLaunch?.live ? currentDomainLaunch.publicUrl : publishedDomain?.publicUrl || technicalUrl) ?? undefined;
+  const seoBaseUrl = publishedUrl ?? undefined;
   const seoIndexable = Boolean(currentDomainLaunch?.live && domainMatchesPreview);
-  const seoSummary = useMemo(() => active && phase === "result" && !preview && editableProject && !generationPending
+  const seoSummary = useMemo(() => active && phase === "result" && !preview && editableProject && !generationPending && recoveryReadKey === cacheKey
     ? generatedSiteSeoSummary(editableProject, { baseUrl: seoBaseUrl, indexable: seoIndexable }) : null,
-    [active, phase, preview, editableProject, generationPending, seoBaseUrl, seoIndexable]);
+    [active, phase, preview, editableProject, generationPending, recoveryReadKey, cacheKey, seoBaseUrl, seoIndexable]);
   const imagePlan = draft.imagePolicy && siteMediaPolicyMatchesSelection(draft.imagePolicy, draft.media)
     && (draft.imagePolicy.mode === "legacy" || draft.imagePolicy.targetCount === siteCreationMediaPlan(quickPageCount(draft), draft.media).targetCount) ? siteCreationMediaPolicyPlan(draft.imagePolicy)
     : generationPending ? siteCreationMediaPolicyPlan(siteCreationMediaPolicy(quickPageCount(draft), draft.media, true)) : siteCreationMediaPlan(quickPageCount(draft), draft.media);
@@ -226,7 +233,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   useEffect(() => { onBusyChange(operationBusy); return () => onBusyChange(false); }, [operationBusy, onBusyChange]);
   useEffect(() => { onProjectChange?.(editableProject); }, [editableProject, onProjectChange]);
   useEffect(() => {
-    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setPublicPending(false); setMediaBusy(false); setWorkspace(null); setDeleteOpen(false); setPreview(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
+    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setPublicationRead(null); setMediaBusy(false); setWorkspace(null); setDeleteOpen(false); setPreview(false); setTechnicalUrl(null); setVerifiedDomain(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
     setRecoveryCandidate(null); setRecoveryKeptLocal(false); setRetiredPublication(null); setPublishedFile(null); pendingFileCopy.current=null; setRecoveryReadKey(null); recoveryCheckedKey.current = null;
     recoverySequence.current++; consumedHandoff.current = null;
     let restored = emptySiteQuickDraft(accountId, acceptedPagesRef.current, "Authentic");
@@ -267,39 +274,62 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
   }, [accountId, cacheKey, legacyKey, localKey, domainKey]);
 
   useEffect(() => {
-    if (!scopeReady || !active || !result || !canPublishTechnical) return;
-    const abort = new AbortController(), scopedKey = cacheKey, project = result.project, revision = ++domainReadSequence.current;
+    if (!scopeReady || !active) return;
+    // On return the original one-shot reads may already have been consumed.
+    // Share the next direct GET between local preview and account recovery too.
+    const abort = new AbortController();
+    openingReads.current = startup?.availableFor(accountId, canPublishTechnical) ? startup
+      : startSiteCreationReads(accountId, abort.signal, canPublishTechnical);
+    return () => { abort.abort(); openingReads.current = null; restoredPreview.current = null; };
+  }, [scopeReady, active, accountId, cacheKey, startup, canPublishTechnical]);
+
+  // A local domain selection does not change the publication. Its authoritative
+  // launch record is checked again by publish() before any domain operation.
+  useEffect(() => {
+    if (!scopeReady || !active || !publicationProject) return;
+    const abort = new AbortController(), scopedKey = cacheKey, project = publicationProject, revision = ++domainReadSequence.current;
     const valid = () => alive.current && !abort.signal.aborted && scopeRef.current === scopedKey && revision === domainReadSequence.current;
-    setPublicationMatchesPreview(false); setPublishedRecovery(null); setMatchedDomainProject(null); setTechnicalUrl(null); setPublicPending(false);
+    setPublicationMatchesPreview(false); setPublishedRecovery(null); setMatchedDomainProject(null); setTechnicalUrl(null); setPublicationRead(null);
+    setDomainLaunch(null); setDomainLaunchAllowed(false); setVerifiedDomain(null);
     const restored = restoredPreview.current;
     restoredPreview.current = null;
     const direct = restored?.accountId === accountId && restored.project === project ? restored.direct
-      : startup?.directForPreview(accountId) ?? readDirectSiteState(accountId, abort.signal);
-    void Promise.allSettled([canManageDomains ? readSiteDomainLaunchState(accountId, abort.signal) : Promise.resolve({launch:null, launchAllowed:false}), direct]).then(async results => {
+      : openingReads.current?.directForPreview(accountId) ?? readDirectSiteState(accountId, abort.signal);
+    const domains = canManageDomains ? readSiteDomainLaunchState(accountId, abort.signal) : Promise.resolve({launch:null, launchAllowed:false});
+    const proof = direct.then(async ({ site, publication }) => {
       if (!valid()) return;
-      if (results[0].status === "fulfilled") {
-        const { launch, launchAllowed } = results[0].value; setDomainLaunch(launch); setDomainLaunchAllowed(launchAllowed);
+      if (!site && !publication) return { state: "checked" as const };
+      if (publication?.status === "pending") return { state: "queued" as const };
+      if (!site || !publication || publication.status !== "applied" || site.publicationId !== publication.id || site.version !== publication.version)
+        return { state: "unavailable" as const };
+      const [sameProject] = await Promise.all([
+        directProjectHash(project).then(hash => hash === publication.projectHash),
+        waitForDirectPublicAvailability({ accountId, publication, signal: abort.signal }),
+      ]);
+      return { state: "checked" as const, site, publication, sameProject };
+    });
+    void Promise.allSettled([domains, proof]).then(async ([domainResult, verified]) => {
+      if (!valid()) return;
+      if (domainResult.status === "fulfilled") {
+        const { launch, launchAllowed } = domainResult.value; setDomainLaunch(launch); setDomainLaunchAllowed(launchAllowed);
       }
-      if (results[1].status === "fulfilled") {
-        const direct = results[1].value;
-        if (direct.site && direct.publication?.status === "applied" && direct.site.publicationId === direct.publication.id && direct.site.version === direct.publication.version) {
-          const sameProject = direct.publication.projectHash === await directProjectHash(project);
-          if (!valid()) return;
-          if (!sameProject) setPublishedRecovery({ project:direct.publication.projectSnapshot,directIntent:directIntentFromPublication(accountId,direct.publication),
-            ...(isLegacyFileSite(direct.publication.projectSnapshot)?{publishedFileProjectId:direct.publication.projectSnapshot.id}:{}),
-            intent:createSiteLaunchIntent(accountId),publicationRequested:true,domain:null,checkpoint:null,savedAt:null });
-          setPublicPending(true);
-          await waitForDirectPublicAvailability({ accountId, publication: direct.publication, signal: abort.signal });
-          if (!valid()) return;
-          setVerifiedDomain(direct.site.domainState === "live" && direct.site.publicDomain && direct.site.publicUrl ? { domain: direct.site.publicDomain, publicUrl: direct.site.publicUrl, technicalUrl: direct.site.technicalUrl } : null);
-          setTechnicalUrl(direct.site.technicalUrl);
-          if (sameProject) setPublicationMatchesPreview(true);
-          if (results[0].status === "fulfilled" && await siteDomainMatchesProject(results[0].value.launch, project) && valid()) setMatchedDomainProject(project);
-        }
+      const checked = verified.status === "fulfilled" ? verified.value : null;
+      if (checked?.site) {
+        const { site, publication, sameProject } = checked;
+        const matchesDomain = domainResult.status === "fulfilled" && await siteDomainMatchesProject(domainResult.value.launch, project);
+        if (!valid()) return;
+        if (!sameProject) setPublishedRecovery({ project:publication.projectSnapshot,directIntent:directIntentFromPublication(accountId,publication),
+          ...(isLegacyFileSite(publication.projectSnapshot)?{publishedFileProjectId:publication.projectSnapshot.id}:{}),
+          intent:createSiteLaunchIntent(accountId),publicationRequested:true,domain:null,checkpoint:null,savedAt:null });
+        setVerifiedDomain(site.domainState === "live" && site.publicDomain && site.publicUrl ? { domain: site.publicDomain, publicUrl: site.publicUrl, technicalUrl: site.technicalUrl } : null);
+        setTechnicalUrl(site.technicalUrl);
+        if (sameProject) setPublicationMatchesPreview(true);
+        if (matchesDomain) setMatchedDomainProject(project);
       }
-    }).catch(() => { /* An unavailable public proof never restores a cached claim of being live. */ }).finally(() => { if (valid()) setPublicPending(false); });
+      setPublicationRead({ project, state: checked?.state ?? "unavailable", publicationId: checked?.publication?.id });
+    }).catch(() => { if (valid()) setPublicationRead({ project, state: "unavailable" }); });
     return () => abort.abort();
-  }, [accountId, active, cacheKey, canManageDomains, canPublishTechnical, domain, result, scopeReady, startup]);
+  }, [accountId, active, cacheKey, canManageDomains, publicationProject, scopeReady, startup, publicationAttempt]);
 
   const assertCurrentDraft = useCallback(() => {
     const seen = observedDraft.current;
@@ -459,7 +489,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     recoveryCheckedKey.current = null; setRecoveryReadKey(null); setRecoveryFailure(null);
     let failed = false;
     const valid = () => alive.current && !abort.signal.aborted && scopeRef.current === scopedKey && recoverySequence.current === revision;
-    const initial = startup?.takeRecovery(accountId);
+    const initial = openingReads.current?.takeRecovery(accountId);
     const recovery = initial?.recovery ?? Promise.allSettled([
       readSiteDraftRecovery(accountId, abort.signal, canPublishTechnical ? undefined : null),
       readSiteGenerationJournal(accountId, abort.signal),
@@ -848,7 +878,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     return verified;
   };
   const publish = (refreshPublicationId?:string) => void run(async (signal, valid) => {
-    if (!canPublishTechnical) return;
+    if (!canPublishTechnical || publicPending) return;
     const technical = workspace?.step === "technical";
     const current = canManageDomains && !technical ? draftRef.current : { ...draftRef.current, domain: null, domainLaunchIntent: null };
     if (!current.result || !current.enrichmentComplete || (technical && (domainLaunch || draftRef.current.domainLaunchIntent))) return;
@@ -858,8 +888,9 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     if (isLegacyFileSite(current.result.project) && current.result.project.id !== publishedFileProjectId) return;
     domainReadSequence.current += 1;
     setPhase("launch"); setStage("directStagePublishing");
-    const remember = (launch: SiteDomainLaunch | null) => {
+    const remember = (launch: SiteDomainLaunch | null, verifiedUrl?: string | null) => {
       if (!valid()) return; setDomainLaunch(launch); setMatchedDomainProject(null);
+      if (launch?.live && verifiedUrl) setVerifiedDomain({domain:launch.domain,publicUrl:launch.publicUrl,technicalUrl:verifiedUrl});
       void siteDomainMatchesProject(launch, current.result!.project).then(matches => { if (matches && valid()) setMatchedDomainProject(current.result!.project); });
     };
     const persistDomainIntent = async (intent: SiteQuickDraft["domainLaunchIntent"]) => {
@@ -882,25 +913,34 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     if (previousDomain && current.domain && previousDomain.domain === current.domain.domain && !previousDomain.live) {
       if (!domainState?.launchAllowed) throw new SiteConnectionRequestError("SITE_DOMAIN_CONFIGURATION_REQUIRED");
       if (!previousDomain.projectHash || !previousDomain.publicationId) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
-      setStage("domainLaunchPreparing"); setPublicationMatchesPreview(false);
+      setStage("domainLaunchPreparing");
+      // DNS/TLS progress does not replace the proven technical release. A
+      // different release must never inherit the current preview's match.
+      if (!confirmedUrl || publicationRead?.publicationId !== previousDomain.publicationId) setPublicationMatchesPreview(false);
       await launchSiteDomain({ accountId, selection: current.domain, publication: { id: previousDomain.publicationId, projectHash: previousDomain.projectHash }, signal,
-        intent: current.domainLaunchIntent, persistIntent: persistDomainIntent, onState: remember });
+        intent: current.domainLaunchIntent, persistIntent: persistDomainIntent, onState: launch => remember(launch,confirmedUrl) });
       if (valid()) setPhase(workspace ? "domain" : "result"); return;
     }
+    // If the request loses its acknowledgement, the previous public proof is
+    // no longer authoritative. Leave the user an explicit, read-only retry.
+    setPublicationRead({project:current.result.project,state:"unavailable"});
     const launched = await launchDirectSite({ accountId, project: current.result.project, signal, intent: current.directIntent, refreshPublicationId,
       persistIntent: async journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); const next={...draftRef.current,directIntent:journal};draftRef.current=next;setDraft(next);return store(next,false,true); },
       onStage: launchStage => { if (valid()) {setQueued(launchStage==="queued");setStage(launchStage==="queued"?"launchQueued":"directStagePublishing");} } });
     if (!valid()) return;
     setTechnicalUrl(launched.technicalUrl); setPublicationMatchesPreview(launched.projectMatchesPublication);
+    setVerifiedDomain(launched.site.domainState === "live" && launched.site.publicDomain && launched.site.publicUrl
+      ? {domain:launched.site.publicDomain,publicUrl:launched.site.publicUrl,technicalUrl:launched.technicalUrl} : null);
+    setPublicationRead({project:current.result.project,state:"checked",publicationId:launched.publication.id});
     if (!current.domain) { setWorkspace(null); setPhase("result"); return; }
     setPhase(workspace ? "domain" : "result");
     if (!launched.projectMatchesPublication) { setError("quickRecoveredHint"); return; }
     if (previousDomain?.live) { remember((await readSiteDomainLaunchState(accountId, signal)).launch); return; }
     await launchSiteDomain({ accountId, selection: current.domain, publication: launched.publication, signal, intent: current.domainLaunchIntent,
-      persistIntent: persistDomainIntent, onState: remember });
+      persistIntent: persistDomainIntent, onState: launch => remember(launch,launched.technicalUrl) });
   },true);
   const chooseDomain = (refreshId?: string) => {
-    if (!canSelectDomain || !editableProject || working || !active) return;
+    if (!canSelectDomain || !editableProject || working || !active || publicPending) return;
     // A server-side launch survives a lost browser draft. Do not start a second order.
     if (canManageDomains && domainLaunch?.mode && (domainLaunch.domain !== domain?.domain || domainLaunch.mode !== domain?.mode)) {
       const restored = parseStoredDomainSelection({ version: 1, accountId, domain: domainLaunch.domain, asciiDomain: domainLaunch.domain,
@@ -1002,6 +1042,8 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       <button type="button" className={css.primary} onClick={() => window.location.reload()}>{t("creationConfirm")}</button>
     </aside>
   </section>;
+  if (active && cacheKey && (!scopeReady || recoveryLoading && !recoveryFailure && !preview && !operationBusy))
+    return <SiteWorkspaceLoading label={t("draftRecoveryLoading")} />;
   if (scopeReady && (retiredPublication || isLegacyFileSite(result?.project) && !editableProject)) return <section className={css.quick} data-site-quick-create hidden={!active}>
     <aside className={css.recovery} data-site-retired-work>
       <p role="status">{t(generationPending || draft.imagePending ? "generationRecoveryPending" : "draftRecoveryPublicationPending")}</p>
@@ -1018,7 +1060,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     const setStep = (step: NonNullable<typeof workspace>["step"]) => { setError(null); setWorkspace({ ...workspace, step }); };
     const pending = currentDomainLaunch?.canCancel && !currentDomainLaunch.live;
     const publishSelection = () => publish(workspace.refreshId);
-    const disabled = !enabled || working || !draft.enrichmentComplete || generationPending;
+    const disabled = !enabled || working || !draft.enrichmentComplete || generationPending || publicPending;
     const publishing = phase === "launch" && busy;
     const technical = workspace.step === "technical";
     const cancel = workspace.step === "cancel" && pending;
@@ -1031,13 +1073,13 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         {queued && <button className={css.secondary} onClick={() => { controller.current?.abort(); sequence.current++; locked.current=false; setBusy(false); setQueued(false); setPhase("domain"); }}>{t("generationBack")}</button>}
       </div> : picking ? <>
         <DomainSelection accountId={accountId} storageKey={draft.startedFromDna ? null : storageKey} transferKey={storageKey ? `${storageKey}:project:${result.project.id}` : null}
-          dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy} aiEnabled={canManageDomains && canPurchaseDomains && canSuggestDomains}
+          dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy && !publicPending} aiEnabled={canManageDomains && canPurchaseDomains && canSuggestDomains}
           canPurchaseDomains={canPurchaseDomains} preparationOnly={!canManageDomains} meteredSuggestions={!unlimited}
           initialDomain={domain?.domain || ""} initialMode={domain?.mode || "choose"} onClose={leaveDomain} onSelect={selection => {
             const parsed = parseStoredDomainSelection(selection, accountId);
             if (!parsed || domainLaunch) return;
             update({ domain: parsed, domainLaunchIntent: null });
-            domainReadSequence.current += 1; setMatchedDomainProject(null);
+            setMatchedDomainProject(null);
             if (canManageDomains) setStep("review");
             else { setWorkspace(null); setPhase("result"); setPreview(workspace.from); }
           }} onBusyChange={setMediaBusy} />
@@ -1045,7 +1087,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         {canPublishTechnical && !domainLaunch && !draft.domainLaunchIntent && (!publicationMatchesPreview || workspace.refreshId) &&
           <button type="button" className={css.technicalChoice} disabled={disabled} onClick={() => setStep("technical")}>{t("domainTechnicalChoice")}</button>}
       </> : registration && !cancel ? <DomainRegistrationPanel key={registration.id} accountId={accountId} launchId={registration.id}
-        domain={registration.domain} active={active} enabled={enabled && !busy && !recoveryLoading} onBusyChange={setMediaBusy}
+        domain={registration.domain} active={active} enabled={enabled && !busy && !recoveryLoading && !publicPending} onBusyChange={setMediaBusy}
         onBack={leaveDomain} onCancelLaunch={pending ? () => setStep("cancel") : undefined} onContinue={publishSelection} />
       : <section className={css.domainReview}>
         <header><h2>{t("domainPublishTitle")}</h2><button className={css.secondary} type="button" disabled={busy} onClick={leaveDomain}>{t("generationBack")}</button></header>
@@ -1096,7 +1138,6 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     {scopeReady && recoveryCandidate && recoveryKeptLocal && <details className={css.recoveryOption}><summary>{t("draftRecoveryKept")}</summary><button type="button" className={css.secondary} disabled={operationBusy || recoveryLoading} onClick={useServerDraft}>{t("draftRecoveryUseAccount")}</button></details>}
     {!recoveryPending && <>
     {!scopeReady ? <div className={css.progress} aria-busy="true"><div className={css.loading} role="progressbar" aria-label={t("generationStageDna")} /></div> : null}
-    {result && phase === "result" ? <button type="button" className={css.textButton} disabled={!enabled || working || !!incomingDraft || pendingDraftWork(draft)} onClick={()=>{setRevisionStep("format");editExistingSite();}}>{t("newProjectFromDna")}</button> : null}
     {scopeReady && phase === "revision" && result ? <div className={css.revisionPanel}>
       <header className={css.heading}><h2>{t("newProjectFromDna")}</h2><p>{t("createRevisionHelp")}</p>
         {revision.mode === "rebuild" && active && isNewSitePageCount(revision.pageCount) &&
@@ -1194,37 +1235,58 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
     {scopeReady && phase === "launch" ? <div className={css.progress} aria-live="polite"><h2>{t("quickPublishing")}</h2><p>{t(stage)}</p>
       {error ? <p role="alert">{t(error)}</p> : <div className={css.loading} role="progressbar" aria-label={t(stage)} />}
       {queued || error ? <button type="button" className={css.secondary} onClick={()=>{controller.current?.abort();sequence.current+=1;locked.current=false;setBusy(false);setQueued(false);setPhase(result && draft.enrichmentComplete ? "result" : "form");}}>{t("generationBack")}</button> : null}</div> : null}
-    {scopeReady && phase === "result" && result ? <div className={css.resultCard} data-publication-state={domainMatchesPreview ? "matched" : technicalUrl ? publicationMatchesPreview ? "matched" : "recovered" : "draft"}>
+    {scopeReady && phase === "result" && result ? <div className={css.resultCard} data-publication-state={
+      publicState && publicState !== "checked" ? publicState : domainMatchesPreview ? "matched" : confirmedUrl ? publicationMatchesPreview ? "matched" : "recovered" : "draft"}>
       <div className={css.resultPreview}>
         <SiteResultThumbnail project={result.project} label={t("generationPreview")} />
         <button type="button" aria-label={t("quickFullPreview")} onClick={() => setPreview(true)}><span>{t("generationPreview")} <span aria-hidden="true">⤢</span></span></button>
       </div>
-      <div className={css.resultContent}><h2>{t(domainMatchesPreview ? "domainLaunchLiveTitle" : technicalUrl ? publicationMatchesPreview ? "directSiteReady" : "quickRecoveredTitle" : "quickReady")}</h2><p className={css.resultName}>{result.project.title}</p>
-      {result.project === savedConstruction && draft.enrichmentComplete && !technicalUrl ? <small role="status">{t("constructionSaved")} · 100%</small> : null}
-      {usageStatus}<div className={css.resultActions}>
-        {publishedUrl && <a className={css.primary} href={publishedUrl} target="_blank" rel="noopener noreferrer">{t("sitePublishedOpen")} ↗</a>}
-        <button type="button" className={publishedUrl ? css.secondary : css.primary} onClick={() => setPreview("edit")}>{t("siteDraftEdit")}</button>
-        {editableProject && <button type="button" className={css.secondary} onClick={() => setPreview("seo")}>{t("wpOptimize")} SEO
+      <div className={css.resultContent}>
+      <h2 aria-live="polite">{t(publicPending ? "workspaceVerifying" : publicState === "unavailable" ? "workspaceVerify" : publicState === "queued" ? "directStagePublishing"
+        : domainMatchesPreview ? "domainLaunchLiveTitle" : confirmedUrl ? publicationMatchesPreview ? "directSiteReady" : "quickRecoveredTitle" : "quickReady")}</h2>
+      <p className={css.resultName}>{result.project.title}</p>
+      <div className={css.resultActions}>
+        <button type="button" className={css.primary} onClick={() => setPreview("edit")}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-8M9 15l1-4L19 2l3 3-9 9-4 1Zm7-10 3 3"/></svg>
+          {t("siteDraftEdit")}
+        </button>
+        {editableProject && <button type="button" className={css.secondary} onClick={() => setPreview("seo")}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 15l5-6 3 3 6-7m0 5V5h-5"/></svg>
+          {t("wpOptimize")} SEO
           {seoSummary?.score != null && <span className={css.resultScore} data-site-seo-score={seoSummary.score}
             data-tone={seoSummary.score >= 80 ? "good" : "review"}>{seoSummary.score}/100</span>}
         </button>}
-        {editableProject && canSelectDomain && <button type="button" className={css.secondary} disabled={working || !enabled} onClick={() => chooseDomain()}>{t("domainPublishTitle")}</button>}
+        {editableProject && canSelectDomain && <button type="button" className={css.secondary} disabled={working || !enabled || publicPending} onClick={() => chooseDomain()}>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-5.5 4-5.5 15 0 19 5.5-4 5.5-15 0-19Z"/></svg>
+          {t("domainPublishTitle")}
+        </button>}
       </div>
+      <div className={css.resultTools}>
+        <button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t("siteMediaTitle")}</button>
+        <button type="button" className={css.textButton} disabled={!enabled || working || !!incomingDraft || pendingDraftWork(draft)} onClick={()=>{setRevisionStep("format");editExistingSite();}}>{t("newProjectFromDna")}</button>
+      </div>
+      {publicPending && <div className={css.pendingLink} aria-hidden="true" />}
+      {publishedUrl && <a className={css.secondary} href={publishedUrl} target="_blank" rel="noopener noreferrer">{t("sitePublishedOpen")} ↗</a>}
+      {publicState === "unavailable" && <p role="status">{t("launchError")}</p>}
+      {publicState === "unavailable" || publicState === "queued" ? <button type="button" className={css.secondary} disabled={working}
+        onClick={() => setPublicationAttempt(value => value + 1)}>{t("connectionRetry")}</button> : null}
       {publishedDomain && <p className={css.resultDomain}>{publishedDomain.domain}</p>}
-      {domain && !publishedDomain && <p className={css.resultDomain}>{t("domainRetained")} · {domain.domain}</p>}
-      {technicalUrl && !publicationMatchesPreview && !domainMatchesPreview ? <p className={css.recoveredNote}>{t("quickRecoveredHint")}</p> : null}
-      {publishedRecovery?.intent.accountId === accountId && !publicationMatchesPreview && !domainMatchesPreview ? <button type="button" className={css.secondary}
+      {domain && !publishedDomain && !publicPending && <p className={css.resultDomain}>{t("domainRetained")} · {domain.domain}</p>}
+      {confirmedUrl && !publicationMatchesPreview && !domainMatchesPreview ? <p className={css.recoveredNote}>{t("quickRecoveredHint")}</p> : null}
+      {confirmedUrl && publishedRecovery?.intent.accountId === accountId && !publicationMatchesPreview && !domainMatchesPreview ? <button type="button" className={css.secondary}
           disabled={!enabled || !active || operationBusy || recoveryLoading || generationPending || !!draft.imagePending}
           onClick={() => adoptRecovery(publishedRecovery)}>{t("quickOpenPublishedSite")}</button> : null}
-      {publicPending ? <p role="status">{t("launchQueued")}</p> : null}
-      <div className={css.resultTools}><button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t("siteMediaTitle")}</button>
+      {confirmedUrl && !publishedDomain && !currentDomainLaunch ? <p className={css.technicalNote}>{t("directTechnicalNote")}</p> : null}
+      {result.project === savedConstruction && draft.enrichmentComplete && !confirmedUrl ? <small role="status">{t("constructionSaved")} · 100%</small> : null}
+      {error ? <p role="alert">{t(error)}</p> : null}
+      <div className={css.resultFooter}>
+        {usageStatus}
         {editableProject && onDeleted && <button type="button" className={css.deleteProject} data-delete-generated-site
           disabled={!enabled || !active || working || publicPending || pendingDraftWork(draft)} onClick={() => setDeleteOpen(true)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" /></svg>
           {t("siteDeleteOpen")}</button>}</div>
-      {error ? <p role="alert">{t(error)}</p> : null}
-      {technicalUrl && !publishedDomain && !currentDomainLaunch ? <p className={css.technicalNote}>{t("directTechnicalNote")}</p> : null}</div></div> : null}
+      </div></div> : null}
     {scopeReady && active && phase === "result" && result && storageKey && onDeleted && deleteOpen &&
       <SiteDeleteDialog key={storageKey + result.project.id} accountId={accountId} storageKey={storageKey}
         title={result.project.title} projectId={result.project.id} unlimited={unlimited} assertCurrentDraft={assertCurrentDraft}
@@ -1235,9 +1297,9 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         alternate:lastEdit.restored ? lastEdit.after : lastEdit.before, restored:lastEdit.restored,
         onRestore:()=>saveManualProject(lastEdit.current,lastEdit.restored ? lastEdit.after : lastEdit.before,!lastEdit.restored),
       } : undefined}
-      aiEdits={aiEdits} onRecharge={onRecharge} onManualSave={saveManualBlock} onManualProject={saveManualProject} onBlockPhoto={saveBlockPhoto} readBlockLibrary={readBlockLibrary} onSaveLegal={saveLegal} verifiedPublicUrl={publishedDomain?.publicUrl ?? null} canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} canSelectDomain={canSelectDomain} accountId={accountId} project={result.project} busy={working} domain={domain?.domain || null} technicalUrl={technicalUrl} publicationMatchesPreview={publicationMatchesPreview}
+      aiEdits={aiEdits} onRecharge={onRecharge} onManualSave={saveManualBlock} onManualProject={saveManualProject} onBlockPhoto={saveBlockPhoto} readBlockLibrary={readBlockLibrary} onSaveLegal={saveLegal} verifiedPublicUrl={publishedDomain?.publicUrl ?? null} canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} canSelectDomain={canSelectDomain} accountId={accountId} project={result.project} busy={working} domain={domain?.domain || null} technicalUrl={confirmedUrl} publicationChecking={publicPending} publicationMatchesPreview={Boolean(confirmedUrl) && publicationMatchesPreview}
       canRefine={Boolean(editableProject) && !generationPending}
-      domainLaunch={currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
+      domainLaunch={currentDomainLaunch?.live && currentDomainLaunch.domain !== publishedDomain?.domain ? null : currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
       launchAllowed={domainLaunchAllowed || !currentDomainLaunch}
       canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={(instruction,mode,target,progress)=>refine(instruction,mode,target,undefined,progress)} onChooseDomain={() => chooseDomain()} onPublish={refreshPublicationId => {
         if (canSelectDomain && editableProject) chooseDomain(refreshPublicationId);

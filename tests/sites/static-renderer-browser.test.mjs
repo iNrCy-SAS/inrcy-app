@@ -5,6 +5,93 @@ import {compositionProject} from './composition-renderer.fixture.mjs';
 import {modules,project,input,newOfflineSitePage,ROOT,BASE,require} from './static-renderer.fixture.mjs';
 const {chromium,webkit}=require('@playwright/test'),load=modules(),{buildStaticSiteBundle}=load('lib/sites/siteStaticBundle.ts');
 const output=process.env.INRCY_STATIC_RENDERER_OUTPUT;if(output)mkdirSync(output,{recursive:true});
+test('hosted generated editor keeps the dashboard, responsive preview and shared viewport tools together', {timeout:90000}, async()=>{
+ const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
+ const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal};
+ const css=['sites','SiteFullPreview'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
+ const runtime=previewRuntime(dictionary);
+ for(const [browserType,width,height] of [[chromium,1680,890],[webkit,1024,768],[webkit,390,844]]){
+  const browser=await browserType.launch();
+  try{
+   const page=await newOfflineSitePage(browser,{viewport:{width,height}});
+   page.setDefaultTimeout(4500);
+   await page.setContent('<style>body{margin:0;font:14px Arial;background:#070e20;color:white}header[data-dashboard-workspace-header]{height:50px;box-sizing:border-box}</style><div id="root"></div>');
+   await page.addStyleTag({content:css});
+   await page.addScriptTag({content:runtime});
+   await page.evaluate(model=>{
+    const React=load('react'),h=React.createElement,Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+    const {SiteEditorHost}=load('app/dashboard/sites/siteEditorHost.ts');
+    function App(){
+     const ref=React.useRef(null),[open,setOpen]=React.useState(false),[activity,setActivity]=React.useState(null);
+     const host=React.useMemo(()=>({viewport:ref,onActivity:setActivity}),[]);
+     return h('main',{className:'page','data-active-path':'create','data-dirty':activity?.dirty},
+      h('header',{'data-dashboard-workspace-header':true},'Site Web'),
+      h('div',{ref,className:'content','data-editor-open':activity?true:undefined},
+       h('section',{'data-site-creation':true},
+        h('button',{onClick:()=>setOpen(true)},'Ouvrir'),
+        open&&h(SiteEditorHost.Provider,{value:host},h(Preview,{
+         project:model,initialEditing:true,publicationChecking:true,busy:false,domain:null,technicalUrl:null,error:null,
+         onChooseDomain(){},onRefine(){},onManualSave:async()=>true,onManualProject:async()=>true,onClose:()=>setOpen(false),onPublish(){}
+        })))));
+    }
+    load('react-dom/client').createRoot(document.querySelector('#root')).render(h(App));
+   },compositionProject('graphic',true));
+   const header=page.locator('header[data-dashboard-workspace-header]'), screen=page.locator('[data-site-full-preview]');
+   const canvas=screen.locator('.website'),more=screen.locator('[data-site-more]');
+   async function showTools(){if(await more.isVisible() && await more.getAttribute('aria-expanded')!=='true')await more.click();}
+   await page.getByText('Ouvrir',{exact:true}).click();
+   await canvas.waitFor();
+   assert.ok(await header.isVisible());
+   const head=await header.boundingBox(),box=await screen.boundingBox();
+   const workspace=await page.locator('.content').boundingBox();
+   assert.ok(box.y>=head.y+head.height && box.width>=width-42 && box.height>=workspace.height-1,JSON.stringify({head,box,workspace}));
+   assert.ok(await screen.locator('.toolbar .primary').isDisabled());
+   assert.ok(await screen.locator('.toolbar .modify').isEnabled());
+   assert.ok(await screen.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   if(output)await page.screenshot({path:path.join(output,'hosted-'+width+'.png')});
+   if(width<=800){
+    const fold=screen.locator('.foldTab');
+    assert.equal(await fold.getAttribute('aria-expanded'),'false');
+    assert.ok((await canvas.boundingBox()).height>box.height*0.75);
+    await canvas.locator('h1').first().click();
+    assert.equal(await fold.getAttribute('aria-expanded'),'true');
+    assert.ok((await canvas.boundingBox()).height>(await screen.locator('.editPanel').boundingBox()).height);
+    if(output)await page.screenshot({path:path.join(output,'hosted-panel-'+width+'.png')});
+    await fold.click();
+    assert.equal(await fold.getAttribute('aria-expanded'),'false');
+   }
+   await showTools();
+   const percent=screen.locator('[data-wp-zoom-reset]');
+   await screen.locator('[data-wp-zoom-out]').click();
+   assert.equal(await percent.textContent(),'90 %');
+   assert.equal(await canvas.evaluate(el=>Number(el.style.zoom)),0.9);
+   await percent.click();
+   assert.equal(await percent.textContent(),'100 %');
+   await screen.getByRole('button',{name:dictionary.wpMobile,exact:true}).click();
+   assert.ok((await canvas.boundingBox()).width<=391);
+   assert.equal(await screen.locator('[data-site-zoom]').count(),0);
+   assert.ok(await canvas.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await showTools();
+   await screen.getByRole('button',{name:dictionary.wpMobile,exact:true}).click();
+   await showTools();
+   await screen.getByRole('button',{name:dictionary.wpFull,exact:true}).click();
+   assert.ok(await header.isHidden());
+   await page.keyboard.press('Escape');
+   await header.waitFor();
+   await showTools();
+   await screen.locator('button.design').click();
+   const color=screen.locator('input[type=color]').first();
+   await color.waitFor();
+   await color.fill('#939393');
+   await page.waitForSelector('main[data-dirty=true]');
+   let confirmations=0;
+   page.on('dialog',async dialog=>{confirmations++;await dialog.dismiss();});
+   await screen.locator('.back').click();
+   assert.equal(confirmations,1);
+   assert.ok(await color.isVisible());
+  }finally{await browser.close();}
+ }
+});
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL6WQAAAABJRU5ErkJggg==','base64');
 test('renderer media tests cannot reach storage from the preview or another page in its context', async () => {
  const received = [];

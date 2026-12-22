@@ -5,6 +5,7 @@ import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {WordPressCompanionStatus} from "@/lib/sites/wordpressCompanion";
 import {confirmInrcy} from "@/lib/inrcyDialog";
 import {clearWordPressReads,requestWordPressJson} from "./wordPressReads";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import {SiteConnectionRequestError,siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
 import {wordPressCompanionCopy,wordPressCompanionDesignCopy,wordPressElementorCopy,wordPressLibraryCopy,wordPressSetupCopy} from "./wordPressElementorCopy";
 import css from "./WordPressManagement.module.css";
@@ -75,7 +76,9 @@ export function WordPressInstallation({accountId,connection,scope,auto,onReady,o
  const installed=status==="inactive";
  const installer=installerLink(siteUrl,installed);
  const retryConnection=error && ["SITE_ACCOUNT_CHANGED","SITE_CONNECTION_CHANGED","SITE_NOT_CONNECTED","SITE_CONFLICT"].includes(error);
- if(checking && !status)return <p className={panel.wpEmpty} role="status" data-wp-companion-check="checking">{setup.testing}</p>;
+ if(checking && !status)return <div className={css.canvasLoading} data-wp-companion-check="checking">
+  <SiteWorkspaceLoading label={setup.testing} detail="WordPress"/>
+ </div>;
  return <section role="dialog" aria-labelledby="wordpress-companion-title" className={panel.wpSetup+" "+guide.required}
     data-wp-companion-check={checking?"checking":status??"install"} aria-busy={checking}>
    <div className={guide.requiredBody} data-wordpress-download>

@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
@@ -14,7 +14,8 @@ import BusinessDnaIcon from "../_components/BusinessDnaIcon";
 import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
 import SiteWorkspaceMark from "./SiteWorkspaceMark";
 import SiteWorkspaceOverview from "./SiteWorkspaceOverview";
-import WordPressConnectionPanel from "./WordPressConnectionPanel";
+import { SiteEditorHost, type EditorActivity } from "./siteEditorHost";
+import SiteWorkspaceLoading from "./SiteWorkspaceLoading";
 import type { CreationSaveState } from "./SiteCreationWorkspace";
 import { isSitePath, sitePreparationStorageKey, type SitePath } from "./sitePreparation";
 import css from "./sites.module.css";
@@ -22,7 +23,14 @@ import wp from "./SiteConnections.module.css";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { requestSiteJson, siteRequestErrorCode } from "./siteConnectionClient";
 
-const SiteCreationWorkspace = lazy(() => import("./SiteCreationWorkspace"));
+const loadCreation = () => import("./SiteCreationWorkspace");
+const loadWordPress = () => import("./WordPressConnectionPanel");
+const SiteCreationWorkspace = lazy(loadCreation);
+const WordPressConnectionPanel = lazy(loadWordPress);
+function prepareWorkspace(path: SitePath | null) {
+  // Warm only the selected bundle, never an editor request or account data.
+  if (path) void (path === "create" ? loadCreation() : loadWordPress()).catch(() => undefined);
+}
 const PersonalizationOverlay = lazy(() => import("../personnalisation/PersonalizationOverlay"));
 
 function Icon({ kind }: { kind: "reset" | "save" }) {
@@ -67,11 +75,15 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
   const [creationSave, setCreationSave] = useState<CreationSaveState>({ save: null, canSave: false });
   const lifetime = useRef<AbortController | null>(null), mutations = useRef(false), channel = useRef<BroadcastChannel | null>(null);
   const exitTarget = useRef("/dashboard"), navPending = useRef(false), overviewTitle = useRef<HTMLHeadingElement>(null), content = useRef<HTMLDivElement>(null);
-  const activePath = selection?.path ?? null, busy = changing || interaction.busy;
+  const [editor, setEditor] = useState<EditorActivity | null>(null);
+  const editorHost = useMemo(() => ({ viewport: content, onActivity: setEditor }), []);
+  const activePath = selection?.path ?? null, busy = changing || interaction.busy || Boolean(editor?.busy);
+  const dirty = interaction.dirty || Boolean(editor?.dirty);
   const overviewReady = selection !== null && activePath === null;
   const applySelection = useCallback((state: PathState) => {
     if (state.accountId !== accountId || !(state.path === null || isSitePath(state.path)) || !Number.isSafeInteger(state.revision) || state.revision < 0) throw Error("SITE_INVALID_RESPONSE");
     if (state.revision < lastRevision.current) return;
+    if (state.path === "create" && state.revision !== lastRevision.current) prepareWorkspace(state.path);
     lastRevision.current = state.revision;
     lastPathRead.current = Date.now();
     if (storageKey) recentPath = { key: storageKey, state, until: Date.now() + 60_000 };
@@ -141,8 +153,8 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
     const timer = window.setTimeout(() => { void refreshAccess(); }, Math.min(next - now + 250, 2_147_000_000));
     return () => window.clearTimeout(timer);
   }, [creationAccess, refreshAccess]);
-  useInrAssistantScreen({ step: "project", pendingChanges: interaction.dirty });
-  const { confirmExit } = useUnsavedExitGuard({ active: true, shouldBlock: interaction.dirty || busy,
+  useInrAssistantScreen({ step: "project", pendingChanges: dirty });
+  const { confirmExit } = useUnsavedExitGuard({ active: true, shouldBlock: dirty || busy,
     onBlockedExit: busy ? async () => false : undefined, onConfirmExit: () => router.push(exitTarget.current),
     eyebrow: t("title"), title: t(activePath === "connect" ? "sensitiveExitTitle" : "creationExitTitle"),
     message: t(activePath === "connect" ? "sensitiveExitMessage" : "creationExitMessage"), confirmLabel: t("exitConfirm"), cancelLabel: t("exitCancel"),
@@ -164,9 +176,10 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
     const signal = lifetime.current?.signal;
     if (!selection || !signal || signal.aborted || !connectionEnabled || busy || mutations.current || (path ? activePath !== null : activePath === null)) return;
     mutations.current = true; setChanging(true);
+    prepareWorkspace(path);
     try {
       if (!path) {
-        const confirmed = await confirmInrcy({ title: t("sitePathResetTitle"), message: t("sitePathResetMessage") + (interaction.dirty ? " " + t("creationExitMessage") : ""),
+        const confirmed = await confirmInrcy({ title: t("sitePathResetTitle"), message: t("sitePathResetMessage") + (dirty ? " " + t("creationExitMessage") : ""),
           confirmLabel: t("sitePathReset"), cancelLabel: t("creationCancel"), variant: "warning" });
         if (!confirmed || signal.aborted) return;
       }
@@ -193,27 +206,28 @@ function SiteWorkspace({ storageKey, accountId, actorUserId, connectionEnabled }
         onClick={() => void changePath(null)}><Icon kind="reset" /><span>{t("sitePathReset")}</span></button></> : undefined}
       actions={[
       { label: hero("personalizeApplicationLabel"), onClick: () => setPersonalizationOpen(true), disabled: busy, mobileBare: true, tone: "violet", mobileIcon: <BusinessDnaIcon size={28} /> },
-      ...(activePath === "create" && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),
+      ...(activePath === "create" && !editor && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),
       { label: t("close"), onClick: () => navigate("/dashboard"), disabled: busy, mobileBare: true, tone: "neutral", mobileIcon: "×" },
     ]} />
     {!selection || !activePath ? <div className={css.pathLanding}>
       {siteDeleted && <p role="status">{t("siteDeleteDone")}</p>}
       {selection && !activePath && <SiteWorkspaceOverview headingRef={overviewTitle} busy={busy || !connectionEnabled} onSelect={path => void changePath(path)} />}
-      {!selection && !pathError && <p role="status">{t(storageKey ? "connectionLoading" : "creationAccessUnavailable")}</p>}
+      {!selection && !pathError && (storageKey ? <SiteWorkspaceLoading label={t("title")} detail={t("workspaceLoading")} /> : <p role="status">{t("creationAccessUnavailable")}</p>)}
       {selection && !connectionEnabled && <p role="status">{t("creationAccessUnavailable")}</p>}
       {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
     </div> : <>
       <span id="active-site-path" className={css.srOnly} data-site-path={activePath}>{t(activePath === "connect" ? "overviewConnectTitle" : "overviewCreateTitle")}</span>
-      <div ref={content} role="region" aria-labelledby="active-site-path" tabIndex={-1} className={css.content}>
+      <div ref={content} role="region" aria-labelledby="active-site-path" tabIndex={-1} className={css.content} data-editor-open={editor ? true : undefined}>
         {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
         {!connectionEnabled ? <p role="status">{t("creationAccessUnavailable")}</p>
-          : activePath === "connect" ? <WordPressConnectionPanel viewerId={actorUserId} headerHost={headerHost} aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} />
-          : creationAccess?.allowed && connectionEnabled ? <Suspense fallback={<p role="status">{t("connectionLoading")}</p>}><SiteCreationWorkspace personalizationOpen={personalizationOpen} generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
+          : activePath === "connect" ? <Suspense fallback={<SiteWorkspaceLoading label="WordPress" detail={t("connectionLoading")} />}><WordPressConnectionPanel viewerId={actorUserId} headerHost={headerHost} aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} /></Suspense>
+          : creationAccess?.allowed && connectionEnabled ? <SiteEditorHost.Provider value={editorHost}><Suspense fallback={<SiteWorkspaceLoading label={t("creationLoading")} />}><SiteCreationWorkspace personalizationOpen={personalizationOpen} generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
             onRecharge={rechargeButton ? openRecharge : undefined} canSelectDomain={creationAccess.canSelectDomain === true || creationAccess.reason === "internal_admin"} canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canPurchaseDomains={creationAccess.canPurchaseDomains === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
             canSuggestDomains={creationAccess.reason === "internal_admin" || (creationAccess.canManageDomains === true && creationAccess.canPurchaseDomains === true)}
-            onDeleted={afterDeletion} onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} /></Suspense>
+            onDeleted={afterDeletion} onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} /></Suspense></SiteEditorHost.Provider>
           : accessError ? <p className={css.pathError} role="alert">{t("creationAccessUnavailable")} <button type="button" onClick={() => void refreshAccess()}>{t("connectionRetry")}</button></p>
-          : <p role="status">{t(!creationAccess ? "creationAccessChecking" : creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}
+          : !creationAccess ? <SiteWorkspaceLoading label={t("creationLoading")} detail={t("creationAccessChecking")} />
+          : <p role="status">{t(creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}
       </div>
     </>}
     {personalizationOpen && <Suspense fallback={<span role="status" className={css.srOnly}>{t("connectionLoading")}</span>}><PersonalizationOverlay startSection="company" onClose={() => setPersonalizationOpen(false)} /></Suspense>}
