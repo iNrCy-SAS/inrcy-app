@@ -376,6 +376,8 @@ test("music passage selection follows the clip from the waveform to playback",as
   await row.getByRole("button",{name:/Choisir/}).click();
   await slider.waitFor();
   assert.ok((await dialog.boundingBox())!.width>=900);
+  // The range is usable immediately, before the independent peaks request resolves.
+  await dialog.locator(".wave rect").nth(3).waitFor({state:"attached"});
   assert.equal(await dialog.locator(".wave rect").count(),4);
   const rect=(await slider.boundingBox())!;
   await page.mouse.move(rect.x+rect.width/90,rect.y+10);

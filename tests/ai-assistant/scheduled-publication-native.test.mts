@@ -7,6 +7,8 @@ import vm from "node:vm";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { isManualBoosterPublicationSchedule } from "../../lib/standardAgentPolicy.ts";
+import * as publicationSoundtrackStart from "../../lib/publicationSoundtrackStart.ts";
+import * as agentSoundtrack from "../../lib/inrAgentPublicationSoundtrack.ts";
 type Row = Record<string, unknown>;
 const ACCOUNT = "10000000-0000-4000-8000-000000000001", ID = "30000000-0000-4000-8000-000000000003";
 function load<T>(path: string, deps: Row, globals: Row = {}): T { const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText; const loadedModule = { exports: {} }; vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { Date, Intl, Buffer, Request, Response, URL, Headers, console, ...globals })((key: string) => { assert.ok(Object.hasOwn(deps, key), key); return deps[key]; }, loadedModule, loadedModule.exports); return loadedModule.exports as T; }
@@ -29,7 +31,15 @@ function harness(options: { race?: boolean; status?: string } = {}) {
   common["@/lib/inrAgentAdminPublishServer"] = runtimeModules({
     "@/lib/inrAgentAdminOptionsServer": { canUseInrAgentAdminOptions: noProvider },
   })<typeof import("../../lib/inrAgentAdminPublishServer.ts")>("lib/inrAgentAdminPublishServer.ts");
-  const patchRoute = load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("../../app/api/agent/scheduled-actions/[id]/route.ts", { ...common, "@/lib/inrAgentPublicationChannelSelectionServer": { saveAgentPublicationChannels: noProvider }, "@/lib/inrAgentScheduledPayload": { compactInrAgentScheduledPayload: (value: unknown) => value, hasUnauthorizedScheduledStorageReference: () => false }, "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: noProvider }, "@/lib/boosterSoundtracks": { normalizeBoosterSoundtrackId() {}, normalizeBoosterSoundtrackByChannel() {} }, "@/lib/inrAgentPublicationSoundtrack": { readInrAgentPublicationSoundtrack: () => null } });
+  const patchRoute = load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("../../app/api/agent/scheduled-actions/[id]/route.ts", {
+    ...common,
+    "@/lib/inrAgentPublicationChannelSelectionServer": { saveAgentPublicationChannels: noProvider },
+    "@/lib/inrAgentScheduledPayload": { compactInrAgentScheduledPayload: (value: unknown) => value, hasUnauthorizedScheduledStorageReference: () => false },
+    "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: noProvider },
+    "@/lib/boosterSoundtracks": { normalizeBoosterSoundtrackId() {}, normalizeBoosterSoundtrackByChannel() {} },
+    "@/lib/inrAgentPublicationSoundtrack": agentSoundtrack,
+    "@/lib/publicationSoundtrackStart": publicationSoundtrackStart,
+  });
   const executeRoute = load<typeof import("../../app/api/agent/scheduled-actions/[id]/execute/route.ts")>("../../app/api/agent/scheduled-actions/[id]/execute/route.ts", { ...common, "@/app/api/agent/actions/execute/route": { POST: noProvider }, "@/app/api/booster/publish-now/route": { POST: noProvider }, "@/lib/inrAgentScheduledPublication": { buildScheduledPublicationRequest: noProvider, interpretScheduledPublicationResponse: noProvider } });
   const request = (body: Row) => new Request(`https://app.test/api/agent/scheduled-actions/${ID}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const context = { params: Promise.resolve({ id: ID }) };

@@ -11,6 +11,7 @@ import * as policy from "../../lib/storageDeliveryPolicy.ts";
 import * as payloads from "../../lib/inrAgentScheduledPayload.ts";
 import * as metaImageMotionTiming from "../../lib/metaImageMotionTiming.ts";
 import * as agentSoundtrack from "../../lib/inrAgentPublicationSoundtrack.ts";
+import * as publicationSoundtrackStart from "../../lib/publicationSoundtrackStart.ts";
 import * as standardAgentPolicy from "../../lib/standardAgentPolicy.ts";
 import * as soundtrackDefinitions from "../../lib/aiMediaSoundtrackDefinitions.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
@@ -171,6 +172,7 @@ function scheduledRoute(file: string) {
     "node:crypto": nativeRequire("node:crypto"),
     "@/lib/boosterSoundtracks": soundtrackSelection,
     "@/lib/inrAgentPublicationSoundtrack": agentSoundtrack,
+    "@/lib/publicationSoundtrackStart": publicationSoundtrackStart,
     "@/lib/inrAssistantActionPreview": actionPreview,
     "@/lib/publicationScheduleBatchServer": runtimeModules()("lib/publicationScheduleBatchServer.ts"),
     "@/lib/inrAgentScheduleMutationServer": runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } } })("lib/inrAgentScheduleMutationServer.ts"),
