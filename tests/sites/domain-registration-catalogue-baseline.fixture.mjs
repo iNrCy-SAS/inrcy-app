@@ -15,6 +15,13 @@ export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) 
     for (const key of keys) assert.ok(typeof entry[key] === 'string' && entry[key].trim(), locale + ' ' + key);
   };
   verifyKeys(premiumSocial, ['chooseProfile', 'profile', 'unavailable']);
+  // Only the three new Studio badge messages may differ from the original catalogue.
+  for (const key of ['studioPlanDescription', 'studioPlanLocked', 'studioPlanAdmin']) {
+    const text = previous.signatureTools[key];
+    assert.ok(typeof text === 'string' && text.trim(), locale + ' signatureTools.' + key);
+    assert.deepEqual(text.match(/\{[^}]+\}/gu) ?? [], key === 'studioPlanDescription' ? ['{credits}'] : [], locale + ' ' + key);
+    delete previous.signatureTools[key];
+  }
   for (const key of ['snapchat', 'bluesky', 'dailymotion']) {
     verifyKeys(previous.moduleCards[key], ['connect', 'description', 'name', 'view']);
     for (const section of [previous.channelHelp, previous.drawer.titles]) {

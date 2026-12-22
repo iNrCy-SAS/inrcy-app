@@ -1042,7 +1042,10 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
       <button type="button" className={css.primary} onClick={() => window.location.reload()}>{t("creationConfirm")}</button>
     </aside>
   </section>;
-  if (active && cacheKey && (!scopeReady || recoveryLoading && !recoveryFailure && !preview && !operationBusy))
+  // Keep the locally restored wizard mounted while checking the account.
+  // Its controls stay locked by working until recovery finishes.
+  const resumingWizard = firstCreation && step !== "format";
+  if (active && cacheKey && (!scopeReady || recoveryLoading && !resumingWizard && !recoveryFailure && !preview && !operationBusy))
     return <SiteWorkspaceLoading label={t("draftRecoveryLoading")} />;
   if (scopeReady && (retiredPublication || isLegacyFileSite(result?.project) && !editableProject)) return <section className={css.quick} data-site-quick-create hidden={!active}>
     <aside className={css.recovery} data-site-retired-work>

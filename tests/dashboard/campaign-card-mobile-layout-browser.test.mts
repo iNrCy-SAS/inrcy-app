@@ -152,7 +152,23 @@ test("Studio level supports desktop hover, keyboard, click and WebKit tap with a
         await installTooltips(page);
         const badge = page.locator(`[data-studio-edition="${edition}"]`);
         const tip = page.getByRole("tooltip");
-        await badge.evaluate(button => button.scrollIntoView({ block: "center" }));
+        await badge.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+        // Check the actual hit target after scroll, then tap it in visual viewport
+        // coordinates. This also catches overlays that cover a visible badge.
+        const tapBadge = async () => {
+          const point = await badge.evaluate(async button => {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const before = button.getBoundingClientRect();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const rect = button.getBoundingClientRect();
+            if (rect.left !== before.left || rect.top !== before.top || rect.width !== before.width || rect.height !== before.height)
+              throw new Error("Unstable Studio badge");
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            return { x, y, hit: button.contains(document.elementFromPoint(x, y)), enabled: !button.matches(":disabled") };
+          });
+          assert.ok(point.hit && point.enabled, JSON.stringify({ edition, point }));
+          await page.touchscreen.tap(point.x, point.y);
+        };
         const shown = async () => {
           await tip.waitFor();
           assert.equal(await tip.getAttribute("id"), await badge.getAttribute("aria-describedby"));
@@ -167,7 +183,7 @@ test("Studio level supports desktop hover, keyboard, click and WebKit tap with a
           await tip.waitFor({ state: "detached" });
           assert.equal(await badge.getAttribute("aria-describedby"), null);
         };
-        if (touch) await badge.tap();
+        if (touch) await tapBadge();
         else await badge.hover();
         await shown();
         if (process.env.INRCY_STUDIO_BADGE_SCREENSHOTS) {
@@ -179,9 +195,9 @@ test("Studio level supports desktop hover, keyboard, click and WebKit tap with a
           await page.screenshot({ animations: "disabled", clip: { x, y, width, height }, path: path.join(process.env.INRCY_STUDIO_BADGE_SCREENSHOTS, `studio-${edition}-${engine.name()}.png`) });
         }
         if (touch) {
-          await badge.tap();
+          await tapBadge();
           await hidden();
-          await badge.tap();
+          await tapBadge();
           await shown();
           await page.touchscreen.tap(2, 2);
         } else {
