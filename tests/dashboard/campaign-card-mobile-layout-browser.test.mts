@@ -128,7 +128,9 @@ async function installTooltips(page: Page) {
     new Function("require", `
       const React = require("react");
       const Provider = require("provider").default;
-      require("react-dom/client").createRoot(document.body.appendChild(document.createElement("div"))).render(React.createElement(Provider));
+      const root = require("react-dom/client").createRoot(document.body.appendChild(document.createElement("div")));
+      // Commit the real provider and its initial effect before returning to Playwright.
+      require("react-dom").flushSync(() => root.render(React.createElement(Provider)));
     `)(load);
   }, {
     react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
@@ -136,7 +138,7 @@ async function installTooltips(page: Page) {
     scheduler: pkg("scheduler", "scheduler.production.js"),
     "@/lib/inrcyTooltip": compile("lib/inrcyTooltip.ts"), provider: compile("app/_components/InrcyTooltipProvider.tsx"),
   });
-  await page.locator("[data-studio-edition][data-inrcy-tooltip-managed]").waitFor();
+  await page.locator("html[data-inrcy-tooltips-ready] [data-studio-edition][data-inrcy-tooltip-managed]").waitFor();
 }
 
 test("Studio level supports desktop hover, keyboard, click and WebKit tap with accessible dismissal", async () => {
