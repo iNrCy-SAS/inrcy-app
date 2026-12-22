@@ -175,13 +175,19 @@ test("X uses the subscription lock despite cached credentials, while historical 
     const options = { metaPilotEnabled: true, standardMode, premiumSocialAccess: false, openPanel: (channel: string) => panels.push(channel) };
     const rows = build({ ...options, xChannelAccess: false });
     const x = rows.find(item => item.key === "x")!;
-    assert.equal(rows.length, 16); assert.equal(rows.filter(isChannelCounted).length, 14);
+    assert.equal(rows.length, 16);
+    assert.equal(rows.filter(isChannelCounted).length, standardMode ? 13 : 14);
+    const mails = rows.find(item => item.key === "mails")!;
+    assert.equal(isChannelCounted(mails), !standardMode);
+    if (standardMode) assert.equal(isChannelConnectionEstablished(mails), false);
     assert.equal(x.premiumLocked, true); assert.equal(x.bubbleStatus, "coming");
     assert.equal(x.bubbleStatusText, copy.status.premiumPlan); assert.equal(x.configureDisabled, true);
     assert.equal(x.createHref, null); assert.equal(x.specialViewHref, undefined); assert.equal(x.viewAction, undefined);
     assert.equal(isChannelConnectionEstablished(x), false); assert.equal(isChannelComingSoon(x), false);
     x.onConfigure(); assert.equal(panels.pop(), "abonnement");
-    const historical = build({ ...options, xChannelAccess: true }).find(item => item.key === "x")!;
+    const withX = build({ ...options, xChannelAccess: true });
+    assert.equal(withX.filter(isChannelCounted).length, standardMode ? 14 : 15);
+    const historical = withX.find(item => item.key === "x")!;
     assert.equal(isChannelConnectionEstablished(historical), true); assert.equal(historical.premiumLocked, false);
     assert.ok(historical.specialViewHref?.includes("x.example/fixture")); historical.onConfigure(); assert.equal(panels.pop(), "x");
   }

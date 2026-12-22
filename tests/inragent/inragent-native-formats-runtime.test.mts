@@ -162,6 +162,7 @@ test("Agent requests exact native provider canvases and refuses a wrong provider
 
 function formatGeneration(failAt = 0) {
   const jobs = new Map<string, AiMediaLibraryPickerItem>();
+  const visualContexts: unknown[] = [];
   const calls: string[] = [];
   let failed = false;
   const loader = runtimeModules({
@@ -171,6 +172,7 @@ function formatGeneration(failAt = 0) {
       const key = args.generationRequestId!;
       if (jobs.has(key)) return { item: jobs.get(key), outcome: "generated", kind: args.kind };
       calls.push(key);
+      visualContexts.push(args.visualContext);
       if (!failed && calls.length === failAt) { failed = true; return { item: null, outcome: "quota_reached", kind: args.kind }; }
       const item: AiMediaLibraryPickerItem = { id: `created-${jobs.size}`, bucket_name: "inrcy-pro-media", storage_path: `users/${account}/ai-generated/${args.kind}/${jobs.size}.jpg`, media_type: args.kind,
         mime_type: "image/jpeg", size_bytes: 1024, title: "Native version", tags: [], width: 360, height: 640, duration_seconds: null, created_at: null, signed_url: null };
@@ -180,7 +182,7 @@ function formatGeneration(failAt = 0) {
   const { ensureInrAgentMediaFormats } = loader<typeof import("../../lib/inrAgentMediaFormatGeneration.ts")>("lib/inrAgentMediaFormatGeneration.ts");
   const run = (payload: Media, rebindChannels?: string[], allowGeneration?: boolean) => ensureInrAgentMediaFormats({ accountId: account, actorAuthUserId: "actor", actionId: "action", supabase: {} as Parameters<typeof ensureInrAgentMediaFormats>[0]["supabase"],
     payload, channels: ["facebook", "instagram"], rebindChannels, allowGeneration });
-  return { run, calls, jobs };
+  return { run, calls, jobs, visualContexts };
 }
 const basePayload = (count = 3) => {
   const portrait = Array.from({length: count}, (_, index) => ({ id: `original-${index}`, width: 480, height: 600, storagePath: `users/${account}/ai-generated/image/${index}.jpg`, kind: "image", source: "ai_media_generation" }));
@@ -188,6 +190,13 @@ const basePayload = (count = 3) => {
     facebookPublicationSettings: { primaryPlacement: "classic", includeStory: true },
     ...bindInrAgentMediaFormatVariants({ variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait } }, channels: ["facebook", "instagram"] }) };
 };
+
+test("the added Story format carries the same visual subject and the position of each shot separately", async () => {
+  const h = formatGeneration();
+  const focus = { source: "professional_idea", subject: "Poncer une porte en chêne" };
+  await h.run({ ...basePayload(), editorialFocus: focus }, ["facebook"]);
+  assert.deepEqual(h.visualContexts, [0, 1, 2].map(index => ({ focus, index, count: 3 })));
+});
 
 test("one vertical carousel is generated once and reused for both Meta Story destinations, without changing the feed originals", async () => {
   const h = formatGeneration(), original = basePayload(), snapshot = structuredClone(original);

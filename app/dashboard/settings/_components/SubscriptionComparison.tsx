@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { getAiMediaMonthlyCredits, type AiMediaEdition } from "@/lib/aiMediaPlanLimits";
-import { STANDARD_PUBLICATION_CHANNEL_KEYS } from "@/lib/dashboardEdition";
+import { STANDARD_BONUS_CHANNEL_KEYS, STANDARD_PUBLICATION_CHANNEL_KEYS } from "@/lib/dashboardEdition";
 import compactStyles from "./subscriptionWorkspace.module.css";
 import offerStyles from "./settingsContentLayout.module.css";
 
@@ -37,6 +37,7 @@ export function SubscriptionPlanFeatures({ edition, monthlyCredits, unlimited = 
     ["Propulser · Fidéliser", `${t("subscription_email_campaigns")} · ${t("subscription_growth")}`],
   ];
   const rows = edition === "basic" ? basicRows : edition === "standard" ? standardRows : premiumRows;
+  const baseCount = STANDARD_PUBLICATION_CHANNEL_KEYS.length + STANDARD_BONUS_CHANNEL_KEYS.length;
   const toolsLabel = t(edition === "basic" ? "subscription_basic_tools" : edition === "standard" ? "subscription_standard_tools" : "subscription_premium_tools");
   const toolsTable = <table className={styles.planTools} aria-label={toolsLabel}><tbody>
     <tr className={styles.studioRow}>
@@ -47,6 +48,10 @@ export function SubscriptionPlanFeatures({ edition, monthlyCredits, unlimited = 
           <small>{t(edition === "basic" ? "subscription_basic_credit_hint" : "subscription_media_shared_hint")}</small>
         </div>
       </div></td>
+    </tr>
+    <tr>
+      <th scope="row"><span className={styles.toolName}>{t("subscription_channels_total", { count: baseCount + (edition === "premium" ? 2 : 0) })}</span></th>
+      <td>{edition === "premium" ? t("subscription_channels_premium", { count: baseCount }) : t("subscription_channels_base", { count: STANDARD_PUBLICATION_CHANNEL_KEYS.length })}</td>
     </tr>
     <tr>
       <th scope="row"><span className={styles.toolName}>{t("subscription_music")}</span></th>

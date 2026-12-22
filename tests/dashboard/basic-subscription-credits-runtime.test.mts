@@ -6,7 +6,7 @@ import React, { type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as limits from "../../lib/aiMediaPlanLimits.ts";
-import { STANDARD_PUBLICATION_CHANNEL_KEYS } from "../../lib/dashboardEdition.ts";
+import { STANDARD_BONUS_CHANNEL_KEYS, STANDARD_PUBLICATION_CHANNEL_KEYS } from "../../lib/dashboardEdition.ts";
 import { APP_LOCALES, type AppLocale } from "../../i18n/config.ts";
 import { catalogTranslator } from "../helpers/catalog-translator.mts";
 
@@ -22,7 +22,7 @@ function comparison(locale: AppLocale): Comparison {
     if (name === "react/jsx-runtime") return nodeRequire(name);
     if (name === "next-intl") return { useTranslations: (namespace: string) => catalogTranslator(namespace, locale) };
     if (name === "@/lib/aiMediaPlanLimits") return limits;
-    if (name === "@/lib/dashboardEdition") return { STANDARD_PUBLICATION_CHANNEL_KEYS };
+    if (name === "@/lib/dashboardEdition") return { STANDARD_BONUS_CHANNEL_KEYS, STANDARD_PUBLICATION_CHANNEL_KEYS };
     if (name === "./SubscriptionWorkspace") return { SubscriptionDetails: ({ children }: { children: React.ReactNode }) => children };
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
     throw new Error(`Unexpected subscription dependency: ${name}`);
@@ -56,6 +56,9 @@ for (const locale of APP_LOCALES) test(`Mon abonnement shows credits and music r
       assert.ok(!markup.includes(renderToStaticMarkup(React.createElement(tag, null, otherMusic))));
       if (Component === components.SubscriptionPlanFeatures) {
         assert.ok(markup.includes(t("subscription_music")));
+        assert.ok(markup.includes(t("subscription_channels_total", { count: edition === "premium" ? 15 : 13 })));
+        assert.ok(markup.includes(t(edition === "premium" ? "subscription_channels_premium" : "subscription_channels_base", { count: edition === "premium" ? 13 : 11 })));
+        assert.equal(markup.includes("Mails"), edition === "premium");
         assert.equal(markup.includes("Bluesky"), false, "Bluesky is included in Booster, never a Premium upsell");
         assert.ok(STANDARD_PUBLICATION_CHANNEL_KEYS.includes("bluesky"));
       }

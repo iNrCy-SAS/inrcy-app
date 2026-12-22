@@ -108,38 +108,43 @@ async function checkToolBadges(page: Page, context: string) {
     context + " " + JSON.stringify(studio));
 }
 
-/** Mount the actual global tooltip portal over the real, isolated card markup. */
-async function installTooltips(page: Page) {
+/** Compile once, then let each document load its own copy of the real provider. */
+function tooltipScript() {
   const compile = (file: string) => ts.transpileModule(read(file), {
     fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const pkg = (name: string, file: string) => readFileSync(path.join(path.dirname(require.resolve(name + "/package.json")), "cjs", file), "utf8");
-  await page.addStyleTag({ content: read("app/_components/InrcyTooltipProvider.module.css") });
-  await page.evaluate(sources => {
+  const sources = {
+    react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
+    "react-dom": pkg("react-dom", "react-dom.production.js"), "react-dom/client": pkg("react-dom", "react-dom-client.production.js"),
+    scheduler: pkg("scheduler", "scheduler.production.js"),
+    "@/lib/inrcyTooltip": compile("lib/inrcyTooltip.ts"), provider: compile("app/_components/InrcyTooltipProvider.tsx"),
+  };
+  function mount(sources: Record<string, string>) {
     const cache = new Map<string, { exports: Record<string, unknown> }>();
     function load(name: string) {
       if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
       if (cache.has(name)) return cache.get(name)!.exports;
       const record = { exports: {} };
       cache.set(name, record);
-      new Function("require", "module", "exports", sources[name as keyof typeof sources])(load, record, record.exports);
+      if (!sources[name]) throw new Error("Missing tooltip module " + name);
+      new Function("require", "module", "exports", sources[name])(load, record, record.exports);
       return record.exports;
     }
     new Function("require", `
       const React = require("react");
       const Provider = require("provider").default;
-      require("react-dom/client").createRoot(document.body.appendChild(document.createElement("div"))).render(React.createElement(Provider));
+      const root = require("react-dom/client").createRoot(document.body.appendChild(document.createElement("div")));
+      require("react-dom").flushSync(() => root.render(React.createElement(Provider)));
     `)(load);
-  }, {
-    react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
-    "react-dom": pkg("react-dom", "react-dom.production.js"), "react-dom/client": pkg("react-dom", "react-dom-client.production.js"),
-    scheduler: pkg("scheduler", "scheduler.production.js"),
-    "@/lib/inrcyTooltip": compile("lib/inrcyTooltip.ts"), provider: compile("app/_components/InrcyTooltipProvider.tsx"),
-  });
-  await page.locator("[data-studio-edition][data-inrcy-tooltip-managed]").waitFor();
+  }
+  return `(${mount.toString()})(${JSON.stringify(sources)});`;
 }
 
 test("Studio level supports desktop hover, keyboard, click and WebKit tap with accessible dismissal", async () => {
+  const script = tooltipScript();
+  const styles = css + read("app/_components/InrcyTooltipProvider.module.css");
+  const origin = "https://dashboard.example.test";
   for (const engine of [chromium, webkit]) {
     const touch = engine === webkit;
     const browser = await engine.launch();
@@ -147,10 +152,32 @@ test("Studio level supports desktop hover, keyboard, click and WebKit tap with a
       for (const edition of mediaPlan.AI_MEDIA_EDITIONS) {
         const page = await browser.newPage({ viewport: { width: touch ? 320 : 1440, height: 900 }, isMobile: touch, hasTouch: touch, deviceScaleFactor: 2 });
         page.setDefaultTimeout(5000);
-        await page.route("**/*", route => route.abort());
-        await page.setContent(`<html lang="fr-FR"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}${css}</style><body>${markup("fr-FR", edition === "standard", false, edition === "basic")}</body></html>`);
-        await installTooltips(page);
+        const context = engine.name() + " / " + edition;
+        const errors: string[] = [];
+        page.on("pageerror", error => errors.push(error.stack || error.message));
+        // A single navigation owns the markup, styles and deferred mount. With
+        // setContent on about:blank the relative artwork had no usable base URL
+        // and the load event preceded the separate injection of the provider.
+        const html = `<!doctype html><html lang="fr-FR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}${styles}</style>
+          <script defer src="/tooltips.js"></script></head><body>${markup("fr-FR", edition === "standard", false, edition === "basic")}</body></html>`;
+        await page.route("**/*", route => {
+          const url = new URL(route.request().url());
+          if (url.origin !== origin) return route.abort();
+          if (url.pathname === "/dashboard") return route.fulfill({ contentType: "text/html", body: html });
+          if (url.pathname === "/tooltips.js") return route.fulfill({ contentType: "application/javascript", body: script });
+          if (/^\/(?:[\w-]+\/)*[\w-]+\.(?:png|webp)$/.test(url.pathname)) return route.fulfill({ path: path.join("public", url.pathname) });
+          return route.abort();
+        });
+        await page.goto(origin + "/dashboard", { waitUntil: "load" });
+        const state = await page.evaluate(() => ({
+          ready: document.documentElement.hasAttribute("data-inrcy-tooltips-ready"),
+          managed: Array.from(document.querySelectorAll("[data-studio-edition][data-inrcy-tooltip-managed]"), b => b.getAttribute("data-studio-edition")),
+          brokenImages: [...document.images].filter(img => !img.naturalWidth).map(img => img.src),
+        }));
+        assert.deepEqual({ ...state, errors }, { ready: true, managed: [edition], brokenImages: [], errors: [] }, context);
         const badge = page.locator(`[data-studio-edition="${edition}"]`);
+        await badge.waitFor({ state: "visible" });
         const tip = page.getByRole("tooltip");
         await badge.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
         // Check the actual hit target after scroll, then tap it in visual viewport
@@ -217,6 +244,7 @@ test("Studio level supports desktop hover, keyboard, click and WebKit tap with a
           await page.keyboard.press("Space");
         }
         await hidden();
+        assert.deepEqual(errors, [], context);
         await page.close();
       }
     } finally { await browser.close(); }

@@ -19,7 +19,7 @@ export function isChannelComingSoon(item: DashboardFluxBubbleData): boolean {
 }
 
 export function isChannelCounted(item: DashboardFluxBubbleData): boolean {
-  return !isChannelComingSoon(item) && !(item.key === "x" && item.premiumLocked);
+  return !isChannelComingSoon(item) && !item.premiumLocked;
 }
 
 /** Google verification can be pending while its account and fiche stay linked. */

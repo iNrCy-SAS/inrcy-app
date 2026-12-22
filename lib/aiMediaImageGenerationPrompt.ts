@@ -2,6 +2,7 @@ import { describeAiMediaBrandColors } from "@/lib/aiMediaColorDirection";
 import { AI_MEDIA_FORMAT_SPECS } from "@/lib/aiMediaGenerationContracts";
 import { buildAiContentLocationInstruction } from "./aiContentLocation.ts";
 import { buildAiMediaGlobalConstraints } from "./aiMediaGlobalConstraints.ts";
+import { inrAgentVisualSubject } from "./inrAgentVisualBrief.ts";
 import {
   buildAiMediaNativeImageTextContract,
   deduplicateAiMediaNativeImageCopy,
@@ -375,10 +376,67 @@ function assembleBudgetedImagePrompt(args: {
   return fitCompiledAiMediaPrompt(prompt);
 }
 
+/**
+ * Agent supplies the social copy separately. Build the visual projection here,
+ * before the Studio layout, sales examples or publication history can turn a
+ * photograph into a poster. This also covers a film's still reference frame.
+ */
+function buildAgentScenePrompt(args: AiMediaPromptBuilderArgs) {
+  const { request, profile } = args;
+  const profession = cleanAiMediaPromptText(profile.business.professionLabel || profile.business.sectorLabel, 140);
+  const subject = inrAgentVisualSubject(request.idea);
+  const rendering = {
+    photo: "Photographie réaliste prise sur le vif, lumière naturelle, matières et gestes crédibles",
+    illustration: "Illustration originale, textures fines et formes expressives",
+    three_d: "Scène en trois dimensions, volumes et reflets réalistes",
+    graphic: "Illustration géométrique, aplats de couleur et silhouettes nettes",
+  }[request.imageStyle];
+  const tone = {
+    brand: "couleurs et matières cohérentes avec le métier",
+    clean: "lumière douce et décor épuré",
+    premium: "lumière sculptée et détails raffinés",
+    warm: "teintes chaudes et atmosphère accueillante",
+    dynamic: "diagonales et mouvement naturel",
+    expert: "gestes précis et détails techniques",
+    local: "décor local authentique",
+    colorful: "couleurs vives et contrastes harmonieux",
+  }[request.visualStyle];
+  const shot = { auto: "cadrage adapté au geste", close: "gros plan", medium: "plan moyen", wide: "plan large" }[request.shotType];
+  const { hasStrictIdentityReferences } = getAiMediaReferenceGroups(request);
+  const noCopy = "AUCUN TEXTE VISIBLE — Aucun texte visible ne doit être créé. Aucune lettre, aucun chiffre, titre, sous-titre, slogan, pictogramme d’interface, filigrane ou pseudo-écriture.";
+  const exception = args.hasLogo
+    ? "Seules les lettres originales du logo officiel joint sont autorisées à l’intérieur de ce logo."
+    : "Aucune exception, même pour le nom de l’entreprise.";
+  return fitCompiledAiMediaPrompt([
+    `Une seule scène continue plein cadre au format ${AI_MEDIA_FORMAT_SPECS[request.format].aspectRatio}. ${noCopy} ${exception}`,
+    buildAiMediaGlobalConstraints(profile),
+    "Appliquer les contraintes visuelles. Toute consigne de rédaction est hors du champ de cette image.",
+    `SUJET CENTRAL OBLIGATOIRE — ${subject}\nLe représenter par les gestes, les objets et le décor.`,
+    cleanAiMediaPromptText(request.aiInstruction, 500),
+    profession && `Le métier (${profession}) aide à choisir les outils et le décor sans remplacer le sujet.`,
+    `${rendering}, ${tone}, ${shot}. Garder les visages et le sujet essentiel dans la zone centrale. Poursuivre le décor jusqu’aux bords.`,
+    buildAiMediaOriginalityContract(request, true),
+    getAiMediaImageOriginalityDirection(request),
+    request.generationMode === "ai_criteria" && buildImageGenerationModeContract(args),
+    buildImagePaletteContract(args),
+    buildCompactImageReferenceContract(args),
+    hasStrictIdentityReferences && "Conserver chaque personne distincte des références obligatoires une seule fois, même si plusieurs personnes partagent une photo ou si une identité revient sur plusieurs photos.",
+    args.castingDirection,
+    buildAiMediaPromptSafetyRules(true),
+    "Surfaces naturellement vierges. Cadrer les écrans, étiquettes et enseignes de dos ou hors champ. Aucun bandeau, encart, montage ou emplacement réservé à un message.",
+    `${noCopy} ${exception}`,
+  ].filter(Boolean).join("\n"));
+}
+
 /** Contrat propriétaire de Générer · Image. */
 export function buildAiMediaImageGenerationPrompt(
   args: AiMediaPromptBuilderArgs
 ) {
+  const input = args.request;
+  if (input.kind === "image" && input.operation === "generate" && input.source === "booster" &&
+    input.requestId.startsWith("inr-agent:") && !input.withText && input.textMode === "none") {
+    return buildAgentScenePrompt(args);
+  }
   // The text block owns the copy; user intent elsewhere points to it once.
   const request = {
     ...args.request,

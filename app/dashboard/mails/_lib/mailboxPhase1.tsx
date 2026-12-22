@@ -357,6 +357,8 @@ export type OutboxItem = {
   to?: string | null;
   from?: string | null;
   channels?: string[];
+  /** Grouped Agent publications only. The row id is also the newest member's id. */
+  publicationMembers?: OutboxItem[];
   attachments?: { name: string; type?: string | null; size?: number | null; url?: string | null; downloadUrl?: string | null; role?: string | null; storagePath?: string | null; duration?: number | null; thumbnailUrl?: string | null }[];
   /** Origine de l'action quand elle vient d'un moteur automatisé comme iNr'Agent. */
   originSource?:

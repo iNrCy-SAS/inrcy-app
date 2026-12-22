@@ -78,6 +78,7 @@ async function generateMediaWithReferences(args: {
   supabase: SupabaseLike;
   accountId: string;
   actorAuthUserId: string;
+  visualContext?: import("./inrAgentVisualBrief.ts").InrAgentVisualContext;
   idea: string;
   theme: InrAgentTheme;
   kind: AiMediaKind;
@@ -477,6 +478,7 @@ async function generateMediaWithReferences(args: {
       preserveOutputComposition: Boolean(args.outputFormat),
       agentImageLogoFallback: args.kind === "image",
       agentVideoFallback: args.kind === "video",
+      agentVisualContext: args.visualContext ?? {},
       ...(args.kind === "video" ? { onCompositionReady: checkpoint.onCompositionReady } : {}),
     });
     mediaPersisted = true;
