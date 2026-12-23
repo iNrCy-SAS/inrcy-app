@@ -30,9 +30,9 @@ test("real Meta payload changes only Basic Lead and registration taxonomy and pr
       const event=f.requests.at(-1)!.data[0], basic=source==="wordpress-basique";
       assert.equal(event.event_name,eventName);assert.equal(event.event_id,sent.eventId);
       const expected = eventName==="Lead"
-        ? {content_name:"Inscription iNrCy",content_category:basic?"Abonnement Basique":"Essai gratuit 21 jours",lead_type:basic?"basic_signup":"trial_signup"}
+        ? {content_name:"Inscription iNrCy",content_category:basic?"Abonnement Basique":"Essai gratuit 14 jours",lead_type:basic?"basic_signup":"trial_signup"}
         : eventName==="CompleteRegistration"
-          ? {content_name:"Activation du compte iNrCy",content_category:basic?"Abonnement Basique":"Essai gratuit 21 jours",registration_method:basic?"direct_signup":"email_invitation"}
+          ? {content_name:"Activation du compte iNrCy",content_category:basic?"Abonnement Basique":"Essai gratuit 14 jours",registration_method:basic?"direct_signup":"email_invitation"}
           : {content_name:"Abonnement iNrCy",content_category:"Abonnement"};
       assert.deepEqual(event.custom_data,{...expected,currency:"EUR",value:0,utm_source:"fb",utm_campaign:"synthetic-campaign"});
       assert.equal(JSON.stringify(event.user_data).includes(sent.email),false);

@@ -41,6 +41,18 @@ test("the four original CI shards and the dedicated WebKit runner cover each rea
     return selected;
   });
   const assigned = [...regular, ...toolbar];
+  const touch = "tests/dashboard/campaign-card-mobile-layout-browser.test.mts";
+  assert.ok(regular.includes(touch));
+  for (const index of indices) {
+    const original = selectContractTests(contracts, { group: "sharded", shard: `${index}/${indices.length}` });
+    const batches = contractTestBatches(original, "linux");
+    assert.deepEqual(batches.flat().sort(), original, "each Linux shard keeps exactly the same files");
+    if (original.includes(touch)) {
+      assert.deepEqual(batches, [[touch], original.filter(file => file !== touch)]);
+    } else {
+      assert.deepEqual(batches, [original]);
+    }
+  }
   assert.equal(new Set(assigned).size, assigned.length);
   assert.deepEqual(assigned.sort(), contracts);
 });

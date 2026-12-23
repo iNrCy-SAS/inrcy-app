@@ -54,11 +54,15 @@ function fixture(options: { existing?: boolean; duplicate?: boolean; pendingFail
     "@/lib/subscriptionAdmin": { sendAdminSubscriptionAlertForUser: async () => calls.push("trial admin alert") },
     "@/lib/signupFailureAlert": { sendSignupFailureAlert: async () => ({}) },
     "@/lib/signupFailureAlertPolicy": { getSignupFailureErrorCode: () => "synthetic_failure", getSignupFailureSafeMessage: () => "Synthetic failure", maskSignupEmailForLog: () => "masked" },
-    "@/lib/trialSubscription": { getTrialDays: () => 21, ensureTrialSubscription: async () => {
-      calls.push("grant trial"); return { edition: "standard", trialDays: 21, end: new Date("2030-01-22T00:00:00.000Z") };
+    "@/lib/trialSubscription": { getTrialDays: () => 14, ensureTrialSubscription: async (_id: string, _email: string, trialDays: number) => {
+      assert.equal(trialDays, 14);
+      calls.push("grant trial"); return { edition: "standard", trialDays, end: new Date("2030-01-15T00:00:00.000Z") };
     } },
     "@/lib/signupTrialCompletion": { markPublicSignupTrialCompleted: async () => calls.push("trial completed") },
-    "@/lib/signupRecoveryProof": { SIGNUP_RECOVERY_METADATA_KEY: "inrcy_signup_recovery_v1", createSignupRecoveryProof: () => { calls.push("trial recovery proof"); return "synthetic-signed-trial-proof"; } },
+    "@/lib/signupRecoveryProof": { SIGNUP_RECOVERY_METADATA_KEY: "inrcy_signup_recovery_v1", createSignupRecoveryProof: (_snapshot: unknown, _secret: string, grant: { trialDays: number }) => {
+      assert.equal(grant.trialDays, 14);
+      calls.push("trial recovery proof"); return "synthetic-signed-trial-proof";
+    } },
     "@/lib/userFacingErrors": { getSimpleFrenchErrorMessage: (_error: unknown, fallback: string) => fallback },
     "@/lib/temporaryPasswordPolicy": { TEMPORARY_PASSWORD_METADATA_KEY: "inrcy_temporary_password" },
     "@/lib/signupWelcomeMail": { prepareSignupWelcome: async () => { calls.push("prepare welcome"); return { password: PASSWORD, metadata: temporary }; },
@@ -104,10 +108,10 @@ test("the fixed basic signup route provisions an unpaid Basic account and immedi
   assert.equal(f.calls.includes("calendar"), false); assert.equal(f.calls.includes("trial admin alert"), false);
 });
 
-test("the existing signup route retains its signed21-day Standard trial even when the browser asks for direct purchase", async () => {
+test("the public trial route signs a 14-day Standard trial even when the browser asks for direct purchase", async () => {
   const f = fixture(); const response = await f.post("trial-signup", { trial_days: 0, plan: "Basic", direct_signup: true, signup_mode: "basique" });
   const body = await response.json(); assert.equal(response.status, 200);
-  assert.equal(body.trial_days, 21); assert.equal(body.app_edition, "standard"); assert.equal(body.direct_signup, undefined);
+  assert.equal(body.trial_days, 14); assert.equal(body.app_edition, "standard"); assert.equal(body.direct_signup, undefined);
   assert.equal(body.booking_token, "synthetic-booking-token");
   assert.equal(direct.getDirectSignupMetadata(f.created[0].app_metadata), null);
   assert.equal((f.created[0].user_metadata as Row).inrcy_signup_recovery_v1, "synthetic-signed-trial-proof");
@@ -172,7 +176,7 @@ for (const path of ["basic-signup", "trial-signup"] as const) {
       assert.equal(response.status, 200, email); assert.equal(f.created.length, 1, email);
       assert.equal(f.created[0].email, normalized); assert.equal(body.signup_access.email, normalized);
       assert.equal(f.created[0].email_confirm, true, "the existing immediate-access flow remains deliberate");
-      assert.equal(body.trial_days, path === "basic-signup" ? 0 : 21);
+      assert.equal(body.trial_days, path === "basic-signup" ? 0 : 14);
       assert.equal(f.calls.includes("deliver welcome"), false, "provider work remains deferred");
     }
   });

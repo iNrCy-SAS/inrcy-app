@@ -38,6 +38,7 @@ import TemporaryPasswordWelcomeGate from "./_components/TemporaryPasswordWelcome
 import BasicSignupDashboardGate from "./_components/BasicSignupDashboardGate";
 import { getTemporaryPasswordMetadata } from "@/lib/temporaryPasswordPolicy";
 import { DIRECT_SIGNUP_ACTIVATION_PATH, directSignupCanDiscover, directSignupNeedsActivation } from "@/lib/directSignupPolicy";
+import { hasActiveAccountSubscription as hasDashboardAccess } from "@/lib/accountSubscriptionPolicy";
 import { ADMIN_USER_IDS, getMyRole, isAdminRole } from "@/lib/roles";
 import { isMetaChannelPilotEnabled } from "@/lib/metaChannelRollout";
 import { hasFullProductReviewerAccess } from "@/lib/reviewerAccess";
@@ -60,36 +61,6 @@ type SubscriptionGateRow = {
   app_edition?: string | null;
   plan?: string | null;
 };
-
-const TRIAL_DURATION_DAYS = 21;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function normalizeSubscriptionStatus(value: unknown) {
-  return String(value || "").trim().toLowerCase();
-}
-
-function parseDateMs(value?: string | null) {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  return Number.isFinite(time) ? time : null;
-}
-
-function isTrialStillValid(subscription?: SubscriptionGateRow | null) {
-  if (normalizeSubscriptionStatus(subscription?.status) !== "trialing") return false;
-
-  const trialEndMs = parseDateMs(subscription?.trial_end_at);
-  if (trialEndMs !== null) return trialEndMs > Date.now();
-
-  const startMs = parseDateMs(subscription?.start_date);
-  if (startMs !== null) return startMs + TRIAL_DURATION_DAYS * DAY_MS > Date.now();
-
-  return false;
-}
-
-function hasDashboardAccess(subscription?: SubscriptionGateRow | null) {
-  const status = normalizeSubscriptionStatus(subscription?.status);
-  return status === "active" || isTrialStillValid(subscription);
-}
 
 export default async function DashboardLayout({
   children,

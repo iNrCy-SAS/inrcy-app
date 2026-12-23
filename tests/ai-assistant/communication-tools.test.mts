@@ -9,6 +9,7 @@ import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { repairInrAssistantToolInput } from "../../lib/inrAssistantToolInputRepair.ts";
 import * as actionClauses from "../../lib/inrAssistantActionClause.ts";
 import * as requestClauses from "../../lib/inrAssistantRequestClauses.ts";
+import * as googleCalendarConstants from "../../lib/inrCalendarGoogleSyncConstants.ts";
 import type * as Communication from "../../lib/inrAssistantCommunicationTools.ts";
 import type * as Memory from "../../lib/inrAssistantMemory.ts";
 
@@ -37,10 +38,21 @@ function harness(options: { edition?: "standard" | "premium"; message?: string; 
       if (options.readNeverTable === table) return new Promise<never>(() => {});
       if (options.readErrorTable === table) return Promise.resolve({ data: null, error: { code: "PRIVATE DB ERROR", token: "PRIVATE TOKEN" } });
       let selected = options.unfilteredRows ? rows[table] : rows[table].filter(row => query.filters.every(([operator, field, value]) => operator === "eq" ? row[field] === value : operator === "neq" ? row[field] !== value : operator === "contains" ? includes(row[field], value) : operator === "ilike" ? String(row[field]).toLowerCase().includes(String(value).replaceAll("%", "").toLowerCase()) : operator === "lt" ? String(row[field]) < String(value) : String(row[field]) > String(value)));
+      if (!options.unfilteredRows && excludeSharedCalendar) {
+        selected = selected.filter(row => (row.meta as Row | null)?.source !== "google_shared_calendar");
+      }
       if (query.limit) selected = selected.slice(0, query.limit);
       return Promise.resolve({ data: clone(single ? selected[0] ?? null : selected), error: null });
     };
+    let excludeSharedCalendar = false;
     const builder = {
+      or(filter: string) {
+        assert.equal(table, "agenda_events");
+        assert.equal(filter, "meta->>source.is.null,meta->>source.neq.google_shared_calendar");
+        assert.equal(query.limit, null);
+        excludeSharedCalendar = true;
+        return builder;
+      },
       select(value: string) { query.select = value; return builder; },
       eq(field: string, value: unknown) { query.filters.push(["eq", field, value]); return builder; },
       neq(field: string, value: unknown) { query.filters.push(["neq", field, value]); return builder; },
@@ -91,6 +103,7 @@ function harness(options: { edition?: "standard" | "premium"; message?: string; 
   const common: Record<string, unknown> = {
     "server-only": {}, "node:crypto": { createHash, randomUUID }, ai: { tool, jsonSchema },
     "./inrAssistantActionClause.ts": actionClauses, "./inrAssistantRequestClauses.ts": requestClauses,
+    "./inrCalendarGoogleSyncConstants.ts": googleCalendarConstants,
     "./requireUser": { requireUser: async () => { authCalls++; return { errorResponse: null, activeUserId: options.scopeChangeOnAuth && authCalls >= options.scopeChangeOnAuth ? OTHER : ACCOUNT, authUserId: options.actorChanged ? OTHER : ACTOR }; } },
     "@/app/api/mails/workflow-draft/route": { POST: native }, "@/app/api/crm/campaigns/route": { POST: native },
     "@/app/api/agent/scheduled-actions/route": { POST: native }, "@/app/api/calendar/events/route": { PATCH: native, DELETE:native },
@@ -244,6 +257,43 @@ test("agenda reads reject mail sections and added search words before any query"
   const queryRefusal = await h.execute("readCommunicationRecords", { section: "calendar", recordId: null, query: "Alice rendez-vous", timeMin: null, timeMax: null }, h.create("Confirme le rendez-vous Alice dans mon agenda."));
   assert.equal(queryRefusal.inputIssue, "query_not_in_current_instruction");
   assert.equal(h.queries.length, 0); assert.equal(h.apiCalls.length, 0);
+});
+
+test("the assistant excludes shared Google imports before the agenda limit and keeps native events with no marker", async () => {
+  const h = harness({ message: "Liste mes rendez-vous du premier décembre." });
+  const imported = { ...fixtureEvent(), title: "Google privé", meta: { source: "google_shared_calendar" } };
+  const locals = [null, {}, { source: null }, { source: "manual" }, { source: "inrbadge" }, { source: "google" }, {}, {}]
+    .map((meta, index) => ({ ...fixtureEvent(), id: randomUUID(), title: "Visite " + index, meta }));
+  h.rows.agenda_events = [imported, { ...imported, id: randomUUID() }, ...locals];
+  const input = read({ section: "calendar", timeMin: "2026-12-01T00:00:00.000Z", timeMax: "2026-12-02T00:00:00.000Z" });
+  const result = await h.execute("readCommunicationRecords", input);
+  assert.deepEqual(clone((result.items as Row[]).map(item => item.id)), locals.map(item => item.id));
+  assert.equal(result.hasMore, false);
+  assert.equal(result.availabilityGuaranteed, false);
+  assert.equal(h.queries[0].limit, 9);
+  assert.doesNotMatch(JSON.stringify(result), /Google privé/);
+  assert.match(String(result.limitation), /hors calendrier partagé Google/);
+});
+
+test("a direct appointment ID or title search cannot disclose a shared Google appointment", async () => {
+  for (const unfilteredRows of [false, true]) {
+    const h = harness({ message: "Lis le rendez-vous Julie dans mon agenda.", unfilteredRows });
+    h.rows.agenda_events = [{ ...fixtureEvent(), title: "Julie", description: "Privé", meta: { source: "google_shared_calendar" } }];
+    for (const input of [
+      read({ section: "calendar", recordId: EVENT }),
+      read({ section: "calendar", query: "Julie", timeMin: "2026-12-01T00:00:00.000Z", timeMax: "2026-12-02T00:00:00.000Z" }),
+    ]) {
+      const result = await h.execute("readCommunicationRecords", input);
+      assert.equal(result.status, "read");
+      assert.deepEqual(clone(result.items), []);
+      assert.doesNotMatch(JSON.stringify(result), /Julie|Privé|Atelier/);
+    }
+    h.rows.agenda_events[0].meta = { source: null };
+    const local = await h.execute("readCommunicationRecords", read({ section: "calendar", recordId: EVENT }));
+    assert.equal((local.items as Row[])[0].title, "Julie");
+    assert.equal((local.items as Row[])[0].text, "Privé");
+    assert.equal(h.apiCalls.length, 0);
+  }
 });
 
 test("nine native agenda events are exposed as a bounded nonexhaustive result without a fabricated cursor", async () => {

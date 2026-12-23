@@ -31,7 +31,8 @@ when the source logo changes, then run `npm run mobile:sync`.
 The billing contract is deliberately account-based:
 
 - the web app keeps Stripe;
-- an account created on the web keeps its 21-day iNrCy trial on mobile;
+- new web trials last 14 days by default. Mobile uses the same expiry date
+  as the web account, including for trials already in progress.
 - after the trial, iOS uses App Store billing and Android uses Google Play
   billing;
 - RevenueCat links the store purchase to the Supabase user ID and its webhook

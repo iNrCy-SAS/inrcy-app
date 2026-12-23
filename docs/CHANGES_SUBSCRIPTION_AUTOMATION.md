@@ -1,6 +1,8 @@
 # Correctifs abonnement Stripe / Supabase
 
-## Modifications livrées
+Les nouveaux essais durent **14 jours**. La durée est définie par `TRIAL_DURATION_DAYS` dans `lib/accountSubscriptionPolicy.ts`. L’ancienne variable `INRCY_TRIAL_DAYS` ne surcharge plus cette règle. Pour les essais déjà ouverts, conserver la date `trial_end_at` lors de la souscription Stripe et calculer les rappels à partir de cette échéance.
+
+## Historique des modifications initiales
 
 - Alertes admin automatiques vers `abonnement@inrcy.com` pour :
   - début d'essai
@@ -15,7 +17,6 @@
 - Suppression automatique des comptes à la fin du préavis de résiliation
 - Centralisation de la suppression complète du compte Supabase
 - Idempotency-Key ajoutée sur les appels Stripe sensibles
-- Durée d'essai rendue paramétrable via `INRCY_TRIAL_DAYS` (défaut `30`)
 
 ## Fichiers principaux modifiés
 
@@ -30,7 +31,6 @@
 
 ## Variables d'environnement à vérifier
 
-- `INRCY_TRIAL_DAYS` (optionnel, défaut `30`)
 - `INRCY_SUBSCRIPTION_ALERT_EMAIL` (optionnel, défaut `abonnement@inrcy.com`)
 - `VERCEL_CRON_SECRET` ou `CRON_SECRET`
 - `STRIPE_SECRET_KEY`

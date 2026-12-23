@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import styles from "./compte-bloque.module.css";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { hasActiveAccountSubscription as hasDashboardAccess, isTrialStillValid } from "@/lib/accountSubscriptionPolicy";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { resolveDashboardEdition } from "@/lib/dashboardEdition";
 import BlockedBillingActions from "./BlockedBillingActions";
@@ -34,34 +35,8 @@ type BlockedCopy = {
   dataLabel: string;
 };
 
-const TRIAL_DURATION_DAYS = 21;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function normalizeStatus(value: unknown) {
   return String(value || "").trim().toLowerCase();
-}
-
-function parseDateMs(value?: string | null) {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  return Number.isFinite(time) ? time : null;
-}
-
-function isTrialStillValid(subscription?: SubscriptionRow | null) {
-  if (normalizeStatus(subscription?.status) !== "trialing") return false;
-
-  const trialEndMs = parseDateMs(subscription?.trial_end_at);
-  if (trialEndMs !== null) return trialEndMs > Date.now();
-
-  const startMs = parseDateMs(subscription?.start_date);
-  if (startMs !== null) return startMs + TRIAL_DURATION_DAYS * DAY_MS > Date.now();
-
-  return false;
-}
-
-function hasDashboardAccess(subscription?: SubscriptionRow | null) {
-  const status = normalizeStatus(subscription?.status);
-  return status === "active" || isTrialStillValid(subscription);
 }
 
 function getEffectiveStatus(subscription?: SubscriptionRow | null) {

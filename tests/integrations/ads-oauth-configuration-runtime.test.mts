@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as linkedInPolicy from "../../lib/adsLinkedInPolicy.ts";
 import * as pinterestPolicy from "../../lib/adsPinterestPolicy.ts";
 import * as tikTokPolicy from "../../lib/adsTikTokPolicy.ts";
+import * as tikTokLifecycle from "../../lib/tiktokTokenLifecycle.ts";
 import * as persistence from "../../lib/integrationTokenRefreshPersistence.ts";
 
 type Provider = "LinkedIn" | "Pinterest" | "TikTok";
@@ -121,6 +122,7 @@ function runtime(provider: Provider, branch: Branch, options: { secret?: string;
     "@/lib/adsLinkedInPolicy": linkedInPolicy,
     "@/lib/adsPinterestPolicy": pinterestPolicy,
     "@/lib/adsTikTokPolicy": tikTokPolicy,
+    "@/lib/tiktokTokenLifecycle": tikTokLifecycle,
     "@/lib/integrationTokenRefreshPersistence": persistence,
     "@/lib/integrationTokenRefreshLock": {
       async withIntegrationTokenRefreshLock<T>(identity: Dict, work: (guard: { assertOwned(): Promise<void> }) => Promise<T>): Promise<T> {

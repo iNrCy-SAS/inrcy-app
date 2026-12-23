@@ -1306,6 +1306,37 @@
     ]
   },
   {
+    "id": "basic.media.engine-shortlist",
+    "label": "Tous les moteurs ou sélection",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaEngineCreditControls.tsx",
+      "lib/aiMediaVideoClientOptions.ts",
+      "lib/inrAssistantGuidesBasic.ts"
+    ],
+    "sourceAnchor": "<button type=\"button\" className={styles.engineListToggle} aria-expanded={allVideoEngines}\n        aria-controls={`${id}-engine`} disabled={props.disabled}\n        onClick={() => setAllVideoEngines(value => !value)}>\n        {t(allVideoEngines ? \"ai_generator_video_shortlist\" : \"ai_generator_video_show_all\")}\n      </button>",
+    "capabilityId": "support.guide",
+    "toolNames": [
+      "readAppGuide"
+    ],
+    "mode": "read",
+    "notes": "Le guide Studio explique comment élargir la sélection des moteurs. Le bouton modifie seulement la liste visible dans le navigateur. Le choix du moteur et le devis restent distincts et aucune génération ne démarre.",
+    "testFiles": [
+      "tests/ai-assistant/app-guides.test.mts"
+    ],
+    "testAnchor": "both Studio guides explain how to reveal the other engines",
+    "coverageStatus": "server_equivalent",
+    "controlIds": [
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#button:c035a5f5388e8dd9:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
+        "testAnchor": "contextual warning triangles keep messages out of the footer and support keyboard Escape outside clicks and corrected engine choices"
+      }
+    ]
+  },
+  {
     "id": "basic.media.0052",
     "label": "{credits} crédits / seconde",
     "domain": "studio",
@@ -1314,7 +1345,7 @@
       "lib/aiMediaModelCatalog.ts",
       "lib/aiMediaCreditsPricing.ts"
     ],
-    "sourceAnchor": "<option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution, option.heygenVideoMode)}>\n          {option.label} · {option.resolution} · {t(\"ai_generator_model_credit_rate_short\", { credits: new Intl.NumberFormat(locale).format(option.creditsPerSecond) })}\n          {!pairSelectable(option.engine, option.resolution, option.heygenVideoMode) ? ` · ${videoCompatibilityReason(option.engine, option.resolution, option.heygenVideoMode)}` : \"\"}\n          {recommendedPair?.value === option.value ? ` · ${t(\"ai_generator_model_recommended_short\")}` : \"\"}\n        </option>",
+    "sourceAnchor": "<option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution, option.heygenVideoMode)}>\n          {option.label} · {option.resolution} · {t(\"ai_generator_model_credit_rate_short\", { credits: new Intl.NumberFormat(locale).format(option.creditsPerSecond) })}\n          {!pairSelectable(option.engine, option.resolution, option.heygenVideoMode) ? ` · ${videoCompatibilityReason(option.engine, option.resolution, option.heygenVideoMode)}` : \"\"}\n          {suggestion?.value === option.value ? ` · ${t(\"ai_generator_model_recommended_short\")}` : \"\"}\n        </option>",
     "capabilityId": "studio.quote",
     "toolNames": [
       "quoteMediaGeneration"

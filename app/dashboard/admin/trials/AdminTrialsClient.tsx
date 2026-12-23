@@ -182,7 +182,7 @@ export default function AdminTrialsClient() {
             <div>
               <span className={styles.kicker}>Administration iNrCy</span>
               <h1>Périodes d’essai</h1>
-              <p>Suivi des essais de 21 jours · alertes Admin automatiques à J-3 et J-2.</p>
+              <p>Nouveaux essais de 14 jours · alertes Admin automatiques à J-3 et J-2.</p>
             </div>
           </div>
           <div className={styles.headerActions}>

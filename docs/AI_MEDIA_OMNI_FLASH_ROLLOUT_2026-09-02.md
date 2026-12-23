@@ -9,8 +9,8 @@
 
 ## Moteurs exposés
 
-- **Rapide et précis** : `gemini-omni-1.1-flash`, 720p, plans natifs de 8 secondes. Les films longs génèrent leurs plans en parallèle par défaut ; l’option `connectScenes` les enchaîne depuis la dernière frame réelle du plan précédent.
-- **Créatif et cinématique** : `veo-3.1-fast-generate-preview`, avec Lite comme secours interne non facturé.
+- **Rapide et précis** utilise `gemini-omni-1.2-flash` en 720p avec des plans natifs de 8 secondes. Les plans sont générés en parallèle par défaut. L’option `connectScenes` les enchaîne à partir de la dernière image réelle du plan précédent.
+- **Créatif et cinématique** utilise `google/veo-3.1-fast-generate-001` via la passerelle du Studio.
 - Veo Standard n’est ni sélectionné ni exposé par l’application.
 
 Les durées commerciales 8, 16 et 24 secondes correspondent à un, deux ou trois plans natifs de 8 secondes. Omni et Veo Fast sont provisionnés à `100000` micro-USD par seconde (0,10 $/s) conformément au tarif 720p utilisé lors de ce rollout.
@@ -35,7 +35,7 @@ Migration additive : `supabase/migrations/20260909210317_ai_media_connect_scenes
 
 ### Paramètres moteur
 
-- `AI_MEDIA_OMNI_MODEL` (défaut `gemini-omni-1.1-flash`)
+- `AI_MEDIA_OMNI_MODEL` (défaut `gemini-omni-1.2-flash`)
 - `AI_MEDIA_OMNI_COST_MICRO_USD_PER_SECOND` (défaut `100000`)
 - `AI_MEDIA_OMNI_FILE_POLL_MS` (défaut `2000`, maximum `10000`)
 - `AI_MEDIA_OMNI_FALLBACK_TO_VEO` (défaut activé)

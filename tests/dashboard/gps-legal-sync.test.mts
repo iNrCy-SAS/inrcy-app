@@ -65,7 +65,8 @@ test("legal documents keep their expected dates, with privacy updated for Meta a
   });
   assert.equal(publicMessages.derniere_mise_a_jour_04_10_2026_7a4f81d2, "Dernière mise à jour : 04/10/2026");
   assert.equal(publicMessages.version_du_04_10_2026_51f2b1b8, "Version du 04/10/2026");
-  assert.equal(publicMessages.version_du_11_10_2026_video_credits, "Version mise à jour le 11 octobre 2026.");
+  assert.equal(publicMessages.version_du_11_10_2026_video_credits, "Version mise à jour le 23 décembre 2026.");
+  assert.match(legalMessages.cga_0054_2b9f75aa, /14 jours calendaires/);
   assert.equal(settingsMessages.version_du_11_10_2026_video_credits, publicMessages.version_du_11_10_2026_video_credits);
   assert.equal(legalMessages.cga_0436_revision_20261004, publicMessages.version_du_11_10_2026_video_credits);
   assert.match(cgaPage, /subtitle=\{i18nT\("version_du_11_10_2026_video_credits"\)\}/);

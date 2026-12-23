@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -18,6 +19,7 @@ async function request(path: string, method = "POST", options: Options = {}) {
   const dependencies = {
     "next/server": { NextRequest, NextResponse }, "./lib/directSignupPolicy": policy,
     "./lib/basicNavigation": navigation,
+    "./lib/accountSubscriptionPolicy": accountPolicy,
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: {
       sub: USER, app_metadata: options.legacyTrial ? {} : marker, user_metadata: { direct_signup: false, paid: true, plan: "Premium" },
     } }, error: null }) } }) },

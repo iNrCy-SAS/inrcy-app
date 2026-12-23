@@ -279,7 +279,7 @@
       "Lead",
       {
         content_name: "Inscription iNrCy",
-        content_category: "Essai gratuit 21 jours",
+        content_category: "Essai gratuit 14 jours",
         currency: "EUR",
         value: 0,
       },

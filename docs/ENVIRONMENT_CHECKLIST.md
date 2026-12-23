@@ -122,7 +122,7 @@ Limites optionnelles :
 - [ ] `GEMINI_API_KEY` — secret serveur Google utilisé par Gemini Omni Flash, Gemini TTS et Veo tant que le backend Gemini est sélectionné ; ne jamais le préfixer par `NEXT_PUBLIC_`
 - [ ] `AI_MEDIA_VIDEO_PROVIDER` (optionnel, défaut `auto`) — respecte le choix Omni/Veo de l’interface ; `google-veo-fast` force immédiatement l’ancien moteur pour un rollback sans redéploiement
 - [ ] `AI_MEDIA_VIDEO_TIMEOUT_MS` (optionnel, défaut 420000, plafond 600000) — délai par plan; budget global du film plafonné à 600000 ms, raccords inclus
-- [ ] `AI_MEDIA_OMNI_MODEL` (optionnel, défaut stable `gemini-omni-1.1-flash`)
+- [ ] Laisser `AI_MEDIA_OMNI_MODEL` vide pour utiliser `gemini-omni-1.2-flash`. Le serveur remplace automatiquement les anciens identifiants Omni 1.1 et Omni Flash Preview pour les nouvelles générations.
 - [ ] `AI_MEDIA_VEO_BACKEND=vertex` pour activer explicitement Veo sur Google Cloud ; absent ou `gemini` conserve l'ancienne route jusqu'à son arrêt annoncé le 22 octobre 2026
 - [ ] `AI_MEDIA_VEO_VERTEX_PROJECT` (ou `GOOGLE_CLOUD_PROJECT`) et `AI_MEDIA_VEO_VERTEX_LOCATION` (défaut `us-central1`, seule région Veo validée) — configuration serveur du backend Cloud
 - [ ] Authentification Google Cloud ADC / Workload Identity Federation ; `AI_MEDIA_VEO_VERTEX_CREDENTIALS_JSON` accepte aussi une configuration d'authentification serveur protégée. Ne jamais placer son contenu dans Git ni dans une variable `NEXT_PUBLIC_`
@@ -130,11 +130,12 @@ Limites optionnelles :
 - [ ] `AI_MEDIA_OMNI_COST_MICRO_USD_PER_SECOND` (optionnel, défaut 100000 soit 0,10 $/s en 720p)
 - [ ] `AI_MEDIA_OMNI_FALLBACK_TO_VEO` (optionnel, défaut activé) seulement après calibration en Production; concerne les films 8 s sans actif déjà facturé
 - [ ] `AI_MEDIA_OMNI_FILE_POLL_MS` (optionnel, défaut 2000 ms, plafond 10000 ms) — cadence de vérification du fichier vidéo URI jusqu’à l’état Google `ACTIVE`
-- [ ] `AI_MEDIA_VEO_MODEL` (défaut Fast) et `AI_MEDIA_VEO_FALLBACK_MODELS` (défaut Lite ; valeur vide pour désactiver le secours)
+- [ ] Pour le fournisseur Veo direct, `AI_MEDIA_VEO_MODEL` utilise Fast par défaut et `AI_MEDIA_VEO_FALLBACK_MODELS` reste vide sans configuration explicite.
 
 - [ ] `AI_MEDIA_VEO_FAST_COST_MICRO_USD_PER_SECOND`, `AI_MEDIA_VEO_LITE_COST_MICRO_USD_PER_SECOND` et `AI_MEDIA_VEO_STANDARD_COST_MICRO_USD_PER_SECOND` seulement si les tarifs par défaut doivent être surchargés ; `AI_MEDIA_VEO_COST_MICRO_USD_PER_SECOND` reste l’alias historique du coût Fast
 - [ ] `AI_MEDIA_VEO_POLL_MS` seulement après calibration en Preview — `AI_MEDIA_OMNI_CONCURRENCY` (défaut 3) et `AI_MEDIA_VEO_CONCURRENCY` (défaut 2) s’appliquent seulement sans raccord ; `connectScenes` impose un plan à la fois
-- [ ] `AI_MEDIA_TTS_MODEL`, `AI_MEDIA_TTS_VOICE`, `AI_MEDIA_TTS_TIMEOUT_MS` et `AI_MEDIA_TTS_COST_MICRO_USD` seulement si les valeurs par défaut doivent être surchargées
+- [ ] Laisser `AI_MEDIA_TTS_MODEL` vide pour utiliser `gemini-3.8-flash-tts`. Les trois anciennes versions Preview de Flash 3.1, Flash 2.5 et Pro 2.5 utilisent le même modèle de remplacement. Une sélection explicite de `gemini-3.8-flash-lite-tts` reste valable. [Calendrier Google des retraits](https://aistudio.google.com/docs/deprecations)
+- [ ] Surcharger `AI_MEDIA_TTS_VOICE`, `AI_MEDIA_TTS_TIMEOUT_MS` et `AI_MEDIA_TTS_COST_MICRO_USD` uniquement si nécessaire.
 - [ ] `AI_GATEWAY_BASE_URL` seulement si surcharge volontaire
 - [ ] `AI_GATEWAY_FALLBACK_MODEL` (optionnel ; secours Gateway des moteurs non-OpenAI, défaut `openai/gpt-5.6-luna`)
 - [ ] `AI_GATEWAY_OPENAI_PRIMARY_FALLBACK_MODEL` (optionnel ; secours Gateway lorsque ChatGPT est sélectionné, défaut `google/gemini-3-flash`)

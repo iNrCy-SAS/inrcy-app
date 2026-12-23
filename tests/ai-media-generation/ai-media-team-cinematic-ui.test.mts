@@ -48,7 +48,11 @@ test("le bandeau propose les combinaisons valides et le bloc 3 reste consacré a
   assert.match(generator, /onDurationSceneChange=\{\(seconds, mode\) => \{ setDurationSeconds\(seconds\); setVideoSceneMode\(mode\); \}\}/);
   assert.match(controls, /durationSceneOptions\.map\(\(option\) => <option/);
   assert.match(controls, /closestDurationSceneOption\(options, duration, sceneMode\)/);
-  const modelAvailability = controls.slice(controls.indexOf("const pairSelectable"), controls.indexOf("const selectable"));
+  const start = controls.indexOf("const pairSelectable");
+  const end = controls.indexOf("const referenceIssue", start);
+  assert.ok(start >= 0 && end > start, "model and shortlist availability checks are present");
+  const modelAvailability = controls.slice(start, end);
+  assert.match(modelAvailability, /getMediaVideoShortlist/);
   assert.match(modelAvailability, /isMediaVideoReferenceCompatible\(engine, props\.referenceCount,[\s\S]*?durationSeconds: duration, videoResolution: resolution, sceneMode/);
   assert.doesNotMatch(modelAvailability, /changeDurationScene|onDurationSceneChange|setDurationSeconds/, "availability checks never silently mutate the requested duration");
   assert.match(modelAvailability, /isMediaVideoReferenceCompatible/);

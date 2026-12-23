@@ -47,6 +47,13 @@ export class HeygenApiError extends Error {
   }
 }
 
+// HeyGen's December 2026 notice changes the default on Jan 1 and rejects
+// Avatar IV from Jan 31. Avatar 6 has different pricing and motion controls.
+// A historical quote is not approval for that change. Accepted IDs stay readable.
+export function assertHeygenLegacyAvatarAvailable() {
+  if (Date.now() >= Date.UTC(2027, 0, 31)) throw new HeygenApiError(410, "avatar_iv_retired");
+}
+
 export function heygenIdentifier(value: unknown): string {
   if (typeof value !== "string" || !ID.test(value)) throw new HeygenApiError(0, "response_invalid");
   return value;
@@ -269,7 +276,26 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
       return heygenIdentifier(avatar.id);
     },
     async submitVideo(input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] }, idempotencyKey: string, signal?: AbortSignal) {
-      const result = await request<{ video_id?: unknown }>("/v3/videos", { method: "POST", idempotencyKey, signal, json: { type: "studio", ...input } });
+      // Older Studio preparations can omit the engine. Pin the original one
+      // on the wire without modifying the saved scenes, voices or asset IDs.
+      const looks = new Set<string>();
+      const scenes = input.scenes.map(scene => {
+        if (scene.type !== "avatar_video") return scene;
+        assertHeygenLegacyAvatarAvailable();
+        if (scene.input.engine !== undefined && scene.input.engine?.type !== "avatar_iv") {
+          throw new HeygenApiError(422, "avatar_engine_invalid");
+        }
+        looks.add(heygenIdentifier(scene.input.avatar_id));
+        return { ...scene, input: { ...scene.input, engine: { type: "avatar_iv" as const } } };
+      });
+      for (const id of looks) {
+        const look = await request<{ id?: unknown; supported_api_engines?: unknown }>(`/v3/avatars/looks/${id}`, { signal });
+        if (look.id !== id || !Array.isArray(look.supported_api_engines) || !look.supported_api_engines.includes("avatar_iv")) {
+          throw new HeygenApiError(422, "avatar_engine_unsupported");
+        }
+      }
+      if (looks.size) assertHeygenLegacyAvatarAvailable();
+      const result = await request<{ video_id?: unknown }>("/v3/videos", { method: "POST", idempotencyKey, signal, json: { type: "studio", ...input, scenes } });
       try { return heygenIdentifier(result.video_id); }
       catch { throw new HeygenApiError(200, "submission_unconfirmed", true); }
     },

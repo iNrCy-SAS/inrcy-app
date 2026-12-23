@@ -9,6 +9,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { getSubscriptionBillingPresentation } from "../../lib/subscriptionBillingPresentation.ts";
 import { canStartSubscriptionCheckout } from "../../lib/subscriptionCheckoutPolicy.ts";
 import { currentSubscriptionBillingPlan } from "../../lib/subscriptionPlanChangePolicy.ts";
+import { getAccountTrialEndMs } from "../../lib/accountSubscriptionPolicy.ts";
 import * as offers from "../../lib/subscriptionOffers.ts";
 
 const nodeRequire = createRequire(import.meta.url);
@@ -82,8 +83,8 @@ test("the real Standard billing details show access through 15 December and no e
 });
 
 function legacyView(sub: Record<string, unknown>) {
-  const scope: Record<string, unknown> = { ...offers, getSubscriptionBillingPresentation };
-  for (const name of ["normalizePlan", "parseYMD", "lastMonthlyAnniversary", "addMonthsSafe", "addDays", "frDate", "statusLabel", "planShortLabel"]) scope[name] = fn(legacy, name, scope);
+  const scope: Record<string, unknown> = { ...offers, getSubscriptionBillingPresentation, getAccountTrialEndMs };
+  for (const name of ["normalizePlan", "parseYMD", "lastMonthlyAnniversary", "addMonthsSafe", "frDate", "statusLabel", "planShortLabel"]) scope[name] = fn(legacy, name, scope);
   const memo = initializer(legacy, "computed") as ts.CallExpression;
   return expression(memo.arguments[0].getText(legacy), { ...scope, sub, checkoutState: null, locale: "fr-FR", i18nT: t("fr-FR"), accountCreatedAt: "2025-01-01" })();
 }

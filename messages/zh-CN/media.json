@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "根据您的描述创作图片。",
   "ai_generator_model_credit_rate_short": "{credits} 积分 / 秒",
   "ai_generator_engine_quality_label": "引擎与画质",
+  "ai_generator_video_shortlist": "精选",
+  "ai_generator_video_show_all": "全部",
   "ai_generator_engine_brief_too_long": "描述最多 1,500 个字符",
   "ai_generator_credits_unavailable_short": "积分暂不可用",
   "ai_generator_credit_reset_short": "{date}补充积分",

@@ -4,7 +4,7 @@ import { chromium, type Browser } from "@playwright/test";
 import { pages, read, render, type View } from "./php-fixture.mts";
 
 const email = "synthetic+basic@example.invalid", password = "Synthetic!Password123", ticket = "synthetic-basic-private-ticket";
-type FixtureOptions = { failFirst?: boolean; trialReceipt?: boolean; emptyTicket?: boolean; expiredTicket?: boolean; marketingConsent?: boolean; legacy?: boolean; preview?: boolean; noJS?: boolean };
+type FixtureOptions = { failFirst?: boolean; trialReceipt?: 14 | 21; emptyTicket?: boolean; expiredTicket?: boolean; marketingConsent?: boolean; legacy?: boolean; preview?: boolean; noJS?: boolean };
 async function fixture(browser: Browser, options: FixtureOptions = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: !options.noJS });
   const page = await context.newPage(), errors: string[] = [], unexpected: string[] = [], posts: Array<{ url: string; body: string; headers: Record<string, string> }> = [];
@@ -24,7 +24,7 @@ async function fixture(browser: Browser, options: FixtureOptions = {}) {
     if (url.pathname === "/wp-admin/admin-ajax.php" && request.method() === "POST") {
       attempts += 1;
       if (options.failFirst && attempts === 1) await route.fulfill({ status: 409, json: { success: false, data: { message: "Un compte existe déjà avec cet e-mail." } } });
-      else await route.fulfill({ json: { success: true, data: { direct_signup: !options.trialReceipt, activation_required: !options.trialReceipt, trial_days: options.trialReceipt ? 21 : 0, trial_end_at: options.trialReceipt ? "2099-01-01" : null, inrcy_signup_access: { email, password, ticket: options.emptyTicket ? "" : ticket, expires_at: options.expiredTicket ? "2000-01-01T00:00:00Z" : "2099-01-01T00:00:00Z", login_url: "https://app.inrcy.com/api/auth/signup-access" } } } });
+      else await route.fulfill({ json: { success: true, data: { direct_signup: !options.trialReceipt, activation_required: !options.trialReceipt, trial_days: options.trialReceipt ?? 0, trial_end_at: options.trialReceipt ? "2099-01-01" : null, inrcy_signup_access: { email, password, ticket: options.emptyTicket ? "" : ticket, expires_at: options.expiredTicket ? "2000-01-01T00:00:00Z" : "2099-01-01T00:00:00Z", login_url: "https://app.inrcy.com/api/auth/signup-access" } } } });
       return;
     }
     if (url.origin === "https://app.inrcy.com" && (url.pathname === "/api/auth/signup-access" || url.pathname === "/login")) { await route.fulfill({ contentType: "text/html", body: "<h1>Synthetic Basic account</h1>" }); return; }
@@ -82,10 +82,12 @@ test("failed signup permits correction/retry and rejects a trial receipt without
     await submit.click(); await retry.page.getByText("Un compte existe déjà avec cet e-mail.", { exact: true }).waitFor();
     assert.equal(await retry.page.getByRole("dialog").count(), 0); assert.equal(await submit.isEnabled(), true);
     await submit.click(); await retry.page.getByRole("heading", { name: "Votre compte est prêt !" }).waitFor(); assert.equal(retry.posts.length, 2); retry.clean();
-    const trial = await fixture(browser, { trialReceipt: true }); await trial.fill();
-    await trial.page.getByRole("button", { name: "Créer mon compte et choisir mon offre" }).click();
-    await trial.page.getByText("La création du compte n’a pas pu être confirmée. Réessayez plus tard.", { exact: true }).waitFor();
-    assert.equal(await trial.page.getByRole("dialog").count(), 0); trial.clean();
+    for (const trialReceipt of [14, 21] as const) {
+      const trial = await fixture(browser, { trialReceipt }); await trial.fill();
+      await trial.page.getByRole("button", { name: "Créer mon compte et choisir mon offre" }).click();
+      await trial.page.getByText("La création du compte n’a pas pu être confirmée. Réessayez plus tard.", { exact: true }).waitFor();
+      assert.equal(await trial.page.getByRole("dialog").count(), 0); trial.clean();
+    }
   } finally { await browser.close(); }
 });
 
@@ -171,7 +173,7 @@ test("navigation retains campaign landing and event source across home/features/
       const events = await f.page.evaluate(() => (window as unknown as { __basicPreviewPixel: unknown[][] }).__basicPreviewPixel);
       const leads = events.filter(item => item[1] === "Lead");
       assert.equal(leads.length, consent ? 1 : 0);
-      if (consent) { assert.equal((leads[0][3] as { eventID: string }).eventID, ids.at(-1)); assert.doesNotMatch(JSON.stringify(leads), /essai|21 jours|Synthetic!Password/i); }
+      if (consent) { assert.equal((leads[0][3] as { eventID: string }).eventID, ids.at(-1)); assert.doesNotMatch(JSON.stringify(leads), /essai|(?:14|21) jours|Synthetic!Password/i); }
       f.clean();
     }
     assert.notEqual(ids[0], ids[1]); assert.ok(ids.every(id => id.startsWith("inrcy-lead-")));
@@ -211,7 +213,7 @@ test("original marketing widgets retain working comparison, FAQ and dedicated to
       await f.page.goto(href);
       headings.add((await f.page.locator("main h1").innerText()).trim());
       assert.ok(await f.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), href + " overflows on mobile");
-      assert.doesNotMatch(await f.page.locator("body").innerText(), /essai gratuit|essayer gratuitement|21\s*jours/i);
+      assert.doesNotMatch(await f.page.locator("body").innerText(), /essai gratuit|essayer gratuitement|(?:14|21)\s*jours/i);
       const leaked = await f.page.locator('a[href]').evaluateAll(anchors => anchors.map(a => new URL((a as HTMLAnchorElement).href)).filter(u => /^(?:www\.)?inrcy\.com$/.test(u.hostname) && !u.pathname.startsWith("/basique/")).map(u => u.href));
       assert.deepEqual(leaked, [], href);
     }

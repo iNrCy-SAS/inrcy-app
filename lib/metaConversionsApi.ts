@@ -79,15 +79,16 @@ function readErrorMessage(payload: unknown, fallback: string) {
 
 function buildCustomData(input: MetaConversionInput) {
   const basicSignup = input.attribution.formSource === "wordpress-basique";
+  const signupCategory = basicSignup ? "Abonnement Basique" : "Essai gratuit 14 jours";
   const eventDetails: Record<MetaConversionEventName, Record<string, string | number>> = {
     Lead: {
       content_name: "Inscription iNrCy",
-      content_category: basicSignup ? "Abonnement Basique" : "Essai gratuit 21 jours",
+      content_category: signupCategory,
       lead_type: basicSignup ? "basic_signup" : "trial_signup",
     },
     CompleteRegistration: {
       content_name: "Activation du compte iNrCy",
-      content_category: basicSignup ? "Abonnement Basique" : "Essai gratuit 21 jours",
+      content_category: signupCategory,
       registration_method: basicSignup ? "direct_signup" : "email_invitation",
     },
     Subscribe: {

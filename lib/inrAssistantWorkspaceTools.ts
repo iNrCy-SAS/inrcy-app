@@ -6,6 +6,7 @@ import { hasPremiumDashboardAccess, type DashboardEdition } from "./dashboardEdi
 import { currentSubscriptionOffer } from "./subscriptionOffers.ts";
 import { VISIBILITY_INDEX_MODEL } from "./inrstats/visibilityIndexModel.ts";
 import { PRODUCT_GOOGLE_REVIEWS_HREF, productNavigationSummary } from "./productNavigation.ts";
+import { INR_CALENDAR_GOOGLE_SOURCE } from "./inrCalendarGoogleSyncConstants.ts";
 
 const SECTIONS = ["stats", "subscription", "agents", "crm", "calendar", "reputation", "campaigns", "mail"] as const;
 type Section = typeof SECTIONS[number];
@@ -113,10 +114,13 @@ export function createInrAssistantWorkspaceTools(options: {
           known = results.every(result => !result.error && result.count !== null);
           data = { total: results[0].count, byType: Object.fromEntries(types.map((type, index) => [type, results[index + 1].count])) };
         } else if (section === "calendar") {
-          const result = await read(() => query("agenda_events", "start_at,end_at,all_day,status:meta->>status,source:meta->>source").gte("end_at", asOf).lt("start_at", future).order("start_at", { ascending: true }).limit(8));
+          const result = await read(() => query("agenda_events", "start_at,end_at,all_day,status:meta->>status,source:meta->>source")
+            .or(`meta->>source.is.null,meta->>source.neq.${INR_CALENDAR_GOOGLE_SOURCE}`)
+            .gte("end_at", asOf).lt("start_at", future).order("start_at", { ascending: true }).limit(8));
           known = !result.error && Array.isArray(result.data);
-          data = { period: { from: asOf, to: future }, items: rows(result).map(row => ({ startAt: date(row.start_at), endAt: date(row.end_at), allDay: flag(row.all_day), status: enumValue(row.status, ["draft", "pending", "confirmed", "cancelled", "refused"]), source: enumValue(row.source, ["inrbadge", "google", "manual"]) })), moreItemsMayExist: rows(result).length === 8 };
-          limitations.push("Au plus huit prochains créneaux locaux enregistrés sur 30 jours ; ce n’est pas une vérification de disponibilité globale ni une synchronisation Google. Les titres, lieux et invités restent privés.");
+          const localEvents = rows(result).filter(row => row.source !== INR_CALENDAR_GOOGLE_SOURCE);
+          data = { period: { from: asOf, to: future }, items: localEvents.map(row => ({ startAt: date(row.start_at), endAt: date(row.end_at), allDay: flag(row.all_day), status: enumValue(row.status, ["draft", "pending", "confirmed", "cancelled", "refused"]), source: enumValue(row.source, ["inrbadge", "google", "manual"]) })), moreItemsMayExist: localEvents.length === 8 };
+          limitations.push("Au plus huit prochains créneaux locaux sur 30 jours, hors calendrier partagé Google. La disponibilité globale n’est pas garantie. Les titres, lieux et invités restent privés.");
         } else if (section === "agents") {
           const keys = edition === "standard" ? ["publish", "stats"] : ["publish", "stats", "grow", "loyalty"];
           const [result, global] = await Promise.all([

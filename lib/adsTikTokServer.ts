@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { decryptToken, encryptToken, isOAuthConfigurationError } from "@/lib/oauthCrypto";
 import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
 import { withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
+import { persistTikTokRotation, readTikTokTokens } from "@/lib/tiktokTokenLifecycle";
 import {
   TIKTOK_ADS_API_BASE,
   TIKTOK_ADS_PRODUCT,
@@ -46,6 +47,7 @@ type TikTokAdsTokenPayload = {
     refresh_token?: string;
     expires_in?: number;
     refresh_token_expires_in?: number;
+    refresh_expires_in?: number;
     advertiser_ids?: string[];
   };
 };
@@ -79,22 +81,19 @@ export async function saveTikTokAdsConnection(
   userId: string,
   token: NonNullable<TikTokAdsTokenPayload["data"]>,
 ): Promise<void> {
-  if (!token.access_token) throw new TikTokAdsConnectionError("Jeton TikTok Ads invalide.", "authorization_failed", 401);
+  const { accessToken, refreshToken, expiresAt, refreshExpiresAt } = readTikTokTokens(token);
+  const longLived = tikTokAdsIsLongLivedAuthorization(token.refresh_token, token.expires_in);
+  if (!accessToken || (!longLived && !expiresAt) || (token.refresh_token != null && !refreshToken)) {
+    throw new TikTokAdsConnectionError("Jeton TikTok Ads invalide.", "authorization_failed", 401);
+  }
   // A successful authorization is not enough: verify advertiser access before
   // declaring the independent Ads integration connected.
-  const accounts = await listTikTokAdsAccountsWithToken(token.access_token);
+  const accounts = await listTikTokAdsAccountsWithToken(accessToken);
   if (!accounts.length) {
     throw new TikTokAdsConnectionError("Aucun compte publicitaire TikTok autorisé.", "ads_access_missing", 403);
   }
   const existing = await readTikTokAdsIntegration(userId);
   const selected = accounts.find((account) => account.id === existing?.resource_id && tikTokAdsAccountCanAssociate(account));
-  const seconds = Number(token.expires_in);
-  const expiresAt = Number.isFinite(seconds) && seconds > 0
-    ? new Date(Date.now() + seconds * 1000).toISOString() : null;
-  const refreshSeconds = Number(token.refresh_token_expires_in);
-  const refreshExpiresAt = Number.isFinite(refreshSeconds) && refreshSeconds > 0
-    ? new Date(Date.now() + refreshSeconds * 1000).toISOString() : null;
-  const longLived = tikTokAdsIsLongLivedAuthorization(token.refresh_token, token.expires_in);
   const { error } = await supabaseAdmin.from("integrations").upsert({
     user_id: userId,
     provider: "tiktok",
@@ -104,8 +103,8 @@ export async function saveTikTokAdsConnection(
     status: "connected",
     display_name: "Compte TikTok Ads",
     provider_account_id: null,
-    access_token_enc: encryptToken(token.access_token),
-    refresh_token_enc: token.refresh_token ? encryptToken(token.refresh_token) : null,
+    access_token_enc: encryptToken(accessToken),
+    refresh_token_enc: refreshToken ? encryptToken(refreshToken) : null,
     expires_at: expiresAt,
     resource_id: selected?.id || null,
     resource_label: selected?.name || null,
@@ -296,6 +295,7 @@ async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegra
   }
   let response: Response;
   await guard.assertOwned();
+  const requestedAt = Date.now();
   try {
     response = await fetch(`${TIKTOK_ADS_API_BASE}/oauth2/refresh_token/`, {
       method: "POST",
@@ -308,25 +308,27 @@ async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegra
     throw new TikTokAdsConnectionError("Renouvellement TikTok Ads momentanément indisponible.", "provider_unavailable");
   }
   const payload = await response.json().catch(() => ({})) as TikTokAdsTokenPayload;
-  if (!response.ok || payload.code !== 0 || !payload.data?.access_token) {
+  if (!response.ok || payload.code !== 0 || !payload.data) {
     if (tikTokAdsRefreshNeedsReconnect(response.status, payload.message)) {
       await markTikTokAdsNeedsReconnect(userId, integration, guard);
       throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
     }
     throw new TikTokAdsConnectionError("Renouvellement TikTok Ads momentanément indisponible.", "provider_unavailable");
   }
-  const seconds = Number(payload.data.expires_in);
-  const refreshSeconds = Number(payload.data.refresh_token_expires_in);
-  const oldMeta = integration.meta && typeof integration.meta === "object" && !Array.isArray(integration.meta)
-    ? integration.meta as Record<string, unknown> : {};
-  await guard.assertOwned();
-  await persistTikTokAdsSnapshot(userId, integration, {
-    access_token_enc: encryptToken(payload.data.access_token),
-    refresh_token_enc: payload.data.refresh_token ? encryptToken(payload.data.refresh_token) : integration.refresh_token_enc,
-    expires_at: Number.isFinite(seconds) && seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : integration.expires_at,
-    meta: { ...oldMeta, refresh_expires_at: Number.isFinite(refreshSeconds) && refreshSeconds > 0
-      ? new Date(Date.now() + refreshSeconds * 1000).toISOString() : oldMeta.refresh_expires_at || null },
+  const { accessToken, refreshToken: nextRefresh, expiresAt, refreshExpiresAt } = readTikTokTokens(payload.data, requestedAt);
+  const usableAccess = Boolean(accessToken && expiresAt);
+  const rotated = Boolean(nextRefresh && nextRefresh !== refreshToken);
+  const incomplete = () => new TikTokAdsConnectionError("Réponse de renouvellement TikTok Ads incomplète.", "provider_response_invalid", 502);
+  if ((!usableAccess && !rotated) || (payload.data.refresh_token != null && !nextRefresh)) throw incomplete();
+  // Marketing API can omit an unchanged credential. A replacement has its
+  // own lifetime and must never inherit the previous token's deadline.
+  const patch = {
+    ...(usableAccess ? { access_token_enc: encryptToken(accessToken), expires_at: expiresAt } : {}),
+    refresh_token_enc: nextRefresh ? encryptToken(nextRefresh) : integration.refresh_token_enc,
+    meta: { ...meta, refresh_expires_at: refreshExpiresAt ?? (rotated ? null : refreshExpiry || null) },
     updated_at: new Date().toISOString(),
-  });
-  return payload.data.access_token;
+  };
+  await persistTikTokRotation(guard, () => persistTikTokAdsSnapshot(userId, integration, patch));
+  if (!usableAccess) throw incomplete();
+  return accessToken;
 }

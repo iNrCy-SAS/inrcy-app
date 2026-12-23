@@ -930,6 +930,8 @@
   "ai_generator_model_recommendation_image-creation": "Açıklamanızdan görsel oluşturmak için.",
   "ai_generator_model_credit_rate_short": "Saniye başına {credits} kredi",
   "ai_generator_engine_quality_label": "Model ve kalite",
+  "ai_generator_video_shortlist": "Seçim",
+  "ai_generator_video_show_all": "Tümü",
   "ai_generator_engine_brief_too_long": "Açıklama 1.500 karakterle sınırlıdır",
   "ai_generator_credits_unavailable_short": "Krediler kullanılamıyor",
   "ai_generator_credit_reset_short": "Sonraki yükleme {date}",

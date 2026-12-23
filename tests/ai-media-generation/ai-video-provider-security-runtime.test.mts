@@ -11,6 +11,7 @@ function load<T>(file:string):T{
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const result={exports:{}};new Function("module","exports","require",js)(result,result.exports,(id:string)=>{
   if(id==="server-only")return {};if(id==="node:timers/promises")return {setTimeout:async()=>{}};
+  if(id==="./aiVideoKlingAvailability.ts")return {recordKlingVideoSubmission:async()=>undefined};
   if(id==="./aiMediaPendingVideo.ts")return pending;throw new Error("Unexpected security fixture dependency");
  });return result.exports as T;
 }

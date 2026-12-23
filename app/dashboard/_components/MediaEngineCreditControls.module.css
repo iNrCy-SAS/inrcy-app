@@ -6,6 +6,11 @@
 .controls[data-kind=video] .engineField { flex:0 1 var(--studio-engine-width,300px); width:var(--studio-engine-width,300px); }
 .durationField { display:grid; gap:5px; flex:0 0 130px; width:130px; min-width:0; }
 .engineLabel { display:flex; align-items:center; gap:5px; min-height:24px; }
+.engineListToggle { flex:none; margin-inline-start:auto; min-width:36px; min-height:24px; padding:2px 7px; color:#b9e8ff; background:rgba(125,211,252,.08); border:1px solid rgba(125,211,252,.34); border-radius:9px; font:inherit; font-size:11px; font-weight:650; line-height:1.2; cursor:pointer; }
+.engineListToggle:hover,.engineListToggle[aria-expanded=true] { background:rgba(125,211,252,.2); color:#fff; }
+.engineListToggle:focus-visible { outline:2px solid #a5b4fc; outline-offset:2px; }
+.engineListToggle:disabled { opacity:.55; cursor:default; }
+.engineField optgroup[hidden] { display:none; }
 .warningLabel { display:inline-flex; align-items:center; gap:5px; min-height:24px; }
 .engineInfoTrigger { display:inline-grid; place-items:center; flex:0 0 12px; width:12px; height:12px; padding:0; border:1px solid rgba(125,211,252,.44); border-radius:50%; background:rgba(125,211,252,.12); color:#bae6fd; font-size:9px; font-weight:850; line-height:1; cursor:pointer; }
 .engineInfoTrigger:focus-visible { outline:3px solid #a5b4fc; outline-offset:3px; }
@@ -108,6 +113,7 @@
 
 @media(max-width:640px) {
   .engineLabel,.warningLabel,.quoteLabel { min-height:32px; }
+  .engineListToggle { min-height:30px; padding-inline:4px; font-size:10px; }
 }
 
 @media (max-width: 1100px) {

@@ -604,6 +604,24 @@ test("Veo Vertex propage une annulation pendant le poll après avoir comptabilis
   }
 });
 
+test("Omni redirects deprecated environment overrides before submission without replacing other models", async () => {
+  for (const [omniModel, expected] of [
+    ["gemini-omni-1.1-flash", "gemini-omni-1.2-flash"],
+    ["gemini-omni-flash-preview", "gemini-omni-1.2-flash"],
+    ["  models/GEMINI-OMNI-1.1-FLASH  ", "gemini-omni-1.2-flash"],
+    ["gemini-omni-1.2-flash", "gemini-omni-1.2-flash"],
+    ["fixture-omni-custom", "fixture-omni-custom"],
+  ] as const) {
+    const harness = createHarness("omni", { omniModel });
+    const result = await harness.provider.generate(generationArgs("omni", 8));
+    assert.equal(harness.provider.model, expected);
+    assert.equal(result.model, expected);
+    assert.equal(harness.submissions.length, 1);
+    assert.equal(harness.submissions[0].model, expected);
+    assert.equal(harness.fallbackCalls, 0);
+  }
+});
+
 test("l'activation Veo Cloud conserve le modèle et l'accès Gemini existants d'Omni", async () => {
   const harness = createHarness("omni", { vertex: true });
   const result = await harness.provider.generate(generationArgs("omni", 8));

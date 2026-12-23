@@ -33,7 +33,7 @@ import { buildInrAgentMediaGenerationRequest } from "@/lib/inrAgentMediaRequest"
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { loadInrAgentMediaReferences } from "./inrAgentMediaReferencesServer.ts";
 import { inrAgentReferencesSignature } from "./inrAgentMediaReferences.ts";
-import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, supportsInrAgentNativeImageFormat, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
+import { configuredInrAgentMediaEngines, getInrAgentAutomaticVideoUpgrade, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, supportsInrAgentNativeImageFormat, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
 import { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
 import { createInrAgentMediaCheckpoint, recoverInrAgentMediaCheckpoint } from "./inrAgentMediaCheckpoint.ts";
 import { isAiVideoProviderPending } from "./aiMediaPendingVideo.ts";
@@ -196,11 +196,22 @@ async function generateMediaWithReferences(args: {
     return { item: null, outcome: referenceInput.images.length ? "reference_unavailable" : "generation_failed", kind: args.kind, errorCode: errorCode(error) };
   }
   // Only a new automatic slot may adapt before its fingerprint and reservation.
+  const newAutomaticVideo = args.kind === "video" && args.automaticEditorialActionId &&
+    !args.legacyFrozenRequest && !args.withoutGeneratedNarration && !referenceInput.references.animationProviderConsent;
+  if (newAutomaticVideo && initialChoice?.available && engineSelection &&
+    (!referenceInput.references.items.length || request.videoEngine === "veo")) {
+    const upgrade = getInrAgentAutomaticVideoUpgrade({
+      selection: engineSelection, request, available: initialChoice.available.videos, buildRequest,
+      quoteCredits: value => quoteAiMediaRequest(args.accountId, value).totalCredits,
+    });
+    if (upgrade) {
+      engineSelection = upgrade.selection;
+      request = upgrade.request;
+    }
+  }
   // A replay, retained engine, reference or provider consent keeps its route.
-  if (initialChoice?.available && args.kind === "video" && args.automaticEditorialActionId &&
-    !args.legacyFrozenRequest && !args.withoutGeneratedNarration && !referenceInput.images.length &&
-    !referenceInput.references.items.length && !referenceInput.references.animationProviderConsent &&
-    (request.videoEngine === "kling" || request.videoEngine === "kling-flash") && isKlingVideoBalanceUnavailable()) {
+  if (newAutomaticVideo && initialChoice?.available && !referenceInput.images.length && !referenceInput.references.items.length &&
+    (request.videoEngine === "kling" || request.videoEngine === "kling-flash") && await isKlingVideoBalanceUnavailable()) {
     const candidate = getAiMediaVideoFallbackEngine({ request }, initialChoice.available.videos);
     if (candidate) {
       try {

@@ -92,6 +92,13 @@ test("music help explains local Auto, listening-only trial and personal consent 
   }
 });
 
+test("both Studio guides explain how to reveal the other engines", () => {
+  for (const id of ["studio-create", "basic-studio-create"]) {
+    const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(row => row.id === id);
+    assert.ok(guide?.content.includes("« Tous » élargit la sélection"), id);
+  }
+});
+
 test("the bounded Studio creation guide preserves three tabs separate logos and human generation safeguards", () => {
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-create")!;
   assert.ok(guide.content.length <= 2500);

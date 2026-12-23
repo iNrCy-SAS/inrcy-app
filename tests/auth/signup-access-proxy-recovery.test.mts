@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -21,6 +22,7 @@ async function request(pathname: string, method = "POST") {
     "./lib/dashboardEdition": edition, "./lib/reviewerAccess": reviewer, "./lib/multicompte/normalize": accounts,
     "./lib/directSignupPolicy": directSignupPolicy,
     "./lib/basicNavigation": navigation,
+    "./lib/accountSubscriptionPolicy": accountPolicy,
     "./lib/multicompte/constants": { ACTIVE_INRCY_ACCOUNT_COOKIE: "inrcy_uid" },
     "./lib/rateLimit": { enforceQuota: async () => null, enforceRateLimit: async () => null },
     "./lib/actusWidgetEmbed": { isPublicEmbedPath: () => false },

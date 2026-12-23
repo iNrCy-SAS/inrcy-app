@@ -8,6 +8,7 @@ import { confirmInrcy } from "@/lib/inrcyDialog";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabaseClient";
 import { readCurrentAccountSubscription } from "@/lib/accountBillingSubscriptionClient";
+import { getAccountTrialEndMs } from "@/lib/accountSubscriptionPolicy";
 import { getSubscriptionBillingPresentation } from "@/lib/subscriptionBillingPresentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import SubscriptionWorkspace from "./SubscriptionWorkspace";
@@ -134,12 +135,6 @@ function addMonthsSafe(date: Date, months: number) {
   const res = new Date(date);
   res.setMonth(res.getMonth() + months);
   if (res.getDate() !== d) res.setDate(0);
-  return res;
-}
-
-function addDays(date: Date, days: number) {
-  const res = new Date(date);
-  res.setDate(res.getDate() + days);
   return res;
 }
 
@@ -304,7 +299,7 @@ useEffect(() => {
     const lastAnniv = now < start ? start : lastMonthlyAnniversary(start, now);
     const renewal = sub.next_renewal_date ? parseYMD(sub.next_renewal_date) : addMonthsSafe(lastAnniv, 1);
     const endEst = addMonthsSafe(lastAnniv, 2);
-    const trialEnd = sub.trial_end_at ? new Date(sub.trial_end_at) : addDays(start, 21);
+    const trialEnd = new Date(getAccountTrialEndMs(sub) ?? Number.NaN);
     const trialEndsWithinStripeMinimum = trialEnd.getTime() <= now.getTime() + 2 * 24 * 60 * 60 * 1000;
 
     const cancelEnd = sub.end_date ? parseYMD(sub.end_date) : null;

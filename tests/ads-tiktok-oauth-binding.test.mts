@@ -4,6 +4,7 @@ import test from "node:test";
 import nodeCrypto from "node:crypto";
 import ts from "typescript";
 import * as policy from "../lib/adsTikTokPolicy.ts";
+import * as tikTokLifecycle from "../lib/tiktokTokenLifecycle.ts";
 import * as security from "../lib/security.ts";
 import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
 import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
@@ -28,6 +29,7 @@ function load<T>(file: string, modules: Record<string, unknown>, variables = env
   new Function("module", "exports", "require", "process", "fetch", output)(loaded, loaded.exports, (name: string) => {
     if (name === "@/lib/integrationTokenRefreshPersistence") return refreshPersistence;
     if (name === "@/lib/integrationTokenRefreshLock") return tokenRefreshLockFixture;
+    if (name === "@/lib/tiktokTokenLifecycle") return tikTokLifecycle;
     assert.ok(Object.hasOwn(modules, name), "Unexpected module " + name); return modules[name];
   }, { env: variables }, fetchImpl);
   return loaded.exports;
@@ -236,6 +238,19 @@ test("connection save verifies accessible advertisers and encrypts both tokens i
   assert.ok(h.filters.some(([field, value]) => field === "source" && value === "tiktok_ads"));
   assert.ok(h.filters.some(([field, value]) => field === "product" && value === "ads"));
   assert.deepEqual(calls, ["/open_api/v1.3/oauth2/advertiser/get/", "/open_api/v1.3/advertiser/info/"]);
+});
+test("incomplete timed TikTok Ads authorization cannot replace an existing connection", async () => {
+  const h = actualServer(async () => { throw new Error("Unexpected advertiser lookup"); });
+  for (const token of [
+    { access_token: "fixture-access", refresh_token: "fixture-refresh" },
+    { access_token: "fixture-access", expires_in: 0 },
+    { access_token: "fixture-access", refresh_token: "   ", expires_in: 3600 },
+  ]) {
+    await assert.rejects(h.api.saveTikTokAdsConnection(owner, token), (error: unknown) =>
+      error instanceof h.api.TikTokAdsConnectionError && error.code === "authorization_failed");
+  }
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.encrypted, []);
 });
 test("an authorization without advertiser access cannot persist a connected row", async () => {
   const h = actualServer((async () => Response.json({ code: 0, data: { advertiser_ids: [] } })) as typeof fetch);

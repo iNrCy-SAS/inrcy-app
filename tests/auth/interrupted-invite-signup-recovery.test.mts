@@ -100,6 +100,15 @@ function dependencies(input?: { subscribed?: boolean; completed?: boolean; failO
   return { deps, calls };
 }
 
+test("new signed invitations recover their 14 days from issuance while older signatures retain all 21 days", () => {
+  const current = createSignupRecoveryProof(snapshot, secret, { issuedAt, trialDays: 14 });
+  for (const [signed, end] of [[current, "2026-10-18T08:00:00.000Z"], [proof, "2026-10-25T08:00:00.000Z"]] as const) {
+    const claim = verifySignupRecoveryProof({ ...authUser.user_metadata, [SIGNUP_RECOVERY_METADATA_KEY]: signed }, secret, nowMs);
+    assert.equal(claim?.trialStartAt, issuedAt);
+    assert.equal(claim?.trialEndAt, end);
+  }
+});
+
 test("the signed snapshot fixes the original trial window and detects all tampering", () => {
   assert.deepEqual(verifySignupRecoveryProof(authUser.user_metadata, secret, nowMs), {
     snapshot,

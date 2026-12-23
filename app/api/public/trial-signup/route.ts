@@ -482,7 +482,7 @@ function resolveSharedSecret(req: Request, body: LooseRecord) {
 
 export async function POST(req: Request) {
   // Only the dedicated server entry point selects paid onboarding. A submitted
-  // campaign/plan/URL field must never change the existing 21-day trial flow.
+  // campaign/plan/URL field must never change the server-defined trial duration.
   const directSignup = new URL(req.url).pathname.replace(/\/+$/, "") === "/api/public/basic-signup";
   const requestId = getRequestId(req) || randomUUID();
   let payload: SignupPayload | null = null;

@@ -5,8 +5,8 @@ import {
   type AiMediaVideoEngine,
 } from "../../lib/aiMediaModelCatalog.ts";
 import { canGenerateAiMediaVideoDuration } from "../../lib/aiMediaVideoTimeline.ts";
-import { quoteAiMediaCredits } from "../../lib/aiMediaCreditsPricing.ts";
-import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine } from "../../lib/inrAgentMediaEngines.ts";
+import { estimateAiMediaVideoSupplierCostMicroUsd, quoteAiMediaCredits } from "../../lib/aiMediaCreditsPricing.ts";
+import { configuredInrAgentMediaEngines, getInrAgentAutomaticVideoUpgrade, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine } from "../../lib/inrAgentMediaEngines.ts";
 import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequest.ts";
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
 import type { AiMediaInspirationImage } from "../../lib/aiMediaGenerationContracts.ts";
@@ -60,6 +60,63 @@ test("stable random selection varies across slots while keeping every replay unc
   }
   assert.equal(imageEngines.size, AI_MEDIA_IMAGE_MODELS.length);
   assert.ok(videoEngines.size >= 4, "Compatible video selection must vary by slot");
+});
+
+test("200 automatic slots prefer native 1080p only within each original credit and supplier quote", () => {
+  const cost = (value: ReturnType<typeof request>) => {
+    const input = { ...value, inspirationImagesCount: value.inspirationImages.length };
+    return { credits: quoteAiMediaCredits(input).totalCredits, supplier: estimateAiMediaVideoSupplierCostMicroUsd(input) };
+  };
+  let upgrades = 0, retainedLite = 0;
+  for (let index = 0; index < 200; index++) {
+    const seed = "account:slot-" + index + ":part-0";
+    const selection = selectInrAgentMediaEngine({ kind: "video", seed, format: "story", durationSeconds: 8,
+      withNarration: true, references: [], available: all });
+    assert.ok(selection?.videoEngine);
+    const original = request("video", selection);
+    const options = { selection, request: original, available: all.videos,
+      buildRequest: (choice: typeof selection) => request("video", choice),
+      quoteCredits: (value: typeof original) => cost(value).credits };
+    const upgrade = getInrAgentAutomaticVideoUpgrade(options);
+    assert.deepEqual(getInrAgentAutomaticVideoUpgrade(options), upgrade);
+    const next = upgrade?.request || original;
+    const before = cost(original), after = cost(next);
+    assert.equal(original.videoResolution, "720p");
+    assert.ok(after.credits <= before.credits && after.supplier <= before.supplier, seed);
+    if (selection.videoEngine === "veo-lite" || selection.videoEngine === "grok-lite") {
+      assert.equal(upgrade, null, "A low-priced clip must not fund a more expensive route");
+      retainedLite++;
+    } else {
+      assert.deepEqual(next, { ...original, videoEngine: "veo", videoResolution: "1080p" });
+      assert.deepEqual(after, { credits: 82, supplier: 800_000 }, "The guided voiceover is billed separately from native audio");
+      upgrades++;
+    }
+  }
+  assert.deepEqual({ upgrades, retainedLite }, { upgrades: 138, retainedLite: 62 });
+});
+
+test("1080p rejects uncertain costs, inadmissible scenes, changed provider consent and reference transfers", () => {
+  const selection = selectInrAgentMediaEngine({ kind: "video", seed: "quality", durationSeconds: 8, format: "story",
+    references: [], available: { images: [], videos: ["grok"] } });
+  assert.ok(selection);
+  const original = request("video", selection);
+  const options = { selection, request: original, available: all.videos,
+    buildRequest: (choice: typeof selection) => request("video", choice),
+    quoteCredits: (value: typeof original) => quoteAiMediaCredits({ ...value, inspirationImagesCount: value.inspirationImages.length }).totalCredits };
+  const changes: Partial<typeof original>[] = [
+    { durationSeconds: 6 }, { durationSeconds: 16 }, { sceneMode: "multi" }, { connectScenes: true },
+    { format: "square" }, { format: "portrait" }, { teamVideoSpeechMode: "characters" }, { narrationVoiceMode: "provided" },
+    { teamVideoProviderConsent: "grok" }, { teamVideoVeoConsent: true }, { inspirationImages: [product] },
+  ];
+  for (const change of changes) {
+    assert.equal(getInrAgentAutomaticVideoUpgrade({ ...options, request: { ...original, ...change } }), null);
+  }
+  assert.equal(getInrAgentAutomaticVideoUpgrade({ ...options, available: ["grok"] }), null);
+  assert.equal(getInrAgentAutomaticVideoUpgrade({ ...options, quoteCredits: () => { throw new Error("unavailable"); } }), null);
+  assert.equal(getInrAgentAutomaticVideoUpgrade({ ...options, quoteCredits: value => value.videoEngine === "veo" ? 11 : 10 }), null);
+  const cheap = { ...selection, videoEngine: "veo-lite" as const };
+  assert.equal(getInrAgentAutomaticVideoUpgrade({ ...options, selection: cheap, request: request("video", cheap),
+    quoteCredits: () => 82 }), null, "A matching customer quote must not override a higher supplier cost");
 });
 
 test("reference count, identity and logo compatibility exclude engines without silently dropping a reference", () => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import fs from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -46,6 +47,7 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
   });
   const localRequire = (id: string) => {
     if (id === "@/lib/directSignupPolicy") return directSignupPolicy;
+    if (id === "@/lib/accountSubscriptionPolicy") return accountPolicy;
     if (id === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (id === "react") return {};
     if (id === "next/cache") return { unstable_noStore: () => undefined };

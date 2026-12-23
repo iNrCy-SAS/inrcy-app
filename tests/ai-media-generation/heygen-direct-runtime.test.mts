@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import ts from "typescript";
 import sharp from "sharp";
 import { prepareAiMediaIdentityReferences } from "../../lib/aiMediaIdentityReferences.ts";
@@ -35,6 +35,10 @@ function load<T>(file: string, dependencies: Record<string,unknown>): T {
 }
 const api = load<typeof Api>("aiVideoHeygenApi.ts", { "node:timers/promises": { setTimeout: delay }, "./aiMediaPendingVideo.ts": pending });
 const mp4 = Buffer.from("0000ftypisomTEST");
+
+// These provider fixtures exercise historical Studio jobs during the
+// compatibility window, even when the suite runs after their retirement.
+beforeEach(t => { if ("mock" in t) t.mock.method(Date, "now", () => Date.UTC(2027, 0, 15)); });
 
 test("HeyGen V3 uses one idempotent Studio submission and only sends its key to the API origin", async () => {
   const calls: string[] = [];
@@ -160,6 +164,16 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; voice
   const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,...options.dependencyOverrides,"./aiMediaHeygenRoute.ts":options.forceAvatarRoute ? { ...routes, usesHeygenAvatarRoute: () => true } : routes,"./aiVideoHeygenCinematic.ts":cinematic});
   return { provider, client, guard:dependencies["@/lib/aiGatewayAccountGuard"], submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits, scenePreparations, imageUploads, avatarAssets, portraitAdaptations };
 }
+
+test("retired Studio jobs cannot reserve, upload references or clone voices after the cutoff", async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2027, 0, 31));
+  const h = providerHarness();
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(args()), { statusCode: 410, upstreamCode: "avatar_iv_retired", uncertain: false });
+  assert.equal(h.reservations.length, 0);
+  assert.equal(h.imageUploads.length, 0);
+  assert.equal(h.clonedVoices.length, 0);
+  assert.equal(h.submitted.length, 0);
+});
 
 test("native HeyGen animates the original portrait over its separately prepared background with the same recording", async () => {
   const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;

@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
 import { hasAccountAccountingAccess } from "./lib/accountingAccess";
+import { isTrialStillValid } from "./lib/accountSubscriptionPolicy";
 import { enforceQuota, enforceRateLimit } from "./lib/rateLimit";
 import {
   isAccountingApiRoute,
@@ -75,29 +76,8 @@ function isAuthorizedInternalPublishWorker(req: NextRequest, pathname: string) {
   );
 }
 
-const TRIAL_DURATION_DAYS = 21;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function normalizeSubscriptionStatus(value: unknown): string {
   return String(value || "").trim().toLowerCase();
-}
-
-function parseDateMs(value?: string | null): number | null {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  return Number.isFinite(time) ? time : null;
-}
-
-function isTrialStillValid(subscription?: SubscriptionGateRow | null): boolean {
-  if (normalizeSubscriptionStatus(subscription?.status) !== "trialing") return false;
-
-  const trialEndMs = parseDateMs(subscription?.trial_end_at);
-  if (trialEndMs !== null) return trialEndMs > Date.now();
-
-  const startMs = parseDateMs(subscription?.start_date);
-  if (startMs !== null) return startMs + TRIAL_DURATION_DAYS * DAY_MS > Date.now();
-
-  return false;
 }
 
 function isAllowedSubscription(subscription?: SubscriptionGateRow | null): boolean {

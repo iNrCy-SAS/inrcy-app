@@ -68,17 +68,81 @@ test("a transient voice status read leaves the same durable preparation for reco
   assert.deepEqual(h.posts,[original.input]);assert.equal(h.posts.length,1);
 });
 
-test("the actual API serializes the explicit Avatar IV pin without altering a native scene", async () => {
+test("before retirement the API keeps Avatar IV for both explicit and omitted engines without changing stored scenes", async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2027, 0, 1));
   const load=runtimeModules(), api=load<typeof Api>("lib/aiVideoHeygenApi.ts");
   const scene: Api.HeygenStudioScene={type:"avatar_video",input:{type:"avatar",avatar_id:"original-avatar",engine:{type:"avatar_iv"},remove_background:false,script:"Bonjour.",voice_id:"original-voice"}};
-  const input={title:key,resolution:"1080p",aspect_ratio:"9:16",scenes:[scene]};
+  const old = structuredClone(scene);
+  delete old.input.engine;
+  const image: Api.HeygenStudioScene = { type: "image", source: { type: "asset_id", asset_id: "original-background" }, duration: 2 };
+  const input={title:key,resolution:"1080p",aspect_ratio:"9:16",scenes:[scene, old, image]};
+  const original = structuredClone(input);
   const bodies:unknown[]=[];
-  const client=api.createHeygenApiClient({apiKey:"synthetic",fetch:async (_url,request)=>{
+  let checks = 0;
+  const client=api.createHeygenApiClient({apiKey:"synthetic",fetch:async (url,request)=>{
+    if (request?.method === "GET") {
+      checks++;
+      assert.equal(String(url), "https://api.heygen.com/v3/avatars/looks/original-avatar");
+      return Response.json({data:{id:"original-avatar", supported_api_engines:["heygen-avatar-6","avatar_iv"]}});
+    }
+    assert.equal(new Headers(request?.headers).get("Idempotency-Key"), key);
     assert.equal(request?.method,"POST");bodies.push(JSON.parse(String(request?.body)));
     return Response.json({data:{video_id:"accepted-video"}});
   }});
   assert.equal(await client.submitVideo(input,key),"accepted-video");
-  assert.deepEqual(bodies,[{type:"studio",...input}]);
+  assert.equal(checks, 1);
+  assert.deepEqual(bodies,[{type:"studio",...input, scenes:[scene,scene,image]}]);
+  assert.deepEqual(input,original);
+});
+
+test("unverified or incompatible avatar looks never cause an engine switch or a paid render", async t => {
+  let now = Date.UTC(2027, 0, 31) - 1;
+  t.mock.method(Date, "now", () => now);
+  const api = runtimeModules()<typeof Api>("lib/aiVideoHeygenApi.ts");
+  for (const data of [
+    { id: "original-avatar" }, { id: "other-look", supported_api_engines: ["avatar_iv"] },
+    { id: "original-avatar", supported_api_engines: ["heygen-avatar-6", "heygen-avatar-6-turbo"] },
+    { id: "original-avatar", supported_api_engines: ["avatar_iv"] },
+  ]) {
+    const calls: string[] = [];
+    const crossesCutoff = data.id === "original-avatar" && data.supported_api_engines?.includes("avatar_iv");
+    const client = api.createHeygenApiClient({ apiKey: "synthetic", fetch: async (_url, init) => {
+      calls.push(String(init?.method));
+      if (crossesCutoff) now++;
+      return Response.json({ data });
+    } });
+    await assert.rejects(client.submitVideo(fixture().input, key),
+      { upstreamCode: crossesCutoff ? "avatar_iv_retired" : "avatar_engine_unsupported", uncertain: false });
+    assert.deepEqual(calls, ["GET"]);
+  }
+});
+
+test("from 31 January an unsent historical preparation releases its reservation, while accepted renders remain readable", async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2027, 0, 31));
+  const events: string[] = [];
+  const load = runtimeModules({ "@/lib/aiGatewayAccountGuard": {
+    commitAiGatewayAccountAttempt: async () => { events.push("commit"); },
+    rollbackAiGatewayAccountAttempt: async () => { events.push("rollback"); },
+  } });
+  const api = load<typeof Api>("lib/aiVideoHeygenApi.ts");
+  const runtime = load<typeof Preparation>("lib/aiVideoHeygenPreparation.ts");
+  const client = api.createHeygenApiClient({ apiKey: "synthetic", fetch: async (url, init) => {
+    events.push(String(init?.method) + " " + new URL(String(url)).pathname);
+    return Response.json({ data: { id: "accepted-video", status: "processing" } });
+  } });
+  const resume = (preparation: Preparation.HeygenPreparedStudioVideo) => runtime.resumeHeygenVoicePreparation({
+    task, preparation, client: { ...client, getVoiceStatus: async () => "ACTIVE" },
+    save: async value => { events.push(value.state); }, assertLease: async () => {},
+    accepted: async () => assert.fail("An unsent render cannot have a receipt"),
+  });
+  assert.deepEqual(await resume(fixture()), { status: "failed", code: "submission_rejected" });
+  assert.deepEqual(events, ["submitting", "failed", "rollback"]);
+  events.length = 0;
+  assert.deepEqual(await resume({ ...fixture(), state: "submitting" }), { status: "pending" });
+  assert.deepEqual(await resume({ ...fixture(), state: "submitted", videoId: "accepted-video" }),
+    { status: "submitted", videoId: "accepted-video" });
+  assert.equal((await client.getVideo("accepted-video")).status, "processing");
+  assert.deepEqual(events, ["commit", "GET /v3/videos/accepted-video"]);
 });
 
 test("native full-scene preparations keep Avatar IV and the original voice through pending recovery with one submission", async () => {

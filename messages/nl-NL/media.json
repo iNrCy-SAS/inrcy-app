@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "Om afbeeldingen te maken op basis van je beschrijving.",
   "ai_generator_model_credit_rate_short": "{credits} credits / seconde",
   "ai_generator_engine_quality_label": "Engine en kwaliteit",
+  "ai_generator_video_shortlist": "Selectie",
+  "ai_generator_video_show_all": "Alle",
   "ai_generator_engine_brief_too_long": "Beschrijving beperkt tot 1500 tekens",
   "ai_generator_credits_unavailable_short": "Credits niet beschikbaar",
   "ai_generator_credit_reset_short": "Aanvulling op {date}",

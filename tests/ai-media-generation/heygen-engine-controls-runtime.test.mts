@@ -148,6 +148,38 @@ test("the information guide lists Cinematic alone with its own native rate and d
   assert.deepEqual(historical.changes,[],"reading Cinematic information never upgrades an old selection");
 });
 
+test("the compact video list keeps the selected engine, prioritizes native quality and expands without changing the quote", () => {
+  const runtime = controls({ videoEngine: "omni", resolution: "720p", format: "landscape" });
+  const visible = () => elements(runtime.render()).filter(node => node.type === "optgroup" && !node.props.hidden)
+    .flatMap(group => elements(group).filter(node => node.type === "option").map(node => node.props.value));
+  const toggle = () => find(runtime.render(), node => node.type === "button" && node.props["aria-controls"] === "heygen-controls-engine");
+  assert.equal(toggle().props["aria-expanded"], false);
+  assert.equal(text(toggle()), "Tous");
+  assert.equal(visible().length, 4);
+  assert.equal(visible()[0], "veo:1080p");
+  assert.ok(visible().includes("omni:720p"));
+  (toggle().props.onClick as () => void)();
+  assert.equal(toggle().props["aria-expanded"], true);
+  assert.equal(text(toggle()), "Sélection");
+  assert.deepEqual(visible().sort(), videoOptions.getMediaVideoEngineQualityChoices().map(item => item.value).sort());
+  (toggle().props.onClick as () => void)();
+  assert.equal(visible().length, 4);
+  assert.deepEqual(runtime.changes, []);
+});
+
+test("shortlist respects duration, required references, explicit choices and pricing intent", () => {
+  const visible = (overrides: Partial<ControlsProps>) => elements(controls(overrides).render())
+    .filter(node => node.type === "optgroup" && !node.props.hidden)
+    .flatMap(group => elements(group).filter(node => node.type === "option").map(node => node.props.value));
+  const short = visible({ durationSeconds: 6 });
+  assert.ok(short.includes("veo:720p"));
+  assert.ok(!short.includes("veo:1080p"));
+  assert.ok(visible({ videoEngine: "grok", resolution: "720p" }).includes("grok:720p"));
+  assert.ok(visible({ brief: "Une vidéo à petit budget" }).includes("grok-lite:720p"));
+  assert.equal(visible({ includeHeygenCinematic: true, format: "story", referenceCount: 1, hasCharacterReferences: true })[0], "heygen-avatar:720p:cinematic");
+  assert.ok(!visible({ includeHeygenCinematic: true, format: "story" }).includes("heygen-avatar:720p:cinematic"));
+});
+
 test("available engine and quality choices continue to reach the selection callback", () => {
   const runtime = controls({ videoEngine: "omni", resolution: "720p" });
   const tree = runtime.render();

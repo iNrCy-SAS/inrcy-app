@@ -2,8 +2,8 @@ import "server-only";
 
 import { buildBubbleAccessMap, type AppBubbleAccessRow } from "@/lib/bubbleAccess";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { TRIAL_DURATION_DAYS } from "./accountSubscriptionPolicy.ts";
 
-const TRIAL_DURATION_DAYS = 21;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type InrSearchPublicationReason =

@@ -4,7 +4,7 @@ import {
   reserveAiGatewayAccountAttempt, commitAiGatewayAccountAttempt,
   rollbackAiGatewayAccountAttempt, recordAiGatewayAccountFailure,
 } from "@/lib/aiGatewayAccountGuard";
-import { createHeygenApiClient, HeygenApiError, type HeygenAsset, type HeygenStudioScene } from "./aiVideoHeygenApi.ts";
+import { assertHeygenLegacyAvatarAvailable, createHeygenApiClient, HeygenApiError, type HeygenAsset, type HeygenStudioScene } from "./aiVideoHeygenApi.ts";
 import { AiVideoProviderPending, isAiMediaPendingVideo, AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
 import { estimateHeygenBillableDurationSeconds } from "./aiMediaHeygenBilling.ts";
 import { usesHeygenAvatarRoute, usesHeygenCinematicAvatarRoute, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
@@ -76,6 +76,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       return generateHeygenCinematicAvatarVideo(args, turns);
     }
     if (!usesHeygenAvatarRoute(args.request)) return generateHeygenCinematicVideo(args);
+    assertHeygenLegacyAvatarAvailable();
     const turns = buildHeygenDialogueTurns(args);
     if (args.nativeHeygenVisualComposition === true) {
       const issue = getAiMediaHeygenRequiredCharacterIssue(args.request,

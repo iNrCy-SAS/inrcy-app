@@ -730,6 +730,12 @@ export async function composeOriginalAiVideo(args: {
       soundtrackInputIndex !== null ||
       narrationInputIndex !== null;
     if (hasOutputAudio) command.push("-map", "[audio]");
+    // At 8 Mbit/s a 30 s film stays well below the publication limit, even
+    // with the VBV buffer and AAC. Preserve the existing budget for long
+    // avatars and for sources merely enlarged to the Studio canvas.
+    const nativeFullHd = args.durationSeconds <= 30 &&
+      Math.min(args.width, args.height) >= 1080 &&
+      probes.every((probe) => probe.orientedWidth >= args.width && probe.orientedHeight >= args.height);
     command.push(
       "-t",
       String(args.durationSeconds),
@@ -738,11 +744,11 @@ export async function composeOriginalAiVideo(args: {
       "-preset",
       "veryfast",
       "-crf",
-      "22",
+      nativeFullHd ? "20" : "22",
       "-maxrate",
-      "4.5M",
+      nativeFullHd ? "8M" : "4.5M",
       "-bufsize",
-      "9M",
+      nativeFullHd ? "16M" : "9M",
       "-profile:v",
       "high",
       "-level",

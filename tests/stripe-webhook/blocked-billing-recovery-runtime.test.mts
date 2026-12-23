@@ -125,7 +125,7 @@ function billingFixture(options: {
     "@/lib/directSignupPolicy": directSignupPolicy,
     "@/lib/billingCatalog": catalog,
     "@/lib/trialSubscription": {
-      getTrialDays: () => 21,
+      getTrialDays: () => accountPolicy.TRIAL_DURATION_DAYS,
       computeTrialDatesFromStartDate: (date: string, days: number) => ({
         trialEndAt: new Date(Date.parse(date) + days * 86400_000).toISOString(),
       }),
@@ -305,6 +305,7 @@ async function proxyResponse(path: string, status: string) {
     "./lib/dashboardEdition": edition, "./lib/reviewerAccess": reviewerAccess,
     "./lib/directSignupPolicy": directSignupPolicy,
     "./lib/basicNavigation": navigation,
+    "./lib/accountSubscriptionPolicy": accountPolicy,
     "./lib/multicompte/normalize": accountNormalization,
     "./lib/multicompte/constants": { ACTIVE_INRCY_ACCOUNT_COOKIE: "inrcy_uid" },
     "./lib/rateLimit": { enforceQuota: async () => null, enforceRateLimit: async () => null },

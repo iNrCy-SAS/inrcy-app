@@ -96,8 +96,8 @@ function fixture(options: FixtureOptions = {}) {
           : { data: { user: { id: USER, email: EMAIL } }, error: null };
       } } },
     } },
-    "@/lib/trialSubscription": { getTrialDays: () => 21, ensureTrialSubscription: async () => {
-      calls.push("trial"); return { edition: "standard", trialDays: 21, end: new Date("2026-12-10T12:00:00.000Z") };
+    "@/lib/trialSubscription": { getTrialDays: () => 14, ensureTrialSubscription: async () => {
+      calls.push("trial"); return { edition: "standard", trialDays: 14, end: new Date("2026-12-10T12:00:00.000Z") };
     } },
     "@/lib/signupTrialCompletion": { markPublicSignupTrialCompleted: async () => { calls.push("trial completed"); } },
     "@/lib/signupRecoveryProof": { createSignupRecoveryProof: () => "synthetic-recovery-proof", SIGNUP_RECOVERY_METADATA_KEY: "inrcy_signup_recovery" },
@@ -167,7 +167,7 @@ test("only a fully provisioned new signup receives its own immediate access and 
   assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(body.user_id, USER); assert.deepEqual(body.signup_access, f.access);
   assert.equal(body.booking_token, "synthetic-booking-token");
-  assert.equal(body.trial_days, 21); assert.equal(body.app_edition, "standard");
+  assert.equal(body.trial_days, 14); assert.equal(body.app_edition, "standard");
   assert.deepEqual(f.accessInputs, [{ userId: USER, email: EMAIL, password: PASSWORD, metadata: METADATA, language: "fr" }]);
   assert.ok(f.calls.indexOf("provision") < f.calls.indexOf("create access"));
   assert.ok(f.calls.indexOf("trial completed") < f.calls.indexOf("create access"));

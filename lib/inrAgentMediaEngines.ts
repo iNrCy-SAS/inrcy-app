@@ -1,9 +1,10 @@
 import {
-  AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_IMAGE_MODELS,
+  AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_IMAGE_MODELS, getAiMediaVideoNativeDurations,
   type AiMediaImageEngine, type AiMediaVideoEngine, type AiMediaVideoResolution,
 } from "./aiMediaModelCatalog.ts";
 import { canGenerateAiMediaVideoDuration } from "./aiMediaVideoTimeline.ts";
-import { quoteAiMediaCredits } from "./aiMediaCreditsPricing.ts";
+import { estimateAiMediaVideoSupplierCostMicroUsd, quoteAiMediaCredits } from "./aiMediaCreditsPricing.ts";
+import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 
 export type InrAgentMediaEngineSelection = {
   version: 2;
@@ -100,6 +101,43 @@ export function selectInrAgentMediaEngine(args: {
   const selected = candidates[0];
   return selected ? { version: 2, imageEngine: null, videoEngine: selected.id, videoResolution: selected.resolution,
     reason: references ? "reference_video" : "compatible_catalogue" } : null;
+}
+
+/** Veo 3.1 Fast can render one native eight-second clip at 1080p. The
+ * deterministic selection remains both the fallback and the price ceiling.
+ * Compare normalized requests, including the actual guided voiceover and
+ * first-frame preparation, before reserving a single job. */
+export function getInrAgentAutomaticVideoUpgrade(args: {
+  selection: InrAgentMediaEngineSelection;
+  request: AiMediaGenerationRequest;
+  available: readonly AiMediaVideoEngine[];
+  buildRequest: (selection: InrAgentMediaEngineSelection) => AiMediaGenerationRequest;
+  quoteCredits: (request: AiMediaGenerationRequest) => number;
+}) {
+  const { request, selection } = args;
+  if (request.kind !== "video" || request.operation !== "generate" || request.creationMode !== "guided" ||
+    request.inputMode !== "essential" || request.durationSeconds !== 8 || request.sceneMode !== "single" ||
+    request.connectScenes || (request.format !== "story" && request.format !== "landscape") ||
+    request.teamVideoSpeechMode !== "voiceover" || request.narrationVoiceMode === "provided" || request.exactDialogue ||
+    request.teamVideoProviderConsent || request.teamVideoVeoConsent || request.identityMode !== "auto" ||
+    request.videoResolution !== "720p" || !args.available.includes("veo")) return null;
+  // Never send a reference to a different engine as a side effect of a quality upgrade.
+  if (request.inspirationImages.length && request.videoEngine !== "veo") return null;
+  const target = AI_MEDIA_AVAILABLE_VIDEO_MODELS.find(model => model.id === "veo");
+  if (!target?.resolutions.includes("1080p") || !getAiMediaVideoNativeDurations(target.id, "1080p").includes(request.durationSeconds) ||
+    !(request.inspirationImages.length ? target.supportsImageToVideo : target.supportsTextToVideo)) return null;
+  const nextSelection: InrAgentMediaEngineSelection = { ...selection, videoEngine: target.id, videoResolution: "1080p" };
+  const supplierCost = (value: AiMediaGenerationRequest) =>
+    estimateAiMediaVideoSupplierCostMicroUsd({ ...value, inspirationImagesCount: value.inspirationImages.length });
+  try {
+    const next = args.buildRequest(nextSelection);
+    if (args.quoteCredits(next) <= args.quoteCredits(request) && supplierCost(next) <= supplierCost(request)) {
+      return { selection: nextSelection, request: next };
+    }
+  } catch {
+    // An unsupported format or unavailable estimate never overrides a valid choice.
+  }
+  return null;
 }
 
 export function readInrAgentMediaEngineSelection(value: unknown, kind: "image" | "video"): InrAgentMediaEngineSelection | null {

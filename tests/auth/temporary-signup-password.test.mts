@@ -96,5 +96,5 @@ test("public signup returns immediate access only after provisioning and preserv
   assert.match(response.split("} catch")[0], /signup_access:/);
   assert.doesNotMatch(response.split("} catch")[0], /encrypted_password/);
   assert.ok(source.indexOf("await markPublicSignupTrialCompleted") < source.indexOf("await createSignupImmediateAccess"));
-  assert.match(readFileSync("lib/trialSubscription.ts", "utf8"), /INRCY_TRIAL_DAYS", "21"/);
+  assert.doesNotMatch(readFileSync("lib/trialSubscription.ts", "utf8"), /INRCY_TRIAL_DAYS/);
 });
