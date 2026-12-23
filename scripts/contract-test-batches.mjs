@@ -50,10 +50,20 @@ export function selectContractTests(files, { group = "all", shard } = {}) {
   return selected;
 }
 
-// Windows caps the full process command line at 32,767 UTF-16 characters.
-// Leave room for Node, flags and quoting while keeping file order and coverage.
+// The dashboard touch test measures consecutive WebKit frames. On hosted
+// Linux runners, run it before other browser processes in its original shard.
+// This does not change shard membership, timeouts or the remaining concurrency.
+const dashboardTouchContract = "tests/dashboard/campaign-card-mobile-layout-browser.test.mts";
+
 export function contractTestBatches(files, platform = process.platform) {
+  if (platform === "linux" && files.length > 1 && files.includes(dashboardTouchContract)) {
+    const remaining = files.filter(file => file !== dashboardTouchContract);
+    if (remaining.length !== files.length - 1) throw new Error("Duplicate dashboard touch contract.");
+    return [[dashboardTouchContract], remaining];
+  }
   if (platform !== "win32") return [files];
+  // Windows caps the full process command line at 32,767 UTF-16 characters.
+  // Leave room for Node, flags and quoting while keeping file order and coverage.
   const batches = [];
   let batch = [];
   let length = 0;
