@@ -5,6 +5,7 @@ import { buildMediaLibraryContentUrl } from "@/lib/mediaLibraryContentUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sanitizeClientMediaMetadata } from "@/lib/mediaClientMetadata";
 import { verifyMediaLibraryStoredUpload } from "@/lib/mediaStoredUploadIntegrity";
+import { discardUnregisteredLibraryUpload, findReusableLibraryUpload } from "@/lib/mediaLibraryImportReuse";
 import { enqueueImageNormalization } from "@/lib/mediaImageNormalizationQueue";
 import { processImageNormalizationJobsForMedia } from "@/lib/mediaImageNormalizationWorker";
 import { createSignedUploadUrlWithRetry } from "@/lib/supabaseStorageUpload";
@@ -267,6 +268,7 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
   const baseTitle = cleanText(body.title, "", 180);
   const source = cleanText(body.source, "mediatheque", 80) || "mediatheque";
   const results: Array<{
+    reused?: boolean;
     id?: string;
     bucket_name?: string;
     storage_path?: string;
@@ -301,7 +303,7 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
         ? "tus"
         : "signed";
     let mediaMetadata = cleanMediaMetadata(upload.media_metadata);
-    let retainUnverifiedUpload = false;
+    let retainUnverifiedUpload = true;
 
     try {
       assertAllowedFile(originalName, mimeType, sizeBytes);
@@ -312,12 +314,10 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
       const mediaType = mediaTypeFromFile(originalName, mimeType);
       if (!mediaType) throw new Error("Format non autorisé.");
       if (mediaType === "audio" && !isOwnedMediaLibraryAudioPath(userId, storagePath)) {
-        retainUnverifiedUpload = true;
         throw new Error("Chemin audio invalide pour votre médiathèque.");
       }
       // An unavailable Storage read is not evidence that the uploaded object
       // is defective. Keep it intact so finalization can be retried.
-      retainUnverifiedUpload = true;
       if (!await verifyMediaLibraryStoredUpload({
         storage: supabaseAdmin.storage,
         bucket: BUCKET,
@@ -345,6 +345,25 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
         mimeType = verifiedAudio.mimeType;
         durationSeconds = verifiedAudio.durationSeconds;
         mediaMetadata = { audio: { version: 1, validated: true, duration_seconds: durationSeconds } };
+      }
+
+      if (source === "mediatheque" && mediaType !== "audio" && !baseTitle && !Object.keys(mediaMetadata).length) {
+        const existing = await findReusableLibraryUpload({
+          accountId: userId, storagePath, mediaType, sizeBytes, tags,
+        }).catch(() => null);
+        if (existing) {
+          if (existing.storage_path !== storagePath) {
+            await discardUnregisteredLibraryUpload(userId, storagePath).catch(() => undefined);
+          }
+          results.push({
+            ok: true, reused: true, id: existing.id, bucket_name: BUCKET, storage_path: existing.storage_path,
+            original_name: originalName, title: existing.title || originalName, media_type: mediaType,
+            mime_type: existing.mime_type || mimeType, size_bytes: sizeBytes, width: existing.width,
+            height: existing.height, duration_seconds: existing.duration_seconds,
+            signed_url: buildMediaLibraryContentUrl(existing.id),
+          });
+          continue;
+        }
       }
 
       const safeIndex = String(index + 1).padStart(3, "0");
@@ -380,7 +399,6 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
         .single();
 
       if (insert.error) {
-        await supabaseAdmin.storage.from(BUCKET).remove([storagePath]);
         if (tableMissingError(insert.error)) {
           throw new Error(
             "La table pro_media_library n’existe pas encore. Lance le SQL fourni dans Supabase.",
@@ -430,10 +448,7 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
       });
     } catch (error: any) {
       if (!retainUnverifiedUpload && storagePath && isOwnedStoragePath(userId, storagePath)) {
-        await supabaseAdmin.storage
-          .from(BUCKET)
-          .remove([storagePath])
-          .catch(() => null);
+        await discardUnregisteredLibraryUpload(userId, storagePath).catch(() => undefined);
       }
 
       results.push({
@@ -447,6 +462,7 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
   return NextResponse.json({
     ok: results.some((result) => result.ok),
     uploaded: results.filter((result) => result.ok).length,
+    reused: results.filter((result) => result.reused).length,
     failed: results.filter((result) => !result.ok).length,
     results,
   });

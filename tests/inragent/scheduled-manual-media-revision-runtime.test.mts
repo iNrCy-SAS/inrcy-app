@@ -68,6 +68,23 @@ test("editing A→B builds a new durable graph; the real worker resolves B for F
   await revision.discard(); assert.deepEqual(h.removed, ["snapshot-B"], "the caller can clean up after CAS conflict without touching A");
 });
 
+test("a reused library image without an upload key keeps its workspace crop key and canonical variant", async () => {
+  const h = harness();
+  h.media[0].client_media_key = null;
+  const localKey = `booster:${a}.png:100:123`;
+  h.links[0].media_settings = { workspace_client_media_key: localKey };
+  const revision = await h.helper.createScheduledPublicationMediaRevision(params());
+  const request = h.worker.buildScheduledPublicationRequest({ id: "scheduled-manual", channels: ["facebook", "instagram"], payload: revision.payload });
+  assert.ok(request);
+  const resolved = await h.consumption.resolveWorkspacePublicationConsumption({ accountId, workspaceId: String(request.body.mediaWorkspaceId), purpose: "publish" });
+  const settings = request.body.imageSettingsByChannel as Record<string, { imageKeys: string[] }>;
+  const retained = resolved.images.find(image => image.mediaId === a);
+  assert.equal(retained?.imageKey, `${a}.png__100__123`);
+  assert.deepEqual(settings.instagram.imageKeys, [retained?.imageKey]);
+  assert.equal(retained?.storagePath, h.media[0].storage_path);
+  assert.equal(h.media[0].client_media_key, null);
+});
+
 test("foreign or incomplete replacement sources fail before a graph can be published", async () => {
   for (const options of [{ foreign: true }, { incomplete: true }]) {
     const h = harness(options);

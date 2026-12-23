@@ -5,6 +5,7 @@ import { purgeExpiredAiMediaCharacterVoices } from "@/lib/aiMediaCharacterVoiceS
 import { purgeExpiredAiMediaCompositionObjects } from "@/lib/aiMediaCompositionRecovery";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isMediaReferencedByPublishedContent } from "@/lib/publishedMediaRetention";
+import { activePublicationMedia } from "@/lib/activePublicationMedia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,6 +77,7 @@ async function runCleanup(request: Request) {
 
   let removed = 0;
   let retained = 0;
+  const activeByAccount = new Map<string, Awaited<ReturnType<typeof activePublicationMedia>>>();
   const errors: Array<{ mediaId: string; error: string }> = [];
 
   for (const media of candidates.data || []) {
@@ -97,13 +99,20 @@ async function runCleanup(request: Request) {
         .neq("status", "removed");
       if (variants.error) throw variants.error;
 
-      if (
-        (associations.count || 0) > 0 ||
-        await isMediaReferencedByPublishedContent(supabaseAdmin, {
-          ...media,
-          variant_storage_paths: (variants.data || []).map(variant => String(variant.storage_path || "")).filter(Boolean),
-        })
-      ) {
+      const candidate = {
+        ...media,
+        variant_storage_paths: (variants.data || []).map(variant => String(variant.storage_path || "")).filter(Boolean),
+      };
+      if (!associations.count) {
+        const active = activeByAccount.get(media.user_id) ?? await activePublicationMedia(supabaseAdmin, media.user_id, false);
+        activeByAccount.set(media.user_id, active);
+        if (active.media(candidate)) {
+          // Keep the retention date so the orphan can be reclaimed after dispatch.
+          retained += 1;
+          continue;
+        }
+      }
+      if ((associations.count || 0) > 0 || await isMediaReferencedByPublishedContent(supabaseAdmin, candidate)) {
         retained += 1;
         const reset = await supabaseAdmin
           .from("pro_media_library")

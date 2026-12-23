@@ -15,7 +15,7 @@ function fixture() {
   let payload: Json = {};
   let responseOk = true;
   let workspaceMedia: Json[] = [];
-  let restoreImages = async (drafts: unknown[]) => { assert.ok(Array.isArray(drafts)); return { restoredFiles: [], restoredPreviews: [], restoredMeta: {}, restoredClientMediaKeysByImageKey: {}, restoredImageKeyRemap: {} }; };
+  let restoreImages = async (drafts: unknown[]) => { assert.ok(Array.isArray(drafts)); return { restoredFiles: [] as File[], restoredPreviews: [], restoredMeta: {}, restoredClientMediaKeysByImageKey: {}, restoredImageKeyRemap: {} }; };
   const values: Json = {
     saving: false, draftSaving: false, voiceInputBusy: false, hasDraftablePublicationContent: true,
     selectedChannels: ["facebook"], CHANNEL_KEYS: ["facebook", "instagram"], channels: { facebook: true, instagram: false },
@@ -53,6 +53,7 @@ function fixture() {
     return undefined;
   } });
   const shared = {
+    makeImageKey: (file: File) => `${file.name}__${file.size}__${file.lastModified}`,
     CHANNEL_LABELS: { facebook: "Facebook" }, normalizePost: (post: Json) => ({ title: "", content: "", ...post }),
     normalizePublicationMediaType: (value: string) => value || "images", normalizeVideoFormat: (_channel: string, value: string) => value,
     normalizeVideoAdaptationMode: (value: string) => value, buildVideoSettingsByChannel: () => ({}),
@@ -72,7 +73,10 @@ function fixture() {
     "@/lib/boosterCreationMode": { inferBoosterCreationMode: (value: Json) => value.explicitMode || "ai" },
     "@/lib/threadsPublicationPreferences": { normalizeThreadsPublicationMode: (value: string) => value || "text" },
     "@/lib/metaPublicationTargets": { normalizeMetaPublicationSelection: (value: Json) => ({ primaryPlacement: value.placement || "classic", includeStory: !!value.includeStory }) },
-    "@/lib/mediaWorkspaceClient": { loadMediaPublicationWorkspace: async () => { order.push("load-workspace"); return { media: workspaceMedia }; } },
+    "@/lib/mediaWorkspaceClient": {
+      loadMediaPublicationWorkspace: async () => { order.push("load-workspace"); return { media: workspaceMedia }; },
+      restoreWorkspaceLibraryImage: (file: File, media: Json) => { (writes.restoreLibrary ||= []).push([file, media]); },
+    },
     "./usePublishVideoController": { normalizeRestoredVideoVariants: (value: unknown) => value || [] },
     "./publishImageRecovery": { remapRestoredChannelImageEditors: (value: unknown) => value },
   };
@@ -189,6 +193,24 @@ test("the real draft save and restore retain explicit video identity and source 
   });
   assert.deepEqual(f.writes.setVideoSourceMetadata.at(-1), storedVideo.sourceMetadata);
   for (const url of f.writes.setVideoPreviewUrl ?? []) if (typeof url === "string" && url.startsWith("blob:")) URL.revokeObjectURL(url);
+});
+
+test("after a partial draft download, only a restored file with its own workspace library key is linked", async () => {
+  const f = fixture();
+  f.context.legacyMediaCutoverClientAvailable = true;
+  f.setPayload({ mediaWorkspaceId: "workspace-a", mediaType: "images", channels: ["facebook"] });
+  const file = new File(["data"], "photo.png", { type: "image/png", lastModified: 101 });
+  const selected = {
+    mediaType: "image", mediaId: "selected", reusedLibrarySource: true, clientMediaKey: "client:photo.png:4:101",
+    fileName: file.name, sizeBytes: file.size, mimeType: file.type, publicUrl: "https://storage.fixture/selected",
+  };
+  f.setWorkspaceMedia([{ ...selected, mediaId: "missing", clientMediaKey: "client:missing.png:8:100" }, selected]);
+  f.setImageRestore(async () => ({
+    restoredFiles: [file], restoredPreviews: [], restoredMeta: {},
+    restoredClientMediaKeysByImageKey: { "photo.png__4__101": selected.clientMediaKey }, restoredImageKeyRemap: {},
+  }));
+  await f.api.loadPublicationDraft(f.context as unknown as LoadPublicationDraftContext, () => false);
+  assert.deepEqual(f.writes.restoreLibrary, [[file, selected]]);
 });
 
 test("workspace-only video restoration retains its media ID and bucket instead of becoming legacy booster storage", async () => {

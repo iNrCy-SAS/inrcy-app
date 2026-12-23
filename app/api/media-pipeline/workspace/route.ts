@@ -293,7 +293,7 @@ export async function GET(request: Request) {
     const mediaResult = await supabaseAdmin
       .from("publication_workspace_media")
       .select(
-        "position,media_id,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,upload_error_code,uploaded_at,original_deleted_at,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,media_metadata)",
+        "position,media_id,media_settings,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,upload_error_code,uploaded_at,original_deleted_at,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,media_metadata)",
       )
       .eq("workspace_id", workspaceId)
       .eq("pro_media_library.user_id", activeUserId)
@@ -399,7 +399,8 @@ export async function GET(request: Request) {
           canonicalUrl,
           ...recovery,
           fileName: String(item?.original_file_name || "media-inrcy"),
-          clientMediaKey: String(item?.client_media_key || ""),
+          reusedLibrarySource: Boolean(row.media_settings?.workspace_client_media_key),
+          clientMediaKey: String(row.media_settings?.workspace_client_media_key || item?.client_media_key || ""),
           mimeType: String(item?.mime_type || "application/octet-stream"),
           sizeBytes: Number(item?.size_bytes || 0),
           width: Number(item?.width || 0) || null,
@@ -480,6 +481,13 @@ export async function POST(request: Request) {
     if (!workspace) return jsonError("Espace média introuvable.", 404);
 
     if (body.action === "clear_media") {
+      // The editable draft may be cleared after scheduling, but its private
+      // snapshot (or a legacy live workspace) must retain all of its links.
+      const { activePublicationMedia } = await import("@/lib/activePublicationMedia");
+      const active = await activePublicationMedia(supabaseAdmin, activeUserId, false);
+      if (active.workspace(workspaceId)) {
+        return jsonError("Impossible de retirer les médias d’une publication programmée ou en cours de diffusion.", 409);
+      }
       const requestedMediaType =
         body.mediaType === "image" || body.mediaType === "video"
           ? body.mediaType

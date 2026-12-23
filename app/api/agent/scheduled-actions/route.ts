@@ -2,6 +2,7 @@ import { validateScheduledBatchMutation, inspectScheduledBatchReceipt, payloadWi
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createScheduledPublicationMediaRevision, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
+import { missingScheduledBoosterMedia } from "@/lib/scheduledBoosterMediaGuard";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { normalizeSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import {
@@ -396,7 +397,8 @@ export async function POST(request: Request) {
 
   let mediaRevision: Awaited<ReturnType<typeof createScheduledPublicationMediaRevision>> | null = null;
   const revisionScheduleId = scheduleRequestId || randomUUID();
-  if (isManualBoosterPublicationSchedule(row) && asRecord(scheduledPayload)?.scheduledMediaRevisionRequested === true) {
+  const manualBooster = isManualBoosterPublicationSchedule(row);
+  if (manualBooster && asRecord(scheduledPayload)?.scheduledMediaRevisionRequested === true) {
     try {
       mediaRevision = await createScheduledPublicationMediaRevision({ accountId: activeUserId, actorAuthUserId: authUserId,
         scheduledActionId: revisionScheduleId, scheduledAt, previousPayload: row.payload, payload: row.payload, channels: row.channels, requestUrl: request.url });
@@ -404,9 +406,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error instanceof ScheduledPublicationMediaRevisionError ? error.message : "Les médias n’ont pas pu être programmés de façon fiable. Réessayez." }, { status: 409 });
     }
   }
-  // A batch receipt is published only after the complete original workspace
-  // graph is frozen. Every concurrent attempt owns a different private key.
-  if (batchMutation && row.action_type === "publication" && row.target_tool === "booster" && !mediaRevision) {
+  // A single Booster schedule needs the same private snapshot as a batch:
+  // no reader or cron should see an INSERT until its sources are secured.
+  if ((batchMutation || manualBooster) && row.action_type === "publication" && row.target_tool === "booster" && !mediaRevision) {
     const sourceWorkspaceId = getScheduledPublicationMediaWorkspaceId(row.payload);
     if (sourceWorkspaceId) {
       const snapshotAttemptId = randomUUID();
@@ -425,6 +427,30 @@ export async function POST(request: Request) {
         console.warn("[scheduled-batch] snapshot preparation failed", snapshotError instanceof Error ? snapshotError.message : "snapshot_unavailable");
         return NextResponse.json({ error: "Les médias n’ont pas pu être figés. Aucun groupe supplémentaire n’a été créé.", code: "SCHEDULE_BATCH_SNAPSHOT_UNAVAILABLE" }, { status: 503 });
       }
+    }
+  }
+  if (manualBooster && mediaRevision) {
+    let missing;
+    try {
+      missing = await missingScheduledBoosterMedia({
+        accountId: activeUserId, workspaceId: mediaRevision.workspaceId, scheduledActionId: revisionScheduleId,
+        payload: mediaRevision.payload, channels: row.channels,
+      });
+    } catch {
+      await mediaRevision.discard();
+      return NextResponse.json({
+        error: "Impossible de vérifier les médias de cette programmation. Réessayez dans quelques instants.",
+        code: "SCHEDULE_MEDIA_CHECK_UNAVAILABLE",
+      }, { status: 503 });
+    }
+    if (missing) {
+      await mediaRevision.discard();
+      return NextResponse.json({
+        error: missing === "video"
+          ? "Vidéo manquante. Ajoutez à nouveau la vidéo dans Booster avant de programmer cette publication."
+          : "Image manquante. Ajoutez à nouveau les images dans Booster avant de programmer cette publication.",
+        code: "SCHEDULE_MEDIA_MISSING", scheduleRejectedBeforeMutation: true,
+      }, { status: 400 });
     }
   }
   let insertRow = mediaRevision ? { ...row, id: revisionScheduleId, payload: mediaRevision.payload } : scheduleRequestId ? { ...row, id: scheduleRequestId } : row;

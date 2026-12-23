@@ -96,7 +96,7 @@ async function loadOwnedWorkspaceMedia(params: {
   const mediaResult = await supabaseAdmin
     .from("publication_workspace_media")
     .select(
-      "position,media_id,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,media_metadata)",
+      "position,media_id,media_settings,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,media_metadata)",
     )
     .eq("workspace_id", params.workspaceId)
     .eq("pro_media_library.user_id", params.accountId)
@@ -125,7 +125,7 @@ async function loadOwnedWorkspaceMedia(params: {
       bucket: String(item?.bucket_name || ""),
       storagePath: String(item?.storage_path || ""),
       fileName: String(item?.original_file_name || "media-inrcy"),
-      clientMediaKey: String(item?.client_media_key || ""),
+      clientMediaKey: String(row.media_settings?.workspace_client_media_key || item?.client_media_key || ""),
       mimeType: String(item?.mime_type || "application/octet-stream"),
       sizeBytes: Number(item?.size_bytes || 0),
       width: Number(item?.width || 0) || null,

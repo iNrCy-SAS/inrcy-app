@@ -67,7 +67,7 @@
         "app/api/agent/settings/route.ts": "e49bb5c703e2a93892f8c8566d0d2e813a8533e3941f377a1809dff80126693b",
         "app/api/billing/inr-agent-daily-option/route.ts": "796c6e69686d5e1fce9e4d1dcadaab2912c8018ae2360f44f3e38b04694315a4",
         "app/api/stripe/webhook/route.ts": "10aed9a2d549a27ebefc3a4aa59cbc113379913d345454a4b0902906c154dc35",
-        "app/dashboard/agent/AgentClient.tsx": "03febdc5b61444247b983b722edf2a320d818b5b6b85e591f5a80c658df647ec",
+        "app/dashboard/agent/AgentClient.tsx": "48b953822ef31f07f34f3b72e99b4cf25b972bca49b34fb6c385ce0dabebdb4d",
         "app/dashboard/agent/_components/AgentDailyOption.tsx": "2df9c91b123e6f849b0ec317ccae59d215cd447e9555af3aa41d0052bca9a395",
         "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx": "c4eada0031ec86788b14d631c3d6f9137394face137d819b9f5f47d1bd255bb6",
         "app/dashboard/agent/_components/AgentSchedulePopover.tsx": "824216da9e9ed22826eb85734cf359e3bbb9fe6a7997cd47cc211dc2ae50dc3f",
@@ -83,7 +83,7 @@
         "lib/inrAgentMonthSchedule.ts": "a53e1447da91bd09de128edf47220bb06e7233e311f40eee030873b0a681d34e",
         "lib/inrAgentPublicationOptionAccessServer.ts": "bc7010a146196aefcb9163a175c9436973e57563b86491bbcca40d64d8d6be21",
         "lib/inrAssistantManagementTools.ts": "6fcaec07d003f4cae5fd332b7acd2d78fd4875ca1c46d9061645af785bbd8026",
-        "messages/fr-FR/agent.json": "d72bfb86c5b086c6c915f66d5be8357477692dea4a68f17eb25d6eacb68cd887"
+        "messages/fr-FR/agent.json": "9347d48ca9e9847ae029820efc86a06e84eb9d6c5220283fb3596c5112e5aec0"
       }
     },
     "agent-media-engines": {
@@ -91,7 +91,7 @@
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "940675f8909b8b0cdc4cd115eb5b41000880f122200a0b10b9ef2b5d3ca4b583",
         "app/api/agent/actions/route.ts": "15680516b1408e77a6152d04e93334fe085064f07ca7291e8e5ba01750a177c7",
-        "app/dashboard/agent/AgentClient.tsx": "03febdc5b61444247b983b722edf2a320d818b5b6b85e591f5a80c658df647ec",
+        "app/dashboard/agent/AgentClient.tsx": "48b953822ef31f07f34f3b72e99b4cf25b972bca49b34fb6c385ce0dabebdb4d",
         "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx": "6a571c9b4cb8c4ece919e3f4a80034eb5219d372aaee02559e6f0febb74495a1",
         "app/dashboard/agent/_lib/agent.schedule.ts": "be8520e8955309a9603a4d36bd552b93ddd4bf75dcc208156719406b80957144",
         "app/dashboard/agent/_lib/agent.utils.ts": "806b2e2ddfe1e1802aad22dc20b705af9e167589f1bc6ecceb33ee15a9a2d87b",
@@ -115,11 +115,11 @@
         "lib/inrAgentPublicationFailureMessage.ts": "ae9edeb5a182c4dba36bd358bfc0b5a9699b6a2920e4a020e628579d739e00d2",
         "lib/inrAgentPublicationMediaMix.ts": "126aee3c2b609b9a0197567e2adeabb3d1fb6a7428b776eb407cf9f1c6fae2ea",
         "lib/publicationMediaApplication.ts": "1ff4041f4150e370d60b654f33f85a871d89edcda02416f0063261fc5fe95530",
-        "messages/fr-FR/agent.json": "d72bfb86c5b086c6c915f66d5be8357477692dea4a68f17eb25d6eacb68cd887"
+        "messages/fr-FR/agent.json": "9347d48ca9e9847ae029820efc86a06e84eb9d6c5220283fb3596c5112e5aec0"
       }
     },
     "agents": {
-      "guideDigest": "21d5ac69c7e9705c603d3d792277ffaa2a855876cab06cb734bacb5928f57bdc",
+      "guideDigest": "2d7e122e0e8b043bb1e5c7aeaa4a84f3339fb1d7cf7daaefd89205f931bdef36",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "940675f8909b8b0cdc4cd115eb5b41000880f122200a0b10b9ef2b5d3ca4b583",
         "app/api/agent/actions/route.ts": "15680516b1408e77a6152d04e93334fe085064f07ca7291e8e5ba01750a177c7",
@@ -135,7 +135,7 @@
         "app/dashboard/_components/MediaSoundtrackSelector.tsx": "f3c46a9227e33557a6360c8549a0f7ea5595d6186fa2237c627f93574a6f067b",
         "app/dashboard/_components/RichMailEditor.tsx": "b0a1955e4b588eb51ddd0671143d7b67b172bf0a989928b863fd1de01f93b436",
         "app/dashboard/_components/VisiblePublicationLinkButton.tsx": "1b0592dd5fa74191baf61b4ac4656f4a34daa5e46f2d75008fee4992b4be9351",
-        "app/dashboard/agent/AgentClient.tsx": "03febdc5b61444247b983b722edf2a320d818b5b6b85e591f5a80c658df647ec",
+        "app/dashboard/agent/AgentClient.tsx": "48b953822ef31f07f34f3b72e99b4cf25b972bca49b34fb6c385ce0dabebdb4d",
         "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
         "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
         "app/dashboard/agent/_components/AgentDailyOption.tsx": "2df9c91b123e6f849b0ec317ccae59d215cd447e9555af3aa41d0052bca9a395",
@@ -193,7 +193,7 @@
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
         "lib/scheduledPublicationWorkspacePreview.ts": "18fed61c6782505234e557220ee18b91d2444165e4e5bcb155b563971b95426e",
         "lib/standardAgentPolicy.ts": "11b421fce9f924e7c8c21e470b34af8f1cf2c81a62b2de89856be8799863e0b1",
-        "messages/fr-FR/agent.json": "d72bfb86c5b086c6c915f66d5be8357477692dea4a68f17eb25d6eacb68cd887"
+        "messages/fr-FR/agent.json": "9347d48ca9e9847ae029820efc86a06e84eb9d6c5220283fb3596c5112e5aec0"
       }
     },
     "ai-configuration": {
@@ -285,11 +285,11 @@
         "app/dashboard/_components/DashboardBoosterModalLayer.tsx": "a716952fc76099cbc34afedab05e2430d1a7797df5adb265596560556bafbdad",
         "app/dashboard/_components/MediaSoundtrackSelector.tsx": "f3c46a9227e33557a6360c8549a0f7ea5595d6186fa2237c627f93574a6f067b",
         "app/dashboard/_components/PublishExecutionResultModal.tsx": "dce3bf949df84243733a8a08ddc550549fbaaaae290cec2e188f875022f6849e",
-        "app/dashboard/_components/PublishScheduleModal.tsx": "cfe24a87ee83b54113ab24672c3e3a4e46306536bab0ee4578fbd6855d8c11a5",
+        "app/dashboard/_components/PublishScheduleModal.tsx": "2479600598fa801a3143466a0e1af1664bd16c182d075688c5ca476301153e96",
         "app/dashboard/_components/dashboardMobileMenuModel.ts": "fce5e57b290f98524d6422aae3f74a4c23bb0e8dffbf41b88a18bbefc1a543f1",
         "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts": "b2821f84dc12790da8378f745023dfcc84444bd9c6408f48f726772e61192ef2",
         "app/dashboard/_hooks/useUnsavedExitGuard.ts": "628c91b0f16ccad6810eb4d9ef178eeee18a3ba016f80e693896d5f7df88fb8d",
-        "app/dashboard/booster/publier/PublishModal.tsx": "4623955f9ccef957ab9bad9ec15b68ebd333f63e7a82215ad7f7963964567f8b",
+        "app/dashboard/booster/publier/PublishModal.tsx": "79d8e5dcf0e267830feeacbd703f69c34abe91926cf9bf4422ab06666328bbe8",
         "app/dashboard/booster/publier/components/PublishContentAdjustmentModal.tsx": "8fefc4931648cb970b25f7e424e117562532aa54bf13817020eb1406931af043",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx": "04761dd94bfca8cef956a0001f9155788cc150e2ece54984577e7f290d998438",
         "app/dashboard/booster/publier/components/PublishCreationModePanel.tsx": "65d8bff38f722386bad77711881c4ca58c484b8e1fb590a1457217237b986973",
@@ -299,7 +299,7 @@
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx": "2805dc47474a4fc38a1cafa3146d1ab8d4b2e5cf6a0887f039d32a8a74125ce2",
         "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": "2ee8da702a6d295d050e71e43d74003c118b42e6edf9044418e49241d3422b4b",
         "app/dashboard/booster/publier/components/publishWizard.ts": "b54f29d7b57a1252946984a4f3b3c8a31669bc64b45eb986aae44eff8e6b2f35",
-        "app/dashboard/booster/publier/publicationDraftSession.ts": "d885024a4ff62d5a33dfbb7d5eed9ea7d6ac7c0fba3bcf71874c849a5bc54734",
+        "app/dashboard/booster/publier/publicationDraftSession.ts": "a818a1a1371a28ff977109e8386bfc20c4d5f9c0d9d0bb82519857d4cfd64bba",
         "app/dashboard/booster/publier/publicationExitProtection.ts": "9083419b9e3829da46b9aaab4e85451a63f78131c93d89c43b20545f4bc5e311",
         "lib/boosterContentAdjustment.ts": "ec13042871b5d59c1ab7725fa4a23e30fd2ff44df022bebed774365c66460f2b",
         "lib/boosterPublicationSequence.ts": "587de8e2b6709b1863facd26ad981914cfa883ce4a8e3c933fee277ab7532c09",
@@ -409,10 +409,10 @@
       }
     },
     "basic-media-library": {
-      "guideDigest": "c68202c8488a6ad9171b4479258cbeee4f46642ea0391fb41aea7311a9baa3c7",
+      "guideDigest": "d86000f99fc9519a9de27dd35207c242fe81b47dcbc074895d91630f281cbf48",
       "sources": {
         "app/dashboard/_hooks/useInrAssistantMediaLibraryCommands.ts": "77d475ff1098ce24b83d9740eeb4b8287236a1161e8c50690c2cc3191460a5b0",
-        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "3d471c10a42d29c9f5d04b8571f127e77965a81a808ca3c154ea979237d7e522",
+        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "c3d583070a0b182b11aa2af127ea99765db8c0ca030d9d2e76fe92dde8aa5386",
         "app/dashboard/mediatheque/MediaMetadataField.tsx": "3d09247480ca89c36d11774d5aacc6f453fe34299770008298a7bfde78abf9ce",
         "app/dashboard/mediatheque/page.tsx": "15ff4bb77816616e044ba364bd17e2d9630daa2f471bb94f6a7e9402b60c6326",
         "lib/dashboardEdition.ts": "e9181b5a5b59254a02f2fdb489dc10a88c9f718a555dabd728253bfcf38ab7b9",
@@ -421,7 +421,7 @@
         "lib/inrAssistantMediaUiTools.ts": "2f15e337d2db730aae585760d3d98b392b52f7876aa6005f33744298ccb29ebf",
         "lib/mediaLibraryArchive.ts": "5ec5bfe42d0785bf20d250977af656e56e7ed8609b0fe63d3b80f9ef8c379ae1",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "basic-reputation": {
@@ -519,7 +519,7 @@
         "lib/mediaGenerationClientRequest.ts": "5ca2a0fd9837643517c8b17a95b44141da0f5990e35f180e66f3240c5a82c1c1",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
         "lib/studioInspirationImagePolicy.ts": "0ab78c05540a02cc11912ed154430592824fa53492768bd0efb9c62772f8c3c0",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "basic-studio-edit": {
@@ -535,7 +535,7 @@
         "lib/inrAssistantStudioUiCommands.ts": "96d29e444fbdd24d670e8abe5f3e2a40a086131aea26e6251e172455c5713429",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "basic-studio-preview": {
@@ -564,7 +564,7 @@
       }
     },
     "booster": {
-      "guideDigest": "ca2e03ef8cf2d14b87633eae214527c0be649255428de23228123ce1d8352007",
+      "guideDigest": "5bfc81c80f12580048127f28b5c70e48eb70e7b18cb0f1a81b8ff3018038af16",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "88277f32385ea4977d39e8d3350aabf93ca9f6411f9515001f0d391efa645950",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -574,10 +574,10 @@
         "app/dashboard/_components/EditorLinkDialog.tsx": "e5c09a48f9e6d85c326fd9b1ba245e1b55f652b41bbae7df7cdfba5929f04b12",
         "app/dashboard/_components/MediaSoundtrackSelector.tsx": "f3c46a9227e33557a6360c8549a0f7ea5595d6186fa2237c627f93574a6f067b",
         "app/dashboard/_components/PublishExecutionResultModal.tsx": "dce3bf949df84243733a8a08ddc550549fbaaaae290cec2e188f875022f6849e",
-        "app/dashboard/_components/PublishScheduleModal.tsx": "cfe24a87ee83b54113ab24672c3e3a4e46306536bab0ee4578fbd6855d8c11a5",
+        "app/dashboard/_components/PublishScheduleModal.tsx": "2479600598fa801a3143466a0e1af1664bd16c182d075688c5ca476301153e96",
         "app/dashboard/_components/dashboardMobileMenuModel.ts": "fce5e57b290f98524d6422aae3f74a4c23bb0e8dffbf41b88a18bbefc1a543f1",
         "app/dashboard/_hooks/useUnsavedExitGuard.ts": "628c91b0f16ccad6810eb4d9ef178eeee18a3ba016f80e693896d5f7df88fb8d",
-        "app/dashboard/booster/publier/PublishModal.tsx": "4623955f9ccef957ab9bad9ec15b68ebd333f63e7a82215ad7f7963964567f8b",
+        "app/dashboard/booster/publier/PublishModal.tsx": "79d8e5dcf0e267830feeacbd703f69c34abe91926cf9bf4422ab06666328bbe8",
         "app/dashboard/booster/publier/components/PublishContentAdjustmentModal.tsx": "8fefc4931648cb970b25f7e424e117562532aa54bf13817020eb1406931af043",
         "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx": "04761dd94bfca8cef956a0001f9155788cc150e2ece54984577e7f290d998438",
         "app/dashboard/booster/publier/components/PublishCreationModePanel.tsx": "65d8bff38f722386bad77711881c4ca58c484b8e1fb590a1457217237b986973",
@@ -588,7 +588,7 @@
         "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": "2ee8da702a6d295d050e71e43d74003c118b42e6edf9044418e49241d3422b4b",
         "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": "ba8121feecee29b9ee17d892cd182600689cb8b61e1d5930693fd92050e5a73e",
         "app/dashboard/booster/publier/components/publishWizard.ts": "b54f29d7b57a1252946984a4f3b3c8a31669bc64b45eb986aae44eff8e6b2f35",
-        "app/dashboard/booster/publier/publicationDraftSession.ts": "d885024a4ff62d5a33dfbb7d5eed9ea7d6ac7c0fba3bcf71874c849a5bc54734",
+        "app/dashboard/booster/publier/publicationDraftSession.ts": "a818a1a1371a28ff977109e8386bfc20c4d5f9c0d9d0bb82519857d4cfd64bba",
         "app/dashboard/booster/publier/publicationExitProtection.ts": "9083419b9e3829da46b9aaab4e85451a63f78131c93d89c43b20545f4bc5e311",
         "app/dashboard/booster/publier/publicationSubmission.ts": "f50ee1afb9087d1dbb4d8c1de2b2c45aaad3d8ab46c79854290a91dd22c33d79",
         "lib/boosterContentAdjustment.ts": "ec13042871b5d59c1ab7725fa4a23e30fd2ff44df022bebed774365c66460f2b",
@@ -609,7 +609,7 @@
         "lib/publicationScheduleBatchProof.ts": "9d0dc3e0463ef7754bd79fb529aaebff46e02617a27bc217ed582e4ef878845a",
         "lib/publicationScheduleBatchServer.ts": "66b7ce78ed82262b4722efabee5964d7ed31ec1adb4cc7ec1c7e62ae8a486576",
         "lib/publicationScheduleTime.ts": "5a79427377fb529c3afbe3820e21437911ea00dd5f6a6a377e76c2c5094b95c3",
-        "lib/scheduledPublicationMediaRevision.ts": "d3ef9eae417d48fe850f0c37b7512a9ea75bde574481385df3cd79e57109d5f5",
+        "lib/scheduledPublicationMediaRevision.ts": "8280befa0b6aaa722bdf4a2c372711422fe12cdbe9859bd74f86603ccbca98a3",
         "messages/fr-FR/booster.json": "c84eaf469b368367e273429064edc23fe9a386a273b8ef14b99a99ee440694c1"
       }
     },
@@ -977,10 +977,10 @@
       }
     },
     "media-library": {
-      "guideDigest": "d2afa7ed31ee4214a34ba97ab8219a952311fea510d5c319204694a74b6a40da",
+      "guideDigest": "2c60999a3ae6b16d4eee649e1afa4ce2842be2a86704eb11da7201c4a53fad06",
       "sources": {
         "app/dashboard/_hooks/useInrAssistantMediaLibraryCommands.ts": "77d475ff1098ce24b83d9740eeb4b8287236a1161e8c50690c2cc3191460a5b0",
-        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "3d471c10a42d29c9f5d04b8571f127e77965a81a808ca3c154ea979237d7e522",
+        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "c3d583070a0b182b11aa2af127ea99765db8c0ca030d9d2e76fe92dde8aa5386",
         "app/dashboard/mediatheque/MediaMetadataField.tsx": "3d09247480ca89c36d11774d5aacc6f453fe34299770008298a7bfde78abf9ce",
         "app/dashboard/mediatheque/page.tsx": "15ff4bb77816616e044ba364bd17e2d9630daa2f471bb94f6a7e9402b60c6326",
         "lib/dashboardEdition.ts": "e9181b5a5b59254a02f2fdb489dc10a88c9f718a555dabd728253bfcf38ab7b9",
@@ -989,7 +989,7 @@
         "lib/inrAssistantMediaUiTools.ts": "2f15e337d2db730aae585760d3d98b392b52f7876aa6005f33744298ccb29ebf",
         "lib/mediaLibraryArchive.ts": "5ec5bfe42d0785bf20d250977af656e56e7ed8609b0fe63d3b80f9ef8c379ae1",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "notifications": {
@@ -1478,7 +1478,7 @@
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
         "lib/studioInspirationImagePolicy.ts": "0ab78c05540a02cc11912ed154430592824fa53492768bd0efb9c62772f8c3c0",
         "lib/studioReferences.ts": "439d9426847bab0416f46497fbde274ce47a0e29fe96482f4f0fbdcf930c364c",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "studio-edit": {
@@ -1494,7 +1494,7 @@
         "lib/inrAssistantStudioUiCommands.ts": "96d29e444fbdd24d670e8abe5f3e2a40a086131aea26e6251e172455c5713429",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
         "lib/productNavigation.ts": "8fd7d6c70ce226bce7a103ec3dc8b6f341bea471ed3bdf981b4843a54a509f95",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "studio-models-voices": {
@@ -1508,7 +1508,7 @@
         "lib/aiMediaModelCatalog.ts": "0bb9ea63ae60fa609ea6711335d381c255264d3eb0d41a74bd5133e2467fbe8f",
         "lib/aiMediaNarrationVoices.ts": "bf666be8001da52f372009942e8a44a3aa388becf3828463a85114543bf81d04",
         "lib/inrAssistantStudioFacts.ts": "6d2f161a19551fd710f72b2aa8641139d21ce1cffe5e0f93696c329249d494f8",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     },
     "studio-reference-memory": {
@@ -1529,7 +1529,7 @@
       "guideDigest": "efd9e058a43a2c27c81cc8efe1a3055f53123eec28fbd8ba892dc355dcb991f4",
       "sources": {
         "app/dashboard/_hooks/useInrStudioSession.tsx": "d6aeb230b1a82b4878df64b390dbde07bc25058bb228c2c655cc5653545d640a",
-        "app/dashboard/booster/publier/PublishModal.tsx": "4623955f9ccef957ab9bad9ec15b68ebd333f63e7a82215ad7f7963964567f8b",
+        "app/dashboard/booster/publier/PublishModal.tsx": "79d8e5dcf0e267830feeacbd703f69c34abe91926cf9bf4422ab06666328bbe8",
         "lib/inrStudioNavigation.ts": "4586467a30adf62611b9e1c0a7aff2b60da0d2cd724f5fb34321a06152b082bb",
         "messages/fr-FR/booster.json": "c84eaf469b368367e273429064edc23fe9a386a273b8ef14b99a99ee440694c1"
       }
@@ -1599,9 +1599,9 @@
         "app/dashboard/_components/MediaSoundtrackSelector.tsx": "f3c46a9227e33557a6360c8549a0f7ea5595d6186fa2237c627f93574a6f067b",
         "app/dashboard/_components/SoundtrackExplorer.tsx": "d17c38605bdddf5beb96b7b4d226701db0e444a0eff2a65fddbe31daa76c2ab1",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "b8eac80590318ba8550431f133961bb07890feaff57a96bb2ae74ecb68325f61",
-        "app/dashboard/agent/AgentClient.tsx": "03febdc5b61444247b983b722edf2a320d818b5b6b85e591f5a80c658df647ec",
+        "app/dashboard/agent/AgentClient.tsx": "48b953822ef31f07f34f3b72e99b4cf25b972bca49b34fb6c385ce0dabebdb4d",
         "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": "2ee8da702a6d295d050e71e43d74003c118b42e6edf9044418e49241d3422b4b",
-        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "3d471c10a42d29c9f5d04b8571f127e77965a81a808ca3c154ea979237d7e522",
+        "app/dashboard/mediatheque/MediaLibraryClient.tsx": "c3d583070a0b182b11aa2af127ea99765db8c0ca030d9d2e76fe92dde8aa5386",
         "lib/aiMediaGenerationSoundtracks.ts": "f25579e87166b4932e87eac152be21527cf837d509e4518b2305f9fee76433cd",
         "lib/boosterSoundtracks.ts": "024f1447a19c777fb82a2f20e1f8713d3b77c38fb91fa881936fcef7d7ccb8d8",
         "lib/epidemicAccess.ts": "9d2aeb43a8c52024d5396b08f02a2174ab44b71d3545fce1e81bfedcc20582b5",
@@ -1610,7 +1610,7 @@
         "lib/mediaLibraryArchive.ts": "5ec5bfe42d0785bf20d250977af656e56e7ed8609b0fe63d3b80f9ef8c379ae1",
         "lib/mediaSoundtrackSelection.ts": "8a24773348c04ed2de1f6dbd7e2630d9295a49e4b6d873f4358d682290171196",
         "messages/fr-FR/booster.json": "c84eaf469b368367e273429064edc23fe9a386a273b8ef14b99a99ee440694c1",
-        "messages/fr-FR/media.json": "6e67c1401fc5795350746759e089eb6af19f83ffbdd6ec0148ec9034b7a57c4b"
+        "messages/fr-FR/media.json": "af2ab366a2c7514286ff022891aae020d614b61c11108ad7529843413791705c"
       }
     }
   }

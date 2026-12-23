@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { activePublicationMedia } from "./activePublicationMedia.ts";
 
 const BOOSTER_BUCKET = "booster";
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(?:$|[?#])/i;
@@ -179,6 +180,22 @@ export async function cleanupUnusedBoosterVideoStorage(userId: string, rawPaths:
   if (!paths.length) return { removed: [] as string[], kept: [] as string[] };
 
   const referenced = await getReferencedBoosterVideoPaths(userId, paths);
+  const active = await activePublicationMedia(supabaseAdmin, userId);
+  for (const path of paths) {
+    if (active.media({ storage_path: path })) referenced.add(path);
+  }
+  // Some iNr’Agent payloads keep only the library ID, without the file path.
+  const unchecked = paths.filter(path => !referenced.has(path));
+  for (let offset = 0; offset < unchecked.length; offset += 10) {
+    const sources = await supabaseAdmin.from("pro_media_library").select("id,storage_path", { count: "exact" })
+      .eq("user_id", userId).eq("bucket_name", BOOSTER_BUCKET)
+      .in("storage_path", unchecked.slice(offset, offset + 10));
+    if (sources.error) throw sources.error;
+    if (sources.count !== sources.data.length) throw new Error("booster_video_media_lookup_incomplete");
+    for (const row of sources.data) {
+      if (active.media(row)) referenced.add(row.storage_path);
+    }
+  }
   const removable = paths.filter((path) => !referenced.has(path));
   const kept = paths.filter((path) => referenced.has(path));
 

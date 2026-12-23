@@ -175,6 +175,23 @@ export async function scheduleValidatedInrAgentAction(args: {
       const scheduledPublishPayload = asRecord(
         scheduledPayload.payload.publishPayload,
       ) || {};
+      // Only a new manual decision can be corrected interactively. Keep the
+      // existing channel isolation for automatic dispatch and transient failures.
+      if (!automaticExecution) {
+        const failures = asRecord(scheduledPublishPayload.clientPreflightFailuresByChannel);
+        const channels = [...new Set(requestedSelections.map(({ channel }) => channel))]
+          .filter(channel => asRecord(failures?.[channel])?.retryable === false);
+        if (channels.length) {
+          const format = channels.some(channel => asRecord(failures?.[channel])?.code === "agent_image_format_requires_generation");
+          return scheduleResult({
+            code: format ? "INR_AGENT_SCHEDULE_IMAGE_FORMAT" : "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE",
+            channels,
+            error: format
+              ? "Choisissez une image adaptée à chaque emplacement (4:5 pour le fil, 9:16 pour une Story ou un Reel) ou décochez les canaux concernés."
+              : "Remplacez les images indisponibles ou décochez les canaux concernés avant de programmer la publication.",
+          }, { status: 400 });
+        }
+      }
       const scheduledTiktokSettings = normalizeTiktokPublicationSettings(
         scheduledPublishPayload.tiktokPublicationSettings,
       );

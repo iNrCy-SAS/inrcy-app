@@ -411,6 +411,13 @@ import {
   type AgentTranslator,
 } from "./_lib/agent.i18n";
 
+// Only locally translated scheduling advice can skip the generic error fallback.
+class PublicationScheduleImageError extends Error {
+  static localizedMessage(error: unknown) {
+    return error instanceof PublicationScheduleImageError ? error.message : undefined;
+  }
+}
+
 function agentXPostContainsForbiddenUrl(post: {
   title?: unknown;
   body?: unknown;
@@ -5017,6 +5024,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setValidationScheduleOpen(true);
   }
 
+  function publicationScheduleFailure(error: unknown) {
+    return PublicationScheduleImageError.localizedMessage(error)
+      || getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"));
+  }
+
   async function persistScheduledPreparedAction(
     body: Record<string, unknown>,
     successMessage = i18nT("scheduled_action_success"),
@@ -5037,11 +5049,23 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       scheduledAction?: AgentScheduledAction | null;
       scheduledActions?: AgentScheduledAction[];
       error?: string;
+      code?: string;
+      channels?: string[];
       tableMissing?: boolean;
     };
 
     if (!response.ok) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
+      if (Array.isArray(payload?.channels) && (payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ||
+        payload.code === "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE")) {
+        const channels = payload.channels
+          .filter(key => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
+          .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
+        if (channels) throw new PublicationScheduleImageError(i18nT(
+          payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
+          { channels },
+        ));
+      }
       throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
     }
 
@@ -5202,9 +5226,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       setValidationChoiceOpen(false);
     } catch (error) {
       await refreshActions(true);
-      showNotice(
-        getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"))
-      );
+      showNotice(publicationScheduleFailure(error));
     } finally {
       setValidationScheduleState("idle");
     }
@@ -5401,10 +5423,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           : null
       );
     } catch (error) {
-      const message =
-        getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"));
+      const message = publicationScheduleFailure(error);
       showNotice(message);
-      throw new Error(message);
+      throw error instanceof PublicationScheduleImageError ? error : new Error(message);
     } finally {
       setValidationScheduleState("idle");
     }
@@ -8370,6 +8391,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
             open={validationScheduleOpen}
             styles={dashboardStyles}
             items={agentPublishScheduleItems}
+            localizedValidationMessage={PublicationScheduleImageError.localizedMessage}
             isMobile={isMobileHeader}
             saving={validationScheduleState === "saving"}
             error=""

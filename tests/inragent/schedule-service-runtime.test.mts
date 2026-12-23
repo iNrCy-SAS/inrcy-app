@@ -8,7 +8,7 @@ import * as failureMessages from "../../lib/inrAgentPublicationFailureMessage.ts
 import * as compactPayload from "../../lib/inrAgentScheduledPayload.ts";
 
 type Row = Record<string, unknown>;
-type Options = { manual?: boolean; rpc?: "missing" | "success" | "replay" | "failed"; claimRefused?: boolean; insertFailed?: boolean; snapshotFailedAt?: number; snapshotWriteFailed?: boolean; finalizeFailed?: boolean; duplicate?: boolean; multipleRows?: boolean; reusedSnapshot?: boolean };
+type Options = { preflight?: Row; manual?: boolean; rpc?: "missing" | "success" | "replay" | "failed"; claimRefused?: boolean; insertFailed?: boolean; snapshotFailedAt?: number; snapshotWriteFailed?: boolean; finalizeFailed?: boolean; duplicate?: boolean; multipleRows?: boolean; reusedSnapshot?: boolean };
 const accountId = "account-a", actorAuthUserId = "actor-b", actionId = "action-a";
 const scheduledAt = "2099-04-03T09:00:00.000Z";
 
@@ -17,7 +17,8 @@ function harness(options: Options = {}) {
   const deletedWorkspaces: string[] = [], reported: unknown[] = [], payloadScopes: unknown[][] = [];
   let snapshotCount = 0, rows: Row[] = [], claimToken: unknown;
   let actionRow: Row = { id: actionId, automation_key: "publish", action_type: "publication", target_tool: "booster", title: "Publication", summary: "Préparée", payload: {}, status: "pending_validation", scheduled_for: scheduledAt, updated_at: "2099-01-01T00:00:00Z", execution_policy: "manual_validation", validation_required: true };
-  const preparedPayload = { kind: "manual_publish_schedule", mediaWorkspaceId: "source-workspace", publishPayload: { channels: ["facebook"], postByChannel: { facebook: { title: "Préparée", content: "Contenu validé" } }, mediaModeByChannel: { facebook: "images" } } };
+  const channels = options.preflight ? ["facebook", "instagram"] : ["facebook"];
+  const preparedPayload = { kind: "manual_publish_schedule", mediaWorkspaceId: "source-workspace", publishPayload: { channels, clientPreflightFailuresByChannel: options.preflight, postByChannel: { facebook: { title: "Préparée", content: "Contenu validé" } }, mediaModeByChannel: { facebook: "images" } } };
   const admin = {
     async rpc(name: string, args: Row) {
       events.push("rpc"); assert.equal(name, "inrcy_confirm_editorial_publication_schedule"); assert.equal(args.p_user_id, accountId); assert.equal(args.p_action_id, actionId);
@@ -87,7 +88,7 @@ function harness(options: Options = {}) {
     "@/lib/userFacingErrors": { getSimpleFrenchErrorMessage: (_error: unknown, fallback: string) => fallback },
     "@/app/api/booster/publish-now/publishNow.foundations": { normalizeTiktokPublicationSettings: () => null },
     "@/lib/inrAgentPublicationRevision": { inrAgentPublicationNeedsRevisionReview: () => false },
-    "@/lib/inrAgentSchedulePayloadBuilder": { buildScheduledPayload: async (...args: unknown[]) => { payloadScopes.push(args); events.push("payload"); return { actionType: "publication", targetTool: "booster", channels: ["facebook"], payload: preparedPayload }; } },
+    "@/lib/inrAgentSchedulePayloadBuilder": { buildScheduledPayload: async (...args: unknown[]) => { payloadScopes.push(args); events.push("payload"); return { actionType: "publication", targetTool: "booster", channels, payload: preparedPayload }; } },
     "@/lib/scheduledPublicationMediaSnapshot": {
       getScheduledPublicationMediaWorkspaceId: (payload: Row) => payload.mediaWorkspaceId,
       hasScheduledPublicationMediaSnapshot: (payload: Row) => !!payload.snapshot,
@@ -110,13 +111,44 @@ function harness(options: Options = {}) {
   };
   const actions = load("inrAgentActions") as typeof import("../../lib/inrAgentActions.ts");
   const service = load("inrAgentScheduleService") as typeof import("../../lib/inrAgentScheduleService.ts");
-  return { events, queries, deletedWorkspaces, reported, payloadScopes, get actionRow() { return actionRow; }, run: () => service.scheduleValidatedInrAgentAction({
+  return { events, queries, deletedWorkspaces, reported, payloadScopes, get actionRow() { return actionRow; }, run: (only?: "facebook" | "instagram") => service.scheduleValidatedInrAgentAction({
     context: { accountId, actorAuthUserId, isCron: false }, action: actions.rowToInrAgentAction(actionRow), scheduledAt,
-    scheduleSelections: options.multipleRows ? [{ channel: "facebook", scheduledAt }, { channel: "facebook", scheduledAt: "2099-04-04T09:00:00Z" }] : [],
+    scheduleSelections: only ? [{ channel: only, scheduledAt }] : options.multipleRows ? [{ channel: "facebook", scheduledAt }, { channel: "facebook", scheduledAt: "2099-04-04T09:00:00Z" }] : [],
     automaticExecution: false, confirmingEditorialPlan: !options.manual, confirmingRevisionPlan: false,
     preferences: {}, onError: error => { reported.push(error); },
   }) };
 }
+
+const invalidInstagramImage = { instagram: { code: "agent_image_format_requires_generation", retryable: false, error: "private diagnostic" } };
+
+test("manual and editorial approval reject a permanent image failure before any claim, snapshot or write", async () => {
+  for (const manual of [true, false]) {
+    const h = harness({ manual, rpc: "success", preflight: invalidInstagramImage });
+    const result = await h.run();
+    assert.equal(result.status, 400);
+    assert.equal((result.body as Row).code, "INR_AGENT_SCHEDULE_IMAGE_FORMAT");
+    assert.deepEqual((result.body as Row).channels, ["instagram"]);
+    assert.match(String((result.body as Row).error), /4:5.*9:16/);
+    assert.doesNotMatch(JSON.stringify(result.body), /private diagnostic/);
+    assert.equal(h.actionRow.status, "pending_validation");
+    assert.deepEqual(h.events, ["payload"]);
+    assert.deepEqual(h.queries, []);
+    assert.deepEqual(h.reported, []);
+  }
+});
+
+test("only selected permanent failures prevent a new schedule", async () => {
+  const h = harness({ manual: true, preflight: invalidInstagramImage });
+  assert.equal((await h.run("facebook")).status, 200);
+  const retry = harness({ rpc: "success", preflight: { instagram: { code: "workspace_image_preparation_failed", retryable: true } } });
+  assert.equal((await retry.run()).status, 200);
+  const unavailable = harness({ manual: true, preflight: { facebook: { code: "workspace_image_source_unavailable", retryable: false } } });
+  const result = await unavailable.run("facebook");
+  assert.equal(result.status, 400);
+  assert.equal((result.body as Row).code, "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE");
+  assert.deepEqual((result.body as Row).channels, ["facebook"]);
+  assert.deepEqual(unavailable.events, ["payload"]);
+});
 
 test("RPC scheduling snapshots before success and keeps account and actor separate", async () => {
   const h = harness({ rpc: "success" }); const result = await h.run();

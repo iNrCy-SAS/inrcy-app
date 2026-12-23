@@ -134,6 +134,29 @@ test("real Instagram preflight rejects a 9:16 fallback in the feed and accepts s
   assert.equal(payload.imagesByChannel.youtube_shorts, undefined);
 });
 
+test("Instagram rejects a 900×1200 feed image and missing or incompatible Story files without affecting Facebook", async () => {
+  const { prepareInrAgentPublicationImages } = load<typeof import("../../lib/inrAgentMediaPreparation.ts")>("lib/inrAgentMediaPreparation.ts");
+  const invalid = await source(900, 1200), portrait = await source(480, 600);
+  for (const variant of ["missing", "incompatible", "temporary", "unreadable"]) {
+    const payload = {
+      instagramPublicationSettings: { primaryPlacement: "classic", includeStory: true },
+      imagesByPlacement: { instagram: { story: variant === "missing" ? [] : [invalid] } },
+    };
+    const result = await prepareInrAgentPublicationImages({ accountId: "", channels: ["instagram", "facebook"], payload,
+      readImages: async (channel, override) => {
+        if (channel === "facebook") return [invalid];
+        if (!override) return [variant === "missing" || variant === "incompatible" ? portrait : invalid];
+        if (variant === "temporary") throw new Error("Story temporarily unavailable");
+        return variant === "unreadable" ? [] : override as typeof invalid[];
+      },
+    });
+    assert.equal(result.failuresByChannel.instagram?.code, "agent_image_format_requires_generation", variant);
+    assert.equal(result.failuresByChannel.instagram?.retryable, false, variant);
+    assert.equal(result.failuresByChannel.facebook, undefined);
+    await assertWholeImage(result.imagesByChannel.facebook![0].dataUrl!, 900, 1200);
+  }
+});
+
 test("Agent refuses an incompatible generated image rather than silently adding padding or cropping; Booster keeps its current policy", async () => {
   const input = await source(395, 500);
   const protectedOutput = await prepare({ channels: ["instagram"], images: [input], preserveSourceComposition: true });

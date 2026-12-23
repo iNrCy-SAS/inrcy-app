@@ -574,6 +574,8 @@
   "publication_mise_a_jour_de5f8c83": "帖子已更新。",
   "publication_prete_64babf2f": "出版准备就绪",
   "publication_schedule_failed": "无法安排发布。",
+  "publication_schedule_image_format": "{channels} 不支持此图片格式。请为各展示位置选择合适的图片（动态为 4:5，快拍或 Reels 为 9:16），或取消选择相关渠道。",
+  "publication_schedule_image_unavailable": "{channels} 的图片不可用。请先更换图片或取消选择相关渠道，再安排发布时间。",
   "publication_validation_pending": "等待中",
   "publie_40c44c23": "已发表",
   "publier_34e6b19e": "发布",

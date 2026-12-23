@@ -48,6 +48,36 @@ const editorialDraft = { automationKey: "publish", actionType: "publication", st
 const readyAutomatic = { ...editorialDraft, status: "prepared", executionPolicy: "automatic_after_settings", validationRequired: false,
   payload: { editorialPlan: { state: "ready" } }, lastError: "TikTok attend la validation de ses paramètres avant programmation." };
 
+test("manual scheduling renders only trusted local image advice in notices and the scheduling modal", async () => {
+  const marker = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === "PublicationScheduleImageError");
+  assert.ok(marker);
+  const functions = [marker, declarations.get("persistScheduledPreparedAction")!, declarations.get("publicationScheduleFailure")!];
+  const code = ts.transpileModule(functions.map(node => node.getText(source)).join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const create = new Function("i18nT", "readAgentApiJson", "fetch", "apiChannelToUi", "agentChannelLabel", "runtimeT", code +
+    ";return {save:persistScheduledPreparedAction, notice:publicationScheduleFailure, modal:PublicationScheduleImageError.localizedMessage};");
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
+    for (const reason of ["FORMAT", "UNAVAILABLE"]) {
+      const ui = create(
+        (key: string, values?: { channels: string }) => catalog[key].replace("{channels}", values?.channels || ""),
+        async () => ({ code: "INR_AGENT_SCHEDULE_IMAGE_" + reason, error: "private diagnostic", channels: ["instagram", "private path", "__proto__"] }),
+        async () => ({ ok: false }), { instagram: "instagram" }, (key: string) => key === "instagram" ? "Instagram" : key, null,
+      );
+      await assert.rejects(ui.save({}), (failure: unknown) => {
+        const expected = catalog["publication_schedule_image_" + reason.toLowerCase()].replace("{channels}", "Instagram");
+        assert.match(expected, /Instagram/);
+        if (reason === "FORMAT") assert.match(expected, /4:5.*9:16/);
+        assert.equal(ui.notice(failure), expected);
+        assert.equal(ui.modal(failure), expected);
+        assert.equal(ui.modal(new Error("private diagnostic")), undefined);
+        return true;
+      });
+    }
+  }
+});
+
 test("the public editorial projection announces only a real retry and never leaks generation metadata", () => {
   const row = { id: "blocked-slot", automation_key: "publish", action_type: "publication", status: "draft",
     last_error: "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", validation_required: true, execution_policy: "manual_validation",

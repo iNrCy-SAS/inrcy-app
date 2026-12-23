@@ -574,6 +574,8 @@
   "publication_mise_a_jour_de5f8c83": "Post updated.",
   "publication_prete_64babf2f": "Post ready",
   "publication_schedule_failed": "Unable to schedule the publication.",
+  "publication_schedule_image_format": "Incompatible image format on {channels}. Choose an image for each placement (4:5 for the feed, 9:16 for a Story or Reel) or deselect the affected channels.",
+  "publication_schedule_image_unavailable": "Image unavailable on {channels}. Replace it or deselect the affected channels before scheduling the post.",
   "publication_validation_pending": "Pending",
   "publie_40c44c23": "Published",
   "publier_34e6b19e": "Publish",

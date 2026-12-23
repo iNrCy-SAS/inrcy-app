@@ -40,6 +40,7 @@ type PublishScheduleModalProps = {
   isMobile: boolean;
   saving: boolean;
   error: string;
+  localizedValidationMessage?: (error: unknown) => string | undefined;
   progress?: number;
   progressLabel?: string;
   successMessage?: string;
@@ -146,6 +147,7 @@ export default function PublishScheduleModal({
   isMobile,
   saving,
   error,
+  localizedValidationMessage,
   progress = 0,
   progressLabel,
   successMessage,
@@ -463,7 +465,7 @@ export default function PublishScheduleModal({
         void onSuccess?.();
       }, 850);
     } catch (error) {
-      const message = getSafeClientErrorMessage(error, "");
+      const message = localizedValidationMessage?.(error) || getSafeClientErrorMessage(error, "");
       if (message) {
         setLocalError(message);
       }

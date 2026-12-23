@@ -574,6 +574,8 @@
   "publication_mise_a_jour_de5f8c83": "Publicação atualizada.",
   "publication_prete_64babf2f": "Publicação pronta",
   "publication_schedule_failed": "Não foi possível programar a publicação.",
+  "publication_schedule_image_format": "Formato de imagem incompatível em {channels}. Escolha uma imagem para cada posicionamento (4:5 para o feed, 9:16 para uma história ou um reel) ou desmarque os canais afetados.",
+  "publication_schedule_image_unavailable": "Imagem indisponível em {channels}. Substitua-a ou desmarque os canais afetados antes de agendar a publicação.",
   "publication_validation_pending": "Pendente",
   "publie_40c44c23": "Publicado",
   "publier_34e6b19e": "Publicar",
