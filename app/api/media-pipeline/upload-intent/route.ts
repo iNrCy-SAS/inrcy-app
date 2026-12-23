@@ -25,6 +25,7 @@ import {
 import { UNIVERSAL_MEDIA_PIPELINE_VERSION } from "@/lib/mediaPipelineRegistry";
 import { refreshPublicationWorkspaceMediaStatus } from "@/lib/mediaWorkspaceServer";
 import { sanitizeClientMediaMetadata } from "@/lib/mediaClientMetadata";
+import { canAccountUseStorageReference } from "@/lib/storageDeliveryPolicy";
 import {
   INR_MEDIA_ALLOWED_VIDEO_EXTENSIONS,
   INR_MEDIA_ALLOWED_VIDEO_MIME_TYPES,
@@ -89,6 +90,7 @@ const TARGET_CONFIG: Record<
 
 type IntentBody = {
   target?: unknown;
+  existingLibraryMedia?: unknown;
   clientMediaKey?: unknown;
   workspaceId?: unknown;
   workspacePosition?: unknown;
@@ -260,9 +262,47 @@ async function readOwnedWorkspace(activeUserId: string, workspaceId: string) {
   if (!workspaceId) return null;
   const result = await supabaseAdmin
     .from("publication_workspaces")
-    .select("id,account_id,status,revision")
+    .select("id,account_id,status,revision,source_module")
     .eq("id", workspaceId)
     .eq("account_id", activeUserId)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+function workspaceClosed(workspace: { source_module?: unknown; status?: unknown }) {
+  return workspace.source_module === "booster_scheduled_snapshot" ||
+    ["published", "archived"].includes(String(workspace.status || ""));
+}
+
+async function findSelectedLibraryMedia(params: {
+  reference: unknown;
+  activeUserId: string;
+  mediaType: UniversalUploadMediaType;
+  sizeBytes: number;
+}) {
+  const { id, bucket, storagePath } = cleanJsonObject(params.reference);
+  if (
+    typeof id !== "string" ||
+    !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) ||
+    typeof bucket !== "string" ||
+    bucket !== TARGET_CONFIG.workspace_source.bucket ||
+    typeof storagePath !== "string" ||
+    !canAccountUseStorageReference(bucket, storagePath, params.activeUserId)
+  ) return null;
+
+  const result = await supabaseAdmin
+    .from("pro_media_library")
+    .select("id,storage_path")
+    .eq("user_id", params.activeUserId)
+    .eq("id", id)
+    .eq("bucket_name", bucket)
+    .eq("storage_path", storagePath)
+    .eq("media_type", params.mediaType)
+    .eq("size_bytes", params.sizeBytes)
+    .eq("is_active", true)
+    .eq("upload_status", "uploaded")
+    .is("original_deleted_at", null)
     .maybeSingle();
   if (result.error) throw result.error;
   return result.data;
@@ -284,7 +324,7 @@ async function attachRegisteredMediaToWorkspace(params: {
   if (!workspace) {
     throw new Error("Espace média introuvable pour cet établissement.");
   }
-  if (["published", "archived"].includes(String(workspace.status || ""))) {
+  if (workspaceClosed(workspace)) {
     throw new Error("Cet espace média est déjà clôturé.");
   }
 
@@ -521,6 +561,9 @@ export async function POST(request: Request) {
       return jsonError("Destination média invalide.", 400, "invalid_target");
     }
     const target = body.target;
+    if (body.existingLibraryMedia !== undefined && target !== "workspace_source") {
+      return jsonError("Cette destination ne peut pas réutiliser un média.", 400, "library_media_target_invalid");
+    }
     const file = body.file || {};
     const fileName = cleanText(file.name, "media-inrcy", 240);
     const mimeType = cleanText(file.type, "", 120);
@@ -636,6 +679,12 @@ export async function POST(request: Request) {
           "workspace_not_found",
         );
       }
+      if (workspaceClosed(workspace)) {
+        return jsonError("Cet espace média est déjà clôturé.", 409, "workspace_closed");
+      }
+      const settings = cleanJsonObject(metadata.media_settings);
+      delete settings.workspace_client_media_key;
+      metadata.media_settings = settings;
     }
 
     let storagePath = buildStoragePath({
@@ -651,7 +700,30 @@ export async function POST(request: Request) {
     let reused = false;
     let alreadyUploaded = false;
 
-    if (config.registerSource) {
+    if (body.existingLibraryMedia !== undefined) {
+      const selected = await findSelectedLibraryMedia({
+        reference: body.existingLibraryMedia,
+        activeUserId,
+        mediaType,
+        sizeBytes,
+      });
+      if (!selected) {
+        return jsonError(
+          "Ce média n’est plus disponible. Sélectionnez-le à nouveau dans la Médiathèque.",
+          409,
+          "library_media_unavailable",
+        );
+      }
+      mediaId = selected.id;
+      storagePath = selected.storage_path;
+      reused = true;
+      alreadyUploaded = true;
+      // The editor's key and edits belong to this workspace, never to the original.
+      metadata.media_settings = {
+        ...cleanJsonObject(metadata.media_settings),
+        workspace_client_media_key: clientMediaKey,
+      };
+    } else if (config.registerSource) {
       const registry = await createOrReuseRegistryRow({
         activeUserId,
         authUserId,
@@ -675,18 +747,18 @@ export async function POST(request: Request) {
       storagePath = String(registry.row.storage_path || storagePath);
       reused = registry.reused;
       alreadyUploaded = registry.alreadyUploaded;
+    }
 
-      if (target === "workspace_source" && mediaId) {
-        await attachRegisteredMediaToWorkspace({
-          activeUserId,
-          authUserId,
-          workspaceId,
-          mediaId,
-          mediaType,
-          position: workspacePosition,
-          metadata,
-        });
-      }
+    if (target === "workspace_source" && mediaId) {
+      await attachRegisteredMediaToWorkspace({
+        activeUserId,
+        authUserId,
+        workspaceId,
+        mediaId,
+        mediaType,
+        position: workspacePosition,
+        metadata,
+      });
     }
 
     let token = "";
@@ -708,7 +780,7 @@ export async function POST(request: Request) {
       ? supabaseAdmin.storage.from(config.bucket).getPublicUrl(storagePath).data
           .publicUrl
       : null;
-    const resumableEndpoint = buildDirectStorageResumableEndpoint(
+    const resumableEndpoint = alreadyUploaded ? "" : buildDirectStorageResumableEndpoint(
       process.env.NEXT_PUBLIC_SUPABASE_URL || "",
     );
 

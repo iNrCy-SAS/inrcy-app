@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isMediaReferencedByPublishedContent, publicationReferencesMedia } from "../../lib/publishedMediaRetention.ts";
+import { activePublicationMedia } from "../../lib/activePublicationMedia.ts";
 
 type Row = Record<string, unknown>;
 const media = {
@@ -26,6 +27,7 @@ function database(rows: Record<string, Row[]> = {}, failingTable = "") {
       const query = {
         select() { return query; }, order() { return query; },
         eq(key: string, value: unknown) { filters.push(["eq", key, value]); return query; },
+        in(key: string, value: unknown[]) { filters.push(["in", key, value]); return query; },
         neq(key: string, value: unknown) { filters.push(["neq", key, value]); return query; },
         is(key: string, value: unknown) { filters.push(["eq", key, value]); return query; },
         not(key: string, _operator: string, value: unknown) { filters.push(["neq", key, value]); return query; },
@@ -36,7 +38,7 @@ function database(rows: Record<string, Row[]> = {}, failingTable = "") {
         then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) {
           queries.push({ table, filters: [...filters] });
           if (table === failingTable) return Promise.resolve({ error: new Error("reference lookup unavailable"), data: null }).then(resolve, reject);
-          const matches = (tables[table] || []).filter(row => filters.every(([op, key, value]) => op === "eq" ? row[key] === value : op === "neq" ? row[key] !== value : String(row[key]) <= String(value)));
+          const matches = (tables[table] || []).filter(row => filters.every(([op, key, value]) => op === "in" ? Array.isArray(value) && value.includes(row[key]) : op === "eq" ? row[key] === value : op === "neq" ? row[key] !== value : String(row[key]) <= String(value)));
           const selected = matches.slice(start, end + 1);
           if (patch) selected.forEach(row => Object.assign(row, patch));
           return Promise.resolve({ data: selected, count: matches.length, error: null }).then(resolve, reject);
@@ -57,6 +59,7 @@ function cron(db: SupabaseClient) {
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/publishedMediaRetention": { isMediaReferencedByPublishedContent },
+    "@/lib/activePublicationMedia": { activePublicationMedia },
     "@/lib/aiGeneratedMediaRegistry": { purgeExpiredGeneratedAiMediaDrafts: async () => ({ errors: [] }) },
     "@/lib/aiMediaProviderImageCleanup": { purgeExpiredAiMediaProviderImages: async () => ({ errors: [] }) },
     "@/lib/aiMediaCharacterVoiceStorage": { purgeExpiredAiMediaCharacterVoices: async () => ({ errors: [] }) },
@@ -110,6 +113,18 @@ test("cron retains a detached source still used by a website article", async () 
   assert.deepEqual(fixture.removals, []);
   assert.equal(fixture.tables.pro_media_library[0].original_retention_until, null);
   assert.equal(fixture.tables.pro_media_library[0].is_active, true);
+});
+
+test("orphan cleanup protects direct scheduled references without workspace links until cancellation", async () => {
+  const fixture = database({ inr_agent_scheduled_actions: [{
+    id: "action", user_id: media.user_id, status: "scheduled",
+    payload: { publishPayload: { videoByChannel: { facebook: { storagePath: media.storage_path } } } },
+  }] });
+  const run = cron(fixture.db);
+  assert.equal((await (await run()).json()).retained, 1);
+  assert.deepEqual(fixture.removals, []);
+  fixture.tables.inr_agent_scheduled_actions[0].status = "cancelled";
+  assert.equal((await (await run()).json()).removed, 1);
 });
 
 test("cron also protects images published using only a normalized variant", async () => {

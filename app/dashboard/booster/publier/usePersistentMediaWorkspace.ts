@@ -15,6 +15,7 @@ import {
   clearMediaPublicationWorkspace,
   ensureMediaPublicationWorkspace,
   getOrCreateBoosterWorkspaceClientKey,
+  getWorkspaceLibraryReference,
   isUniversalMediaWorkspaceEnabled,
   linkMediaPublicationWorkspaceDraft,
   loadMediaPublicationWorkspace,
@@ -397,6 +398,7 @@ export default function usePersistentMediaWorkspace({
             try {
               const result = await uploadUniversalMediaFile(file, {
                 target: "workspace_source",
+                existingLibraryMedia: getWorkspaceLibraryReference(file),
                 workspaceId: workspace.workspaceId,
                 workspacePosition: position,
                 clientMediaKey: localKey,

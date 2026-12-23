@@ -574,6 +574,8 @@
   "publication_mise_a_jour_de5f8c83": "Pubblicazione aggiornata.",
   "publication_prete_64babf2f": "Pubblicazione pronta",
   "publication_schedule_failed": "Impossibile pianificare la pubblicazione.",
+  "publication_schedule_image_format": "Formato immagine incompatibile su {channels}. Scegli un’immagine per ogni posizionamento (4:5 per il feed, 9:16 per storie o reel) o deseleziona i canali interessati.",
+  "publication_schedule_image_unavailable": "Immagine non disponibile su {channels}. Sostituiscila o deseleziona i canali interessati prima di programmare il post.",
   "publication_validation_pending": "In attesa",
   "publie_40c44c23": "Pubblicata",
   "publier_34e6b19e": "Pubblica",

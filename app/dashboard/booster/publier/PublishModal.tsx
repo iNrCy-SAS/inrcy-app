@@ -155,7 +155,12 @@ import {
   stripMetaStoryOnlyPostContent,
   type MetaPrimaryPublicationPlacement,
 } from "@/lib/metaPublicationTargets";
-import { buildWorkspaceMediaClientKey, type MediaWorkspaceMediaSummary } from "@/lib/mediaWorkspaceClient";
+import {
+  buildWorkspaceMediaClientKey,
+  createWorkspaceLibraryFile,
+  getWorkspaceLibraryReference,
+  type MediaWorkspaceMediaSummary,
+} from "@/lib/mediaWorkspaceClient";
 import {
   MEDIA_WORKSPACE_READINESS_TIMEOUT_MS,
   withMediaWorkspaceDeadline,
@@ -3296,7 +3301,8 @@ export default function PublishModal({
     }
 
     clearVideoMedia({ cleanupStorage: true, reason: "replace-video" });
-    const normalizedFile = new File([file], buildVideoFileName(file), {
+    // The library download already has a normalized name. Keep its exact File.
+    const normalizedFile = getWorkspaceLibraryReference(file) ? file : new File([file], buildVideoFileName(file), {
       type: file.type || "video/mp4",
       lastModified: file.lastModified || Date.now(),
     });
@@ -3473,11 +3479,7 @@ export default function PublishModal({
       item.mime_type ||
       blob.type ||
       (item.media_type === "video" ? "video/mp4" : "image/jpeg");
-    return new File([blob], buildMediaLibraryDownloadFileName(item), {
-      type:
-        mimeType,
-      lastModified: Date.now(),
-    });
+    return createWorkspaceLibraryFile(blob, buildMediaLibraryDownloadFileName(item), mimeType, item);
   }
 
   const addMediaLibrarySelection = async (

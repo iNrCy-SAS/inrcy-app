@@ -6,14 +6,18 @@ import { selectedSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import { getClientUserFacingErrorMessage as getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { normalizeAiPreferredEngine } from "@/lib/aiEnginePreference";
 import { normalizeVideoAiContextReference, videoAiContextReferenceAliases } from "@/lib/videoAiContextReference";
-import { CHANNEL_LABELS, buildVideoSettingsByChannel, normalizePost, normalizePublicationMediaType, normalizeVideoAdaptationMode, normalizeVideoFormat, type ChannelKey, type ChannelMediaMode, type VideoAdaptationMode, type VideoFormat, type BoosterVideoSourceMetadata, type BoosterVideoStorageContext, type VideoPayload } from "./publishModal.shared";
+import { CHANNEL_LABELS, buildVideoSettingsByChannel, makeImageKey, normalizePost, normalizePublicationMediaType, normalizeVideoAdaptationMode, normalizeVideoFormat, type ChannelKey, type ChannelMediaMode, type VideoAdaptationMode, type VideoFormat, type BoosterVideoSourceMetadata, type BoosterVideoStorageContext, type VideoPayload } from "./publishModal.shared";
 import { isChannelKey, isStyleKey, isThemeKey, sanitizePostsForEditor } from "./publishModal.foundations";
 import { readVideoSourceMetadata } from "./publishModal.videoAiRuntime";
 import { type TiktokPublicationSettings } from "./components/TiktokPublicationSettingsModal";
 import { inferBoosterCreationMode } from "@/lib/boosterCreationMode";
 import { normalizeThreadsPublicationMode } from "@/lib/threadsPublicationPreferences";
 import { normalizeMetaPublicationSelection, type MetaPrimaryPublicationPlacement } from "@/lib/metaPublicationTargets";
-import { loadMediaPublicationWorkspace } from "@/lib/mediaWorkspaceClient";
+import {
+  loadMediaPublicationWorkspace,
+  restoreWorkspaceLibraryImage,
+  type MediaWorkspaceMediaSummary,
+} from "@/lib/mediaWorkspaceClient";
 import { normalizeRestoredVideoVariants } from "./usePublishVideoController";
 import { remapRestoredChannelImageEditors } from "./publishImageRecovery";
 import type { LoadPublicationDraftContext, SavePublicationDraftContext } from "./publicationDraftContext";
@@ -249,6 +253,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
         : null;
 
     const linkedWorkspaceId = String(payload.mediaWorkspaceId || "").trim();
+    const libraryImages = new Map<string, MediaWorkspaceMediaSummary>();
     if (
       legacyMediaCutoverClientAvailable &&
       linkedWorkspaceId &&
@@ -265,6 +270,9 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
         (media) => media.mediaType === "video" && Boolean(media.publicUrl),
       );
       imageDrafts = workspaceImages.map((media) => {
+        if (media.reusedLibrarySource && media.clientMediaKey) {
+          libraryImages.set(media.clientMediaKey, media);
+        }
         const keyParts = String(media.clientMediaKey || "").split(":");
         const lastModified = Number(keyParts[keyParts.length - 1] || 0);
         return {
@@ -379,6 +387,13 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
       restoredImageKeyRemap,
     } =
       await restorePublicationDraftImages(imageDrafts, payload.imageInteractionsByKey);
+    // Only trust the current workspace response, never a saved draft's own URLs.
+    if (libraryImages.size) {
+      for (const file of restoredFiles) {
+        const media = libraryImages.get(restoredClientMediaKeysByImageKey[makeImageKey(file)]);
+        if (media) restoreWorkspaceLibraryImage(file, media);
+      }
+    }
     const restoredEditors = remapRestoredChannelImageEditors(
       nextEditors,
       restoredImageKeyRemap,

@@ -42,7 +42,10 @@ export async function prepareInrAgentPublicationImages(args: {
     }
     const story = await prepare("story", storyImages);
     output.imagesByPlacement[channel].story = story.imagesByChannel[channel] || [];
-    Object.assign(output.failuresByChannel, story.failuresByChannel);
+    // A temporary Story error cannot make an invalid primary image retryable.
+    if (output.failuresByChannel[channel]?.retryable !== false) {
+      Object.assign(output.failuresByChannel, story.failuresByChannel);
+    }
     output.warnings.push(...story.warnings);
   }));
   attempts.forEach((attempt, index) => {
@@ -51,6 +54,7 @@ export async function prepareInrAgentPublicationImages(args: {
     delete output.imagesByChannel[channel];
     delete output.imageSettingsByChannel[channel];
     delete output.imagesByPlacement[channel];
+    if (output.failuresByChannel[channel]?.retryable === false) return;
     output.failuresByChannel[channel] = {
       code: "workspace_image_preparation_failed", retryable: true, imageKeys: [],
       error: "Les images de ce canal n’ont pas pu être préparées. Les autres canaux restent disponibles.",

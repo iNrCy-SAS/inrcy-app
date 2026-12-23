@@ -28,9 +28,10 @@ function mediaSignature(value: unknown) {
 export function scheduledPublicationMediaChanged(previous: unknown, next: unknown) { return mediaSignature(previous) !== mediaSignature(next); }
 
 export class ScheduledPublicationMediaRevisionError extends Error {}
-function imageKey(media: RecordValue) {
+function imageKey(media: RecordValue, link: RecordValue | undefined) {
   // Same stable key emitted by resolveWorkspacePublicationConsumption.
-  const parts = text(media.client_media_key).split(":");
+  const key = text(record(link?.media_settings).workspace_client_media_key) || text(media.client_media_key);
+  const parts = key.split(":");
   if (parts.length < 4) return `workspace:${media.id}`;
   const lastModified = parts.pop() || "0", size = parts.pop() || "0", name = parts.pop() || "image";
   return `${name}__${size}__${lastModified}`;
@@ -66,6 +67,7 @@ export async function createScheduledPublicationMediaRevision(params: {
   const requestedImageSettings = Object.fromEntries(channels.map(channel => [channel, {
     ...record(oldSettings[channel]), ...record(edits[channel]),
   }]));
+  const previousLinksByMediaId = new Map(previousLinks.map(link => [text(link.media_id), link]));
   const previousMediaFor = (channel: string, kind: "image" | "video") => {
     let candidates = previousLinks.flatMap(link => {
       const row = record(Array.isArray(link.pro_media_library) ? link.pro_media_library[0] : link.pro_media_library);
@@ -75,7 +77,7 @@ export async function createScheduledPublicationMediaRevision(params: {
     const keys = record(requestedImageSettings[channel]).imageKeys;
     if (kind === "image" && Array.isArray(keys)) {
       candidates = keys.map(key => {
-        const found = candidates.find(row => imageKey(row) === text(key));
+        const found = candidates.find(row => imageKey(row, previousLinksByMediaId.get(text(row.id))) === text(key));
         if (!found) throw new ScheduledPublicationMediaRevisionError("Une image sélectionnée n’est plus disponible dans cette programmation.");
         return found;
       });
@@ -119,7 +121,6 @@ export async function createScheduledPublicationMediaRevision(params: {
     if (result.error) throw result.error;
     media.push(...result.data || []);
   }
-  const previousLinksByMediaId = new Map(previousLinks.map(link => [text(link.media_id), link]));
   const assets = new Map<string, { row: RecordValue; channels: Set<string> }>();
   const resolve = (reference: RecordValue, channel: string, kind: "image" | "video") => {
     const id = text(reference.mediaId || reference.media_id || reference.id), path = text(reference.storagePath || reference.storage_path || reference.path);
@@ -132,7 +133,7 @@ export async function createScheduledPublicationMediaRevision(params: {
     const link = assets.get(key) || { row, channels: new Set<string>() };
     link.channels.add(channel); assets.set(key, link);
     const url = buildAbsoluteStorageContentUrl(text(row.bucket_name), text(row.storage_path), params.requestUrl);
-    return { ...reference, id: key, mediaId: key, imageKey: imageKey(row), bucket: row.bucket_name, bucketName: row.bucket_name,
+    return { ...reference, id: key, mediaId: key, imageKey: imageKey(row, previousLinksByMediaId.get(key)), bucket: row.bucket_name, bucketName: row.bucket_name,
       storagePath: row.storage_path, storage_path: row.storage_path, path: row.storage_path, publicUrl: url, url, signed_url: url };
   };
   const imagesByChannel: Record<string, unknown[]> = {}, videoByChannel: Record<string, unknown> = {};

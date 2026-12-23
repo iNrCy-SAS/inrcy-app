@@ -24,7 +24,14 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
   const revisions: Array<{ accountId: string; payload: unknown; channels: string[] }> = [];
   let discardedRevisions = 0;
   const snapshots: Row[] = [], discardedSnapshots: string[] = [];
+  const mediaCheck = {
+    workspaces: [] as string[],
+    sources: [snapshotSource("image")] as Row[],
+    failed: false,
+    strict: true,
+  };
   const load = runtimeModules({
+    "./mediaPipelineLegacyCutoverPolicy.ts": { isLegacyMediaTransportCutoverEnabled: () => mediaCheck.strict },
     "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => ({ authUserId: "actor-distinct-from-account", activeUserId: accountId, errorResponse: null }) },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAuthUser: async (id: string) => { assert.equal(id, "actor-distinct-from-account"); return edition; }, premiumRequiredApiResponse: () => Response.json({ error: "premium_required" }, { status: 403 }) },
@@ -47,6 +54,20 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     "@/app/api/agent/actions/execute/route": { POST: () => { throw new Error("basic_must_never_execute_ai_action"); } },
     "@/app/api/booster/publish-now/route": { POST: async (request: Request) => { published.push(await request.json() as Row); return Response.json({ ok: true, publicationId: "publication-manual", status: "done", results: { facebook: { ok: true } } }); } },
     "@/lib/supabaseAdmin": { supabaseAdmin: { from(table: string) {
+      if (table === "publication_workspace_media") {
+        const scope: Row = {};
+        return {
+          select(fields: string) { assert.match(fields, /pro_media_library!inner/); return this; },
+          eq(key: string, value: string) { scope[key] = value; return this; },
+          then(resolve: (result: unknown) => unknown) {
+            assert.equal(scope["pro_media_library.user_id"], accountId);
+            assert.match(String(scope.workspace_id), /^(snapshot-|revision-)/);
+            mediaCheck.workspaces.push(String(scope.workspace_id));
+            return Promise.resolve(resolve(mediaCheck.failed ? { error: { code: "read_failed" } }
+              : { data: mediaCheck.sources, error: null }));
+          },
+        };
+      }
       if (table === "publication_workspaces") {
         const scope: Row = {};
         const cleanup = { delete() { return this; }, eq(k: string, v: unknown) { scope[k] = v; return this; }, then(resolve: (v: { error: null }) => unknown) { assert.equal(scope.account_id, accountId); assert.match(String(scope.client_workspace_key), /:attempt:/); discardedSnapshots.push(String(scope.id)); return Promise.resolve(resolve({ error: null })); } }; return cleanup;
@@ -76,7 +97,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     } } },
   });
   return {
-    rows, queries, published, revisions, snapshots, discardedSnapshots, get discardedRevisions() { return discardedRevisions; },
+    rows, queries, published, revisions, snapshots, discardedSnapshots, mediaCheck, get discardedRevisions() { return discardedRevisions; },
     collection: load<typeof import("../../app/api/agent/scheduled-actions/route.ts")>("app/api/agent/scheduled-actions/route.ts"),
     detail: load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("app/api/agent/scheduled-actions/[id]/route.ts"),
     execution: load<typeof import("../../app/api/agent/scheduled-actions/[id]/execute/route.ts")>("app/api/agent/scheduled-actions/[id]/execute/route.ts"),
@@ -342,6 +363,91 @@ test("a mismatched batch body is rejected before creation, while ordinary edits 
   assert.equal((h.rows[0].payload as Row).scheduledBatchCommit, undefined);
 });
 
+
+function snapshotSource(kind: "image" | "video", patch: Row = {}): Row {
+  const id = "media-" + kind;
+  return { media_id: id, pro_media_library: {
+    id, user_id: accountId, media_type: kind, upload_status: "uploaded", storage_path: "users/account-a/" + id,
+    processing_status: "pending", ...patch,
+  } };
+}
+
+function workspaceSchedule(publish: Row, channels = ["facebook"]) {
+  return { source: "manual", automationKey: "publish", actionType: "publication", targetTool: "booster", scheduledAt, channels,
+    payload: { kind: "manual_publish_schedule", publishPayload: {
+      source: "booster_scheduled", mediaWorkspaceId: "editable-source", mediaPipelineCutoverV1: true, channels, ...publish,
+    } },
+  };
+}
+
+test("Booster verifies the private copy before writing a batch receipt or single action, keeping the request retryable", async () => {
+  for (const batch of [false, true]) {
+    let attempts = 0;
+    const h = harness([], "premium", false, async () => ({ workspaceId: "snapshot-" + ++attempts, created: true }));
+    const id = "77777777-7777-4777-8777-777777777777";
+    const body = workspaceSchedule({ mediaModeByChannel: { facebook: "images" } });
+    const submit = () => h.collection.POST(request("POST", batch ? addBatchProof(body, "POST", id) : { ...body, scheduleRequestId: id }));
+    h.mediaCheck.sources = [];
+    const refused = await submit();
+    assert.equal(refused.status, 400);
+    const failure = await refused.json();
+    assert.equal(failure.code, "SCHEDULE_MEDIA_MISSING");
+    assert.equal(failure.scheduleRejectedBeforeMutation, true);
+    assert.match(failure.error, /Image manquante/);
+    assert.deepEqual(h.mediaCheck.workspaces, ["snapshot-1"]);
+    assert.deepEqual(h.discardedSnapshots, ["snapshot-1"]);
+    assert.equal(h.queries.some(q => q.operation === "insert"), false);
+    assert.equal(h.rows.length, 0);
+    h.mediaCheck.sources = [snapshotSource("image")];
+    assert.equal((await submit()).status, 200);
+    assert.equal((h.rows[0].payload as Row).mediaWorkspaceId, "snapshot-2");
+    assert.equal((await submit()).status, 200);
+    assert.equal(h.rows.length, 1);
+    assert.equal(attempts, 2);
+    assert.equal(h.published.length, 0);
+  }
+});
+
+test("Booster refuses missing, wrong-kind, foreign or unfinished original videos and allows pending adaptations", async () => {
+  const h = harness([], "basic", false, async () => ({ workspaceId: "snapshot-video", created: true }));
+  const body = workspaceSchedule({ mediaType: "video", video: { url: "https://fixture.invalid/fallback.mp4" } });
+  for (const sources of [[], [snapshotSource("image")], [snapshotSource("video", { user_id: "other" })],
+    [snapshotSource("video", { upload_status: "pending" })], [snapshotSource("video", { storage_path: " " })]]) {
+    h.mediaCheck.sources = sources;
+    const response = await h.collection.POST(request("POST", body));
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Vidéo manquante/);
+  }
+  h.mediaCheck.failed = true;
+  assert.equal((await h.collection.POST(request("POST", body))).status, 503);
+  assert.equal(h.rows.length, 0);
+  h.mediaCheck.failed = false;
+  h.mediaCheck.sources = [snapshotSource("video")];
+  assert.equal((await h.collection.POST(request("POST", body))).status, 200);
+  assert.equal(h.rows.length, 1);
+});
+
+test("Booster uses media modes for this date only and respects text, embedded images and legacy video transport", async () => {
+  const h = harness([], "standard", false, async () => ({ workspaceId: "snapshot-fallback", created: true }));
+  h.mediaCheck.sources = [];
+  for (const publish of [
+    { mediaType: "video", mediaModeByChannel: { facebook: "none", instagram: "video" } },
+    { mediaType: "images", images: [{ dataUrl: "data:image/png;base64,AAAA" }] },
+    { mediaType: "images", imagesByChannel: { facebook: [{ storagePath: "account-a/booster/file.png" }] } },
+    { mediaType: "video", mediaPipelineCutoverV1: false, video: { publicUrl: "https://fixture.invalid/source.mp4" } },
+  ]) assert.equal((await h.collection.POST(request("POST", workspaceSchedule(publish)))).status, 200);
+  assert.deepEqual(h.mediaCheck.workspaces, []);
+  const mixed = workspaceSchedule({
+    mediaType: "video", mediaModeByChannel: { facebook: "images", instagram: "video" },
+    imagesByChannel: { instagram: [{ url: "https://fixture.invalid/wrong.png" }], facebook: [{ url: "blob:local" }] },
+  }, ["facebook", "instagram"]);
+  h.mediaCheck.sources = [snapshotSource("video")];
+  const refused = await h.collection.POST(request("POST", mixed));
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json()).error, /Image manquante/);
+  h.mediaCheck.sources.push(snapshotSource("image"));
+  assert.equal((await h.collection.POST(request("POST", mixed))).status, 200);
+});
 
 test("a batch freezes its complete workspace before INSERT and publishes its proof atomically", async () => {
   let release!: () => void, entered!: () => void;

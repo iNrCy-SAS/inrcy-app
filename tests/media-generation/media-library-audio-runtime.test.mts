@@ -97,6 +97,7 @@ test("library audio finalization derives duration from validated bytes and never
     "@/lib/mediaLibraryContentUrl": { buildMediaLibraryContentUrl: (id: string) => `/content/${id}` },
     "@/lib/mediaClientMetadata": { sanitizeClientMediaMetadata: (value: unknown) => value },
     "@/lib/mediaStoredUploadIntegrity": { verifyMediaLibraryStoredUpload: async () => true },
+    "@/lib/mediaLibraryImportReuse": { discardUnregisteredLibraryUpload: async () => {}, findReusableLibraryUpload: () => { throw new Error("audio_must_not_use_visual_reuse"); } },
     "@/lib/mediaImageNormalizationQueue": { enqueueImageNormalization: async () => { throw new Error("visual_pipeline_must_not_run"); } },
     "@/lib/mediaImageNormalizationWorker": { processImageNormalizationJobsForMedia: async () => { throw new Error("visual_pipeline_must_not_run"); } },
     "@/lib/supabaseStorageUpload": { createSignedUploadUrlWithRetry: (operation: () => unknown) => operation() },

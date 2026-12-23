@@ -60,8 +60,15 @@ export type PreparedStorageUploadResult = {
   contentType: string;
 };
 
+export type LibraryMediaReference = Readonly<{
+  id: string;
+  bucket: string;
+  storagePath: string;
+}>;
+
 export type UniversalMediaUploadOptions = {
   target: UniversalMediaUploadTarget;
+  existingLibraryMedia?: LibraryMediaReference;
   requestedPath?: string;
   requestedFolder?: string;
   clientMediaKey?: string;
@@ -173,6 +180,7 @@ export async function requestUniversalMediaUploadIntent(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       target: options.target,
+      existingLibraryMedia: options.existingLibraryMedia,
       clientMediaKey,
       workspaceId: options.workspaceId || null,
       workspacePosition:

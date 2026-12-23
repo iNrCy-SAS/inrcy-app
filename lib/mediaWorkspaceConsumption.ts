@@ -494,7 +494,8 @@ async function readWorkspaceGraph(params: {
         processingStatus: cleanText(item?.processing_status, "not_requested"),
         publicationStatus: cleanText(item?.publication_status, "not_requested"),
         originalFileName: cleanText(item?.original_file_name, "media-inrcy"),
-        clientMediaKey: cleanText(item?.client_media_key) || null,
+        clientMediaKey: cleanText(asObject(row.media_settings).workspace_client_media_key)
+          || cleanText(item?.client_media_key) || null,
         sourceMimeType: normalizeMime(
           item?.mime_type,
           item?.media_type === "video" ? "video/mp4" : "image/jpeg",

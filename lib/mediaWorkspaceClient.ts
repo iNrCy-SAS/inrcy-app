@@ -1,4 +1,4 @@
-import { isUniversalMediaUploadEnabled } from "@/lib/universalMediaUploadClient";
+import { isUniversalMediaUploadEnabled, type LibraryMediaReference } from "@/lib/universalMediaUploadClient";
 import type { BoosterMediaPipelineMission } from "@/lib/boosterMediaPipelineMissions";
 import {
   isMediaWorkspaceRetryableFetchError,
@@ -37,6 +37,7 @@ export type MediaWorkspaceMediaSummary = {
   } | null;
   requiresCanonical?: boolean;
   fileName: string;
+  reusedLibrarySource?: boolean;
   clientMediaKey?: string;
   mimeType: string;
   sizeBytes: number;
@@ -155,6 +156,44 @@ export function clearBoosterWorkspaceClientKey() {
   try {
     window.sessionStorage.removeItem(BOOSTER_WORKSPACE_SESSION_KEY);
   } catch {}
+}
+
+// Only the immutable File downloaded from the picker or draft may reuse its source.
+// A local edit creates another File, even when its name, size and date match.
+const libraryFiles = new WeakMap<File, LibraryMediaReference>();
+
+export function createWorkspaceLibraryFile(
+  blob: Blob,
+  name: string,
+  type: string,
+  item: { id: string; bucket_name: string | null; storage_path: string; created_at: string | null; size_bytes?: number | null },
+) {
+  const file = new File([blob], name, {
+    type,
+    lastModified: Date.parse(item.created_at || "") || Date.now(),
+  });
+  const bucket = item.bucket_name || "inrcy-pro-media";
+  // Legacy items with no recorded size still use the standard upload path.
+  if (
+    bucket === "inrcy-pro-media" && item.id && item.storage_path &&
+    file.size > 0 && file.size === Number(item.size_bytes)
+  ) {
+    libraryFiles.set(file, { id: item.id, bucket, storagePath: item.storage_path });
+  }
+  return file;
+}
+
+export function getWorkspaceLibraryReference(file: File) {
+  return libraryFiles.get(file);
+}
+
+export function restoreWorkspaceLibraryImage(file: File, media: MediaWorkspaceMediaSummary) {
+  if (
+    !media.reusedLibrarySource || media.mediaType !== "image" || media.requiresCanonical ||
+    media.uploadStatus !== "uploaded" || media.bucket !== "inrcy-pro-media" ||
+    !media.mediaId || !media.storagePath || !file.size || file.size !== media.sizeBytes
+  ) return;
+  libraryFiles.set(file, { id: media.mediaId, bucket: media.bucket, storagePath: media.storagePath });
 }
 
 export function buildWorkspaceMediaClientKey(

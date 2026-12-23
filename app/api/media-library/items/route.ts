@@ -484,19 +484,22 @@ export async function DELETE(request: NextRequest) {
 
   if (!requestedIds.length) return jsonError("Média obligatoire.", 400);
 
-  const { data: rows, error: fetchError } = await supabaseAdmin
-    .from("pro_media_library")
-    .select("id,bucket_name,storage_path,source")
-    .eq("user_id", activeUserId)
-    .in("id", requestedIds);
-
-  if (fetchError) {
-    if (tableMissingError(fetchError)) return jsonError("La table pro_media_library n’existe pas encore.", 503, fetchError.message);
-    return jsonError("Impossible de retrouver les médias.", 500, fetchError.message);
+  const foundRows = [];
+  const batchSize = 40;
+  for (let offset = 0; offset < requestedIds.length; offset += batchSize) {
+    const batch = requestedIds.slice(offset, offset + batchSize);
+    const { data: rows, error: fetchError } = await supabaseAdmin
+      .from("pro_media_library")
+      .select("id,bucket_name,storage_path,source")
+      .eq("user_id", activeUserId)
+      .in("id", batch);
+    if (fetchError) {
+      if (tableMissingError(fetchError)) return jsonError("La table pro_media_library n’existe pas encore.", 503, fetchError.message);
+      return jsonError("Impossible de retrouver les médias.", 500, fetchError.message);
+    }
+    if (rows.length !== batch.length) return jsonError("Média introuvable.", 404);
+    foundRows.push(...rows);
   }
-
-  const foundRows = Array.isArray(rows) ? rows : [];
-  if (!foundRows.length) return jsonError("Média introuvable.", 404);
   if (
     foundRows.some(
       (row: any) => row.source === AI_MEDIA_GENERATION_DRAFT_SOURCE,
@@ -515,8 +518,8 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
+  let usages: MediaDeleteUsage[] = [];
   if (!forceDelete) {
-    let usages: MediaDeleteUsage[] = [];
     try {
       usages = await findProtectedMediaUsages(
         activeUserId,
@@ -533,29 +536,50 @@ export async function DELETE(request: NextRequest) {
         usageError instanceof Error ? usageError.message : usageError,
       );
     }
-
-    if (usages.length) {
-      return NextResponse.json(
-        {
-          ok: false,
-          requiresConfirmation: true,
-          error:
-            "Ce média est utilisé dans iNr’Agent, une programmation, une campagne ou un brouillon. Confirmez la suppression pour continuer.",
-          usageCount: usages.length,
-          usages: usages.slice(0, 20),
-        },
-        { status: 409 },
-      );
-    }
   }
 
-  const foundIds = (foundRows as any[])
-    .map((row) => String(row.id || ""))
-    .filter(Boolean);
-  const videoDerivativePaths = await loadInrAgentVideoDerivativePaths({
-    userId: activeUserId,
-    mediaIds: foundIds,
-  });
+  const foundIds = foundRows.map(row => String(row.id || "")).filter(Boolean);
+  // A second confirmation may override a draft warning, never remove an
+  // active publication's source. Check the whole batch before touching Storage.
+  try {
+    const { activePublicationMedia } = await import("@/lib/activePublicationMedia");
+    const protectedMedia = await activePublicationMedia(supabaseAdmin, activeUserId);
+    const usage = foundRows.map(row => protectedMedia.media(row)).find(Boolean);
+    if (usage) {
+      return NextResponse.json({
+        ok: false,
+        code: usage === "scheduled" ? "MEDIA_SCHEDULED" : "MEDIA_PUBLISHING",
+        error: usage === "scheduled"
+          ? "Impossible de supprimer ce média tant qu’une publication programmée l’utilise. Retirez-le de la publication ou annulez sa programmation."
+          : "Impossible de supprimer ce média pendant sa diffusion. Attendez la fin de la publication.",
+      }, { status: 409 });
+    }
+  } catch {
+    return jsonError("Impossible de vérifier les médias des publications. Aucun fichier n’a été supprimé.", 503);
+  }
+
+  if (usages.length) {
+    return NextResponse.json(
+      {
+        ok: false,
+        requiresConfirmation: true,
+        error:
+          "Ce média est utilisé dans iNr’Agent, une programmation, une campagne ou un brouillon. Confirmez la suppression pour continuer.",
+        usageCount: usages.length,
+        usages: usages.slice(0, 20),
+      },
+      { status: 409 },
+    );
+  }
+
+  const videoDerivativePaths = new Map<string, { bucket: string; paths: string[] }>();
+  for (let offset = 0; offset < foundIds.length; offset += batchSize) {
+    const derivatives = await loadInrAgentVideoDerivativePaths({
+      userId: activeUserId,
+      mediaIds: foundIds.slice(offset, offset + batchSize),
+    });
+    for (const [id, value] of derivatives) videoDerivativePaths.set(id, value);
+  }
 
   const pathsByBucket = new Map<string, string[]>();
   for (const row of foundRows as any[]) {
@@ -581,12 +605,14 @@ export async function DELETE(request: NextRequest) {
     if (remove.error) return jsonError("Impossible de supprimer les fichiers Storage.", 500, remove.error.message);
   }
 
-  const del = await supabaseAdmin
-    .from("pro_media_library")
-    .delete()
-    .eq("user_id", activeUserId)
-    .in("id", foundIds);
-  if (del.error) return jsonError("Impossible de supprimer les lignes Supabase.", 500, del.error.message);
+  for (let offset = 0; offset < foundIds.length; offset += batchSize) {
+    const del = await supabaseAdmin
+      .from("pro_media_library")
+      .delete()
+      .eq("user_id", activeUserId)
+      .in("id", foundIds.slice(offset, offset + batchSize));
+    if (del.error) return jsonError("Impossible de supprimer les lignes Supabase.", 500, del.error.message);
+  }
 
   return NextResponse.json({ ok: true, deleted: foundIds.length });
 }

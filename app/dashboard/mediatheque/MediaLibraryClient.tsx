@@ -742,6 +742,7 @@ export default function MediaLibraryClient() {
       const supabase = createClient();
       const batches = chunkFiles(uploadFiles, UPLOAD_BATCH_SIZE);
       let uploaded = 0;
+      let reused = 0;
       let failed = 0;
       let processed = 0;
       const failures: string[] = [];
@@ -942,6 +943,7 @@ export default function MediaLibraryClient() {
               getSafeClientErrorMessage(finalizeJson, i18nT("upload_finalize_failed")),
             );
           uploaded += Number(finalizeJson?.uploaded || 0);
+          reused += Number(finalizeJson?.reused || 0);
           failed += Number(finalizeJson?.failed || 0);
           const results = Array.isArray(finalizeJson?.results)
             ? finalizeJson.results
@@ -958,7 +960,10 @@ export default function MediaLibraryClient() {
       }
 
       setUploadPercent(100);
-      setSuccess(i18nT("upload_result", { uploaded, failed }));
+      setSuccess([
+        i18nT("upload_result", { uploaded: uploaded - reused, failed }),
+        reused ? i18nT("upload_reused", { count: reused }) : "",
+      ].filter(Boolean).join(" "));
       if (failures.length > 0) setError(failures.slice(0, 4).join("\n"));
       setFiles([]);
       setFileInputKey((value) => value + 1);
@@ -1066,6 +1071,10 @@ export default function MediaLibraryClient() {
       body: JSON.stringify({ ids, force }),
     });
     const json = await readApiJson(response, "Suppression impossible.");
+    if (response.status === 409 && (json?.code === "MEDIA_SCHEDULED" || json?.code === "MEDIA_PUBLISHING")) {
+      setError(i18nT(json.code === "MEDIA_SCHEDULED" ? "delete_scheduled" : "delete_publishing"));
+      return { ok: false, cancelled: true };
+    }
     if (
       response.status === 409 &&
       json?.requiresConfirmation &&
