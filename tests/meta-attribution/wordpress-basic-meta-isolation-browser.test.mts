@@ -87,7 +87,7 @@ test("the original global campaign script retains its existing trial label and P
     const f=await fixture(browser,true,false);assert.equal(await f.page.evaluate(()=>(window as unknown as TrackingWindow).__guardBeforeGlobal),false);
     await f.page.evaluate(()=>{const form=document.querySelector('form[name="inrcy_trial_signup"]') as HTMLFormElement;form.addEventListener("submit",event=>event.preventDefault());form.requestSubmit();(window as unknown as TrackingWindow).jQuery(form).trigger("submit_success",[{}]);});
     const pixels=await f.page.evaluate(()=>(window as unknown as TrackingWindow).__pixelCalls);assert.equal(pixels.length,1);
-    assert.equal(pixels[0][2].content_category,"Essai gratuit 21 jours");
+    assert.equal(pixels[0][2].content_category,"Essai gratuit 14 jours");
     assert.equal(pixels[0][3].eventID,await f.page.locator('[name="form_fields[event_id]"]').inputValue());
     assert.deepEqual(f.publicPosts,[]);assert.deepEqual(f.privatePosts,[]);assert.deepEqual(f.errors,[]);assert.deepEqual(f.external,[]);
   }finally{await browser.close();}

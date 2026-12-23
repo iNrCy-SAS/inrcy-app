@@ -7,14 +7,15 @@ import { AI_MEDIA_MONTHLY_LIMITS, getAiMediaMonthlyCredits } from "../../lib/aiM
 import { assistantToolsForEdition, isBasicAssistantExecutionRequest } from "../../lib/inrAssistantEditionPolicy.ts";
 import { canStartSubscriptionCheckout } from "../../lib/subscriptionCheckoutPolicy.ts";
 import { isCheckoutReturnSynchronized } from "../../lib/subscriptionCheckoutReturn.ts";
+import { TRIAL_DURATION_DAYS } from "../../lib/accountSubscriptionPolicy.ts";
 
 test("Basic has the approved monthly/annual price and preserves the other offers",()=>{
  const basic=currentSubscriptionOffer("Basic");assert.equal(basic.monthlyPriceEur,29);assert.equal(basic.yearlyPriceEur,309);assert.equal(basic.taxBehavior,"exclusive");
  assert.ok(Math.abs(annualSubscriptionSavingRate(basic)-39/348)<1e-9);
  assert.equal(currentSubscriptionOffer("Standard").monthlyPriceEur,58);assert.equal(currentSubscriptionOffer("Premium").monthlyPriceEur,108);
 });
-test("all new trials keep Standard for 21 days, even with Basic selected for later",()=>{
- const source=fs.readFileSync("lib/trialSubscription.ts","utf8");assert.match(source,/NEW_ACCOUNT_EDITION = "standard"/);assert.match(source,/INRCY_TRIAL_DAYS", "21"/);
+test("all new trials keep Standard for 14 days, even with Basic selected for later",()=>{
+ const source=fs.readFileSync("lib/trialSubscription.ts","utf8");assert.match(source,/NEW_ACCOUNT_EDITION = "standard"/);assert.equal(TRIAL_DURATION_DAYS,14);
  assert.equal(resolveDashboardEdition({plan:"Trial",edition:"basic",production:true}),"standard");
  assert.equal(resolveDashboardEdition({plan:"Basic",edition:"premium",production:true}),"basic");
 });

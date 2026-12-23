@@ -1,5 +1,6 @@
 import { userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -56,6 +57,7 @@ function blockedPage(status: string, direct = false, checkout = "success") {
     "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => chain } },
     "@/lib/supabaseServer": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "owner-1", app_metadata: direct ? { [directSignupPolicy.DIRECT_SIGNUP_METADATA_KEY]: { version: 1, entry: "basique", created_at: "2026-11-19T12:00:00.000Z" } } : {} } } }) } }) },
     "@/lib/directSignupPolicy": directSignupPolicy,
+    "@/lib/accountSubscriptionPolicy": accountPolicy,
     "@/lib/dashboardEdition": { resolveDashboardEdition: () => "standard" },
     "./BlockedBillingActions": { default: component },
     "@/lib/checkoutReturnRouting": routing,

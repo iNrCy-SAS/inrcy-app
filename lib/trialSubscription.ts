@@ -1,13 +1,13 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { optionalEnv } from "@/lib/env";
+import { TRIAL_DURATION_DAYS } from "./accountSubscriptionPolicy.ts";
 
 export const TRIAL_REMINDER_OFFSETS = [7, 3, 1] as const;
 export const NEW_ACCOUNT_EDITION = "standard" as const;
 
-export function getTrialDays() {
-  return Math.max(1, Number(optionalEnv("INRCY_TRIAL_DAYS", "21")) || 21);
+export function getTrialDays(): number {
+  return TRIAL_DURATION_DAYS;
 }
 
 export function computeTrialWindowFromNow(trialDays = getTrialDays()) {

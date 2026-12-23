@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "สำหรับสร้างภาพจากคำอธิบายของคุณ",
   "ai_generator_model_credit_rate_short": "{credits} เครดิต / วินาที",
   "ai_generator_engine_quality_label": "เอนจินและคุณภาพ",
+  "ai_generator_video_shortlist": "คัดสรร",
+  "ai_generator_video_show_all": "ทั้งหมด",
   "ai_generator_engine_brief_too_long": "คำอธิบายจำกัดไม่เกิน 1,500 อักขระ",
   "ai_generator_credits_unavailable_short": "เครดิตยังไม่พร้อมใช้งาน",
   "ai_generator_credit_reset_short": "เติมเครดิตวันที่ {date}",

@@ -40,7 +40,7 @@ import {
 } from "@/lib/aiVideoProviderTypes";
 
 const PROVIDER_ID = "google-gemini-omni";
-// Google has routed 1.1 requests to 1.2 since 2026-12-03. Keep existing
+// Google has routed 1.1 requests to 1.2 since 2026-12-10. Keep existing
 // interaction IDs untouched; new generations use the explicit current model.
 // https://aistudio.google.com/docs/deprecations#gemini-omni-flash-models
 const DEFAULT_OMNI_MODEL = "gemini-omni-1.2-flash";
@@ -85,7 +85,10 @@ function apiKey() {
 }
 
 function modelId() {
-  return compact(process.env.AI_MEDIA_OMNI_MODEL, 160) || DEFAULT_OMNI_MODEL;
+  const configured = compact(process.env.AI_MEDIA_OMNI_MODEL, 160);
+  const id = configured.toLowerCase().replace(/^models\//, "");
+  if (!id || id === "gemini-omni-1.1-flash" || id === "gemini-omni-flash-preview") return DEFAULT_OMNI_MODEL;
+  return configured;
 }
 
 function costMicroUsdPerSecond() {

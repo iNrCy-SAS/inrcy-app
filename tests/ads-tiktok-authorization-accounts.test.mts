@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as policy from "../lib/adsTikTokPolicy.ts";
+import * as tikTokLifecycle from "../lib/tiktokTokenLifecycle.ts";
 import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
 import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
 
@@ -46,6 +47,7 @@ function runtime(authorized: unknown, httpStatus = 200) {
     "@/lib/supabaseAdmin": { supabaseAdmin: { from: (table: string) => { assert.equal(table, "integrations"); return query; } } },
     "@/lib/oauthCrypto": { encryptToken: (token: string) => { assert.equal(token, "fixture-access-token"); return "fixture-ciphertext"; } },
     "@/lib/adsTikTokPolicy": policy,
+    "@/lib/tiktokTokenLifecycle": tikTokLifecycle,
   };
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));

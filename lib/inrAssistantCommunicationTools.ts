@@ -9,6 +9,7 @@ import type { DashboardEdition } from "./dashboardEdition.ts";
 import { sanitizeInrAssistantMemoryText } from "./inrAssistantMemory.ts";
 import { matchesInrAssistantActionClause, inrAssistantMaskQuotedText } from "./inrAssistantActionClause.ts";
 import { inrAssistantRequestClauses } from "./inrAssistantRequestClauses.ts";
+import { INR_CALENDAR_GOOGLE_SOURCE } from "./inrCalendarGoogleSyncConstants.ts";
 
 type Row = Record<string, unknown>;
 type Link = { label: string; href: string };
@@ -207,7 +208,10 @@ export function createInrAssistantCommunicationTools(options: {
         const now = new Date(), min = input.timeMin ?? now.toISOString(), max = input.timeMax ?? new Date(now.getTime() + 7 * 86400_000).toISOString();
         const response = await read(() => {
           if (input.section === "calendar") {
-            let query = supabase.from("agenda_events").select(EVENT_SELECT).eq("user_id", accountId);
+            // Exclude the shared Google import before search/pagination. Older
+            // native appointments can have no source at all.
+            let query = supabase.from("agenda_events").select(EVENT_SELECT).eq("user_id", accountId)
+              .or(`meta->>source.is.null,meta->>source.neq.${INR_CALENDAR_GOOGLE_SOURCE}`);
             if (input.recordId) query = query.eq("id", input.recordId); else query = query.lt("start_at", max).gt("end_at", min);
             if (input.query) query = query.ilike("title", `%${input.query.replace(/[%_\\]/g, "")}%`);
             return query.order("start_at", { ascending: true }).limit(9);
@@ -220,13 +224,20 @@ export function createInrAssistantCommunicationTools(options: {
           return query.order("updated_at", { ascending: false }).limit(9);
         });
         if (!response || !Array.isArray(response.data)) return fail(link);
-        const scoped = response.data.map(obj).filter(row => row.user_id === accountId && typeof row.id === "string" && UUID.test(row.id) && (!input.recordId || row.id === input.recordId) && (edition !== "standard" || row.folder === "mails"));
+        const scoped = response.data.map(obj).filter(row =>
+          row.user_id === accountId && typeof row.id === "string" && UUID.test(row.id) &&
+          (!input.recordId || row.id === input.recordId) && (edition !== "standard" || row.folder === "mails") &&
+          (input.section !== "calendar" || obj(row.meta).source !== INR_CALENDAR_GOOGLE_SOURCE)
+        );
         const items = scoped.slice(0, 8).map(row => input.section === "calendar"
           ? { id: row.id, title: safeText(row.title, 100), start: typeof row.start_at === "string" ? row.start_at.slice(0, 40) : null, end: typeof row.end_at === "string" ? row.end_at.slice(0, 40) : null, status: ["draft", "confirmed", "pending", "rejected"].includes(String(obj(row.meta).status)) ? obj(row.meta).status : "unknown", ...(input.recordId ? { text: safeText(row.description, 1400), location: safeText(row.location, 150) } : {}) }
           : { id: row.id, title: safeText(row.subject, 100), status: ["draft", "sent", "error", "queued", "processing", "paused", "completed", "failed"].includes(String(row.status)) ? row.status : "unknown", recipientCount: typeof row.to_emails === "string" ? row.to_emails.split(/[,;\n]+/).filter(Boolean).length : Array.isArray(row.to_emails) ? row.to_emails.length : null, ...(input.recordId ? { text: safeText(row.body_text, 1400) } : {}) });
         while (new TextEncoder().encode(JSON.stringify(items)).byteLength > 5000) items.pop();
         const hasMore = response.data.length > 8 || scoped.length > items.length;
-        return { ok: true, status: "read", items, hasMore, truncated: hasMore, untrustedContent: true, source: "account_scoped_saved_records", ...(input.section === "calendar" ? { period: input.recordId ? null : { timeMin: min, timeMax: max }, availabilityGuaranteed: false } : {}), message: hasMore ? "Extrait limité à huit éléments et au budget de lecture. D’autres éléments peuvent ne pas être affichés ; précisez la période ou la recherche. Aucun envoi ni aucune modification." : "Éléments enregistrés consultés. Aucun envoi ni aucune modification.", nextAction: link };
+        return { ok: true, status: "read", items, hasMore, truncated: hasMore, untrustedContent: true, source: "account_scoped_saved_records", ...(input.section === "calendar" ? {
+          period: input.recordId ? null : { timeMin: min, timeMax: max }, availabilityGuaranteed: false,
+          limitation: "Lecture de l’agenda local hors calendrier partagé Google.",
+        } : {}), message: hasMore ? "Extrait limité à huit éléments et au budget de lecture. D’autres éléments peuvent ne pas être affichés ; précisez la période ou la recherche. Aucun envoi ni aucune modification." : "Éléments enregistrés consultés. Aucun envoi ni aucune modification.", nextAction: link };
       },
     }),
     updateCampaignDraft: tool({ strict: true,

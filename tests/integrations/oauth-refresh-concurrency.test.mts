@@ -6,6 +6,7 @@ import * as safe from "../../lib/tsSafe.ts";
 import * as persistence from "../../lib/integrationTokenRefreshPersistence.ts";
 import * as linkedInAdsPolicy from "../../lib/adsLinkedInPolicy.ts";
 import * as tikTokAdsPolicy from "../../lib/adsTikTokPolicy.ts";
+import * as tikTokLifecycle from "../../lib/tiktokTokenLifecycle.ts";
 
 type Dict = Record<string, unknown>;
 type Api = {
@@ -30,6 +31,7 @@ const nextAccess = "fixture-next-access", nextRefresh = "fixture-next-refresh";
 const cipher = (value: string) => `fixture-cipher:${value}`;
 
 function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRows?: boolean; reconnectDuringRefresh?: boolean;
+  firstWriteFailure?: boolean; tokenOverrides?: Dict;
   rejectOldRefresh?: boolean; loseLeaseAfterProvider?: boolean; omitRefreshToken?: boolean; noncedEncryption?: boolean } = {}) {
   const future = () => new Date(Date.now() + 3_600_000).toISOString();
   let row: Dict | null = {
@@ -60,7 +62,7 @@ function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRo
     const result = () => {
       if (!patch) { reads++; return { data: copy(row), error: null }; }
       attempts++;
-      if (options.storageFailure) return { data: null, error: { message: "fixture-sensitive-db-detail" } };
+      if (options.storageFailure || (options.firstWriteFailure && attempts === 1)) return { data: null, error: { message: "fixture-sensitive-db-detail" } };
       if (options.zeroRows || !row || !filters.every(([key, value]) => row![key] === value)) return { data: null, error: null };
       assert.ok(filters.some(([key, value]) => key === "user_id" && value === owner));
       assert.ok(filters.some(([key]) => key === "access_token_enc"));
@@ -112,6 +114,7 @@ function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRo
     "@/lib/integrationTokenRefreshLock": lock,
     "@/lib/adsLinkedInPolicy": linkedInAdsPolicy,
     "@/lib/adsTikTokPolicy": tikTokAdsPolicy,
+    "@/lib/tiktokTokenLifecycle": tikTokLifecycle,
   };
   const fetchImpl = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
@@ -130,7 +133,7 @@ function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRo
     if (options.rejectOldRefresh) return provider.name === "TikTok Ads"
       ? Response.json({ code: 40001, message: "refresh token invalid" }, { status: 401 })
       : Response.json({ error: "invalid_grant" }, { status: 400 });
-    const data = { access_token: nextAccess, ...(options.omitRefreshToken ? {} : { refresh_token: nextRefresh }), expires_in: 3600, refresh_token_expires_in: 86400 };
+    const data = { access_token: nextAccess, ...(options.omitRefreshToken ? {} : { refresh_token: nextRefresh }), expires_in: 3600, refresh_token_expires_in: 86400, ...options.tokenOverrides };
     return Response.json(provider.name === "TikTok Ads" ? { code: 0, data } : data);
   };
   const variables = { X_CLIENT_ID: "fixture-client", LINKEDIN_CLIENT_ID: "fixture-client", LINKEDIN_CLIENT_SECRET: "fixture-secret",
@@ -153,6 +156,33 @@ function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRo
   };
   return { call, row: () => row, counts: () => ({ reads, requests, attempts, saves, assertions, encryptions }), scopes, timeouts };
 }
+
+test("TikTok Ads retries only the conditional storage operation, retaining the rotated pair and alternate TTL", async () => {
+  const run = runtime(providers.find(item => item.name === "TikTok Ads")!, {
+    firstWriteFailure: true, noncedEncryption: true, tokenOverrides: { refresh_expires_in: 7200, refresh_token_expires_in: undefined },
+  });
+  const before = Date.now();
+  assert.equal((await run.call()).token, nextAccess);
+  const expires = Date.parse(String(safe.asRecord(run.row()?.meta).refresh_expires_at));
+  assert.ok(expires >= before + 7_200_000 && expires <= Date.now() + 7_200_000);
+  assert.equal(run.counts().requests, 1);
+  assert.equal(run.counts().attempts, 2);
+  assert.equal(run.counts().encryptions, 2);
+  assert.equal(run.counts().saves, 1);
+});
+
+test("a TikTok Ads rotation missing a valid access deadline never reuses a replaced refresh token or its deadline", async () => {
+  const run = runtime(providers.find(item => item.name === "TikTok Ads")!, {
+    tokenOverrides: { expires_in: -1, refresh_token_expires_in: undefined },
+  });
+  const result = await run.call();
+  assert.ok(result.error);
+  assert.equal(result.token, null);
+  assert.equal(run.row()?.access_token_enc, cipher(oldAccess));
+  assert.equal(run.row()?.refresh_token_enc, cipher(nextRefresh));
+  assert.equal(safe.asRecord(run.row()?.meta).refresh_expires_at, null);
+  assert.equal(run.counts().requests, 1);
+});
 
 for (const provider of providers) {
   test(`${provider.name}: refresh returns a token only after its rotated pair is durably stored`, async () => {

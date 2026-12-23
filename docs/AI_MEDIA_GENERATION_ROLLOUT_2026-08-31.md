@@ -157,12 +157,11 @@ Les clés Gateway, Gemini et le service role restent exclusivement côté serveu
 - `AI_GATEWAY_IMAGE_MODEL` — surcharge image au format `provider/model` ;
 - `GEMINI_API_KEY` — secret serveur obligatoire pour les vidéos Omni/Veo et la voix off Gemini TTS ;
 - `AI_MEDIA_VIDEO_PROVIDER` — surcharge optionnelle, valeur par défaut `auto` ; `google-veo-fast` force le moteur historique et constitue le rollback immédiat ;
-- `AI_MEDIA_OMNI_MODEL` — surcharge optionnelle, valeur stable par défaut `gemini-omni-1.1-flash` ;
+- `AI_MEDIA_OMNI_MODEL` est facultatif. Le modèle par défaut est `gemini-omni-1.2-flash`.
 - `AI_MEDIA_OMNI_FALLBACK_TO_VEO` — secours par scène activé par défaut ; `false` le désactive ;
-- `AI_MEDIA_VEO_MODEL` — surcharge optionnelle, valeur par défaut `veo-3.1-fast-generate-preview`.
-- `AI_MEDIA_VEO_FALLBACK_MODELS` — chaîne de secours, valeur par défaut `veo-3.1-lite-generate-preview` ; une chaîne vide désactive explicitement le secours.
+- Pour le fournisseur Veo direct, `AI_MEDIA_VEO_MODEL` utilise `veo-3.1-fast-generate-001` par défaut. La liste de secours `AI_MEDIA_VEO_FALLBACK_MODELS` est vide par défaut.
 
-Sans surcharge, le serveur utilise `openai/gpt-image-2.5-flare` pour l’image, `gemini-omni-1.1-flash` pour les plans rapides, `veo-3.1-fast-generate-preview` pour le mode cinématographique et `gemini-3.1-flash-tts-preview` pour la voix off. Veo Standard n’est pas utilisé. Vérifier la tarification officielle des fournisseurs avant chaque promotion ; ne pas remplacer un modèle sans refaire les smokes de format, durée, coût et sécurité.
+Sans surcharge, le Studio utilise `openai/gpt-image-2.5-flare` pour l’image, `gemini-omni-1.2-flash` pour les plans rapides, `google/veo-3.1-fast-generate-001` via la passerelle pour le mode cinématographique et `gemini-3.8-flash-tts` pour la voix off. Vérifier la tarification des fournisseurs et tester le format, la durée, le coût et la sécurité avant de remplacer un modèle.
 
 Le bucket privé et les URL signées protègent la médiathèque iNrCy, mais ne changent pas la politique de conservation du fournisseur IA. La fiche Gateway du moteur image par défaut n’annonce pas de Zero Data Retention. Valider le cadre contractuel et l’information fournie aux pros avant activation ; le registre iNrCy ne conserve volontairement que la version et l’empreinte SHA-256 du prompt compilé, pas son texte intégral.
 
@@ -175,7 +174,7 @@ Le runtime possède des valeurs conservatrices par défaut. Les surcharges suiva
 - `AI_MEDIA_IMAGE_COST_MICRO_USD`, `AI_MEDIA_OMNI_COST_MICRO_USD_PER_SECOND`, les coûts Veo par modèle (`AI_MEDIA_VEO_FAST_COST_MICRO_USD_PER_SECOND`, `AI_MEDIA_VEO_LITE_COST_MICRO_USD_PER_SECOND`, `AI_MEDIA_VEO_STANDARD_COST_MICRO_USD_PER_SECOND`) et `AI_MEDIA_TTS_COST_MICRO_USD` : réservations de coût estimé pour les garde-fous ; `AI_MEDIA_VEO_COST_MICRO_USD_PER_SECOND` reste l’alias historique du coût Fast ;
 - `AI_MEDIA_IMAGE_TIMEOUT_MS` et `AI_MEDIA_VIDEO_TIMEOUT_MS` : délais maximums, bornés côté serveur.
 - `AI_MEDIA_VEO_POLL_MS` : polling, à calibrer d’abord en Preview. `AI_MEDIA_OMNI_CONCURRENCY` (défaut 3) et `AI_MEDIA_VEO_CONCURRENCY` (défaut 2) règlent le parallélisme sans raccord. L’option `connectScenes` dans Finitions (bloc 4), sous les durées, désactive ce parallélisme et chaîne les frames sous un délai vidéo global ;
-- `AI_MEDIA_TTS_MODEL`, `AI_MEDIA_TTS_VOICE` et `AI_MEDIA_TTS_TIMEOUT_MS` : réglages optionnels de la voix off.
+- La voix off utilise `gemini-3.8-flash-tts`. Les réglages optionnels sont `AI_MEDIA_TTS_MODEL`, `AI_MEDIA_TTS_VOICE` et `AI_MEDIA_TTS_TIMEOUT_MS`. Voir la [liste des variables](ENVIRONMENT_CHECKLIST.md) pour les anciennes versions.
 - `AI_GATEWAY_MAX_COST_MICRO_USD_PER_ACCOUNT_DAY` : le défaut du code est `20000000`. Toute valeur Vercel existante surcharge ce défaut. La hausse à 50 images ne modifie pas ce garde-fou indépendant : avec les estimations du code, 144 secondes vidéo à `100000` micro-USD/s et 50 images à `65000` représentent `17650000` micro-USD, avant voix off, références et autres appels IA. Il s’agit d’une estimation de réservation, pas d’un tarif facturé vérifié.
 
 Les coûts par défaut sont `100000` micro-USD/s pour Omni 720p et Fast, `50000` pour Lite et `400000` pour le modèle Standard non utilisé. Une vidéo Omni ou Fast de 8, 16 ou 24 secondes coûte donc environ 0,80, 1,60 ou 2,40 USD. Chaque moteur réserve puis comptabilise uniquement les scènes réellement produites ; aucun second moteur n’est lancé pour remplacer une scène déjà facturable. Une valeur trop basse affaiblit le coupe-circuit économique ; documenter toute modification après contrôle du tarif officiel Google.

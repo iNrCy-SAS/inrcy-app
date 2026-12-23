@@ -701,7 +701,9 @@ function klingFixture(t: TestContext) {
     if (previous === undefined) delete process.env.KLING_API_KEY;
     else process.env.KLING_API_KEY = previous;
   });
-  const kling = runtimeModules()<typeof import("../../lib/aiVideoKlingApi.ts")>("lib/aiVideoKlingApi.ts");
+  const kling = runtimeModules({
+    "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => true },
+  })<typeof import("../../lib/aiVideoKlingApi.ts")>("lib/aiVideoKlingApi.ts");
   async function submit(code: number, status = 429, apiKey = shared) {
     let attempts = 0;
     const client = kling.createKlingApiClient({ apiKey, fetch: async (_url, init) => {
@@ -728,21 +730,67 @@ test("only confirmed Kling billing rejections on the deployment key affect routi
   await submit(1102, 429, "other-key");
   await submit(1101, 401);
   await submit(1302);
-  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+  assert.equal(await kling.isKlingVideoBalanceUnavailable(), false);
   await submit(1102);
   await submit(0, 200, "other-key");
   now += 30 * 60_000 - 1;
-  assert.equal(kling.isKlingVideoBalanceUnavailable(), true);
+  assert.equal(await kling.isKlingVideoBalanceUnavailable(), true);
   now++;
-  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+  assert.equal(await kling.isKlingVideoBalanceUnavailable(), false);
   await submit(1101);
-  assert.equal(kling.isKlingVideoBalanceUnavailable(), true);
+  assert.equal(await kling.isKlingVideoBalanceUnavailable(), true);
   await submit(0, 200);
-  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+  assert.equal(await kling.isKlingVideoBalanceUnavailable(), false);
 });
 
 const automaticVideo = { kind: "video", videoDurationSeconds: 8, enginePolicyVersion: 2, outputFormat: "story",
   automaticEditorialActionId: "slot", engineSeed: "target-4:part-0" } as const;
+
+test("native Full HD is reserved once on a new automatic slot and never changes historical or manual choices", async () => {
+  const h = harness();
+  h.setAvailableEngines({ images: [], videos: ["veo"] });
+  const args = { ...automaticVideo, generationRequestId: "new-slot" };
+  const first = await h.run(args);
+  assert.equal(first.outcome, "generated");
+  assert.equal(h.reservations.length, 1);
+  const chosen = mediaEngines.readInrAgentMediaEngineSelection(h.reservations[0].metadata?.agent_engine_selection, "video");
+  assert.equal(chosen?.videoResolution, "1080p");
+  assert.equal(h.providerCalls[0].request.videoResolution, "1080p");
+  h.setAvailableEngines({ images: [], videos: ["grok-lite"] });
+  assert.equal((await h.run(args)).item?.id, first.item?.id);
+  assert.equal(h.providerCalls.length, 1);
+  assert.equal(h.counts.completions, 1);
+  h.setAvailableEngines({ images: [], videos: ["veo"] });
+  const retainedEngine = mediaEngines.selectInrAgentMediaEngine({ kind: "video", seed: "original", format: "story", references: [],
+    available: { images: [], videos: ["veo"] } });
+  assert.ok(retainedEngine);
+  await h.run({ ...args, generationRequestId: "manual", automaticEditorialActionId: undefined });
+  await h.run({ ...args, generationRequestId: "frozen", legacyFrozenRequest: true });
+  await h.run({ ...args, generationRequestId: "retained", retainedEngine });
+  await h.run({ ...args, generationRequestId: "retained" });
+  assert.deepEqual(h.providerCalls.map(call => call.request.videoResolution), ["1080p", "720p", "720p", "720p"]);
+  assert.equal(h.jobs.size, 4);
+  assert.equal(h.counts.used, h.reservations[0].quotaAmount * 4);
+});
+
+test("automatic product references can retain Veo at 1080p without moving another provider's references", async () => {
+  const referenceInput = { references: { ...emptyInrAgentMediaReferences(), authorized: true,
+    items: [{ id: "11111111-1111-4111-8111-111111111111", name: "Produit", role: "product" as const, usage: "required" as const }] },
+    images: [{ mimeType: "image/jpeg" as const, data: Buffer.alloc(60, 1).toString("base64"), role: "product" as const, usage: "required" as const }] };
+  for (const [seed, engine, resolution] of [
+    ["account:slot-3:part-0", "grok", "720p"], ["account:slot-5:part-0", "veo", "1080p"],
+  ] as const) {
+    const h = harness({ referenceInput });
+    h.setAvailableEngines({ images: [], videos: ["veo", "grok"] });
+    assert.equal((await h.run({ ...automaticVideo, engineSeed: seed })).outcome, "generated");
+    const value = h.providerCalls[0].request;
+    assert.equal(value.videoEngine, engine);
+    assert.equal(value.videoResolution, resolution);
+    assert.equal(value.inspirationImages.length, 1);
+    assert.equal(value.inspirationImages[0].role, "product");
+    assert.equal(h.counts.used, quoteAiMediaCredits({ ...value, videoResolution: "720p", inspirationImagesCount: 1 }).totalCredits);
+  }
+});
 
 test("a new automatic clip avoids recently rejected Kling before a single reservation, preserving price and replays", async t => {
   const { kling, submit } = klingFixture(t);

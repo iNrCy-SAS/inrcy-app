@@ -31,7 +31,10 @@ function runtime<T>(file: string, imports: Record<string, unknown>, logger: Pick
   }, commonJsModule, logger);
   return commonJsModule.exports as T;
 }
-const api = runtime<typeof KlingApi>("aiVideoKlingApi.ts", { "node:timers/promises": { setTimeout: async () => undefined } });
+const api = runtime<typeof KlingApi>("aiVideoKlingApi.ts", {
+  "node:timers/promises": { setTimeout: async () => undefined },
+  "./aiVideoKlingAvailability.ts": { recordKlingVideoSubmission: async () => undefined },
+});
 const mp4 = Buffer.alloc(24); mp4.write("ftyp", 4);
 const photo = await sharp({ create: { width: 320, height: 400, channels: 3, background: "#445566" } }).webp().toBuffer();
 

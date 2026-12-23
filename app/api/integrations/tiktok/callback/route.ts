@@ -17,6 +17,7 @@ import {
   tiktokPostForm,
 } from "@/lib/tiktokOAuth";
 import { buildTiktokSettingsPatch } from "@/lib/tiktokSettings";
+import { readTikTokTokens } from "@/lib/tiktokTokenLifecycle";
 import { readTiktokSettings, saveTiktokSettings } from "@/lib/tiktokRouteStorage";
 import { resolveOAuthBoundInrcyAccountId } from "@/lib/multicompte/server";
 
@@ -94,15 +95,11 @@ export async function GET(request: Request) {
       redirect_uri: redirectUri,
     });
 
-    const accessToken = asString(token.access_token) || "";
-    const refreshToken = asString(token.refresh_token) || "";
+    const { accessToken, refreshToken, expiresAt, refreshExpiresAt, refreshExpiresIn } = readTikTokTokens(token);
     const openIdFromToken = asString(token.open_id) || "";
     const scope = asString(token.scope) || getTiktokOAuthScope();
-    const expiresIn = numberOrNull(token.expires_in);
-    const refreshExpiresIn = numberOrNull(token.refresh_expires_in);
-    const expiresAt = expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : null;
-    const refreshExpiresAt = refreshExpiresIn ? new Date(Date.now() + refreshExpiresIn * 1000).toISOString() : null;
     if (!accessToken) return fail("missing_access_token", "TikTok n'a pas renvoyé de jeton d'accès.");
+    if (!expiresAt || !refreshToken) return fail("incomplete_token", "Autorisation TikTok incomplète. Reconnecte le compte.");
 
     let userInfo: Record<string, unknown> = {};
     let creatorInfo: Record<string, unknown> = {};
@@ -163,7 +160,7 @@ export async function GET(request: Request) {
         provider_account_id: openId || null,
         scopes: scope,
         access_token_enc: encryptToken(accessToken),
-        refresh_token_enc: refreshToken ? encryptToken(refreshToken) : null,
+        refresh_token_enc: encryptToken(refreshToken),
         expires_at: expiresAt,
         resource_id: openId || username || null,
         resource_label: username || displayName || null,

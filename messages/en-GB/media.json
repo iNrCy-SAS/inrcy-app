@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "For creating images from your brief.",
   "ai_generator_model_credit_rate_short": "{credits} credits / second",
   "ai_generator_engine_quality_label": "Engine and quality",
+  "ai_generator_video_shortlist": "Shortlist",
+  "ai_generator_video_show_all": "All",
   "ai_generator_engine_brief_too_long": "Brief limited to 1,500 characters",
   "ai_generator_credits_unavailable_short": "Credits unavailable",
   "ai_generator_credit_reset_short": "Refill on {date}",

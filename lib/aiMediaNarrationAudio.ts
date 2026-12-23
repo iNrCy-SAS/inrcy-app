@@ -16,9 +16,14 @@ import type {
 import { isAiMediaNarrationVoiceVariantForGender } from "./aiMediaNarrationVoices.ts";
 import type { AiMediaPronunciationAlias } from "./aiMediaPronunciation.ts";
 
-// Stable replacement for the preview scheduled to retire on 2026-12-18.
 // Flash retains the Studio's languages, including Thai (unavailable in Lite).
 const DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts";
+// Only redirect the deprecated previews. Other overrides keep their own audio contract.
+const DEPRECATED_TTS_MODELS = new Set([
+  "gemini-3.1-flash-tts-preview",
+  "gemini-2.5-flash-preview-tts",
+  "gemini-2.5-pro-preview-tts",
+]);
 const DEFAULT_TTS_VOICE_FEMALE = "Kore";
 const DEFAULT_TTS_VOICE_MALE = "Charon";
 const DEFAULT_TTS_COST_MICRO_USD = 15_000;
@@ -221,10 +226,11 @@ export async function generateAiMediaNarrationAudio(args: {
   signal?: AbortSignal;
 }): Promise<GeneratedAiNarrationAudio> {
   args.signal?.throwIfAborted();
-  const model = safeIdentifier(
+  const configuredModel = safeIdentifier(
     process.env.AI_MEDIA_TTS_MODEL,
     DEFAULT_TTS_MODEL
   );
+  const model = DEPRECATED_TTS_MODELS.has(configuredModel.toLowerCase()) ? DEFAULT_TTS_MODEL : configuredModel;
   const voice = narrationVoicePreset(
     args.narrationVoice,
     args.narrationVoiceVariant,

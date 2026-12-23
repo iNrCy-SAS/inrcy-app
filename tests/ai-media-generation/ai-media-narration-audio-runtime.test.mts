@@ -46,6 +46,7 @@ function deliveryStyle(request: ProviderRequest) {
 
 type NarrationAudioModule = {
   generateAiMediaNarrationAudio: (args: AudioRequest) => Promise<{
+    model: string;
     buffer: Buffer;
     mimeType: string;
     extension: string;
@@ -290,10 +291,29 @@ test("omitted or empty pronunciation aliases keep the existing TTS request uncha
   assert.doesNotMatch(deliveryStyle(empty.requests[0]), /GUIDE DE PRONONCIATION/);
 });
 
-test("an explicit legacy model keeps its compatible prompt and PCM format", async () => {
-  const harness = runtime({ model: "gemini-3.1-flash-tts-preview" });
+test("deprecated TTS overrides use stable speech metadata while the supported Lite model stays selected", async () => {
+  for (const [model, expected] of [
+    ["gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts"],
+    ["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-tts"],
+    ["  GEMINI-2.5-PRO-PREVIEW-TTS  ", "gemini-3.8-flash-tts"],
+    ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-lite-tts"],
+  ] as const) {
+    const harness = runtime({ model });
+    const audio = await harness.api.generateAiMediaNarrationAudio(request);
+    assert.equal(harness.requests.length, 1);
+    assert.equal(harness.requests[0].model, expected);
+    assert.equal(audio.model, expected);
+    assert.equal(transcript(harness.requests[0]), request.narration.script);
+    assert.deepEqual(harness.requests[0].response_format, { type: "audio", mime_type: "audio/wav" });
+    assert.equal(harness.reservation.state, "committed");
+  }
+});
+
+test("an unrelated override keeps its compatible prompt and PCM format", async () => {
+  const harness = runtime({ model: "fixture-tts-legacy" });
   await harness.api.generateAiMediaNarrationAudio(request);
   const sent = harness.requests[0];
+  assert.equal(sent.model, "fixture-tts-legacy");
   assert.equal(typeof sent.input, "string");
   assert.ok((sent.input as string).endsWith(request.narration.script));
   assert.ok((sent.input as string).includes("INSTRUCTION DE JEU"));

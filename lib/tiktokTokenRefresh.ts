@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { refreshTiktokAccessToken } from "@/lib/tiktokOAuth";
+import { persistTikTokRotation, readTikTokTokens } from "@/lib/tiktokTokenLifecycle";
 import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
 import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, withIntegrationTokenRefreshLock } from "@/lib/integrationTokenRefreshLock";
 
@@ -22,7 +23,7 @@ export async function getOrganicTiktokAccessToken({ supabase, userId, snapshot, 
 }): Promise<string> {
   const initialAccess = tryDecryptToken(text(snapshot.access_token_enc)) || "";
   if (initialAccess && !expiring(snapshot.expires_at, skewSeconds)) return initialAccess;
-  if (!snapshot.refresh_token_enc) return initialAccess;
+  if (!snapshot.refresh_token_enc) return expiring(snapshot.expires_at, 0) ? "" : initialAccess;
 
   return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: "tiktok", product: "tiktok" }, async (guard) => {
     let read = supabase.from("integrations")
@@ -47,31 +48,34 @@ export async function getOrganicTiktokAccessToken({ supabase, userId, snapshot, 
     if (expiring(record(current.meta).refresh_expires_at, 0)) throw new IntegrationTokenRefreshPersistenceError("connection_changed");
 
     await guard.assertOwned();
-    const refreshed = await refreshTiktokAccessToken(refreshToken, AbortSignal.timeout(INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS));
-    const accessToken = text(refreshed.access_token).trim();
-    const nextRefreshToken = text(refreshed.refresh_token).trim() || refreshToken;
-    if (!accessToken) throw new Error("TikTok n’a pas fourni de jeton d’accès renouvelé.");
-    const expiresIn = Number(refreshed.expires_in);
-    const refreshExpiresIn = Number(refreshed.refresh_expires_in);
     const now = Date.now();
+    const refreshed = await refreshTiktokAccessToken(refreshToken, AbortSignal.timeout(INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS));
+    const { accessToken, refreshToken: nextRefreshToken, expiresAt, refreshExpiresAt, refreshExpiresIn } = readTikTokTokens(refreshed, now);
+    if (refreshed.error || (!accessToken && !nextRefreshToken)) throw new Error("TikTok n’a pas fourni de jeton d’accès renouvelé.");
+    const previousMeta = record(current.meta);
+    const retained: Row = nextRefreshToken === refreshToken ? previousMeta : {};
+    const usableAccess = Boolean(accessToken && expiresAt);
     const nextMeta = {
-      ...record(current.meta),
-      refresh_expires_at: Number.isFinite(refreshExpiresIn) && refreshExpiresIn > 0
-        ? new Date(now + refreshExpiresIn * 1_000).toISOString() : record(current.meta).refresh_expires_at || null,
+      ...previousMeta,
+      refresh_expires_at: nextRefreshToken ? refreshExpiresAt ?? retained.refresh_expires_at ?? null : null,
+      refresh_expires_in: nextRefreshToken ? refreshExpiresIn ?? retained.refresh_expires_in ?? null : null,
       tiktok_token_refreshed_at: new Date(now).toISOString(),
     };
-    for (const key of ["needs_reconnect", "tiktok_needs_reconnect", "tiktok_stats_needs_reconnect_at", "tiktok_token_invalid_at", "tiktok_stats_last_error"]) delete (nextMeta as Row)[key];
-    await guard.assertOwned();
+    if (usableAccess) {
+      for (const key of ["needs_reconnect", "tiktok_needs_reconnect", "tiktok_stats_needs_reconnect_at", "tiktok_token_invalid_at", "tiktok_stats_last_error"]) delete (nextMeta as Row)[key];
+    }
+    // Keep an explicitly returned refresh credential even if the access
+    // token is unusable. Never silently replay an omitted social credential.
     const patch = {
-      access_token_enc: encryptToken(accessToken),
-      refresh_token_enc: encryptToken(nextRefreshToken),
-      expires_at: Number.isFinite(expiresIn) && expiresIn > 0 ? new Date(now + expiresIn * 1_000).toISOString() : current.expires_at || null,
-      meta: nextMeta, status: current.status, updated_at: new Date(now).toISOString(),
+      ...(usableAccess ? { access_token_enc: encryptToken(accessToken), expires_at: expiresAt } : {}),
+      refresh_token_enc: nextRefreshToken ? encryptToken(nextRefreshToken) : null,
+      meta: nextMeta, status: usableAccess || nextRefreshToken ? current.status : "needs_update", updated_at: new Date(now).toISOString(),
     };
-    await persistIntegrationTokenRefresh({ supabase, userId, snapshot: current, patch });
+    await persistTikTokRotation(guard, () => persistIntegrationTokenRefresh({ supabase, userId, snapshot: current, patch }));
     // Follow-up metadata maintenance in this request must use the durable pair
     // and expiry, not overwrite the refreshed metadata with its old snapshot.
     Object.assign(snapshot, current, patch);
+    if (!usableAccess) throw new Error("TikTok n’a pas fourni de jeton d’accès et de durée valides.");
     return accessToken;
   });
 }

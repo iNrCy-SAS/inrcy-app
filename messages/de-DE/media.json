@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "Zum Erstellen von Bildern anhand Ihres Briefings.",
   "ai_generator_model_credit_rate_short": "{credits} Credits / Sekunde",
   "ai_generator_engine_quality_label": "Engine und Qualität",
+  "ai_generator_video_shortlist": "Auswahl",
+  "ai_generator_video_show_all": "Alle",
   "ai_generator_engine_brief_too_long": "Briefing auf 1.500 Zeichen begrenzt",
   "ai_generator_credits_unavailable_short": "Guthaben nicht verfügbar",
   "ai_generator_credit_reset_short": "Aufladung am {date}",

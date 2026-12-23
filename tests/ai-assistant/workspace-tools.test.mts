@@ -8,6 +8,7 @@ import { currentSubscriptionOffer } from "../../lib/subscriptionOffers.ts";
 import * as editionPolicy from "../../lib/dashboardEdition.ts";
 import { VISIBILITY_INDEX_MODEL } from "../../lib/inrstats/visibilityIndexModel.ts";
 import * as productNavigation from "../../lib/productNavigation.ts";
+import * as googleCalendarConstants from "../../lib/inrCalendarGoogleSyncConstants.ts";
 import type * as Workspace from "../../lib/inrAssistantWorkspaceTools.ts";
 
 type Row = Record<string, unknown>;
@@ -38,9 +39,11 @@ function harness(options: { edition?: "basic" | "standard" | "premium"; override
   };
   const supabase = { from(table: string) {
     const query: Query = { table, fields: "", head: false, filters: [] }; queries.push(query);
+    let excludeSharedCalendar = false;
     const result = (single = false) => {
       if (options.errors?.includes(table)) return { data: null, count: null, error: { message: "PRIVATE DATABASE ERROR", stack: "PRIVATE STACK" } };
       let matches = (tables[table] || []).filter(row => query.filters.every(([kind, key, value]) => kind === "eq" ? row[key] === value : kind === "in" ? (value as unknown[]).includes(row[key]) : kind === "gte" ? String(row[key]) >= String(value) : String(row[key]) < String(value)));
+      if (excludeSharedCalendar) matches = matches.filter(row => row.source !== "google_shared_calendar");
       if (query.order) { const [key, ascending] = query.order; matches = [...matches].sort((left, right) => String(left[key]).localeCompare(String(right[key])) * (ascending ? 1 : -1)); }
       const count = matches.length;
       if (query.limit !== undefined) matches = matches.slice(0, query.limit);
@@ -49,6 +52,13 @@ function harness(options: { edition?: "basic" | "standard" | "premium"; override
     };
     const operation = (single = false) => options.blockedTables?.includes(table) ? new Promise<never>(() => {}) : Promise.resolve(result(single));
     const builder = {
+      or(filter: string) {
+        assert.equal(table, "agenda_events");
+        assert.equal(filter, "meta->>source.is.null,meta->>source.neq.google_shared_calendar");
+        assert.equal(query.limit, undefined);
+        excludeSharedCalendar = true;
+        return builder;
+      },
       select(fields: string, opts?: { head?: boolean }) { query.fields = fields; query.head = Boolean(opts?.head); return builder; },
       eq(key: string, value: unknown) { query.filters.push(["eq", key, value]); return builder; },
       in(key: string, value: unknown[]) { query.filters.push(["in", key, value]); return builder; },
@@ -63,6 +73,7 @@ function harness(options: { edition?: "basic" | "standard" | "premium"; override
     return builder;
   } };
   const dependencies: Record<string, unknown> = { "server-only": {}, ai: { jsonSchema, tool }, "./dashboardEdition.ts": editionPolicy, "./subscriptionOffers.ts": { currentSubscriptionOffer }, "./inrstats/visibilityIndexModel.ts": { VISIBILITY_INDEX_MODEL }, "./productNavigation.ts": productNavigation };
+  dependencies["./inrCalendarGoogleSyncConstants.ts"] = googleCalendarConstants;
   dependencies["@/app/api/inrstats/visibility-index/route"] = { GET: async (request: Request) => {
     visibilityReads.push(request);
     assert.equal(new URL(request.url).pathname,"/api/inrstats/visibility-index");
@@ -213,6 +224,24 @@ test("subscription reads remain useful after expiry and separate public catalogu
   const secondary = await harness({ scope: b }).execute("subscription");
   assert.equal(secondary.known, false, "No active-establishment subscription row cannot imply owner is unsubscribed");
   assert.equal((secondary.data as Row).status, null);
+});
+
+test("the calendar overview excludes shared Google times before limiting and retains null and native sources", async () => {
+  const events = ["google_shared_calendar", null, undefined, "manual", "google", "inrbadge", "manual", null, "manual"]
+    .map((source, index) => ({
+      user_id: a, source, status: "confirmed",
+      start_at: new Date(now + (index + 1) * 3_600_000).toISOString(),
+      end_at: new Date(now + (index + 2) * 3_600_000).toISOString(),
+    }));
+  const h = harness({ overrides: { agenda_events: events } });
+  const result = await h.execute("calendar");
+  assert.equal(result.known, true);
+  const data = result.data as Row;
+  const items = data.items as Row[];
+  assert.deepEqual(Array.from(items, item => item.startAt), events.slice(1).map(event => event.start_at));
+  assert.equal(data.moreItemsMayExist, true);
+  assert.equal(h.queries[0].limit, 8);
+  assert.equal(JSON.stringify(result).includes(events[0].start_at), false);
 });
 
 test("lists are bounded and arbitrary values inside allowed columns cannot smuggle private strings", async () => {

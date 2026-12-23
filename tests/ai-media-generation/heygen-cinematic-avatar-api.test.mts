@@ -9,13 +9,36 @@ const key="inrcy-"+"a".repeat(40);
 function input():Api.HeygenCinematicAvatarRequest{return {type:"cinematic_avatar",model:"heygen_video_1",prompt:'Alice says "Bonjour." beside the original counter.',
   avatar_id:["look-alice"],references:[{type:"asset_id",asset_id:"original-decor"}],aspect_ratio:"9:16",resolution:"720p",duration:8,enhance_prompt:false,title:key};}
 
-test("Cinematic Avatar submits the exact pinned request once to /v3/videos without a Studio wrapper",async()=>{
+test("Cinematic Avatar still submits the exact pinned model after Studio Avatar IV retires",async t=>{
+  t.mock.method(Date, "now", () => Date.UTC(2027, 1, 1));
   const calls:Array<{url:string;options?:RequestInit}>=[],request=input();
   const client=api.createHeygenApiClient({apiKey:"synthetic-key",fetch:async(url,options)=>{calls.push({url:String(url),options});return Response.json({data:{video_id:"video-cinematic"}});}});
   assert.equal(await client.submitCinematicAvatarVideo(request,key),"video-cinematic");
   assert.equal(calls.length,1);assert.equal(calls[0].url,"https://api.heygen.com/v3/videos");assert.equal(calls[0].options?.method,"POST");
   assert.equal((calls[0].options?.headers as Record<string,string>)["Idempotency-Key"],key);
   assert.deepEqual(JSON.parse(String(calls[0].options?.body)),request);assert.equal(calls[0].options?.redirect,"error");
+});
+
+test("Cinematic uses the uploaded asset ID and a new look without Studio engine metadata after retirement", async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2027, 1, 1));
+  const calls: string[] = [];
+  const client = api.createHeygenApiClient({ apiKey: "synthetic", fetch: async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    calls.push(init?.method + " " + path);
+    if (path === "/v3/assets") return Response.json({ data: { asset_id: "portrait", url: "https://expired.invalid/image" } });
+    if (path === "/v3/avatars") {
+      assert.deepEqual(JSON.parse(String(init?.body)).file, { type: "asset_id", asset_id: "portrait" });
+      return Response.json({ data: { avatar_item: { id: "look-alice" }, avatar_group: { id: "group-alice" } } });
+    }
+    if (path === "/v3/avatars/looks/look-alice") return Response.json({ data: { id: "look-alice", status: "completed" } });
+    assert.deepEqual(JSON.parse(String(init?.body)), input());
+    return Response.json({ data: { video_id: "accepted" } });
+  } });
+  const asset = await client.uploadImage(Buffer.from("photo"));
+  const look = await client.createPhotoAvatar(asset, "Alice", key + "-alice");
+  await client.waitForAvatar(look.id);
+  assert.equal(await client.submitCinematicAvatarVideo({ ...input(), avatar_id: [look.id] }, key), "accepted");
+  assert.deepEqual(calls, ["POST /v3/assets", "POST /v3/avatars", "GET /v3/avatars/looks/look-alice", "POST /v3/videos"]);
 });
 
 test("unsupported Cinematic Avatar settings references and foreign fields are rejected before network",async()=>{

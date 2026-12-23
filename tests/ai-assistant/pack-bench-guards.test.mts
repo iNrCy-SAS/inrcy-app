@@ -7,6 +7,7 @@ import ts from "typescript";
 import { jsonSchema, tool } from "ai";
 import * as actionClauses from "../../lib/inrAssistantActionClause.ts";
 import * as requestClauses from "../../lib/inrAssistantRequestClauses.ts";
+import * as googleCalendarConstants from "../../lib/inrCalendarGoogleSyncConstants.ts";
 import * as commercialDraft from "../../lib/commercialDocumentDraft.ts";
 import { nativeFixtureRefusal, fixtureEffectIdentity, fixtureEffectFingerprint, projectNativeFixtureRead, providerVisualSummary, providerOutputPartSummary } from "../../scripts/lib/inr-assistant-fixture-boundary.mjs";
 
@@ -16,6 +17,7 @@ function native(file: string): Row {
   const dependencies: Row = {
     "server-only": {}, "node:crypto": { createHash }, ai: { jsonSchema, tool },
     "./inrAssistantActionClause.ts": actionClauses, "./inrAssistantRequestClauses.ts": requestClauses,
+    "./inrCalendarGoogleSyncConstants.ts": googleCalendarConstants,
     "./commercialDocumentDraft.ts": commercialDraft, "./inrAssistantMemory.ts": {},
     "./requireUser": { requireUser: noIo }, "@/lib/requireUser": { requireUser: noIo },
     "@/lib/accountingAccess": { hasAccountAccountingAccess: noIo },

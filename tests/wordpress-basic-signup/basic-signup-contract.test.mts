@@ -73,7 +73,7 @@ test("real PHP preserves the disabled legacy root; all dedicated views isolate c
   for (const view of Object.keys(pages) as View[]) {
     const html = render(view);
     assert.match(html, /basic-site-navigation/);
-    assert.doesNotMatch(html, /\b21\s*j(?:ours)?\b|période d[’']essai|essai gratuit|essayer gratuitement|synthetic-local-token-never-valid-in-production/i);
+    assert.doesNotMatch(html, /\b(?:14|21)\s*j(?:ours)?\b|période d[’']essai|essai gratuit|essayer gratuitement|synthetic-local-token-never-valid-in-production/i);
     assert.match(html, /app\.inrcy\.com\/login\?entry=basique/);
     for (const match of html.matchAll(/<a\s[^>]*?\bhref\s*=\s*(["'])([^"']*)\1/gi)) {
       const url = new URL(match[2].replaceAll("&amp;", "&"), "https://inrcy.com" + pages[view]);
@@ -134,6 +134,12 @@ test("public directory and editorial pages retain dedicated filtering, paginatio
   const article = { query: { article: "432" }, editorialPosts: [publicPost] };
   const published = render("blog", article);
   assert.match(published, /Exemple de publication locale/);
+  for (const days of [14, 21]) {
+    const trialPost = { ...publicPost, post_title: "Essai de " + days + " jours", post_content: days + " jours offerts" };
+    const adapted = render("blog", { ...article, editorialPosts: [trialPost] });
+    assert.doesNotMatch(adapted, /Essai de (?:14|21) jours|(?:14|21) jours offerts/i);
+    assert.match(adapted, /Créer mon compte iNrCy/);
+  }
   assert.match(published, /rel="canonical" href="https:\/\/inrcy\.com\/basique\/blog\/\?article=432"/);
   for (const hidden of [{ post_status: "draft" }, { post_status: "private" }, { post_password: "protected" }, { post_type: "page" }]) {
     const unavailable = render("blog", { ...article, editorialPosts: [{ ...publicPost, ...hidden }] });
@@ -176,7 +182,7 @@ test("actual PHP posts a whitelisted direct body to fixed HTTPS/header and strip
 test("actual PHP rejects old/trial/foreign/malformed receipts without transmitting credentials; empty ticket retains manual access", () => {
   for (const body of [
     { ...successful, direct_signup: false }, { ...successful, activation_required: false },
-    { ...successful, trial_days: 21 }, { ...successful, trial_end_at: "2099-01-01" },
+    { ...successful, trial_days: 14 }, { ...successful, trial_days: 21 }, { ...successful, trial_end_at: "2099-01-01" },
     { ...successful, trial_end_at: undefined }, { ...successful, trial_days: "0" },
     { ...successful, signup_access: { ...access, email: "different@example.invalid" } },
     { ...successful, signup_access: { ...access, login_url: "https://example.invalid/steal" } },
@@ -193,7 +199,7 @@ test("scoped SEO replaces general metadata/schema, emits Basic canonicals, and l
     const seo = phpJson("seo", {}, view);
     assert.equal(seo.rankCanonical, "https://inrcy.com" + pages[view]);
     assert.equal(seo.rankTitle, seo.meta.title); assert.equal(seo.rankSocial, seo.meta.description); assert.deepEqual(seo.rankSchema, []);
-    assert.doesNotMatch(JSON.stringify(seo), /21\s*jours|période d[’']essai|essai gratuit/i);
+    assert.doesNotMatch(JSON.stringify(seo), /(?:14|21)\s*jours|période d[’']essai|essai gratuit/i);
     if (view === "home") assert.equal(seo.schema["@graph"][2].offers.price, 29);
     if (view === "faq") assert.equal(seo.schema["@graph"][2].mainEntity.length, phpJson("catalogue").faq.length);
   }

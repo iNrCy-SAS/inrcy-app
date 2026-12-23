@@ -1,16 +1,11 @@
 import "server-only";
 import { setTimeout as delay } from "node:timers/promises";
+import { recordKlingVideoSubmission } from "./aiVideoKlingAvailability.ts";
+export { isKlingVideoBalanceUnavailable } from "./aiVideoKlingAvailability.ts";
 
 // Official new-standard API: a single API key, not the legacy AK/SK JWT.
 // https://kling.ai/document-api/api/get-started/authentication
 const ORIGIN = "https://api-singapore.klingai.com";
-// Both video routes use the deployment's single key. Keep only a short-lived
-// hint on this instance, never credentials, task IDs or customer data.
-let videoBalanceUnavailableUntil = 0;
-export function isKlingVideoBalanceUnavailable() {
-  return Date.now() < videoBalanceUnavailableUntil;
-}
-
 export const KLING_TEMPORARY_VOICE_PREFIX = "inrcy-k4-";
 export type KlingVideoModel = "kling-4.0" | "kling-4.0-flash";
 type JsonObject = Record<string, unknown>;
@@ -184,16 +179,15 @@ export function createKlingApiClient(options: {
         if (body.settings.resolution !== "720p" || !Number.isInteger(body.settings.duration) ||
           body.settings.duration < 3 || body.settings.duration > 20) throw new KlingApiError("flash_parameters_invalid");
       }
-      const sharedKey = options.apiKey.trim() === process.env.KLING_API_KEY?.trim();
       try {
         const payload = await request("POST", videoPath, body, signal);
         const task = videoTask(payload.data);
-        if (sharedKey && task.status !== "failed") videoBalanceUnavailableUntil = 0;
+        if (task.status !== "failed") await recordKlingVideoSubmission(options.apiKey.trim(), "accepted");
         return task;
       } catch (error) {
-        if (sharedKey && error instanceof KlingApiError && error.phase === "request_rejected" &&
+        if (error instanceof KlingApiError && error.phase === "request_rejected" &&
           !error.uncertain && error.statusCode === 429 && [1101, 1102].includes(error.upstreamCode)) {
-          videoBalanceUnavailableUntil = Date.now() + 30 * 60_000;
+          await recordKlingVideoSubmission(options.apiKey.trim(), "balance_rejected");
         }
         if (!(error instanceof KlingApiError) || !error.uncertain) throw error;
         // The supplier may already be generating. Recover by the original ID only.

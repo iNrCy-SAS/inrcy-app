@@ -69,6 +69,42 @@ export function getMediaVideoEngineQualityChoices(hasProvidedVoice = false, audi
   });
 }
 
+type VideoChoice = ReturnType<typeof getMediaVideoEngineQualityChoices>[number];
+
+/** Present a small selection without changing the saved setting, quote or provider. */
+export function getMediaVideoShortlist(
+  choices: readonly VideoChoice[], selected: string,
+  compatible: (choice: VideoChoice) => boolean,
+  context: { characters: boolean; references: number; brief?: string },
+) {
+  const eligible = choices.filter(compatible);
+  const preference: AiMediaVideoEngine[] = context.characters
+    ? ["heygen-avatar", "kling", "wan27", "veo", "omni"]
+    : context.references
+      ? ["veo", "wan27", "kling", "omni"]
+      : ["veo", "omni", "kling", "veo-lite"];
+  const economical = /\b(budget|[ée]conomique|moins cher|low cost|cheap)\b/iu.test(context.brief || "");
+  const byRate = [...eligible].sort((a, b) => a.creditsPerSecond - b.creditsPerSecond);
+  const shortlist: VideoChoice[] = [];
+  function add(choice?: VideoChoice) {
+    if (choice && shortlist.length < 4 && !shortlist.some(item => item.variantKey === choice.variantKey)) shortlist.push(choice);
+  }
+  if (economical) add(byRate[0]);
+  for (const engine of preference) {
+    const options = eligible.filter(choice => choice.engine === engine);
+    add(options.find(choice => choice.resolution === "1080p") ?? options[0]);
+  }
+  for (const choice of byRate) add(choice);
+  const suggestion = shortlist[0];
+  const current = choices.find(choice => choice.value === selected);
+  if (current && !shortlist.includes(current)) {
+    // Keep an explicit lower resolution visible, even when the same engine offers Full HD.
+    if (shortlist.length === 4) shortlist.pop();
+    shortlist.push(current);
+  }
+  return { shortlist, suggestion };
+}
+
 export type AiMediaVideoReferenceChoice = {
   inspirationImagesCount?: number;
   hasProvidedCharacterVoice?: boolean;

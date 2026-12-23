@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
@@ -63,6 +64,7 @@ async function requestRoute(pathname: string, role: string, options: {
   };
   const localRequire = (id: string) => {
     if (id === "./lib/directSignupPolicy") return directSignupPolicy;
+    if (id === "./lib/accountSubscriptionPolicy") return accountPolicy;
     if (id === "./lib/basicNavigation") return navigation;
     if (id === "next/server") return { NextRequest, NextResponse };
     if (id === "@supabase/ssr") return { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: actorId, user_metadata: { role: "reviewer" } } }, error: null }) } }) };

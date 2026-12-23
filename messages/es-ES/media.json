@@ -960,6 +960,8 @@
   "ai_generator_model_recommendation_image-creation": "Para crear imágenes a partir de tu descripción.",
   "ai_generator_model_credit_rate_short": "{credits} créditos / segundo",
   "ai_generator_engine_quality_label": "Motor y calidad",
+  "ai_generator_video_shortlist": "Selección",
+  "ai_generator_video_show_all": "Todos",
   "ai_generator_engine_brief_too_long": "Descripción limitada a 1500 caracteres",
   "ai_generator_credits_unavailable_short": "Créditos no disponibles",
   "ai_generator_credit_reset_short": "Recarga el {date}",

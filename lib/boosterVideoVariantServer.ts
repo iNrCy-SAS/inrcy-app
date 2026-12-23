@@ -30,6 +30,7 @@ import {
 import { validateVideoPublicationForChannel } from "@/lib/videoPublicationPolicy";
 import {
   getVideoTargetBitrateKbps,
+  getOrientedVideoDimensions,
   getVideoNormalizationSignature,
 } from "@/lib/mediaVideoNormalizationPolicy";
 import {
@@ -60,6 +61,7 @@ const MAX_VARIANTS_PER_REQUEST = 10;
 const OUTPUT_CONTENT_TYPE = "video/mp4";
 const FFMPEG_TRANSFORM_TIMEOUT_MS = 150000;
 const CHANNEL_VIDEO_VARIANT_PIPELINE_VERSION = 7;
+const FULL_HD_VIDEO_VARIANT_PIPELINE_VERSION = 8;
 
 type CachedVideoVariantRow = {
   id: string;
@@ -623,7 +625,7 @@ async function probeVideoMetadata(
           "error",
           ...remoteInputOptions,
           "-show_entries",
-          "stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:format=duration,format_name",
+          "stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate:stream_side_data=rotation:stream_tags=rotate:format=duration,format_name",
           "-of",
           "json",
           filePath,
@@ -636,6 +638,8 @@ async function probeVideoMetadata(
           codec_name?: string;
           width?: number;
           height?: number;
+          side_data_list?: Array<{ rotation?: number }>;
+          tags?: { rotate?: string };
           avg_frame_rate?: string;
           r_frame_rate?: string;
           pix_fmt?: string;
@@ -648,8 +652,14 @@ async function probeVideoMetadata(
         (stream) => stream.codec_type === "audio",
       );
       const duration = Number(parsed.format?.duration || 0);
-      const width = Number(videoStream.width || 0);
-      const height = Number(videoStream.height || 0);
+      const { width, height } = getOrientedVideoDimensions({
+        width: Number(videoStream.width || 0),
+        height: Number(videoStream.height || 0),
+        rotationDegrees: Number(
+          videoStream.side_data_list?.find((item) => item.rotation != null)?.rotation
+            ?? videoStream.tags?.rotate ?? 0,
+        ),
+      });
       const probe: ProbedVideoMetadata = {
         duration: Number.isFinite(duration) && duration > 0 ? duration : null,
         width: Number.isFinite(width) && width > 0 ? width : null,
@@ -814,6 +824,63 @@ function getVideoSafetyBackgroundColor(
   return publicationProfile === "default" ? "black" : "white";
 }
 
+function fullHdTarget(plan: BoosterVideoTransformVariantPlan) {
+  if (
+    plan.channel === "gmb" ||
+    plan.publicationProfile === GOOGLE_BUSINESS_VIDEO_PROFILE ||
+    !["9_16", "16_9", "1_1"].includes(plan.format)
+  ) return null;
+  return {
+    ...plan.target,
+    width: plan.format === "16_9" ? 1920 : 1080,
+    height: plan.format === "9_16" ? 1920 : 1080,
+  };
+}
+
+function isFullHdVariant(plan: BoosterVideoTransformVariantPlan) {
+  const target = fullHdTarget(plan);
+  return Boolean(target && target.width === plan.target.width && target.height === plan.target.height);
+}
+
+function variantQuality(plan: BoosterVideoTransformVariantPlan) {
+  const standard = getVideoTransformQualityProfile(plan.format, plan.publicationProfile);
+  if (!isFullHdVariant(plan)) return standard;
+  const maxVideoKbps = plan.format === "1_1" ? 6_000 : 8_000;
+  return {
+    ...standard,
+    crf: 20,
+    maxVideoKbps,
+    maxrate: maxVideoKbps + "k",
+    bufsize: maxVideoKbps * 2 + "k",
+  };
+}
+
+/** Only upgrade new adaptations when the oriented source and size budget allow it. */
+function adaptVariantToSource(
+  plan: BoosterVideoTransformVariantPlan,
+  source: Pick<ProbedVideoMetadata, "width" | "height" | "duration">,
+) {
+  const target = fullHdTarget(plan);
+  const { width, height, duration } = source;
+  if (
+    !target || !width || !height || !duration || duration <= 0 ||
+    ![width, height, duration].every(Number.isFinite) ||
+    Math.min(width, height) < 1080 ||
+    Math.max(width, height) < Math.max(target.width, target.height)
+  ) return plan;
+  if (plan.adaptationMode === "cover_crop" && (width < target.width || height < target.height)) return plan;
+  const upgraded = { ...plan, target };
+  const quality = variantQuality(upgraded);
+  const available = getVideoTargetBitrateKbps({
+    durationSeconds: duration,
+    maxBytes: quality.maxOutputBytes,
+    audioBitrateKbps: Number.parseInt(quality.audioBitrate, 10),
+    minVideoKbps: 32,
+    maxVideoKbps: quality.maxVideoKbps,
+  });
+  return available < quality.maxVideoKbps ? plan : upgraded;
+}
+
 function buildFilter(plan: BoosterVideoTransformVariantPlan) {
   const { format, adaptationMode, target } = plan;
   if (plan.publicationProfile === "google_business" && format === "original") {
@@ -846,7 +913,7 @@ async function runFfmpegVariant(
   sourceSizeBytes?: number | null,
 ) {
   const filter = buildFilter(plan);
-  const quality = getVideoTransformQualityProfile(plan.format, plan.publicationProfile);
+  const quality = variantQuality(plan);
   const audioBitrateKbps = Math.max(
     32,
     Number.parseInt(quality.audioBitrate, 10) || 96,
@@ -947,8 +1014,10 @@ async function runFfmpegVariant(
   });
 }
 
-function buildPersistentSignature(plan: BoosterVideoTransformVariantPlan) {
-  return `inrcy:video:channel_publish:v${CHANNEL_VIDEO_VARIANT_PIPELINE_VERSION}:${plan.signature}`;
+function buildPersistentSignature(plan: BoosterVideoTransformVariantPlan, preferFullHd = false) {
+  const version = (preferFullHd && fullHdTarget(plan) !== null) || isFullHdVariant(plan)
+    ? FULL_HD_VIDEO_VARIANT_PIPELINE_VERSION : CHANNEL_VIDEO_VARIANT_PIPELINE_VERSION;
+  return `inrcy:video:channel_publish:v${version}:${plan.signature}`;
 }
 
 function buildOutputStoragePath(
@@ -990,8 +1059,12 @@ async function loadCachedVideoVariants(params: {
 
 function cachedRowToVideoVariant(
   row: CachedVideoVariantRow,
-  plan: BoosterVideoTransformVariantPlan,
+  requested: BoosterVideoTransformVariantPlan,
 ): BoosterVideoTransformedVariant {
+  const target = fullHdTarget(requested);
+  const plan = target && Number(row.width) === target.width && Number(row.height) === target.height
+    ? { ...requested, target }
+    : requested;
   const bucket = String(row.bucket_name || BOOSTER_BUCKET);
   const storagePath = String(row.storage_path || "");
   const publicUrl =
@@ -1018,7 +1091,7 @@ function cachedRowToVideoVariant(
     height: Number.isFinite(Number(row.height)) && Number(row.height) > 0 ? Number(row.height) : null,
     frameRate: normalizeVideoFrameRate(metadata.output_frame_rate),
     generatedAt: String(metadata.generatedAt || new Date().toISOString()),
-    quality: getVideoTransformQualityProfile(plan.format, plan.publicationProfile),
+    quality: variantQuality(plan),
   };
 }
 
@@ -1036,7 +1109,7 @@ async function persistVideoVariant(params: {
   generatedAt: string;
 }) {
   const signature = buildPersistentSignature(params.plan);
-  const quality = getVideoTransformQualityProfile(params.plan.format, params.plan.publicationProfile);
+  const quality = variantQuality(params.plan);
   const record = {
     account_id: params.accountId,
     media_id: params.mediaId,
@@ -1052,7 +1125,7 @@ async function persistVideoVariant(params: {
     width: params.width,
     height: params.height,
     duration_seconds: params.duration,
-    pipeline_version: CHANNEL_VIDEO_VARIANT_PIPELINE_VERSION,
+    pipeline_version: isFullHdVariant(params.plan) ? FULL_HD_VIDEO_VARIANT_PIPELINE_VERSION : CHANNEL_VIDEO_VARIANT_PIPELINE_VERSION,
     transform_spec: {
       format: params.plan.format,
       adaptationMode: params.plan.adaptationMode,
@@ -1255,7 +1328,10 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
       });
       continue;
     }
-    const cachedRow = cached.get(buildPersistentSignature(variant));
+    // Prefer a completed HD variant. A previously prepared video remains
+    // usable without forcing an extra transcode during publication.
+    const cachedRow = cached.get(buildPersistentSignature(variant, true))
+      ?? cached.get(buildPersistentSignature(variant));
     if (cachedRow?.storage_path) {
       const cachedVariant = cachedRowToVideoVariant(cachedRow, variant);
       const cachedValidation = validatesDedicatedChannel && variant.channel
@@ -1358,8 +1434,9 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
     const generatedAt = new Date().toISOString();
 
     const generateVariant = async (
-      variant: BoosterVideoTransformVariantPlan,
+      requested: BoosterVideoTransformVariantPlan,
     ) => {
+      const variant = adaptVariantToSource(requested, probedSource);
       const outputPath = path.join(tempDir, `${variant.key}.mp4`);
       try {
         if (
@@ -1413,7 +1490,7 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
           downloaded.size,
         );
         const outputSize = (await stat(outputPath)).size;
-        const quality = getVideoTransformQualityProfile(variant.format, variant.publicationProfile);
+        const quality = variantQuality(variant);
         const outputMetadata = await probeVideoMetadata(outputPath);
         if (outputSize > quality.maxOutputBytes) {
           throw new Error(

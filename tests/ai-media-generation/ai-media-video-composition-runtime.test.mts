@@ -209,7 +209,11 @@ test("le rendu image et vidéo conserve La Celle Dunoise sans supprimer le derni
   assert.equal(runtime.wrapAiMediaOverlayText(headline, 29, 3).join(" "), headline);
 });
 
-function transpileRuntimeModule<T>(relativePath: string, observeProbe?: (options: Parameters<typeof probeVideoSource>[0]) => void): T {
+function transpileRuntimeModule<T>(
+  relativePath: string,
+  observeProbe?: (options: Parameters<typeof probeVideoSource>[0]) => void,
+  observeCommand?: (args: readonly string[]) => void,
+): T {
   const source = readFileSync(new URL(relativePath, import.meta.url), "utf8");
   const output = ts.transpileModule(source, {
     compilerOptions: {
@@ -221,6 +225,14 @@ function transpileRuntimeModule<T>(relativePath: string, observeProbe?: (options
   const moduleRecord: { exports: Record<string, unknown> } = { exports: {} };
   const localRequire = (specifier: string) => {
     if (specifier === "server-only") return {};
+    if (specifier === "node:util" && observeCommand) {
+      return {
+        promisify: () => (binary: string, args: string[], options: { timeout: number }) => {
+          observeCommand(args);
+          return execFileAsync(binary, args, options);
+        },
+      };
+    }
     if (specifier === "./aiMediaFullFrame.ts") return fullFrame;
     if (specifier === "./aiMediaNarrationSubtitles.ts") return narrationSubtitles;
     if (specifier === "@/lib/mediaVideoNormalizer") {
@@ -235,6 +247,43 @@ function transpileRuntimeModule<T>(relativePath: string, observeProbe?: (options
   execute(moduleRecord, moduleRecord.exports, localRequire);
   return moduleRecord.exports as T;
 }
+
+test("native Studio Full HD preserves 1080p, audio and timing with a bounded 8 Mbps profile", async () => {
+  const encodes: string[][] = [];
+  const runtime = transpileRuntimeModule<ComposerModule>(
+    "../../lib/aiMediaGeneratedVideo.ts", undefined,
+    (args) => { if (args.includes("-crf")) encodes.push([...args]); },
+  );
+  const directory = await mkdtemp(path.join(tmpdir(), "inrcy-studio-hd-"));
+  try {
+    const ffmpegPath = await resolveVideoNormalizationFfmpegPath();
+    const source = path.join(directory, "input.mp4");
+    const output = path.join(directory, "output.mp4");
+    const width = 1920, height = 1080, durationSeconds = 4;
+    await execFileAsync(ffmpegPath, [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=4",
+      "-f", "lavfi", "-i", "sine=frequency=770:sample_rate=48000:duration=4",
+      "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p", "-c:a", "aac", source,
+    ], { windowsHide: true, timeout: 30_000 });
+    const overlay = await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const result = await runtime.composeOriginalAiVideo({
+      clips: [{ buffer: await readFile(source), durationSeconds }], overlays: [overlay], width, height, durationSeconds,
+    });
+    assert.equal(encodes.length, 1);
+    const command = encodes[0];
+    assert.equal(command[command.indexOf("-crf") + 1], "20");
+    assert.equal(command[command.indexOf("-maxrate") + 1], "8M");
+    assert.equal(command[command.indexOf("-bufsize") + 1], "16M");
+    assert.ok(result.buffer.length < 75_000_000);
+    await writeFile(output, result.buffer);
+    const probe = await probeVideoSource({ ffmpegPath, inputPath: output, timeoutMs: 30_000 });
+    assert.deepEqual([probe.orientedWidth, probe.orientedHeight, probe.frameRate], [1920, 1080, 30]);
+    assert.deepEqual([probe.videoCodec, probe.pixelFormat, probe.audioCodec], ["h264", "yuv420p", "aac"]);
+    assert.ok(Math.abs(probe.durationSeconds - durationSeconds) < 0.1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("fractional avatar speech keeps its complete audio and real duration in the encoded MP4", async () => {
   const runtime = transpileRuntimeModule<ComposerModule>("../../lib/aiMediaGeneratedVideo.ts");

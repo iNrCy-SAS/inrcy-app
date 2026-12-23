@@ -21,7 +21,7 @@ test("un abonnement actif et un essai non échu permettent la publication progra
   );
   assert.equal(
     hasActiveAccountSubscription(
-      { status: "trialing", start_date: "2026-09-12T12:00:00.000Z" },
+      { status: "trialing", start_date: "2026-09-18T12:00:00.001Z" },
       NOW,
     ),
     true,
@@ -33,7 +33,7 @@ test("l'essai expiré, y compris à l'instant exact de fin, bloque l'envoi", () 
     { status: "trial_expired" },
     { status: "trialing", trial_end_at: "2026-10-02T11:59:59.000Z" },
     { status: "trialing", trial_end_at: "2026-10-02T12:00:00.000Z" },
-    { status: "trialing", start_date: "2026-09-11T12:00:00.000Z" },
+    { status: "trialing", start_date: "2026-09-18T12:00:00.000Z" },
     { status: "trialing" },
     null,
   ]) {

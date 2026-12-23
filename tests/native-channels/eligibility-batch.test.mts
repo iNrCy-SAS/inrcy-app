@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as accountPolicy from "../../lib/accountSubscriptionPolicy.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -6,6 +7,15 @@ import ts from "typescript";
 import * as bubbleAccess from "../../lib/bubbleAccess.ts";
 
 const ACCOUNT = "company-account";
+
+test("native publications use 14 days when the trial end is missing and keep an explicit older grant", () => {
+  const { api } = harness();
+  const start_date = "2026-12-01", status = "trialing";
+  const boundary = Date.parse("2026-12-15T00:00:00Z");
+  assert.equal(api.hasActiveInrSearchSubscription({ status, start_date }, boundary - 1), true);
+  assert.equal(api.hasActiveInrSearchSubscription({ status, start_date }, boundary), false);
+  assert.equal(api.hasActiveInrSearchSubscription({ status, start_date, trial_end_at: "2026-12-22T00:00:00Z" }, boundary), true);
+});
 const OWNER = "owner-auth";
 const OTHER = "other-company";
 type Row = Record<string, unknown>;
@@ -38,6 +48,7 @@ function harness(overrides: Record<string, Row[]> = {}) {
   new Function("module", "exports", "require", compiled)(loaded, loaded.exports, (name: string) => {
     if (name === "server-only") return {};
     if (name === "@/lib/bubbleAccess") return bubbleAccess;
+    if (name === "./accountSubscriptionPolicy.ts") return accountPolicy;
     if (name === "@/lib/supabaseAdmin") return { supabaseAdmin: client };
     throw new Error(`Unexpected dependency ${name}`);
   });

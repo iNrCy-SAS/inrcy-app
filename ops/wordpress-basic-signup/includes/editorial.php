@@ -111,11 +111,12 @@ function inrcy_basic_blog_landing() {
         if (preg_match('~<(?:form|iframe|object|embed|base|meta|link)\b|\son[a-z]+\s*=|javascript\s*:|\bsrcdoc\s*=~i', $html)) { return array(); }
         $html = str_ireplace(array('Puis-je essayer iNrCy gratuitement ?', 'Essayer gratuitement', 'CTA ESSAI GRATUIT'),
             array('Comment créer mon compte iNrCy ?', 'Créer mon compte', 'CTA INSCRIPTION'), $html);
-        $html = preg_replace('~Oui\.\s*Vous pouvez découvrir la plateforme gratuitement pendant\s*21 jours afin de tester son fonctionnement et ses fonctionnalités\.~iu',
+        // Basic has no trial. Imported pages can still mention the previous 21-day offer.
+        $html = preg_replace('~Oui\.\s*Vous pouvez découvrir la plateforme gratuitement pendant\s*(?:14|21) jours afin de tester son fonctionnement et ses fonctionnalités\.~iu',
             'Créez votre compte, ouvrez l’application puis choisissez votre abonnement.', $html);
-        $html = preg_replace('~content:\s*(["\x27])21 jours\1~iu', 'content:"Basique"', $html);
-        $html = preg_replace('~/\*[^*]*21 jours[^*]*\*/~iu', '', $html);
-        if (preg_match('~\b(?:essai|essais|tester gratuitement|gratuitement pendant|21\s*jours?)\b~iu', $html)) { return array(); }
+        $html = preg_replace('~content:\s*(["\x27])(?:14|21) jours\1~iu', 'content:"Basique"', $html);
+        $html = preg_replace('~/\*[^*]*(?:14|21) jours[^*]*\*/~iu', '', $html);
+        if (preg_match('~\b(?:essai|essais|tester gratuitement|gratuitement pendant|(?:14|21)\s*jours?)\b~iu', $html)) { return array(); }
         $html = inrcy_basic_blog_rebase_links($html);
         if ($html === '') { return array(); }
         $adapted[] = $html;
@@ -217,7 +218,7 @@ function inrcy_basic_blog_pagination($category, $current, $pages) {
 }
 
 function inrcy_basic_blog_trial_text($text) {
-    return preg_match('~\b(?:essai(?:s)?\s+(?:gratuit|Standard|de\s+21)|(?:durée|période|jours?)\s+d[’\x27]essai|(?:testez|essayez|essayer|tester)\s+(?:iNrCy\s+)?gratuitement|21\s*(?:jours?|j)\s*(?:gratuits?|offerts?))\b~iu', $text);
+    return preg_match('~\b(?:essai(?:s)?\s+(?:gratuit|Standard|de\s+(?:14|21))|(?:durée|période|jours?)\s+d[’\x27]essai|(?:testez|essayez|essayer|tester)\s+(?:iNrCy\s+)?gratuitement|(?:14|21)\s*(?:jours?|j)\s*(?:gratuits?|offerts?))\b~iu', $text);
 }
 
 function inrcy_basic_blog_body($article) {

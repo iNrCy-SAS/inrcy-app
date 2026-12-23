@@ -4,7 +4,9 @@ export type AccountSubscriptionGateRow = {
   start_date?: string | null;
 };
 
-const TRIAL_DURATION_MS = 21 * 24 * 60 * 60 * 1000;
+/** New trials and missing-date repairs only. Granted end dates always win. */
+export const TRIAL_DURATION_DAYS = 14;
+const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000;
 
 function dateMs(value: unknown): number | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -12,18 +14,20 @@ function dateMs(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Match the dashboard's access gate, even before the billing cron updates status. */
-export function hasActiveAccountSubscription(
-  subscription: AccountSubscriptionGateRow | null | undefined,
-  nowMs = Date.now(),
-): boolean {
-  const status = String(subscription?.status || "").trim().toLowerCase();
-  if (status === "active") return true;
-  if (status !== "trialing") return false;
-
+export function getAccountTrialEndMs(subscription?: AccountSubscriptionGateRow | null): number | null {
   const trialEndMs = dateMs(subscription?.trial_end_at);
-  if (trialEndMs !== null) return trialEndMs > nowMs;
-
+  if (trialEndMs !== null) return trialEndMs;
   const startMs = dateMs(subscription?.start_date);
-  return startMs !== null && startMs + TRIAL_DURATION_MS > nowMs;
+  return startMs === null ? null : startMs + TRIAL_DURATION_MS;
+}
+
+export function isTrialStillValid(subscription?: AccountSubscriptionGateRow | null, nowMs = Date.now()): boolean {
+  if (String(subscription?.status || "").trim().toLowerCase() !== "trialing") return false;
+  const end = getAccountTrialEndMs(subscription);
+  return end !== null && end > nowMs;
+}
+
+/** Match the dashboard's access gate, even before the billing cron updates status. */
+export function hasActiveAccountSubscription(subscription?: AccountSubscriptionGateRow | null, nowMs = Date.now()): boolean {
+  return String(subscription?.status || "").trim().toLowerCase() === "active" || isTrialStillValid(subscription, nowMs);
 }
