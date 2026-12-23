@@ -20,7 +20,7 @@ begin
   -- binding must still match the owner, including after a membership change.
   select a.plan::text,
          (a.status = 'active' or (a.status = 'trialing' and
-           (a.start_date::timestamp at time zone 'UTC') + interval '14 days' > now())),
+           ((a.start_date + 14)::timestamp at time zone 'UTC') > now())),
          a.auth_user_id
     into v_plan, v_active, v_owner_id
     from public.inrcy_account_subscriptions a where a.account_id = p_user_id;
@@ -34,7 +34,7 @@ begin
     v_owner_id := coalesce(v_owners[1], p_user_id);
     -- Legacy accounts may store the subscription on their own UUID.
     select s.plan::text, (s.status = 'active' or (s.status = 'trialing' and
-           coalesce(s.trial_end_at, (s.start_date::timestamp at time zone 'UTC') + interval '14 days') > now()))
+           coalesce(s.trial_end_at, ((s.start_date + 14)::timestamp at time zone 'UTC')) > now()))
       into v_plan, v_active from public.subscriptions s
       where s.user_id in (v_owner_id, p_user_id)
       order by (s.user_id = v_owner_id) desc limit 1;
@@ -64,7 +64,7 @@ AS $function$
       and public.inrcy_can_access_account(g.account_id)
       and case when a.account_id is not null then a.status='active'
                else s.status='active' or (
-                 s.status='trialing' and coalesce(s.trial_end_at, (s.start_date::timestamp at time zone 'UTC') + interval '14 days') > now()
+                 s.status='trialing' and coalesce(s.trial_end_at, ((s.start_date + 14)::timestamp at time zone 'UTC')) > now()
                ) end
   );
 $function$;
