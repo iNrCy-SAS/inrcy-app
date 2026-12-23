@@ -87,7 +87,7 @@
       }
     },
     "agent-media-engines": {
-      "guideDigest": "60befab1f8fc88547d9eded8d7f1b47ef154fe8deac64ac6a5b2b8112ef34c2e",
+      "guideDigest": "4f279051f5d9b072ebbca70ce8aaf0345ca0af33abc8febd8763fd29b8b7187d",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "940675f8909b8b0cdc4cd115eb5b41000880f122200a0b10b9ef2b5d3ca4b583",
         "app/api/agent/actions/route.ts": "15680516b1408e77a6152d04e93334fe085064f07ca7291e8e5ba01750a177c7",
@@ -119,7 +119,7 @@
       }
     },
     "agents": {
-      "guideDigest": "064cfcf84f236672cb4fdc9b92c39832240f77b6aa90ecb84dc88b35d78d799e",
+      "guideDigest": "21d5ac69c7e9705c603d3d792277ffaa2a855876cab06cb734bacb5928f57bdc",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "940675f8909b8b0cdc4cd115eb5b41000880f122200a0b10b9ef2b5d3ca4b583",
         "app/api/agent/actions/route.ts": "15680516b1408e77a6152d04e93334fe085064f07ca7291e8e5ba01750a177c7",
