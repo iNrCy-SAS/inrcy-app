@@ -7438,6 +7438,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 label={i18nT("mise_en_forme_du_contenu_78829a8e")}
                 formatDisabled={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
                 onFormat={applyPublishTextFormat}
+                symbols={{ editorRef: publishBodyEditorRef, disabled: publishSaveState === "saving" || publishMediaOnly || publishTextDraft.channel === "snapchat" && activeSnapchatMode === "story" }}
                 onRememberSelection={() => saveRichEditorSelection(publishBodyEditorRef.current, publishEmojiSelectionRef)}
                 fonts={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === "site_web" ? {
                   editorRef: publishBodyEditorRef,
@@ -7454,7 +7455,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               <RichSiteContentEditor
                 ariaLabel={i18nT("contenu_f3cb82af")}
                 value={publishTextDraft.body}
+                maxLength={6000}
                 allowTypography={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) === "site_web"}
+                pasteAsPlainText={boosterDisplayKeyFromAgentChannel(publishTextDraft.channel) !== "site_web"}
                 onChange={(value) =>
                   setPublishTextDraft((current) => ({
                     ...current,

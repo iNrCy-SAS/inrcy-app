@@ -168,7 +168,7 @@ export default function GoogleBusinessProfileEditor({ locationName, onDirtyChang
         <label className={`${styles.wide} ${styles.descriptionField}`}>{label("description")}<textarea value={draft.description} maxLength={750} rows={3} disabled={saving} onChange={event => update("description", event.target.value)} /><small>{draft.description.length} / 750</small></label>
       </div> : null}
       {section === "address" ? draft.storefrontAddress ? <div className={styles.fields}>
-        <label className={styles.wide}>{t("addressLines")}<textarea rows={2} value={(draft.storefrontAddress.addressLines || []).join("\n")} disabled={saving} onChange={event => update("storefrontAddress", { ...draft.storefrontAddress, addressLines: event.target.value.split("\n") })} /></label>
+        <label className={styles.wide}>{t("addressLines")}<textarea data-native-paste rows={2} value={(draft.storefrontAddress.addressLines || []).join("\n")} disabled={saving} onChange={event => update("storefrontAddress", { ...draft.storefrontAddress, addressLines: event.target.value.split("\n") })} /></label>
         {(["postalCode", "locality", "administrativeArea", "regionCode"] as const).map(key => <label key={key}>{t(key)}<input value={String(draft.storefrontAddress?.[key] || "")} maxLength={key === "regionCode" ? 2 : 200} disabled={saving} onChange={event => update("storefrontAddress", { ...draft.storefrontAddress, [key]: key === "regionCode" ? event.target.value.toUpperCase() : event.target.value })} /></label>)}
       </div> : <p>{t("hiddenAddress")}</p> : null}
       {section === "hours" ? <GoogleBusinessWeeklyHours periods={draft.regularHours.periods} disabled={saving} onChange={periods => update("regularHours", { periods })} /> : null}

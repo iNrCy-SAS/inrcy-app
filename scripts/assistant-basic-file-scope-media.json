@@ -733,7 +733,7 @@
   },
   "app/dashboard/_components/RichTextToolbar.tsx": {
     "disposition": "basic",
-    "reason": "Barre de commandes réellement partagée par les composeurs accessibles au Basic : Booster manuel, programmation manuelle et contenu des publications existantes. B/I/U et Aa sont montés selon les capacités de l’appelant ; les réseaux conservent leurs polices natives. Les glyphes lien délèguent aux dialogues et callbacks natifs déjà soumis à leurs gates. Aucun accès mail, automatisation ou fournisseur supplémentaire.",
+    "reason": "Barre commune des publications en Basique dans Booster, le planning manuel et l’historique. B/I/U et Aa dépendent du format de destination. Les listes, symboles et adresses visibles modifient le texte dans les champs autorisés. Les réseaux conservent leurs polices natives et les droits des campagnes et de la messagerie restent inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
       "app/dashboard/booster/publier/components/PublishContentEditorPanel.tsx",
@@ -750,5 +750,17 @@
       "lib/epidemicSound.ts"
     ],
     "gateAnchor": "export function epidemicModeFor(accountId: string)"
+  },
+  "app/dashboard/_components/EditorSymbolsButton.tsx": {
+    "disposition": "basic",
+    "reason": "Sélecteur de listes et de symboles de la barre commune de publication. Les six types de marqueurs et les signes modifient le texte local du champ actif. Le composant respecte le verrou de son appelant. La préparation du texte et les modifications ultérieures gardent leurs propres contrôles de droits et de confirmation.",
+    "gateFiles": [
+      "app/dashboard/_components/RichTextToolbar.tsx",
+      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx",
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+      "lib/editorLists.ts"
+    ],
+    "gateAnchor": "<EditorSymbolsButton buttonStyle={buttonStyle} disabled={symbolsDisabled}"
   }
 }

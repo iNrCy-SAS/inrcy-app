@@ -230,7 +230,7 @@ export default function SiteManualBlockEditor({ section, heading, longForm, busy
     {!change && <>
     <label>{t("workspaceField_title")}<input value={title} aria-invalid={invalidTitle} required maxLength={120} onChange={event => setTitle(event.target.value)} /></label>
     <label>{t("workspaceField_content")}<textarea aria-label={t("workspaceField_content")} aria-invalid={body.length>maxBody} rows={4} value={body} maxLength={maxBody} onChange={event => setBody(event.target.value)} /></label>
-    <details><summary>{t("siteManualItems")}</summary><textarea aria-label={t("siteManualItems")} rows={3} value={items} onChange={event => setItems(event.target.value)} aria-invalid={invalidItems} /></details>
+    <details><summary>{t("siteManualItems")}</summary><textarea data-native-paste aria-label={t("siteManualItems")} rows={3} value={items} onChange={event => setItems(event.target.value)} aria-invalid={invalidItems} /></details>
     <details><summary>{t("siteManualActionLabel")}</summary>
       <label>{t("siteManualActionLabel")}<input maxLength={60} value={label} aria-invalid={label.length>60} onChange={event => setLabel(event.target.value)} /></label>
       <label>{t("siteManualActionLink")}<select value={action} onChange={event => setAction(event.target.value as SiteGeneratedCtaAction)}>{(Object.keys(destinations) as SiteGeneratedCtaAction[]).map(key => <option key={key} value={key}>{t(destinations[key])}</option>)}</select></label>

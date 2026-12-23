@@ -126,13 +126,13 @@ if (window.mountPersonalizationOverlay) {
   }
   root.render(React.createElement(Composer));
 } else root.render(React.createElement(load('app/dashboard/personnalisation/page.tsx').default));
-window.renderRichEditor=()=>{
+window.renderRichEditor=(disabled=false)=>{
   const Editor=load('app/dashboard/settings/_components/BusinessDnaRichTextEditor.tsx').default;
   function RichEditorFixture(){
     const [draft,setDraft]=React.useState({text:'Argument initial',html:'<p>Argument initial</p>'});
     const [revision,setRevision]=React.useState(0);
     React.useEffect(()=>{window.richDraft=draft;window.remountRichEditor=()=>setRevision(value=>value+1)},[draft]);
-    return React.createElement(Editor,{key:revision,label:'Argument de test',value:draft.text,html:draft.html,onChange:setDraft,placeholder:'Argument',maxLength:3000});
+    return React.createElement(Editor,{key:revision,label:'Argument de test',value:draft.text,html:draft.html,onChange:setDraft,placeholder:'Argument',maxLength:3000,disabled});
   }
   root.render(React.createElement(RichEditorFixture));
 };

@@ -90,6 +90,7 @@ const sources = {
   "notification-menu": compile("app/dashboard/_components/NotificationMenu.tsx"),
   "native-notifications": compile("app/dashboard/_hooks/useDashboardNotifications.ts"),
   "rich-editor": compile("app/dashboard/settings/_components/BusinessDnaRichTextEditor.tsx"),
+  ...clientLibSources("editorClipboard"),
   "../_hooks/useInrAssistantVisibleControl": compile("app/dashboard/_hooks/useInrAssistantVisibleControl.ts"),
   "../_hooks/useInrAssistantLocalInterface": compile("app/dashboard/_hooks/useInrAssistantLocalInterface.ts"),
   "../_hooks/useInrAssistantRefresh": compile("app/dashboard/_hooks/useInrAssistantRefresh.ts"),

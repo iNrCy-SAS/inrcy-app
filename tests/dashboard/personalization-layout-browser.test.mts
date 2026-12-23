@@ -408,6 +408,67 @@ test("populated tag groups and long strategy text remain contained and reachable
   } finally { await browser.close(); }
 });
 
+test("rich strategy paste preserves paragraphs, bullets and existing content through remount", async () => {
+  const browser = await browserType.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.route("**/*", route => route.request().resourceType() === "document" ? route.fulfill({ contentType: "text/html", body: html }) : route.abort());
+    await page.goto("https://personalization.fixture.invalid/dashboard/personnalisation");
+    await page.addScriptTag({ content: fixture });
+    await page.locator("[data-business-dna-channel-analysis]").waitFor();
+    type RichFixture = { renderRichEditor: (disabled: boolean) => void; richDraft: { html: string; text: string }; remountRichEditor: () => void };
+    const editor = page.getByRole("textbox", { name: "Argument de test", exact: true });
+    const render = async (locked: boolean) => {
+      await page.evaluate(disabled => (window as unknown as RichFixture).renderRichEditor(disabled), locked);
+      await editor.filter({ hasText: "Argument initial" }).waitFor();
+    };
+    const paste = (markup: string, plain: string, atStart = false) => editor.evaluate((node, data) => {
+      node.focus();
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (data.atStart) range.collapse(true);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/html", data.markup);
+      clipboardData.setData("text/plain", data.plain);
+      const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData });
+      // Firefox leaves the clipboard of synthetic paste events empty.
+      if (!event.clipboardData?.types.length) Object.defineProperty(event, "clipboardData", { value: clipboardData });
+      node.dispatchEvent(event);
+    }, { markup, plain, atStart });
+
+    await render(false);
+    await paste("<p>Bonjour,</p><p><strong>Nos offres</strong></p><ul><li>Visite</li><li><em>Conseil</em></li></ul>", "Bonjour,\n\nNos offres\n\nVisite\nConseil");
+    await page.waitForFunction(() => (window as unknown as RichFixture).richDraft.text.includes("Conseil"));
+    const saved = await page.evaluate(() => (window as unknown as RichFixture).richDraft);
+    assert.equal(saved.text, "Bonjour,\n\nNos offres\n\n• Visite\n• Conseil");
+    assert.ok(saved.html.includes("Bonjour,<br><br><strong>Nos offres</strong><br><br>• Visite<br>• <em>Conseil</em>"));
+    // WebKit's innerText counts the final </p> as two trailing newlines.
+    const visible = await editor.innerText();
+    assert.equal(visible.trimEnd(), saved.text);
+    await paste("", "x".repeat(3_000), true);
+    assert.equal(await editor.innerHTML(), saved.html, "text limit leaves the suffix intact");
+    await paste("<strong>x</strong>".repeat(500), "x".repeat(500), true);
+    assert.equal(await editor.innerHTML(), saved.html, "HTML limit also leaves the suffix intact");
+    const before = await editor.elementHandle();
+    assert.ok(before);
+    await page.evaluate(() => (window as unknown as RichFixture).remountRichEditor());
+    await page.waitForFunction(previous => !previous.isConnected, before);
+    await before.dispose();
+    await editor.filter({ hasText: "Conseil" }).waitFor();
+    assert.equal(await editor.innerHTML(), saved.html);
+    assert.equal(await editor.innerText(), visible);
+    await render(true);
+    const locked = await editor.innerHTML();
+    await paste("<strong>Changement</strong>", "Changement");
+    assert.equal(await editor.innerHTML(), locked);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("rich strategy formatting survives a controlled remount without any network write", { timeout: 30_000 }, async () => {
   const browser = await browserType.launch({ headless: true });
   try {

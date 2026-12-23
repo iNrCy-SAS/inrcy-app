@@ -2717,6 +2717,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                             <div className={styles.publicationLabel} style={{ marginBottom: 0 }}>{i18nT("contenu_f3cb82af")}</div>
                                             <RichTextToolbar
                                               onFormat={applyPublicationSiteContentFormat}
+                                              symbols={{ editorRef: isSitePublication ? publicationSiteContentEditorRef : publicationContentInputRef, disabled: detailsActionBusy }}
                                               formatDisabled={detailsActionBusy || !isSitePublication}
                                               formatHint={!isSitePublication ? boosterT("editor_native_format_hint") : undefined}
                                               onRememberSelection={rememberPublicationContentSelection}

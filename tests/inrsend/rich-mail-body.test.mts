@@ -42,6 +42,19 @@ function elements(html: string, tag: string) {
 }
 const hrefs = (html: string) => elements(html, "a").map(node => node.attrs.find(attr => attr.name === "href")?.value);
 
+test("clipboard layout survives both campaign preparations, including markers, links and spacing", () => {
+  const body = 'Bonjour,<br><br><strong>🎵 Nos nouveautés</strong><br><br>• Écouter<br>• Publier' +
+    '<br><br>1. Créer<br>2. Tester<br><br><a href="https://app.inrcy.com/dashboard/sites">Ouvrir mon site</a>';
+  const expected = "Bonjour,\n\n🎵 Nos nouveautés\n\n• Écouter\n• Publier\n\n1. Créer\n2. Tester\n\nOuvrir mon site";
+  const html = body + "<br><br>Cordialement,<br>L’équipe iNrCy";
+  const first = prepareRichMailBody(richMailHtmlToText(html), html);
+  const delivered = prepareRichMailBody(first.text, first.html);
+  assert.equal(delivered.text, expected);
+  assert.equal(richMailHtmlToText(delivered.html), expected);
+  assert.deepEqual(hrefs(delivered.html), ["https://app.inrcy.com/dashboard/sites"]);
+  assert.match(delivered.html, /<strong>🎵 Nos nouveautés<\/strong>/);
+});
+
 test("campaign signature removal keeps named links, their query strings and chosen fonts", () => {
   const html = '<p>Bonjour,</p><p><span style="font-family:Georgia;font-size:18px"><a href="https://app.inrcy.com/dashboard?action=channels&amp;origin=mail"><strong>Accéder à mon espace iNrCy</strong></a></span></p><p>Cordialement,<br><strong>L’équipe iNrCy</strong></p>';
   const text = "Bonjour,\n\nAccéder à mon espace iNrCy\n\nCordialement,\nL’équipe iNrCy";

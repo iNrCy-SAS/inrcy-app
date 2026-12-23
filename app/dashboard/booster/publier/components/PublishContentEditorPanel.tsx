@@ -345,6 +345,12 @@ export default function PublishContentEditorPanel({
       formatDisabled={!isSiteDisplayKey(activeCard) || voiceBusy || activeStoryOnly}
       formatHint={isSiteDisplayKey(activeCard) ? undefined : i18nT("format_site_only")}
       onRememberSelection={() => rememberTextSelection(field)}
+      symbols={{
+        editorRef: field === "title"
+          ? (isSiteDisplayKey(activeCard) ? titleEditorRef : titleInputRef)
+          : (isSiteDisplayKey(activeCard) ? siteContentEditorRef : contentTextAreaRef),
+        disabled: voiceBusy || activeStoryOnly,
+      }}
       onFormat={applyActiveTextFormat}
       fonts={field === "content" && activeCard === "site_web" ? {
         editorRef: siteContentEditorRef,

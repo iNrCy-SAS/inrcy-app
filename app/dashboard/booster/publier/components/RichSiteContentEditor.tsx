@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type MutableRefObject } from "react";
 import styles from "@/app/dashboard/_components/EditorLinkDialog.module.css";
+import { editorClipboardHtml, insertEditorHtml } from "@/lib/editorClipboard";
 import {
   readSanitizedElementHtml,
   syncSanitizedElementHtml,
@@ -13,6 +14,7 @@ type RichSiteContentEditorProps = {
   value: string;
   onChange: (value: string) => void;
   minHeight: number;
+  maxLength?: number;
   editorRef: MutableRefObject<HTMLDivElement | null>;
   style: CSSProperties;
   className?: string;
@@ -20,6 +22,7 @@ type RichSiteContentEditorProps = {
   multiline?: boolean;
   readOnly?: boolean;
   allowTypography?: boolean;
+  pasteAsPlainText?: boolean;
 };
 
 export function syncSiteText(editor: HTMLDivElement | null, onChange: (value: string) => void) {
@@ -30,6 +33,7 @@ export default function RichSiteContentEditor({
   value,
   onChange,
   minHeight,
+  maxLength,
   editorRef,
   style,
   className,
@@ -37,6 +41,7 @@ export default function RichSiteContentEditor({
   multiline = true,
   readOnly = false,
   allowTypography = false,
+  pasteAsPlainText = false,
 }: RichSiteContentEditorProps) {
   const localRef = useRef<HTMLDivElement | null>(null);
   const lastSyncedValueRef = useRef<string>("");
@@ -70,6 +75,10 @@ export default function RichSiteContentEditor({
     const node = localRef.current;
     if (!node) return;
     const nextValue = editableHtmlToSiteText(readSanitizedElementHtml(node));
+    if (maxLength !== undefined && nextValue.length > maxLength) {
+      syncSanitizedElementHtml(node, siteTextToEditableHtml(lastSyncedValueRef.current));
+      return;
+    }
     lastSyncedValueRef.current = nextValue;
     onChange(nextValue);
   };
@@ -77,6 +86,8 @@ export default function RichSiteContentEditor({
   return (
     <div
       ref={localRef}
+      data-editor-limit={maxLength}
+      data-editor-length={maxLength !== undefined ? value.length : undefined}
       contentEditable={!readOnly}
       suppressContentEditableWarning
       role="textbox"
@@ -91,10 +102,13 @@ export default function RichSiteContentEditor({
         if (!multiline && event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
       }}
       onPaste={(event) => {
-        if (event.cancelable) event.preventDefault();
-        const pastedText = event.clipboardData.getData("text/plain");
-        const text = multiline ? pastedText : pastedText.replace(/[\r\n]+/g, " ");
-        document.execCommand("insertText", false, text);
+        if (!event.cancelable) return;
+        event.preventDefault();
+        if (readOnly) return;
+        const mode = pasteAsPlainText ? "text" : allowTypography ? "site" : "inline";
+        const html = editorClipboardHtml(event.clipboardData, mode, multiline);
+        if (!html) return;
+        insertEditorHtml(event.currentTarget, html);
         sync();
       }}
       style={{

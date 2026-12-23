@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type RefObject, type TouchEvent } from "react";
 import { useTranslations } from "next-intl";
 import EditorFontControls from "./EditorFontControls";
+import EditorSymbolsButton from "./EditorSymbolsButton";
+import { applyEditorSymbol } from "@/lib/editorLists";
 import styles from "./EditorLinkDialog.module.css";
 
 export type ToolbarCommand = "bold" | "italic" | "underline";
@@ -32,6 +34,7 @@ type Props = {
   onFormatTouch?: (event: TouchEvent<HTMLButtonElement>, kind: ToolbarCommand) => void;
   fonts?: { editorRef: RefObject<HTMLDivElement | null>; onChange: () => void };
   link?: ReactNode;
+  symbols: { editorRef: RefObject<HTMLElement | null>; disabled?: boolean; onLimit?: () => void };
   emoji?: ReactNode;
 };
 
@@ -50,12 +53,12 @@ export function EditorLinkButton({ style, ...props }: ButtonHTMLAttributes<HTMLB
 export default function RichTextToolbar({
   label, className, style, buttonStyle = className ? undefined : toolbarButtonStyle,
   formatDisabled, formatHint, onRememberSelection,
-  onFormat, onFormatTouch, fonts, link, emoji,
+  onFormat, onFormatTouch, fonts, link, symbols: { editorRef, disabled: symbolsDisabled, onLimit }, emoji,
 }: Props) {
   const t = useTranslations("mails");
   const [showFonts, setShowFonts] = useState(false);
   const selectionRef = useRef<Range | null>(null);
-  const editorRef = fonts?.editorRef;
+  const symbolRange = useRef<Range | null>(null);
 
   // Capture before the toolbar takes focus, including keyboard navigation and touch.
   useEffect(() => {
@@ -91,6 +94,16 @@ export default function RichTextToolbar({
           onClick={() => setShowFonts(open => !open)} style={buttonStyle}>Aa</button>
       )}
       {link}
+      <EditorSymbolsButton buttonStyle={buttonStyle} disabled={symbolsDisabled}
+        onBeforeOpen={() => {
+          onRememberSelection?.();
+          const current = window.getSelection();
+          const range = current?.rangeCount ? current.getRangeAt(0) : null;
+          symbolRange.current = (range && editorRef.current?.contains(range.commonAncestorContainer) ? range : selectionRef.current)?.cloneRange() ?? null;
+          setShowFonts(false);
+        }}
+        onPick={(symbol, asList) => applyEditorSymbol(editorRef.current, symbolRange.current, symbol, asList, onLimit)}
+      />
       {emoji}
     </div>
     {fonts && showFonts && !formatDisabled && (

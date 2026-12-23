@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { editorClipboardText } from "@/lib/editorClipboard";
 
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ClipboardEvent, type KeyboardEvent } from "react";
@@ -44,7 +45,7 @@ export default function TemplateSubjectInlineEditor({
 
   const handlePaste = (event: ClipboardEvent<HTMLSpanElement>) => {
     event.preventDefault();
-    const text = event.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ");
+    const text = (event.clipboardData.getData("text/plain") || editorClipboardText(event.clipboardData)).replace(/\s*[\r\n]+\s*/g, " ");
     document.execCommand("insertText", false, text);
     emitChange();
   };

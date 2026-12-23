@@ -16,8 +16,8 @@ for (const [name, file] of Object.entries({
   react: "react.production.js", "react/jsx-runtime": "react-jsx-runtime.production.js",
   "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js",
 })) sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
-for (const name of ["RichMailEditor", "RichTextToolbar", "EditorLinkDialog", "EditorFontControls", "EmojiPickerButton"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
-for (const name of ["mailRichText", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
+for (const name of ["RichMailEditor", "RichTextToolbar", "EditorLinkDialog", "EditorFontControls", "EmojiPickerButton", "EditorSymbolsButton", "DashboardClipboard"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
+for (const name of ["mailRichText", "editorClipboard", "editorLists", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
 sources.workflowCampaignState = compile("app/dashboard/_lib/workflowCampaignState.ts");
 const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const catalogs: Record<string, Record<string, Record<string, string>>> = Object.fromEntries(locales.map(locale =>
@@ -51,7 +51,7 @@ function Composer() {
   window.reopen=()=>{const draft=workflow.readWorkflowCampaignState('newsletter');setValue({text:draft.bodyText,html:draft.bodyHtml});setGeneration(x=>x+1);};
   window.empty=()=>{setValue({text:'',html:''});setGeneration(x=>x+1);};
   window.htmlForSend=()=>rich.normalizeRichMailHtmlForSend(value.text,value.html);
-  return h('section',{'data-editor-generation':generation},h(load('RichMailEditor').default,{key:generation,text:value.text,html:value.html,onChange:setValue,
+  return h('section',{'data-editor-generation':generation},h(load('DashboardClipboard').default),h(load('RichMailEditor').default,{key:generation,text:value.text,html:value.html,onChange:setValue,
     highlightTemplatePlaceholders:false,allowFullscreen:true,minHeight:260,maxLength:6000}));
 }
 window.mount=nextLocale=>{locale=nextLocale||'fr-FR';root.render(h(Composer,{key:locale}));};
@@ -97,6 +97,45 @@ async function replaceEditor(page: Page, action: "reopen" | "empty") {
   await page.evaluate(action => (window as Fixture)[action](), action);
   await page.locator(`[data-editor-generation="${generation + 1}"]`).waitFor();
 }
+
+test("the shared lists and symbols picker edits visible publication text", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<main></main>');
+    await page.addScriptTag({ content: fixture + `
+      function Draft() {
+        const editorRef = React.useRef(null);
+        const [text,write] = React.useState("En-tête\\nUne\\nDeux\\nFin");
+        return h('section',null,h(load('RichTextToolbar').default,{symbols:{editorRef},onFormat:()=>{}}),
+          h('textarea',{ref:editorRef,value:text,onChange:event=>write(event.target.value)}),h('output',null,text));
+      }
+      root.render(h(Draft));
+    ` });
+    const field = page.locator("textarea");
+    const trigger = page.getByRole("button", { name: messages.editor_symbols_button });
+    const mark = async (start: number, end: number, symbol: string) => {
+      await field.evaluate((node: HTMLTextAreaElement, positions) => {
+        node.focus();
+        node.setSelectionRange(positions[0], positions[1]);
+      }, [start, end]);
+      await trigger.click();
+      await page.locator('[data-editor-symbols] [data-symbol="' + symbol + '"][data-list="true"]').click();
+    };
+    await mark(8, 15, "–");
+    assert.equal(await page.locator("output").textContent(), "En-tête\n– Une\n– Deux\nFin");
+    await mark(8, 20, "1.");
+    const numbered = "En-tête\n1. Une\n2. Deux\nFin";
+    assert.equal(await field.inputValue(), numbered);
+    await field.evaluate((node: HTMLTextAreaElement) => { node.maxLength = node.value.length; });
+    await mark(0, 0, "•");
+    assert.equal(await field.inputValue(), numbered);
+    assert.deepEqual(await field.evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd]), [0, 0]);
+    await field.evaluate((node: HTMLTextAreaElement) => { node.maxLength = 100; node.readOnly = true; });
+    await mark(0, 0, "•");
+    assert.equal(await field.inputValue(), numbered);
+  } finally { await browser.close(); }
+});
 
 async function pasteContent(editor: Locator, html: string, plain: string) {
   await editor.evaluate((node, { html, plain }) => {
@@ -144,7 +183,8 @@ for (const [contextName, engine, context] of [
       return Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2) < 1;
     });
     assert.ok(centered);
-    assert.equal(await buttons.count(), 6);
+    assert.equal(await buttons.count(), 7);
+    assert.equal(await buttons.nth(5).getAttribute("aria-label"), messages.editor_symbols_button);
     const label = "accédez à mon espace iNrCy";
     await selectText(editor(), label);
     let dialog = await openLink(page, touch);
@@ -306,6 +346,107 @@ for (const [contextName, engine, context] of [
       assert.match(continued.html, /font-family:Georgia;font-size:22px/);
     });
 
+    await t.test("pasted paragraphs and list markers survive saving and sending with the named links", async () => {
+      await replaceEditor(page, "empty");
+      const source = [
+        "<p>Bonjour,</p>", "<p>Voici <strong>deux</strong> nouveautés.</p>",
+        "<h2>🎵 Musiques</h2>", "<ul><li><p>Une sélection</p></li><li>Deux extraits</li></ul>",
+        '<ol start="3"><li>Créer</li><li value="7">Publier</li></ol>',
+        '<p><a href="https://app.inrcy.com/dashboard">Mon espace</a><br>À bientôt</p>',
+      ].join("\n");
+      await pasteContent(editor(), source, "Bonjour,\nVoici deux nouveautés.\n🎵 Musiques\nUne sélection\nDeux extraits\nCréer\nPublier\nMon espace\nÀ bientôt");
+      const expected = "Bonjour,\n\nVoici deux nouveautés.\n\n🎵 Musiques\n\n• Une sélection\n• Deux extraits\n\n3. Créer\n7. Publier\n\nMon espace\nÀ bientôt";
+      const check = async () => {
+        const snapshot = await page.evaluate(() => (window as Fixture).snapshot());
+        assert.equal(snapshot.text, expected, snapshot.html);
+        assert.equal((await editor().innerText()).replaceAll("\u00a0", " "), expected);
+        assert.equal(await editor().locator("a").getAttribute("href"), "https://app.inrcy.com/dashboard");
+        assert.match(snapshot.html, /<strong>deux<\/strong>/);
+      };
+      await check();
+      await page.evaluate(() => (window as Fixture).save());
+      await replaceEditor(page, "reopen");
+      await check();
+      assert.match(await page.evaluate(() => (window as Fixture).htmlForSend()), /<br\/><br\/>• Une sélection<br\/>• Deux extraits/);
+      await pasteContent(editor(), "", "Un\r\n\r\n• Deux\r\n• Trois");
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "Un\n\n• Deux\n• Trois");
+      await pasteContent(editor(), '<strong>Avant</strong>\n\n<em>Après</em>', "Avant\n\nAprès");
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "Avant\n\nAprès");
+      await pasteContent(editor(), '<p>Bonjour <img alt="✍️">Marie</p>\n<p>\n  Une <strong>belle</strong> maison\n</p>', "Bonjour ✍️Marie\nUne belle maison");
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "Bonjour ✍️Marie\n\nUne belle maison");
+      await pasteContent(editor(), "<strong>Début</strong>", "Début\n\nFin");
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "Début\n\nFin");
+      await pasteContent(editor(), '<p>Un</p><p><br></p><p>Deux</p><ol reversed><li>Suite</li><li>Fin</li></ol>', "");
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "Un\n\nDeux\n\n2. Suite\n1. Fin");
+    });
+
+    await t.test("list picker keeps formatted lines, can renumber them and inserts a single sign at the caret", async () => {
+      await pasteContent(editor(), '<strong>Premier</strong><br><br><a href="https://inrcy.com">Second</a>', "Premier\n\nSecond");
+      const pick = async (symbol: string, list: boolean) => {
+        const trigger = toolbar.getByRole("button", { name: messages.editor_symbols_button });
+        if (touch) await trigger.tap(); else await trigger.click();
+        const option = page.locator('[data-editor-symbols] [data-symbol="' + symbol + '"][data-list="' + list + '"]');
+        if (touch) await option.tap(); else await option.click();
+      };
+      for (const [symbol, expected] of [["•", "• Premier\n\n• Second"], ["1.", "1. Premier\n\n2. Second"]]) {
+        await editor().evaluate(node => {
+          node.focus();
+          window.getSelection()!.selectAllChildren(node);
+        });
+        await pick(symbol, true);
+        const next = await page.evaluate(() => (window as Fixture).snapshot());
+        assert.equal(next.text, expected, next.html);
+        assert.equal(await editor().locator("a").innerText(), "Second");
+        assert.equal(await editor().locator("strong").innerText(), "Premier");
+      }
+      await selectText(editor(), "remier", true);
+      await pick("★", false);
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "1. P★remier\n\n2. Second");
+      await pasteContent(editor(), "<strong>1.</strong> Foo<br>2. Bar", "1. Foo\n2. Bar");
+      await editor().evaluate(node => window.getSelection()!.selectAllChildren(node));
+      await pick("•", true);
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "• Foo\n• Bar");
+      await pasteContent(editor(), "A<br>B", "A\nB");
+      // WebKit can append a trailing <br>. End at the start of B in every engine.
+      const selected = await editor().evaluate(node => {
+        const selection = window.getSelection()!;
+        selection.setBaseAndExtent(node.firstChild!, 0, node.querySelector("br")!.nextSibling!, 0);
+        return selection.getRangeAt(0).toString();
+      });
+      assert.equal(selected, "A");
+      await pick("•", true);
+      assert.equal(await page.evaluate(() => (window as Fixture).snapshot().text), "• A\nB");
+      await pasteContent(editor(), "", "x".repeat(5993) + "\nBBB");
+      await editor().evaluate(node => window.getSelection()!.selectAllChildren(node));
+      const before = await page.evaluate(() => (window as Fixture).snapshot());
+      await pick("•", true);
+      assert.deepEqual(await page.evaluate(() => (window as Fixture).snapshot()), before);
+      assert.match(await page.getByRole("alert").innerText(), /6000/);
+    });
+
+    await t.test("plain text destinations recover list markers, paragraph breaks and visible URLs", async () => {
+      const result = await page.evaluate(() => {
+        const field = document.createElement("textarea");
+        document.body.append(field);
+        field.value = "Avant à remplacer après";
+        field.focus();
+        field.setSelectionRange(6, 17);
+        const transfer = new DataTransfer();
+        transfer.setData("text/html", '<p>Nos offres</p><ul><li><a href="https://inrcy.com">Découvrir</a></li><li>Tester</li></ul>');
+        transfer.setData("text/plain", "Nos offres\nDécouvrir\nTester");
+        const paste = () => field.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+        const handled = !paste();
+        field.setAttribute("data-native-paste", "");
+        const native = paste();
+        field.removeAttribute("data-native-paste");
+        field.readOnly = true;
+        const skipped = paste();
+        field.remove();
+        return { handled, skipped, native, value: field.value };
+      });
+      assert.deepEqual(result, { handled: true, skipped: true, native: true, value: "Avant Nos offres\n\n• Découvrir (https://inrcy.com)\n• Tester après" });
+    });
+
     if (contextName === "Chromium desktop") {
       await replaceEditor(page, "empty");
       for (const locale of locales) {
@@ -395,7 +536,7 @@ for (const [device, engine, viewport] of [
       });
       const bounds = await toolbar.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);
-      assert.equal(await toolbar.getByRole("button").count(), 6);
+      assert.equal(await toolbar.getByRole("button").count(), 7);
       if (!prefix && process.env.EDITOR_LINK_SCREENSHOTS) await page.screenshot({path: join(process.env.EDITOR_LINK_SCREENSHOTS, "compose-" + device + ".png")});
       const before = await readState();
       const label = "Accéder à mon espace iNrCy";
