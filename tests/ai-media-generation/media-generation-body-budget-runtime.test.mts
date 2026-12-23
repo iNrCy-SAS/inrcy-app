@@ -9,7 +9,7 @@ import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as transport from "../../lib/aiMediaGenerationTransport.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as nativeDialogueQa from "../../lib/aiMediaNativeDialogueQa.ts";
-import { assertAiMediaFreeExactNarrationFits } from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import { assertAiMediaFreeExactNarrationFits, assertDirectWanFlashBudget } from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 const quoteBoundary=runtimeModules()<typeof import("../../lib/aiMediaCreditQuoteServer.ts")>("lib/aiMediaCreditQuoteServer.ts");
@@ -32,7 +32,7 @@ function route() {
     ["@/lib/aiGatewayAccountGuard", { AiGatewayAccountLimitError: TestError, AiGatewayGuardUnavailableError: TestError }],
     ["@/lib/aiMediaDirectVideoPipeline", directVideoPipeline],
     ["@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test" }],
-    ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free", assertAiMediaFreeExactNarrationFits }],
+    ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free", assertAiMediaFreeExactNarrationFits, assertDirectWanFlashBudget }],
     ["@/lib/aiMediaGenerationQuota", {
       AiMediaGenerationQuotaError: TestError,
       createAiMediaRequestFingerprint: () => "test-fingerprint",

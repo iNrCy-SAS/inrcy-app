@@ -1024,6 +1024,11 @@ export async function generateAndSaveAiMedia(args: {
         identityTeamPrecomposed: overrides.identityTeamPrecomposed,
         identityTeamMemberCount: overrides.identityTeamMemberCount,
       });
+      const videoDna = useFreeDna ? {
+        colors: promptBrandColors,
+        hasLocalLogo: Boolean(localDnaLogo),
+        ...(isDirectVideo ? { publicationDna: { profile, prompt: request.freePrompt || "", context: businessDnaContext } } : {}),
+      } : null;
       const providerArgs: AiVideoProviderGenerationArgs = {
         accountId: args.accountId,
         jobId: args.jobId,
@@ -1053,11 +1058,12 @@ export async function generateAndSaveAiMedia(args: {
         contentLanguage: speechLanguage,
         nativeNarrationLines,
         subtitleLines,
-        ...(useFreeDna ? { businessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection({
-          colors: promptBrandColors,
-          hasLocalLogo: Boolean(localDnaLogo),
-          ...(isDirectVideo ? { publicationDna: { profile, prompt: request.freePrompt || "", context: businessDnaContext } } : {}),
-        }) } : {}),
+        ...(videoDna ? {
+          businessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection(videoDna),
+          ...(isDirectVideo ? {
+            essentialBusinessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection({ ...videoDna, essentialOnly: true }),
+          } : {}),
+        } : {}),
         ...overrides,
         identityTeamProviderEgressConsent: request.teamVideoProviderConsent,
         signal: args.signal,

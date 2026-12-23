@@ -43,7 +43,7 @@ import { generateBoosterPosts, prepareInrAgentEditorialIdea } from "@/lib/inrAge
 import { canUseInrAgentPublicationSettings, resolveInrAgentEditorialQuotaPublicationsPerDay, type InrAgentEditorialQuotaClient, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentPublishUsesRestrictedOptions, readInrAgentAdminPublishOptIn, type InrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
 import { isInrAgentAdminAutomaticPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
-import { INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
+import { INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, inrAgentEditorialMediaRefusal, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
 
 export const maxDuration = 800;
 export const runtime = "nodejs";
@@ -529,18 +529,31 @@ export async function POST(request: Request) {
     error: "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.",
     code: "inr_agent_ai_media_credit_reconciliation_required", retryable: false,
   }, { status: 409 });
+  // An expired reservation can also arrive as a legacy finalization failure.
+  // Recover any other pending format first, even if an earlier part is terminal.
+  const editorialReview = (result: (typeof generatedMediaResults)[number]) =>
+    isCron && editorialTarget && !result.item && (result.outcome === "generation_failed" ||
+      (result.outcome === "finalization_failed" && result.errorCode === "inr_agent_ai_media_expired_requires_review"))
+      ? inrAgentEditorialMediaRefusal(result.errorCode) : null;
   const mediaAwaitingRecovery = generatedMediaResults.find((result) =>
-    result.errorCode === "inr_agent_ai_media_generation_in_progress" || result.outcome === "finalization_failed");
+    result.errorCode === "inr_agent_ai_media_generation_in_progress" ||
+    (result.outcome === "finalization_failed" && !editorialReview(result)));
   if (mediaAwaitingRecovery) return NextResponse.json({
     error: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.",
     code: mediaAwaitingRecovery.errorCode || "inr_agent_ai_media_generation_in_progress", retryable: true,
   }, { status: 503 });
+  const refusal = generatedMediaResults.map(editorialReview).find(Boolean);
+  const reviewResponse = refusal ? NextResponse.json({
+    error: refusal.message, code: refusal.code, retryable: false,
+  }, { status: refusal.status }) : null;
+  if (reviewResponse && generatedMediaResults.some(result => result.outcome === "finalization_failed")) return reviewResponse;
   // A configured reference must never disappear behind an image-bank fallback.
   // This also covers failed settings reads and withdrawn authorizations.
   if (generatedMediaResults.some(blocksInrAgentReferenceFallback)) {
     const quotaReached = generatedMediaResults.some((result) => result.outcome === "quota_reached");
     const referenceUnavailable = generatedMediaResults.some(result => result.outcome === "reference_unavailable");
     if (!quotaReached && !referenceUnavailable) {
+      if (reviewResponse) return reviewResponse;
       const failed = generatedMediaResults.find(result => !result.item && result.referencesRequired);
       const cause = getAiMediaGenerationPublicError(failed?.errorCode);
       return NextResponse.json({ error: cause.message, code: cause.code }, { status: cause.status });
@@ -566,6 +579,7 @@ export async function POST(request: Request) {
     }
     const primaryOutcome = outcomes.includes("quota_reached") ? "quota_reached"
       : outcomes.find((outcome) => outcome !== "generated") || "generation_failed";
+    if (primaryOutcome !== "quota_reached" && reviewResponse) return reviewResponse;
     const causes = generatedMediaResults.filter(result => !result.item).map(result => classifyAiMediaGenerationError(result.errorCode))
       .filter((cause): cause is NonNullable<typeof cause> => Boolean(cause));
     const cause = causes.find(cause => cause.status >= 400 && cause.status < 500 && cause.status !== 429 && cause.code !== "AI_MEDIA_QUOTA_REACHED") || causes[0];

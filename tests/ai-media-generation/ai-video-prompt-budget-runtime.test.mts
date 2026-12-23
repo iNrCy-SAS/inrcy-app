@@ -22,6 +22,7 @@ import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequest.ts";
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
+import { projectInrAgentVisualRequest, inrAgentVisualPlan } from "../../lib/inrAgentVisualBrief.ts";
 
 function loadPromptRuntime() {
   const filename = path.join(process.cwd(), "lib/aiVideoProviderGoogleVeo.ts");
@@ -220,6 +221,35 @@ test("a divination cabinet keeps its actual profession in guided video without b
     ["Voyant / Voyante", "Montrer un cabinet médical dans une clinique."],
     ["Médium", "Montrer un cabinet dentaire et son praticien."],
   ]) assert.match(scenePrompt(profession, idea), /Professional healthcare context/, `${profession}: ${idea}`);
+});
+
+test("frozen eight-second Agent slots use the visual subject rather than the 2441-character editorial plan", () => {
+  const idea = ("Préparer une publication.\n\nFOCUS ÉDITORIAL PLANIFIÉ — PRIORITÉ ABSOLUE : traite le sujet « pose de panneaux solaires » et non une autre prestation. " +
+    "Précisions pour la rédaction. ".repeat(90)).slice(0, 2441);
+  for (const engine of ["grok-lite", "veo-lite", "veo"] as const) {
+    const referenced = engine !== "grok-lite";
+    const original = buildInrAgentMediaGenerationRequest({
+      requestId: "inragent-frozen-" + engine, kind: "video", theme: "services", idea,
+      mediaMix: resolveInrAgentMediaMix({ kind: "video", theme: "services", seed: "frozen", studioMediaPreferencePercent: 0 }),
+      videoDurationSeconds: 8, outputFormat: "story",
+      engineSelection: { version: 2, videoEngine: engine, videoResolution: "720p", imageEngine: null,
+        reason: referenced ? "reference_video" : "compatible_catalogue" },
+      ...(referenced ? { identityConsent: true, identityReferenceSetId: "11111111-1111-4111-8111-111111111111",
+        inspirationImages: [{ role: "product" as const, usage: "required" as const, mimeType: "image/png" as const, data: "A".repeat(88) }] } : {}),
+    });
+    const request = projectInrAgentVisualRequest(original, {});
+    const base = longBrief("fr", "auto", "story", "voiceover");
+    const plan = inrAgentVisualPlan({ ...base.plan, scenes: [base.plan.scenes[0]] });
+    const contract = providerContract.buildAiMediaVideoProviderContract({ request, durationSeconds: 8,
+      brandColors: base.brandColors, globalMediaConstraints: "Never show any identifiable customer." });
+    const prompt = runtime.buildGoogleVideoScenePrompt({ ...base, request, plan, providerContract: contract }, 0, 8);
+    assert.ok(prompt.length <= 3200, engine);
+    assert.match(prompt, /pose de panneaux solaires/);
+    assert.doesNotMatch(prompt, /FOCUS ÉDITORIAL|Précisions pour la rédaction/);
+    for (const field of [contract.parameters, contract.references, contract.globalMediaConstraints!]) assert.ok(prompt.includes(field));
+    assert.equal(request.inspirationImages.length, Number(referenced));
+    assert.equal(original.idea.length, 2000);
+  }
 });
 
 test("real Agent requests fit the video prompt budget in every format and creative mix", () => {

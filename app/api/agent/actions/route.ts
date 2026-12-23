@@ -5,6 +5,7 @@ import {
   publicationRemovalSource, withoutPublicationMedia, type PublicationMediaSkipCode,
 } from "@/lib/publicationMediaApplication";
 import { restoreInrAgentPublicationReview, PublicationRefusalRestoreError } from "@/lib/inrAgentPublicationRefusalServer";
+import { restoreEditorialPreparation } from "./restoreEditorialPreparation";
 import { refuseUnvalidatedInrAgentPublication, UnvalidatedPublicationRefusalError } from "@/lib/inrAgentUnvalidatedPublicationRefusal";
 import { isInrAgentActionId } from "@/lib/inrAgentActionId";
 import { isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
@@ -115,7 +116,7 @@ function isMissingTableError(
 }
 
 const ACTION_SELECT =
-  "id, automation_key, action_type, target_tool, title, summary, preview_text, target_channels, target_themes, recipients, image_assets, payload, validation_required, execution_policy, status, scheduled_for, prepared_at, validated_at, refused_at, completed_at, last_error, created_at, updated_at";
+  "id, automation_key, action_type, target_tool, title, summary, preview_text, target_channels, target_themes, recipients, image_assets, payload, validation_required, execution_policy, status, scheduled_for, prepared_at, validated_at, refused_at, completed_at, last_error, created_at, updated_at, editorial_state:metadata->>editorialState, editorial_last_error_code:metadata->>editorialLastErrorCode, editorial_last_error:metadata->>editorialLastError";
 function withFreshReportDocument(payload: Record<string, unknown>) {
   const reportRecord = asRecord(payload.reportDocument);
   if (!reportRecord) return payload;
@@ -1224,8 +1225,8 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
-  const standardMode =
-    (await getDashboardEditionForAuthUser(authUserId)) === "standard";
+  const edition = await getDashboardEditionForAuthUser(authUserId);
+  const standardMode = edition === "standard";
 
   let body: unknown;
   try {
@@ -1300,6 +1301,22 @@ export async function PATCH(request: Request) {
     }
     if (!isStandardAgentActionDescriptor(descriptorRow)) {
       return premiumRequiredApiResponse();
+    }
+  }
+
+  if (editType === "restore_failed_editorial_publication") {
+    if (edition === "basic") return premiumRequiredApiResponse();
+    if (!isInrAgentActionId(actionId)) return NextResponse.json({ error: "Action invalide" }, { status: 400 });
+    try {
+      const result = await restoreEditorialPreparation({ accountId: activeUserId, actionId,
+        expectedUpdatedAt: requestBody?.expectedUpdatedAt, select: ACTION_SELECT });
+      if (result.incomplete) return NextResponse.json({
+        code: "INR_AGENT_EDITORIAL_INCOMPLETE", channels: result.incomplete,
+      }, { status: 409 });
+      return NextResponse.json({ action: await refreshActionImageUrls(result.action), saved: true });
+    } catch (error) {
+      if (error instanceof PublicationRefusalRestoreError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+      return NextResponse.json({ error: "Remise en attente indisponible." }, { status: 503 });
     }
   }
 
@@ -1620,7 +1637,7 @@ export async function PATCH(request: Request) {
         payload: nextPayload,
         preview_text: nextPreviewText,
         updated_at: editedAt,
-        last_error: null,
+        ...(currentAction.status === "failed" ? {} : { last_error: null }),
       })
       .eq("id", actionId)
       .eq("user_id", activeUserId)
@@ -1690,7 +1707,7 @@ export async function PATCH(request: Request) {
     };
     // An execution claim or another editor must win over this stale snapshot.
     let updateQuery = supabaseAdmin.from("inr_agent_actions")
-      .update({ payload: nextPayload, updated_at: editedAt, last_error: null })
+      .update({ payload: nextPayload, updated_at: editedAt, ...(currentAction.status === "failed" ? {} : { last_error: null }) })
       .eq("id", actionId).eq("user_id", activeUserId).eq("status", currentRow.status);
     updateQuery = currentRow.updated_at != null
       ? updateQuery.eq("updated_at", currentRow.updated_at)
@@ -1721,7 +1738,7 @@ export async function PATCH(request: Request) {
     nextPayload.lastManualEdit = { channel: "threads", mode, editedAt, editType };
     // An execution claim or another editor must win over this stale snapshot.
     let updateQuery = supabaseAdmin.from("inr_agent_actions")
-      .update({ payload: nextPayload, updated_at: editedAt, last_error: null })
+      .update({ payload: nextPayload, updated_at: editedAt, ...(currentAction.status === "failed" ? {} : { last_error: null }) })
       .eq("id", actionId).eq("user_id", activeUserId).eq("status", currentRow.status);
     updateQuery = currentRow.updated_at != null
       ? updateQuery.eq("updated_at", currentRow.updated_at)
@@ -1986,7 +2003,7 @@ export async function PATCH(request: Request) {
       .update({
         payload: nextPayload,
         updated_at: editedAt,
-        last_error: null,
+        ...(currentAction.status === "failed" ? {} : { last_error: null }),
       })
       .eq("id", actionId)
       .eq("user_id", activeUserId)
@@ -2079,7 +2096,7 @@ export async function PATCH(request: Request) {
 
     const { data, error } = await supabaseAdmin
       .from("inr_agent_actions")
-      .update({ payload: nextPayload, updated_at: editedAt, last_error: null })
+      .update({ payload: nextPayload, updated_at: editedAt, ...(currentAction.status === "failed" ? {} : { last_error: null }) })
       .eq("id", actionId)
       .eq("user_id", activeUserId)
       .select(ACTION_SELECT)

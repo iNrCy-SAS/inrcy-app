@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+import { canReuseGmbOverview } from "../../lib/inrstats/gmbVisibility.ts";
 
 type Row = Record<string, unknown>;
-function harness(t: TestContext, options: { authorized?: boolean; ids?: string[]; active?: string[]; response?: (request: Request) => Promise<Response> } = {}) {
+function harness(t: TestContext, options: { authorized?: boolean; ids?: string[]; active?: string[]; scheduleError?: boolean; response?: (request: Request) => Promise<Response> } = {}) {
   const ids = options.ids ?? ["account-a"];
   const calls: Request[] = [];
   const updates: Array<{ userId: string; nextCaptureAt: string }> = [];
@@ -26,7 +27,7 @@ function harness(t: TestContext, options: { authorized?: boolean; ids?: string[]
       rpc: async (name: string, params: Row) => { assert.equal(name, "claim_inrstats_visibility_accounts"); assert.deepEqual(params, { p_limit: 6 }); claims++; return { data: ids.map(user_id => ({ user_id })), error: null }; },
       from: (table: string) => {
         assert.equal(table, "inrstats_visibility_tracking");
-        return { update: (row: { next_capture_at: string }) => ({ eq: async (key: string, userId: string) => { assert.equal(key, "user_id"); updates.push({ userId, nextCaptureAt: row.next_capture_at }); return { error: null }; } }) };
+        return { update: (row: { next_capture_at: string }) => ({ eq: async (key: string, userId: string) => { assert.equal(key, "user_id"); updates.push({ userId, nextCaptureAt: row.next_capture_at }); return { error: options.scheduleError ? { message: "private db error" } : null }; } }) };
       },
     } },
   });
@@ -92,8 +93,7 @@ test("the original 100-second HTTP deadline is retained and aborted reads remain
   assert.equal(h.updates.length, 1);
 });
 
-test("a connected provider failure still prevents a fabricated snapshot and identifies only the safe channel key", async t => {
-  const warning = t.mock.method(console, "warn", () => undefined);
+function captureHarness() {
   let writes = 0;
   const counts = { select() { return counts; }, eq() { return counts; }, gte() { return counts; }, lt() { return counts; }, in() { return counts; }, then(resolve: (result: unknown) => unknown) { return Promise.resolve(resolve({ count: 0, error: null })); } };
   const account = { select() { return account; }, eq() { return account; }, maybeSingle: async () => ({ data: { created_at: "2026-01-01T00:00:00Z" }, error: null }) };
@@ -105,14 +105,108 @@ test("a connected provider failure still prevents a fabricated snapshot and iden
     "@/lib/inrstats/visibilityIndexRewards": { reconcileVisibilityRewards: async () => undefined },
   });
   const store = load<{ captureVisibilityIndex: (args: unknown) => Promise<{ recorded: boolean; reason: string; channel?: string }> }>("lib/inrstats/visibilityIndexStore.ts");
+  return { store, writes: () => writes };
+}
+
+test("a connected provider failure still prevents a fabricated snapshot and identifies only the safe channel key", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const { store, writes } = captureHarness();
   const result = await store.captureVisibilityIndex({
     userId: "account-test", now: new Date("2026-10-30T12:00:00Z"), activity: {},
     channelStates: { inr_search: { connected: false }, mails: { connected: false } },
     bulk: { period: 30, overviews: {}, meta: { snapshotDate: "2026-10-29" }, blocks: { facebook: { connection: { statsConnected: true, requiresUpdate: false }, error: "private provider details" } } },
   });
   assert.deepEqual(result, { recorded: false, reason: "visibility_provider_unavailable", channel: "facebook" });
-  assert.equal(writes, 0);
+  assert.equal(writes(), 0);
   assert.deepEqual(warning.mock.calls[0].arguments[1], { reason: "visibility_provider_unavailable", channel: "facebook" });
+});
+
+const gmbMetrics = (status: string) => ({
+  location: "locations/current", error: "private provider message", needs_reconnect: false,
+  verification_status: status, business_eligibility: status,
+});
+
+test("a verified Google business hold defers the entire observation without concealing another outage or delaying a healthy capture", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const { store, writes } = captureHarness();
+  const connection = { statsConnected: true, requiresUpdate: false };
+  const capture = (metrics: Row, status: string, other: Row = {}) => store.captureVisibilityIndex({
+    userId: "account-test", now: new Date("2026-10-30T12:00:00Z"), activity: {},
+    channelStates: { inr_search: { connected: false }, mails: { connected: false }, gmb: { resource_id: "locations/current", verification_status: status } },
+    bulk: { period: 30, overviews: {}, meta: { snapshotDate: "2026-10-29" }, blocks: {
+      gmb: { connection, capturedLeads: { month: 0 }, error: metrics.error, overview: { sources: { gmb: { metrics } } } },
+      ...other,
+    } },
+  });
+  for (const verificationStatus of ["pending", "required", "restricted"]) {
+    assert.deepEqual(await capture(gmbMetrics(verificationStatus), verificationStatus),
+      { recorded: false, reason: "visibility_gmb_verification", channel: "gmb", verificationStatus });
+  }
+  assert.equal(warning.mock.callCount(), 0);
+  const required = gmbMetrics("required");
+  for (const metrics of [gmbMetrics("unknown"), { ...required, location: "locations/old" },
+    { ...required, needs_reconnect: true }, { error: "request timed out" }]) {
+    assert.deepEqual(await capture(metrics, "required"), { recorded: false, reason: "visibility_provider_unavailable", channel: "gmb" });
+  }
+  assert.equal((await capture(required, "verified")).reason, "visibility_provider_unavailable");
+  assert.deepEqual(await capture(required, "required", { pinterest: { connection, error: "private analytics failure" } }),
+    { recorded: false, reason: "visibility_provider_unavailable", channel: "pinterest" });
+  assert.equal(warning.mock.callCount(), 6);
+  assert.equal(writes(), 0);
+  assert.deepEqual(await capture({ totals: { views: 10 } }, "verified"), { recorded: true, reason: "recorded" });
+  assert.equal(writes(), 1);
+});
+
+test("the Google error cache follows the selected business and expires before retries without invalidating healthy metrics", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const previous = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const state = { resource_id: "locations/current", verification_status: "required" } as const;
+  assert.equal(canReuseGmbOverview({ totals: {} }, state, previous(600), now), true);
+  assert.equal(canReuseGmbOverview(gmbMetrics("required"), state, previous(60), now), true);
+  assert.equal(canReuseGmbOverview(gmbMetrics("required"), state, previous(300), now), false);
+  assert.equal(canReuseGmbOverview(gmbMetrics("required"), { ...state, verification_status: "verified" }, previous(1), now), false);
+  assert.equal(canReuseGmbOverview(gmbMetrics("required"), { ...state, verification_status: "unknown" }, previous(60), now), false);
+  assert.equal(canReuseGmbOverview({ error: "quota" }, state, previous(5), now), true);
+  assert.equal(canReuseGmbOverview({ error: "quota" }, state, previous(60), now), false);
+  assert.equal(canReuseGmbOverview({ error: "timeout" }, state, null, now), false);
+});
+
+const requiredHold = { recorded: false, reason: "visibility_gmb_verification", channel: "gmb", verificationStatus: "required" };
+
+test("cron separates Google verification from failures, confirms the delay and keeps its one-hour retry for real errors", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const before = Date.now();
+  const h = harness(t, { ids: ["a", "b", "c"], response: async request => {
+    const id = request.headers.get("x-inr-agent-user-id");
+    const visibilityIndex = id === "a" ? requiredHold : id === "b" ? { ...requiredHold, channel: "pinterest" }
+      : { ...requiredHold, verificationStatus: "invalid" };
+    return Response.json({ visibilityIndex });
+  } });
+  const summary = { recorded: 0, failed: 2, skipped: 0, deferred: 1, verification: { required: 1 } };
+  assert.deepEqual(await (await h.run()).json(), { ok: false, ...summary });
+  assert.deepEqual(warning.mock.calls[0].arguments[1], { ...summary, failureReasons: { visibility_gmb_verification: 2 } });
+  assert.equal(h.updates.length, 3);
+  for (const update of h.updates) {
+    const scheduledAt = Date.parse(update.nextCaptureAt) - (update.userId === "a" ? 5 : 1) * 3_600_000;
+    assert.ok(scheduledAt >= before && scheduledAt <= Date.now());
+  }
+});
+
+test("a Google-only hold is reported at info level and never counted as a successful snapshot", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const info = t.mock.method(console, "info", () => undefined);
+  const h = harness(t, { response: async () => Response.json({ visibilityIndex: requiredHold }) });
+  const summary = { recorded: 0, failed: 0, skipped: 0, deferred: 1, verification: { required: 1 } };
+  assert.deepEqual(await (await h.run()).json(), { ok: true, ...summary });
+  assert.deepEqual(info.mock.calls[0].arguments[1], summary);
+  assert.equal(warning.mock.callCount(), 0);
+});
+
+test("a failed verification reschedule remains a visible failure", async t => {
+  const warning = t.mock.method(console, "warn", () => undefined);
+  const h = harness(t, { scheduleError: true, response: async () => Response.json({ visibilityIndex: requiredHold }) });
+  assert.deepEqual(await (await h.run()).json(), { ok: false, recorded: 0, failed: 1, skipped: 0 });
+  assert.deepEqual(warning.mock.calls[0].arguments[1], { recorded: 0, failed: 1, skipped: 0, failureReasons: { visibility_reschedule_failed: 1 } });
 });
 
 test("official captures follow the account's 15, 16 or 17 visible rows, even before connection", async t => {

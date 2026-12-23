@@ -17,6 +17,16 @@ export const SCHEDULED_ACTION_SELECT =
 export const EDITORIAL_VALIDATION_EXPIRED_MESSAGE =
   "Validation non reçue avant l’échéance programmée.";
 
+/** Expected refusals the professional can correct, distinct from service failures. */
+export class InrAgentScheduleValidationError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code = "INR_AGENT_SCHEDULE_INPUT_REQUIRED") {
+    super(message);
+    this.code = code;
+  }
+}
+
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

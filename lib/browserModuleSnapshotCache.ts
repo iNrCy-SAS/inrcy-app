@@ -15,10 +15,22 @@ function cacheKey(key: string) {
   return `${SNAPSHOT_PREFIX}:${key}`;
 }
 
+// These snapshots can be restored days later, before their network refresh.
+// Never persist or replay a temporary Storage URL, even nested in HTML or raw
+// publication data. Authenticated application URLs and public assets are safe to reuse.
+function containsTemporaryMedia(key: string, serialized: string) {
+  return (key === MODULE_SNAPSHOT_KEYS.inrSendDefault || key === MODULE_SNAPSHOT_KEYS.mediaLibraryDefault)
+    && /\/storage\/v1\/(?:object|render\/image)\/sign\//i.test(serialized);
+}
+
 export function readModuleSnapshot<T>(key: string): BrowserModuleSnapshot<T> | null {
   try {
     const raw = readAccountCacheValue(cacheKey(key));
     if (!raw) return null;
+    if (containsTemporaryMedia(key, raw)) {
+      invalidateModuleSnapshot(key);
+      return null;
+    }
     const parsed = JSON.parse(raw) as BrowserModuleSnapshot<T>;
     if (!parsed || typeof parsed !== "object") return null;
     if (!Number.isFinite(Number(parsed.cachedAt))) return null;
@@ -39,7 +51,12 @@ export function readFreshModuleSnapshot<T>(key: string, maxAgeMs: number): Brows
 export function writeModuleSnapshot<T>(key: string, data: T) {
   try {
     const payload: BrowserModuleSnapshot<T> = { cachedAt: Date.now(), data };
-    writeAccountCacheValue(cacheKey(key), JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    if (containsTemporaryMedia(key, serialized)) {
+      invalidateModuleSnapshot(key);
+      return;
+    }
+    writeAccountCacheValue(cacheKey(key), serialized);
   } catch {
     // Le cache est un confort UX. Une indisponibilité du stockage navigateur
     // ne doit jamais bloquer l'outil ni son actualisation réseau.

@@ -88,6 +88,11 @@ test('public static mode rejects ambiguity before lookup, limits before DB, and 
  const oldUrl=process.env.NEXT_PUBLIC_SUPABASE_URL,oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;process.env.NEXT_PUBLIC_SUPABASE_URL='https://unit.invalid';process.env.SUPABASE_SERVICE_ROLE_KEY='unit-only';
  try{const valid=publicRoute();const response=await valid.GET(new Request(query));assert.equal(response.status,200);assert.deepEqual(valid.seen.loads,[[ACCOUNT,3]]);assert.equal(valid.seen.legacy.length,0);assert.match(response.headers.get('cache-control'),/no-store/u);assert.match(await response.text(),/Public news only/u);
   const payload=Buffer.from(JSON.stringify({v:1,domain:'legacy.example.test',source:'site_web',iat:1,exp:4102444800})).toString('base64url'),sig=createHmac('sha256',SECRET).update(payload).digest('base64url');
+  for(const token of ['invalide',payload+'.invalid']){
+   const refused=publicRoute();
+   const res=await refused.GET(new Request('https://app.inrcy.com/embed/actus?domain=legacy.example.test&source=site_web&token='+token));
+   assert.equal(res.status,401);assert.equal(refused.seen.legacy.length,0);assert.equal(refused.seen.loads.length,0);
+  }
   const legacy=publicRoute();const r=await legacy.GET(new Request(`https://app.inrcy.com/embed/actus?domain=legacy.example.test&source=site_web&token=${payload}.${sig}`));assert.equal(r.status,200);assert.deepEqual(legacy.seen.loads,[[OTHER,5]]);assert.equal(legacy.seen.resolve.length,0);
   const standalone=await legacy.GET(new Request("https://app.inrcy.com/embed/actus?domain=legacy.example.test&source=site_web&lang=tr&token="+payload+"."+sig));assert.equal(standalone.status,200);assert.equal((await standalone.json()).language,"tr");
  }finally{for(const[name,value]of[['NEXT_PUBLIC_SUPABASE_URL',oldUrl],['SUPABASE_SERVICE_ROLE_KEY',oldKey]])if(value===undefined)delete process.env[name];else process.env[name]=value;}

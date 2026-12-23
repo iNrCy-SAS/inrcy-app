@@ -1,6 +1,7 @@
 import "server-only";
 
 import { recordVisibilityRewardHistory } from "@/lib/inrstats/visibilityRewardHistoryStore";
+import { canReuseGmbOverview } from "@/lib/inrstats/gmbVisibility";
 import { resolveInstagramAuthMode } from "@/lib/instagramAuthMode";
 import { ensureMetaDirectAccessToken } from "@/lib/metaDirectTokens";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -307,8 +308,12 @@ export async function buildStatsOverview(args: {
       const cacheHit = batchRead
         ? await batchRead(supabase, userId, { prefix: cachePrefix, connectionSignature: connectionsKey, suffix: cacheSuffix }, readOne)
         : await readOne();
-      if (asRecord(cacheHit)["payload"]) {
-        let payload = stripPinterestApiMetricsFromPayload(asRecord(asRecord(cacheHit)["payload"]));
+      const cached = asRecord(cacheHit)["payload"];
+      const cachedOverview = asRecord(cached);
+      const gmbMetrics = asRecord(asRecord(asRecord(cachedOverview.sources).gmb).metrics);
+      if (cached && (!(includeAll || includeSet.has("gmb")) ||
+        canReuseGmbOverview(gmbMetrics, channelStates.gmb, asRecord(cachedOverview.meta).generatedAt))) {
+        let payload = stripPinterestApiMetricsFromPayload(cachedOverview);
         // Rehydrate all live connection flags to avoid stale/missing keys in cached payloads.
         try {
           const liveSources = await fetchLiveSourcesStatus();

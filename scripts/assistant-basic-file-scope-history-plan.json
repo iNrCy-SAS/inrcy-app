@@ -30,6 +30,14 @@
           "app/dashboard/agent/AgentClient.tsx"
         ]
       },
+      "app/dashboard/agent/AgentClient.tsx#button:9132f4bc1466b5e0:1": {
+        "reason": "La reprise d’une préparation éditoriale corrigée appartient aux automatisations iNr’Agent. Le planning manuel Basique masque cette commande et la route refuse explicitement la reprise pour cette édition. La reprise demande une nouvelle validation humaine.",
+        "gateAnchor": "if (editType === \"restore_failed_editorial_publication\") {\n    if (edition === \"basic\") return premiumRequiredApiResponse();",
+        "gateFiles": [
+          "app/api/agent/actions/route.ts",
+          "app/dashboard/agent/AgentClient.tsx"
+        ]
+      },
       "app/dashboard/agent/AgentClient.tsx#button:8f24a9d8533924ef:1": {
         "reason": "Branche bilan automatisé/campagne ou action explicitement réservée hors manualPlanningOnly ; le Basic ne possède que le planning manuel.",
         "gateAnchor": "manualPlanningOnly={edition === \"basic\"}",

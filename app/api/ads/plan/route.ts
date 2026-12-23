@@ -113,7 +113,8 @@ function generationFailureCode(error: unknown): PlanFailureCode {
     : undefined;
   const name = error instanceof Error ? error.name : "";
   if (error instanceof AdsPlanPromptBudgetError || code === "ads_plan_input_budget_exceeded") return "ADS_PLAN_CONTEXT_TOO_LARGE";
-  if (code === "ai_operation_deadline_exceeded" || name === "AbortError" || name === "TimeoutError") return "ADS_PLAN_TIMEOUT";
+  if (code === "ai_operation_deadline_exceeded" || code === "fetch_timeout" ||
+      name === "FetchTimeoutError" || name === "AbortError" || name === "TimeoutError") return "ADS_PLAN_TIMEOUT";
   if (code === "ai_gateway_rate_limit") return "ADS_PLAN_ENGINE_RATE_LIMITED";
   if (code === "ai_gateway_auth" || code === "ai_gateway_unavailable") return "ADS_PLAN_ENGINE_UNAVAILABLE";
   if (code === "ai_gateway_invalid_output") return "ADS_PLAN_RESPONSE_INCOMPLETE";

@@ -9,6 +9,7 @@ import { isChannelReleased } from "../socialChannelRelease.ts";
 import { visibilityIndexBasis, visibilityIndexCoefficient, visibilityMetric, VISIBILITY_INDEX_CHANNELS, type VisibilityIndexChannel } from "./visibilityIndexModel";
 import { visibilityDay } from "./visibilityIndexSnapshots";
 import { measuredStatsVisibility } from "./visibilitySignals";
+import { confirmedGmbHold, type GmbHold } from "./gmbVisibility";
 import { reconcileVisibilityRewards } from "./visibilityIndexRewards";
 
 type OfficialBulk = { period: number; overviews: Record<string, unknown>; blocks: InrstatsChannelBlocksByChannel; meta: { snapshotDate: string | null; generatedAt: string } };
@@ -54,19 +55,25 @@ export async function captureVisibilityIndex(args: { userId: string; snapchatAcc
       if (key !== "snapchat" && key !== "dailymotion") return true;
       return isChannelReleased(key, args.snapchatAccess) && args.channelStates[key]?.premiumSocialAccess === true;
     });
-    const channels: VisibilityIndexChannel[] = visibleKeys.map(key => {
+    const channels: VisibilityIndexChannel[] = [];
+    let verificationStatus: GmbHold | null = null;
+    for (const key of visibleKeys) {
       const internal = key === "inrbadge" || key === "inr_search" || key === "mails";
       const block = !internal ? args.bulk.blocks[key] : null;
       const connected = key === "inrbadge" ? true : key === "inr_search" ? args.channelStates.inr_search.connected : key === "mails" ? args.channelStates.mails.connected && !args.channelStates.mails.requiresUpdate : Boolean(block?.connection.statsConnected && !block.connection.requiresUpdate);
       const overview = object(block?.overview ?? args.bulk.overviews[key]);
       const metrics = object(object(object(overview.sources)[key]).metrics);
-      if (connected && (block?.error || metrics.error || metrics.needs_reconnect === true)) {
-        blockedChannel = key;
-        throw new Error("visibility_provider_unavailable");
-      }
       if (connected && block?.snapshotDate && ![day, getDefaultSnapshotDate(now)].includes(block.snapshotDate)) {
         blockedChannel = key;
         throw new Error("visibility_provider_snapshot_stale");
+      }
+      if (connected && (block?.error || metrics.error || metrics.needs_reconnect === true)) {
+        if (key === "gmb") {
+          verificationStatus = confirmedGmbHold(metrics, args.channelStates.gmb);
+          if (verificationStatus) continue; // Check other providers before deferring the whole observation.
+        }
+        blockedChannel = key;
+        throw new Error("visibility_provider_unavailable");
       }
       const totals = object(metrics.totals);
       let audience: number | null = null;
@@ -76,14 +83,17 @@ export async function captureVisibilityIndex(args: { userId: string; snapchatAcc
       }
       const publications = object(activity[key]);
       const posts = publications.publicationHistoryComplete === false ? null : visibilityMetric(object(publications.publications).total);
-      return {
+      channels.push({
         key, connected, ready: true, audience: connected ? audience : null,
         posts: connected ? posts : null,
         visibility: key === "inrbadge" || key === "inr_search" ? own[key].visibility : internal ? null : measuredStatsVisibility(key, overview),
         contacts: key === "inrbadge" || key === "inr_search" ? own[key].contacts : key === "mails" ? null : visibilityMetric(block?.capturedLeads.month),
         potential: internal ? null : visibilityMetric(block?.opportunities),
-      };
-    });
+      });
+    }
+    if (verificationStatus) {
+      return { recorded: false, reason: "visibility_gmb_verification", channel: "gmb", verificationStatus };
+    }
     const rows = ["all", ...visibleKeys].map(key => {
       const basis = visibilityIndexBasis(key === "all" ? channels : channels.filter(channel => channel.key === key));
       return { channel_key: key, score: Math.round(basis.base * coefficient * 10000) / 10000, inputs: basis.inputs };

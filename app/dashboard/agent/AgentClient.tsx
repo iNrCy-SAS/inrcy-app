@@ -29,6 +29,7 @@ import { isInrAgentAnimationProviderConsent } from "@/lib/inrAgentMediaReference
 import { apiChannelToUi } from "./_lib/agent.config";
 import { inrAgentPublicationVideoPolicy, pendingInrAgentPublicationChannels, selectedInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels, preparedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { canReviseInrAgentPublication, inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
+import { canReviewCorrectedEditorialPreparation, editorialPlanRequiresVideo } from "@/lib/inrAgentEditorialManualReview";
 
 import { CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES, normalizeThreadsPublicationPreferences, getEnabledThreadsPublicationModes, isThreadsPublicationModeEnabled, type ThreadsPublicationMode, type ThreadsPublicationPreferences } from "@/lib/threadsPublicationPreferences";
 import { readDailymotionAudience, applyDailymotionAudience, readSnapchatMode, applySnapchatMode, reviewSocialCaption, type SnapchatMode } from "./_lib/agent.premium-social";
@@ -1144,6 +1145,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
   const canEditSelectedPublication = canReviseInrAgentPublication(selectedPreparedAction)
     && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
+  const canRestoreEditorialPreparation = !manualPlanningOnly && !scheduledEditSession
+    && canReviewCorrectedEditorialPreparation(selectedPreparedAction, publicationVisibilityNow);
   const canRegenerateSelectedPublication = !manualPlanningOnly && canEditSelectedPublication && !scheduledEditDirty
     && (!scheduledEditSession || Boolean(firstSafeString(selectedPreparedAction?.payload.sourceActionId,
       asRecord(selectedPreparedAction?.payload.publishPayload)?.inrAgentActionId)));
@@ -2325,9 +2328,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     }
   }
 
+  const failedPlan = selectedPreparedAction?.status === "failed" ? asRecord(selectedPreparedAction.payload.editorialPlan) : null;
+  const plannedVideoLabel = failedPlan && failedPlan.state !== "ready" && editorialPlanRequiresVideo(failedPlan)
+    ? i18nT(failedPlan.mediaChoice === "video8s" || failedPlan.videoDurationSeconds === 8 ? "publication_media_video" : "media_video")
+    : null;
   const manualStudioCredits = useScheduledStudioCredits({ enabled: Boolean(scheduledEditSession), accountId: activeAccountId,
-    kind: publishMediaPreview?.kind === "video" || channelRequiresVideo(activePreviewChannel) ? "video" : "image" });
-  const publishMediaGenerationLabel = publishHasUsableMedia ? i18nT("regenerate_media") : mediaT("ai_generator_generate_media");
+    kind: plannedVideoLabel || publishMediaPreview?.kind === "video" || channelRequiresVideo(activePreviewChannel) ? "video" : "image" });
+  const publishMediaGenerationLabel = plannedVideoLabel || (publishHasUsableMedia ? i18nT("regenerate_media") : mediaT("ai_generator_generate_media"));
   const canGeneratePublishMedia = scheduledEditSession
     ? canEditSelectedPublication && manualStudioCredits.generateAllowed
     : canRegenerateSelectedPublication;
@@ -5603,15 +5610,22 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     const action = selectedPreparedAction;
     if (!action || publicationRestoreInFlightRef.current || actionMutationState === "saving"
       || validationScheduleState === "saving" || tiktokSessionCheckInFlightRef.current
-      || publishRegeneration || !canReopenPublicationValidation(action, Date.now())) return;
+      || publishRegeneration || !(canReopenPublicationValidation(action, Date.now())
+        || (action.status === "failed" && canRestoreEditorialPreparation && canReviewCorrectedEditorialPreparation(action, Date.now())))) return;
     publicationRestoreInFlightRef.current = true;
     setPublicationRestoreState("saving");
     try {
       const response = await fetch("/api/agent/actions", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ actionId: action.id, editType: action.status === "refused" ? "restore_refused_publication" : "restore_validated_publication", expectedUpdatedAt: action.updatedAt }),
+        body: JSON.stringify({ actionId: action.id, editType: action.status === "failed" ? "restore_failed_editorial_publication"
+          : action.status === "refused" ? "restore_refused_publication" : "restore_validated_publication", expectedUpdatedAt: action.updatedAt }),
       });
-      const payload = await response.json().catch(() => null) as { action?: AgentPreparedAction; error?: string } | null;
+      const payload = await response.json().catch(() => null) as { action?: AgentPreparedAction; error?: string; code?: string; channels?: string[] } | null;
+      if (payload?.code === "INR_AGENT_EDITORIAL_INCOMPLETE" && payload.channels?.length) {
+        const channels = payload.channels.map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
+        showNotice(i18nT("publication_preparation_incomplete", { channels }));
+        return;
+      }
       if (!response.ok || !payload?.action) throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("publication_review_restore_failed")));
       const restored = payload.action;
       setActions(current => current.map(item => item.id === restored.id ? restored : item));
@@ -5648,8 +5662,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     const channel = activePreviewChannel;
     const channelLabel = agentChannelLabel(channel, runtimeT);
     openAgentConfirmDialog({
-      title: i18nT(kind === "media" ? "regenerate_media_scope_title" : "regenerate_content_scope_title"),
-      message: i18nT(kind === "media" ? "regenerate_media_scope_message" : "regenerate_content_scope_message", { channel: channelLabel }),
+      title: kind === "media" && plannedVideoLabel ? plannedVideoLabel
+        : i18nT(kind === "media" ? "regenerate_media_scope_title" : "regenerate_content_scope_title"),
+      message: kind === "media" && plannedVideoLabel
+        ? i18nT("publication_preparation_video_credits", { channel: channelLabel })
+        : i18nT(kind === "media" ? "regenerate_media_scope_message" : "regenerate_content_scope_message", { channel: channelLabel }),
       choiceLayout: "regeneration",
       channelIcon: channelOptions[channel].src,
       confirmLabel: i18nT("regenerate_all_channels"),
@@ -5751,7 +5768,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const showPublicationSpinner = isInstantPublicationPreview || publishPreparationState === "queued" || publishPreparationState === "generating";
   const publicationAwaitingContent = showPublicationSpinner ||
     publishPreparationState === "retry" ||
-    (publishPreparationState === "failed" && asRecord(selectedPreparedAction?.payload.editorialPlan)?.state !== "ready");
+    (publishPreparationState === "failed" && !canRestoreEditorialPreparation && asRecord(selectedPreparedAction?.payload.editorialPlan)?.state !== "ready");
   const showGenerationProgress = publishPreparationState === "generating" && agentWorking && loadState !== "loading";
   const publicationPreparationMessage = isInstantPublicationPreview ? i18nT("agent_working_preparing")
     : !noMatchingPublications && !showGenerationProgress ? publishPreparationStatus : null;
@@ -7282,7 +7299,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         </button>
                       ) : (
                         <>
-                          <button
+                          {canRestoreEditorialPreparation ? (
+                            <button type="button" className={styles.validateButton}
+                              disabled={!canEditSelectedPublication || publicationRestoreState === "saving" || Boolean(publishRegeneration)
+                                || publishMediaUploadState === "saving" || publishSaveState === "saving" || savingDailymotionAudience || savingSnapchatMode}
+                              aria-busy={publicationRestoreState === "saving"} onClick={() => void restorePublicationReview()}>
+                              {i18nT("publication_preparation_restore")}
+                            </button>
+                          ) : <button
                             type="button"
                             className={styles.validateButton}
                             disabled={
@@ -7328,7 +7352,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                             {scheduledEditSession
                               ? i18nT("enregistrer_f7c8bcd8")
                               : i18nT("valider_be4220f7")}{" "}
-                          </button>
+                          </button>}
                           {!scheduledEditSession && (
                             <button
                               type="button"

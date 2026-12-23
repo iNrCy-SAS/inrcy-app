@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import * as settings from "../../lib/inrAgentSettings.ts";
 import * as siteWeb from "../../lib/siteWebChannel.ts";
+import * as failureMessages from "../../lib/inrAgentPublicationFailureMessage.ts";
 import * as compactPayload from "../../lib/inrAgentScheduledPayload.ts";
 
 type Row = Record<string, unknown>;
@@ -78,6 +79,7 @@ function harness(options: Options = {}) {
   const dependencies: Record<string, unknown> = {
     "@/lib/inrAgentAdminPublishServer": { isInrAgentAdminAutomaticPublicationAuthorized() { throw new Error("Manual scheduling must not invoke privileged automatic authorization"); } },
     "server-only": {}, "@/lib/supabaseAdmin": { supabaseAdmin: admin },
+    "./inrAgentPublicationFailureMessage.ts": failureMessages,
     "@/lib/inrAgentSettings": settings, "./siteWebChannel.ts": siteWeb, "@/lib/siteWebChannel": siteWeb, "@/lib/inrAgentScheduledPayload": compactPayload,
     "@/lib/boosterCtaPreferences": { normalizeCtaPhone: (value: unknown) => value, normalizeCtaWebsiteUrl: (value: unknown) => value },
     "@/lib/scheduledPublicationDedupe": { findSimilarScheduledPublication: async (args: Row) => { assert.equal(args.userId, accountId); events.push("dedupe"); return { duplicate: !!options.duplicate }; } },

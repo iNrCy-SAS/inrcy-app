@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 import {
   buildBoosterPublicHistoryUrl,
@@ -199,4 +200,116 @@ test("la route d'historique applique la sanitation après les URLs de documents"
   assert.ok(storageSanitation > statsHydration);
   assert.match(route, /createSafeStorageSignedUrl\(/);
   assert.doesNotMatch(route, /probeStorageObject\(bucket, storagePath\)/);
+});
+
+test("les caches de médias ignorent les signatures anciennes sans supprimer les URL applicatives", () => {
+  const cached = new Map<string, string>();
+  const cache = runtimeModules({
+    "@/lib/browserAccountCache": {
+      readAccountCacheValue: (key: string) => cached.get(key),
+      writeAccountCacheValue: (key: string, value: string) => cached.set(key, value),
+      removeAccountCacheValue: (key: string) => cached.delete(key),
+    },
+  })<typeof import("../../lib/browserModuleSnapshotCache.ts")>("lib/browserModuleSnapshotCache.ts");
+  for (const key of [cache.MODULE_SNAPSHOT_KEYS.inrSendDefault, cache.MODULE_SNAPSHOT_KEYS.mediaLibraryDefault]) {
+    const stable = { items: [{ url: "/api/media-library/items/123/content?token=application" }] };
+    cache.writeModuleSnapshot(key, stable);
+    assert.deepEqual(cache.readModuleSnapshot(key)?.data, stable);
+    const [storageKey] = cached.keys();
+    const old = signedUrl("inrcy-pro-media", "users/" + USER_ID + "/video.mp4");
+    const unsafe = { items: [{ raw: { payload: { video: { url: old } } } }] };
+    cached.set(storageKey, JSON.stringify({ cachedAt: 1, data: unsafe }));
+    assert.equal(cache.readModuleSnapshot(key), null);
+    assert.equal(cached.size, 0);
+    cache.writeModuleSnapshot(key, stable);
+    cache.writeModuleSnapshot(key, { html: '<img src="' + old.replace("object/sign", "render/image/sign") + '">' });
+    assert.equal(cached.size, 0);
+  }
+});
+
+test("Booster renouvelle les médias d'un brouillon possédé sans modifier le contenu ni signer de chemin arbitraire", async t => {
+  const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = previous;
+  });
+  const bucket = "inrcy-pro-media";
+  const path = "users/" + USER_ID + "/";
+  const movie = signedUrl(bucket, path + "film.mp4");
+  const photo = signedUrl("booster", USER_ID + "/booster-prepublish/photo.jpg");
+  const outside = "https://cdn.example.test/photo.jpg";
+  const payload = {
+    content: "Texte non édité " + photo,
+    videoDraft: { url: movie, publicUrl: movie, transformedVariants: [{ url: signedUrl("booster", USER_ID + "/variant.mp4") }] },
+    imageDrafts: [
+      { publicUrl: photo }, { url: outside }, { url: signedUrl(bucket, path + "canonical.jpg") },
+      { url: signedUrl(bucket, "users/other/private.jpg") },
+      { url: signedUrl("booster", "other/private.jpg") },
+      { url: signedUrl(bucket, path + "_composition-recovery/input") },
+      { url: signedUrl(bucket, path + "deleted.jpg"), removed: true },
+      { url: signedUrl(bucket, path + "unknown.jpg") },
+      { url: signedUrl("logos", USER_ID + "/logo.jpg") },
+    ],
+  };
+  const original = JSON.stringify(payload);
+  const reads: string[] = [];
+  let unavailable = false;
+  function from(table: string) {
+    const filters = new Map<string, string | boolean>();
+    const query = {
+      select: () => query,
+      eq(key: string, value: string | boolean) { filters.set(key, value); return query; },
+      limit: () => query,
+      async maybeSingle() {
+        assert.equal(filters.get(table === "media_variants" ? "account_id" : "user_id"), USER_ID);
+        if (table === "app_events") return { data: { id: "draft", payload } };
+        assert.equal(filters.get("bucket_name"), bucket);
+        const source = String(filters.get("storage_path"));
+        reads.push(source);
+        if (unavailable) return { error: new Error("storage query failed") };
+        if (table === "pro_media_library") {
+          assert.equal(filters.get("is_active"), true);
+          assert.equal(filters.get("upload_status"), "uploaded");
+          return { data: source === path + "film.mp4" ? { id: "video" } : null };
+        }
+        assert.equal(table, "media_variants");
+        assert.equal(filters.get("status"), "ready");
+        assert.equal(filters.get("purpose"), "canonical");
+        return { data: source === path + "canonical.jpg" ? { media_id: "image" } : null };
+      },
+    };
+    return query;
+  }
+  const route = runtimeModules({
+    "next/server": { NextResponse: Response },
+    "@/lib/requireUser": { requireUser: async () => ({ activeUserId: USER_ID, supabase: { from } }) },
+    "@/lib/boosterVideoStorageCleanup": {}, "@/lib/videoAiContextReference": {}, "@/lib/apiUserFacingErrors": {},
+    "@/lib/supabaseAdmin": { supabaseAdmin: { from } },
+    "@/lib/mediaLibraryContentUrl": { buildMediaLibraryContentUrl: (id: string) => "/api/media-library/items/" + id + "/content?token=application" },
+  })<typeof import("../../app/api/booster/events/route.ts")>("app/api/booster/events/route.ts");
+  const get = () => route.GET(new Request("https://app.test/api/booster/events?draftId=draft"));
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+  const result = await response.json();
+  assert.deepEqual(result.event.payload, result.payload);
+  assert.equal(result.payload.content, payload.content);
+  assert.equal(result.payload.videoDraft.url, "/api/media-library/items/video/content?token=application");
+  assert.equal(result.payload.videoDraft.publicUrl, result.payload.videoDraft.url);
+  assert.match(result.payload.videoDraft.transformedVariants[0].url, /\/object\/public\/booster\//);
+  assert.match(result.payload.imageDrafts[0].publicUrl, /\/object\/public\/booster\//);
+  assert.equal(result.payload.imageDrafts[1].url, outside);
+  assert.equal(result.payload.imageDrafts[2].url, "/api/media-library/items/image/content?token=application&variant=canonical");
+  for (const image of result.payload.imageDrafts.slice(3)) assert.equal(image.url, null);
+  assert.equal(reads.filter(value => value === path + "film.mp4").length, 1);
+  assert.ok(reads.every(value => ["film.mp4", "canonical.jpg", "unknown.jpg"].includes(value.slice(path.length))));
+  unavailable = true;
+  assert.equal((await get()).status, 503);
+  assert.equal(JSON.stringify(payload), original);
+  unavailable = false;
+  reads.length = 0;
+  payload.imageDrafts = Array.from({ length: 100 }, (_, i) => ({ url: signedUrl(bucket, path + i + ".jpg") }));
+  assert.equal((await get()).status, 503);
+  assert.ok(new Set(reads).size <= 32);
 });

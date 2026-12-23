@@ -4,7 +4,7 @@ import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { normalizeAiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 import * as direct from "../../lib/aiMediaDirectVideoPipeline.ts";
 import { buildAiMediaVideoProviderContract } from "../../lib/aiMediaVideoProviderContract.ts";
-import { buildAiMediaFreeVideoScenePrompt } from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import { buildAiMediaFreeVideoBusinessDnaDirection, buildAiMediaFreeVideoScenePrompt, buildAiMediaFreeWanFlashPrompt } from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import { usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import { AI_MEDIA_AVAILABLE_VIDEO_MODELS } from "../../lib/aiMediaModelCatalog.ts";
 
@@ -16,6 +16,37 @@ function request(patch: Record<string, unknown> = {}) {
     identityConsent: true, identityReferenceSetId: "11111111-1111-4111-8111-111111111111", ...patch });
 }
 const profile = { preferences: { language: "fr" }, business: { companyName: "DK", professionLabel: "Jardinier" } };
+
+test("Wan Flash fits a 430-character brief, reference and narrator without cutting the brief, account rules or requested facts", () => {
+  const input = request({
+    videoEngine: "wan-flash", freePrompt: "Présentez le jardin et le site web. ".repeat(12).slice(0, 430),
+    useBusinessDna: true, inspirationImages: [{ data: portrait.data, mimeType: "image/png", role: "product", usage: "required" }],
+  });
+  const business = {
+    colors: ["#008800"], hasLocalLogo: true,
+    publicationDna: {
+      profile: { ...profile, memory: {}, business: { ...profile.business, services: ["a", "b", "c"].map(k => "Jardin " + k.repeat(160)) } } as never,
+      prompt: input.freePrompt!,
+      context: { coordonnees: {}, liens: { site_web: "https://example.org/jardins" }, informations_demandees: [] },
+    },
+  };
+  const plan = direct.buildAiMediaDirectVideoPlan(input);
+  const globalMediaConstraints = "Never show any identifiable customer.";
+  const providerContract = buildAiMediaVideoProviderContract({ request: input, durationSeconds: 8, brandColors: [], globalMediaConstraints });
+  const args = { request: input, plan, providerContract, directVideo: true,
+    businessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection(business),
+    essentialBusinessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection({ ...business, essentialOnly: true }) };
+  assert.equal(input.freePrompt!.length, 430);
+  assert.ok(direct.buildAiMediaDirectVideoScenePrompt(args, 0, 8).length > 1500);
+  const prompt = buildAiMediaFreeWanFlashPrompt(args, 0, 8);
+  assert.ok(prompt.length <= 1500);
+  for (const required of [input.freePrompt!, globalMediaConstraints, "#1 product", "off-screen", "https://example.org/jardins", "#008800", "Logo added later"]) {
+    assert.ok(prompt.includes(required), required);
+  }
+  assert.throws(() => buildAiMediaFreeWanFlashPrompt({ ...args, providerContract: {
+    ...providerContract, globalMediaConstraints: globalMediaConstraints.repeat(32),
+  } }, 0, 8), /ai_video_instruction_contract_too_long/);
+});
 
 test("a direct plan preserves the raw scene and original references without inventing speech or a storyboard", () => {
   const input = request({ freePrompt: "Dans un jardin 🌳.\nDavid marche, Kathia répond ; caméra mobile.", inspirationImages: [portrait] });

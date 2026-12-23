@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedCronRequest, buildInternalCronHeaders, getAppOriginFromRequest } from "@/lib/cronAuth";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
+import { GMB_HOLD_RECHECK_MS, isGmbHold } from "@/lib/inrstats/gmbVisibility";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
+
+const hour = 3_600_000;
+
+async function reschedule(userId: string, delayMs: number) {
+  const { error } = await supabaseAdmin.from("inrstats_visibility_tracking")
+    .update({ next_capture_at: new Date(Date.now() + delayMs).toISOString() }).eq("user_id", userId);
+  if (error) throw new Error("visibility_reschedule_failed");
+}
 
 /** Bounded, leased batches keep capturing even when the professional does not log in. */
 export async function GET(req: Request) {
@@ -14,21 +23,33 @@ export async function GET(req: Request) {
   const ids = (claimed.data || []).map((row: { user_id: string }) => row.user_id);
   const active = await getActiveSubscriptionAccountIds(ids);
   const queue = [...ids];
-  let recorded = 0, failed = 0, skipped = 0;
+  let recorded = 0, failed = 0, skipped = 0, deferred = 0;
   const failureReasons: Record<string, number> = {};
+  const verification: Record<string, number> = {};
   await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
     for (let userId = queue.shift(); userId; userId = queue.shift()) {
       try {
         if (!active.has(userId)) {
+          await reschedule(userId, 24 * hour);
           skipped++;
-          await supabaseAdmin.from("inrstats_visibility_tracking").update({ next_capture_at: new Date(Date.now() + 86_400_000).toISOString() }).eq("user_id", userId);
           continue;
         }
         const response = await fetch(`${getAppOriginFromRequest(req)}/api/stats/dashboard-bulk?days=30`, { headers: buildInternalCronHeaders(userId), cache: "no-store", signal: AbortSignal.timeout(100_000) });
         const payload = response.ok ? await response.json() : null;
         if (!response.ok) throw new Error(`capture_http_${response.status}`);
-        if (payload?.visibilityIndex?.recorded !== true) {
-          const reason = String(payload?.visibilityIndex?.reason || "capture_not_recorded");
+        const capture = payload?.visibilityIndex;
+        if (capture?.recorded === false && capture.channel === "gmb" &&
+            capture.reason === "visibility_gmb_verification" && isGmbHold(capture.verificationStatus)) {
+          // Recheck after the five-hour Google verification evidence has expired.
+          // An interactive dashboard refresh can still capture immediately.
+          await reschedule(userId, GMB_HOLD_RECHECK_MS);
+          deferred++;
+          const status = capture.verificationStatus;
+          verification[status] = (verification[status] || 0) + 1;
+          continue;
+        }
+        if (capture?.recorded !== true) {
+          const reason = String(capture?.reason || "capture_not_recorded");
           throw new Error(/^[a-z][a-z0-9_]{1,80}$/.test(reason) ? reason : "capture_not_recorded");
         }
         recorded++;
@@ -37,11 +58,16 @@ export async function GET(req: Request) {
         const reason = error instanceof Error && /^[a-z][a-z0-9_]{1,80}$/.test(error.message) ? error.message : "capture_unavailable";
         failureReasons[reason] = (failureReasons[reason] || 0) + 1;
         // Keep the next retry bounded and do not fill a missed day later.
-        await supabaseAdmin.from("inrstats_visibility_tracking").update({ next_capture_at: new Date(Date.now() + 3_600_000).toISOString() }).eq("user_id", userId);
+        // If rescheduling itself fails, the existing claim lease still expires.
+        if (reason !== "visibility_reschedule_failed") {
+          try { await reschedule(userId, hour); }
+          catch { console.warn("[inrstats-visibility] Retry scheduling failed"); }
+        }
       }
     }
   }));
-  if (failed) console.warn("[inrstats-visibility] Scheduled captures", { recorded, failed, skipped, failureReasons });
-  else console.info("[inrstats-visibility] Scheduled captures", { recorded, failed, skipped });
-  return NextResponse.json({ ok: failed === 0, recorded, failed, skipped }, { headers: { "Cache-Control": "no-store" } });
+  const summary = { recorded, failed, skipped, ...(deferred ? { deferred, verification } : {}) };
+  if (failed) console.warn("[inrstats-visibility] Scheduled captures", { ...summary, failureReasons });
+  else console.info("[inrstats-visibility] Scheduled captures", summary);
+  return NextResponse.json({ ok: failed === 0, ...summary }, { headers: { "Cache-Control": "no-store" } });
 }

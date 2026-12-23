@@ -27,19 +27,25 @@ function b64urlDecodeToBuffer(s: string) {
   return Buffer.from(base64, "base64");
 }
 
-function verifyWidgetToken(token: string, secret: string): WidgetTokenPayload {
+function verifyWidgetToken(token: string, secret: string): WidgetTokenPayload | null {
   const parts = token.split(".");
-  if (parts.length !== 2) throw new Error("Le lien d'accès est invalide.");
+  if (parts.length !== 2) return null;
   const [body, sig] = parts;
   const expected = b64urlEncode(crypto.createHmac("sha256", secret).update(body).digest());
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error("Le lien d'accès est invalide.");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
 
-  const payload = JSON.parse(b64urlDecodeToBuffer(body).toString("utf8")) as WidgetTokenPayload;
-  if (!payload || payload.v !== 1) throw new Error("Le lien d'accès est invalide.");
+  let payload: WidgetTokenPayload;
+  try {
+    payload = JSON.parse(b64urlDecodeToBuffer(body).toString("utf8"));
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  if (!payload || payload.v !== 1) return null;
   const now = Math.floor(Date.now() / 1000);
-  if (payload.exp && now > payload.exp) throw new Error("Jeton expiré");
+  if (payload.exp && now > payload.exp) return null;
   return payload;
 }
 
@@ -152,6 +158,7 @@ export async function GET(req: Request) {
     if (!signingSecret) throw new Error("Configuration du widget incomplète côté serveur.");
 
     const tok = verifyWidgetToken(token, signingSecret);
+    if (!tok) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 401, domain);
     const tokDomain = normalizeWidgetDomain(tok.domain);
     const tokSource = normalizeWidgetSource(tok.source);
     if (tokDomain !== domain || tokSource !== source) {
@@ -177,6 +184,8 @@ export async function GET(req: Request) {
     const articles = await fetchArticles(domain, source, limit);
     return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language }), 200, tokDomain);
   } catch {
+    // Never log the embed URL, its credential or the customer's domain.
+    console.error("[embed-actus] widget_render_failed");
     return htmlResponse(renderEmbedHtml({ title: language ? "Actualités" : i18nT("actualites_a3baa78e"), language, articles: [], layout: "list", font: "site", theme: "nature", frameId: "inrcy-embed" }), 500);
   }
 }

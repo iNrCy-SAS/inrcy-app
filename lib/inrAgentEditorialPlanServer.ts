@@ -41,6 +41,7 @@ import { getBoosterGenerationContext } from "@/lib/boosterGenerationContext";
 import {
   INR_AGENT_EDITORIAL_SLOT_CHANGED,
   INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION,
+  automaticScheduleFailure,
   inrAgentEditorialErrorCode,
   inrAgentEditorialPreparationError,
   inrAgentEditorialPublicErrorMessage,
@@ -82,7 +83,6 @@ import { insertNotificationOnce } from "@/lib/notificationWriter";
 import { hasAgentAutomationAccess } from "@/lib/dashboardEdition";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { withInrAgentEditorialGenerationLease } from "@/lib/inrAgentEditorialGenerationLease";
-import { getLocalizedErrorMessage } from "@/lib/userFacingErrors";
 
 type SupabaseLike = any;
 type JsonRecord = Record<string, unknown>;
@@ -1661,20 +1661,32 @@ export async function notifyReadyInrAgentEditorialBatch(args: {
   };
 }
 
+const AUTOMATIC_SCHEDULE_FIELDS = "id,title,summary,payload,metadata,target_channels,image_assets,scheduled_for,prepared_at,last_error,updated_at";
+
+// Use the persisted values, not updated_at: a scheduling claim and its rollback
+// also touch that timestamp. Editing the post or its settings unlocks a new try.
+function automaticScheduleRevision(row: JsonRecord, settings: JsonRecord) {
+  return createHash("sha256").update(JSON.stringify([
+    row.title, row.summary, row.payload, row.target_channels, row.image_assets, row.scheduled_for, row.prepared_at,
+    asRecord(row.metadata).adminAutomaticPublish, settings.lastSettingsSavedAt, settings.manualReviewChannels,
+  ])).digest("hex");
+}
+
 /** Retrying this step never regenerates content; the schedule service owns the durable claim. */
 export async function scheduleReadyInrAgentAdminPublications(args: {
   supabase: SupabaseLike;
   userId: string;
   origin: string;
+  now?: Date;
 }) {
   const { data, error } = await args.supabase.from("inr_agent_actions")
-    .select("id,payload,metadata,target_channels,last_error,updated_at").eq("user_id", args.userId).eq("automation_key", "publish")
+    .select(AUTOMATIC_SCHEDULE_FIELDS).eq("user_id", args.userId).eq("automation_key", "publish")
     .eq("status", "prepared").eq("execution_policy", "automatic_after_settings").eq("validation_required", false)
     .order("scheduled_for", { ascending: true }).limit(30);
   if (error) throw error;
   const results: Array<{ actionId: string; status: "scheduled" | "parked" | "retry" | "manual_review"; errorCode?: string }> = [];
   for (const row of Array.isArray(data) ? data : []) {
-    let expectedUpdatedAt = row.updated_at;
+    let prepared = row;
     const marker = readInrAgentAdminAutomaticPublish(asRecord(row.metadata).adminAutomaticPublish);
     if (!marker || !await isInrAgentAdminAutomaticPublicationAuthorized({ supabase: args.supabase,
       accountId: args.userId, isCron: true, marker, sourceActionId: row.id })) {
@@ -1709,19 +1721,26 @@ export async function scheduleReadyInrAgentAdminPublications(args: {
           updated_at: reviewedAt })
         .eq("id", row.id).eq("user_id", args.userId).eq("status", "prepared")
         .eq("execution_policy", "automatic_after_settings").eq("validation_required", false)
-        .eq("updated_at", row.updated_at).select("id").maybeSingle();
+        .eq("updated_at", row.updated_at).select(AUTOMATIC_SCHEDULE_FIELDS).maybeSingle();
       if (updateError || !updated) {
         results.push({ actionId: row.id, status: "retry" });
         continue;
       }
-      expectedUpdatedAt = reviewedAt;
+      prepared = updated;
     }
     if (onlyManualChannels) {
       results.push({ actionId: row.id, status: "manual_review" });
       continue;
     }
-    let failure: unknown;
-    let errorCode: string | undefined;
+    const settings = asRecord(automation.data.metadata);
+    const revision = automaticScheduleRevision(prepared, settings);
+    const previous = asRecord(asRecord(prepared.metadata).automaticScheduleRetry);
+    const sameRevision = previous.revision === revision;
+    if (sameRevision && (previous.retryAt === null ||
+        Date.parse(String(previous.retryAt)) > (args.now?.getTime() ?? Date.now()))) continue;
+
+    let status = 0;
+    let code: unknown;
     try {
       const response = await fetch(`${args.origin.replace(/\/$/, "")}/api/agent/actions/schedule`, {
         method: "POST", headers: buildInternalCronHeaders(args.userId), cache: "no-store",
@@ -1732,27 +1751,31 @@ export async function scheduleReadyInrAgentAdminPublications(args: {
         results.push({ actionId: row.id, status: "scheduled" });
         continue;
       }
-      const body = asRecord(await response.json().catch(() => null));
-      const code = cleanText(body.code, 120);
-      if (/^INR_AGENT_[A-Z0-9_]+$/.test(code)) errorCode = code;
-      failure = body.error || body.message || null;
-    } catch (cause) {
-      failure = cause;
+      status = response.status;
+      code = asRecord(await response.json().catch(() => null)).code;
+    } catch {
+      // A network interruption can also occur after the durable schedule was created.
     }
-    const message = errorCode === "INR_AGENT_TIKTOK_SETTINGS_REQUIRED" ? manualReviewError
-      : errorCode === "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" ? "Cette publication attend une validation manuelle."
-      : errorCode === "INR_AGENT_CHANNEL_REVIEW_REQUIRED" ? "Un canal sélectionné est vide ou attend sa validation."
-      : getLocalizedErrorMessage(failure, "fr-FR", undefined, { allowUnknownMessage: false });
-    if (row.last_error !== message) {
-      const { error: saveError } = await args.supabase.from("inr_agent_actions")
-        .update({ last_error: message, updated_at: new Date().toISOString() })
-        .eq("id", row.id).eq("user_id", args.userId).eq("automation_key", "publish")
-        .eq("status", "prepared").eq("execution_policy", "automatic_after_settings").eq("validation_required", false)
-        .eq("updated_at", expectedUpdatedAt);
-      if (saveError) throw saveError;
-    }
-    // A refusal or network interruption keeps the generated content for the next cron.
-    results.push({ actionId: row.id, status: "retry", ...(errorCode ? { errorCode } : {}) });
+    // The service may have released a claim. Re-read before recording the
+    // failure, without overwriting an edit, another worker's result or a success.
+    const { data: current, error: readError } = await args.supabase.from("inr_agent_actions").select(AUTOMATIC_SCHEDULE_FIELDS)
+      .eq("id", row.id).eq("user_id", args.userId).eq("automation_key", "publish")
+      .eq("status", "prepared").eq("execution_policy", "automatic_after_settings").eq("validation_required", false)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!current || (status >= 400 && status < 500 && current.updated_at !== prepared.updated_at)) continue;
+    const currentRetry = asRecord(asRecord(current.metadata).automaticScheduleRetry);
+    if (automaticScheduleRevision(current, settings) !== revision || JSON.stringify(currentRetry) !== JSON.stringify(previous)) continue;
+    const attempts = sameRevision ? Math.max(0, Number(previous.attempts) || 0) + 1 : 1;
+    const { errorCode, message, retryAt } = automaticScheduleFailure(status, code, attempts, args.now?.getTime() ?? Date.now());
+    const metadata = { ...asRecord(current.metadata), automaticScheduleRetry: { revision, attempts, retryAt, errorCode, status } };
+    const { data: saved, error: saveError } = await args.supabase.from("inr_agent_actions")
+      .update({ last_error: message, metadata, updated_at: new Date().toISOString() })
+      .eq("id", row.id).eq("user_id", args.userId).eq("automation_key", "publish")
+      .eq("status", "prepared").eq("execution_policy", "automatic_after_settings").eq("validation_required", false)
+      .eq("updated_at", current.updated_at).select("id").maybeSingle();
+    if (saveError) throw saveError;
+    if (saved) results.push({ actionId: row.id, status: retryAt ? "retry" : "manual_review", errorCode });
   }
   return results;
 }

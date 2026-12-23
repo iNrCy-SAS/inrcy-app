@@ -25,6 +25,38 @@ export const INR_AGENT_EDITORIAL_TRANSIENT_RETRY_DELAY_MS = 15 * 60 * 1000;
 export const INR_AGENT_EDITORIAL_QUOTA_RETRY_DELAY_MS = 6 * 60 * 60 * 1000;
 export const INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION = 1;
 
+// These retries only schedule an existing publication. Never spend a generation
+// credit to retry scheduling. Four delays allow at most five attempts per revision.
+const AUTOMATIC_SCHEDULE_DELAYS_MINUTES = [5, 15, 60, 180] as const;
+const SCHEDULE_REVIEW_MESSAGES = {
+  INR_AGENT_TIKTOK_SETTINGS_REQUIRED: "TikTok attend la validation de ses paramètres avant programmation.",
+  INR_AGENT_DAILYMOTION_SETTINGS_REQUIRED: "Indiquez si la vidéo Dailymotion est destinée aux enfants avant programmation.",
+  INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN: "Cette publication attend une validation manuelle.",
+  INR_AGENT_CHANNEL_REVIEW_REQUIRED: "Un canal sélectionné est vide ou attend sa validation.",
+  INR_AGENT_SCHEDULE_MEDIA_REQUIRED: "Vérifiez les médias requis par les canaux sélectionnés avant de programmer la publication.",
+  INR_AGENT_EDITORIAL_DATE_MISSING: "Vérifiez la date de la publication avant de la programmer.",
+  INR_AGENT_SCHEDULE_DUPLICATE: "Une publication similaire est déjà programmée. Vérifiez le planning avant de poursuivre.",
+  INR_AGENT_SCHEDULE_INPUT_REQUIRED: "Vérifiez les réglages et les canaux de la publication avant de la programmer.",
+};
+
+/** Do not persist the upstream error text, request body or credentials. */
+export function automaticScheduleFailure(status: number, code: unknown, attempts: number, nowMs: number) {
+  const known = typeof code === "string" && Object.hasOwn(SCHEDULE_REVIEW_MESSAGES, code)
+    ? code as keyof typeof SCHEDULE_REVIEW_MESSAGES : null;
+  if (known || (status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status))) {
+    const errorCode = known ?? "INR_AGENT_SCHEDULE_INPUT_REQUIRED";
+    return { errorCode, message: SCHEDULE_REVIEW_MESSAGES[errorCode], retryAt: null };
+  }
+  const delay = AUTOMATIC_SCHEDULE_DELAYS_MINUTES[attempts - 1];
+  return {
+    errorCode: status ? "INR_AGENT_SCHEDULE_UNAVAILABLE" : "INR_AGENT_SCHEDULE_CONNECTION_FAILED",
+    message: delay
+      ? "Programmation temporairement indisponible. Une nouvelle tentative est prévue."
+      : "La programmation automatique a échoué à plusieurs reprises. Vérifiez la publication ou programmez-la manuellement.",
+    retryAt: delay ? new Date(nowMs + delay * 60_000).toISOString() : null,
+  };
+}
+
 /** One deployment repair for old, unapproved image slots affected by the two
  * known media defects. It is not a general retry reset or a new plan epoch. */
 export function shouldRearmLegacyInrAgentEditorialImage(args: {
@@ -96,8 +128,26 @@ export function inrAgentEditorialPreparationError(body: Record<string, unknown>,
   });
 }
 
+/** Only explicit terminal media states. Provider failures and pending receipts
+ * keep their existing recovery paths, including when a status is unknown. */
+export function inrAgentEditorialMediaRefusal(value: unknown) {
+  const code = typeof value === "string" ? value.toUpperCase() : "";
+  switch (code) {
+    case "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE":
+      return { code, status: 422, message: "Aucun moteur disponible ne prend en charge cette combinaison de format, de références et de budget. Vérifiez Réglages — Publier." };
+    case "INR_AGENT_AI_MEDIA_RETRY_EXHAUSTED":
+      return { code, status: 409, message: "Les tentatives de création de ce média sont épuisées. Vérifiez les réglages avant de relancer la préparation." };
+    case "INR_AGENT_AI_MEDIA_EXPIRED_REQUIRES_REVIEW":
+      return { code, status: 409, message: "La réservation de ce média a expiré. Vérifiez les médias déjà créés avant de relancer la préparation." };
+    default:
+      return null;
+  }
+}
+
 export function inrAgentEditorialPublicErrorMessage(error: unknown) {
   const code = inrAgentEditorialErrorCode(error);
+  const refusal = inrAgentEditorialMediaRefusal(code);
+  if (refusal) return refusal.message;
   if (code === INR_AGENT_WRITER_TIMEOUT) return INR_AGENT_WRITER_TIMEOUT_MESSAGE;
   if (code === "INR_AGENT_LIBRARY_UNAVAILABLE") return "Aucun import disponible. Ajoutez une photo ou une vidéo dans la médiathèque.";
   if (code === "INR_AGENT_LIBRARY_NO_COMPATIBLE_CHANNEL") return "Aucun média importé ne convient aux canaux choisis. Ajoutez un fichier compatible ou modifiez les canaux.";
@@ -126,6 +176,7 @@ export function inrAgentEditorialRetryReason(error: unknown) {
   const diagnostic = normalizedError(error);
   if (isAiMediaContentPolicyRejection(error)) return "content_policy";
   if (isPermanentlyUnreadableInrAgentMedia(error) || code === INR_AGENT_MEDIA_UNREADABLE.toUpperCase()) return INR_AGENT_MEDIA_UNREADABLE;
+  if (inrAgentEditorialMediaRefusal(code)) return "configuration";
   const properties = error && typeof error === "object" ? error as Record<string, unknown> : {};
   const publicError = code && Object.hasOwn(AI_MEDIA_PUBLIC_ERROR_CATALOG, code)
     ? AI_MEDIA_PUBLIC_ERROR_CATALOG[code as keyof typeof AI_MEDIA_PUBLIC_ERROR_CATALOG] : null;

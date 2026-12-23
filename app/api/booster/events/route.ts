@@ -5,6 +5,10 @@ import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { requireUser } from "@/lib/requireUser";
 import { cleanupReplacedBoosterVideoStorage } from "@/lib/boosterVideoStorageCleanup";
 import { preserveVideoAiContextReferenceOnDraftUpdate } from "@/lib/videoAiContextReference";
+import { sanitizeHistoryStorageValue } from "@/lib/inrsend/historyStorageUrls";
+import { canAccountUseStorageReference } from "@/lib/storageDeliveryPolicy";
+import { buildMediaLibraryContentUrl } from "@/lib/mediaLibraryContentUrl";
+import { getImageNormalizationSignature } from "@/lib/mediaImageNormalizationPolicy";
 
 type BoosterEventType = "publish" | "publish_draft" | "review_mail" | "promo_mail";
 
@@ -24,6 +28,8 @@ type PublishDraftMenuItem = {
 
 const MAX_DRAFT_MENU_ITEMS = 30;
 const DRAFT_MENU_SCAN_LIMIT = 100;
+// Includes historical thumbnails and channel-specific video variants.
+const MAX_DRAFT_MEDIA_LOOKUPS = 32;
 
 function cleanDraftText(value: unknown, fallback = "") {
   const text = String(value || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -39,6 +45,59 @@ function parseDraftMenuLimit(value: string | null) {
 function getDraftSavedAt(payload: Record<string, unknown>, createdAt: unknown) {
   const savedAt = String(payload.saved_at || "").trim();
   return Number.isFinite(Date.parse(savedAt)) ? savedAt : String(createdAt || "");
+}
+
+// Older drafts saved Storage signatures rather than workspace IDs. Renew media
+// only on read, without rewriting the actual draft or the author's text.
+async function restoreDraftMedia(payload: Record<string, unknown>, accountId: string) {
+  const { imageDrafts, videoDraft } = payload;
+  if (!imageDrafts && !videoDraft) return payload;
+  let privateLookups = 0;
+  const media = await sanitizeHistoryStorageValue({ imageDrafts, videoDraft }, {
+    activeUserId: accountId,
+    supabaseUrl: String(process.env.NEXT_PUBLIC_SUPABASE_URL || ""),
+    allowReference: (bucket, path) => (bucket === "booster" || bucket === "inrcy-pro-media")
+      && canAccountUseStorageReference(bucket, path, accountId),
+    resolvePrivateUrl: async (bucket, path) => {
+      // The persisted JSON is user-authored. Bound database fan-out and fail
+      // the read as a whole rather than returning a partially restored draft.
+      if (++privateLookups > MAX_DRAFT_MEDIA_LOOKUPS) throw new Error("draft_media_lookup_limit");
+      // Do not turn arbitrary user-supplied paths into private download URLs.
+      // The content endpoint also checks the active account on every read.
+      const { supabaseAdmin } = await import("@/lib/supabaseAdmin");
+      const { data, error } = await supabaseAdmin.from("pro_media_library")
+        .select("id")
+        .eq("user_id", accountId)
+        .eq("bucket_name", bucket)
+        .eq("storage_path", path)
+        .eq("is_active", true)
+        .eq("upload_status", "uploaded")
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      let mediaId = data?.id;
+      if (!mediaId) {
+        // A recovered image may reference the normalized copy, not its original.
+        const variant = await supabaseAdmin.from("media_variants")
+          .select("media_id")
+          .eq("account_id", accountId)
+          .eq("bucket_name", bucket)
+          .eq("storage_path", path)
+          .eq("purpose", "canonical")
+          .eq("signature", getImageNormalizationSignature("canonical"))
+          .eq("status", "ready")
+          .limit(1)
+          .maybeSingle();
+        if (variant.error) throw variant.error;
+        mediaId = variant.data?.media_id;
+      }
+      if (!mediaId) return null;
+      const url = buildMediaLibraryContentUrl(mediaId);
+      if (!url) throw new Error("draft_media_link_unavailable");
+      return data ? url : url + "&variant=canonical";
+    },
+  });
+  return { ...payload, ...media };
 }
 
 export async function GET(req: Request) {
@@ -114,7 +173,13 @@ export async function GET(req: Request) {
     if (error) return jsonUserFacingError(error, { status: 500 });
     if (!data) return NextResponse.json({ error: "Brouillon introuvable." }, { status: 404 });
 
-    return NextResponse.json({ ok: true, event: data, payload: (data as any).payload || {} });
+    const headers = { "Cache-Control": "private, no-store, max-age=0" };
+    try {
+      const payload = await restoreDraftMedia(data.payload || {}, activeUserId);
+      return NextResponse.json({ ok: true, event: { ...data, payload }, payload }, { headers });
+    } catch {
+      return NextResponse.json({ error: "Les médias du brouillon sont momentanément indisponibles. Réessayez." }, { status: 503, headers });
+    }
   } catch {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   }

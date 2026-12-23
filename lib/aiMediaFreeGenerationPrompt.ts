@@ -2,7 +2,7 @@ import { getAiMediaFreeBrandPolicy } from "./aiMediaImageLogoPolicy.ts";
 export { getAiMediaFreeBrandPolicy, usesAiMediaAutomaticImageLogo, isAiMediaProfileLogoApplicationRequested } from "./aiMediaImageLogoPolicy.ts";
 import { getAiMediaNativeNarrationTone as nativeNarrationTone } from "./aiMediaNarrationVoices.ts";
 import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
-import { buildAiMediaDirectVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
+import { buildAiMediaDirectVideoPlan, buildAiMediaDirectVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
 import { getAiMediaFreeSpeechBudget, getAiMediaFreeRequestedLanguage, getAiMediaFreeRequestedDialogue, splitAiMediaFreeQuotedSpeech, getAiMediaVideoSpeechState, splitAiMediaExactDialogueScenes } from "./aiMediaVideoSpeechBudget.ts";
 import { AI_MEDIA_EXACT_DIALOGUE_MAX_TURNS, AI_MEDIA_OFFSCREEN_NARRATOR, assertAiMediaExactDialogueBindings } from "./aiMediaExactDialogue.ts";
 import { normalizeAiMediaCharacterName } from "./aiMediaCharacterVoices.ts";
@@ -74,9 +74,26 @@ export function buildAiMediaFreeVideoBusinessDnaDirection(args: {
   colors: readonly string[];
   hasLocalLogo: boolean;
   publicationDna?: Parameters<typeof selectAiMediaFreePublicationDna>[0];
+  essentialOnly?: boolean;
 }) {
+  const facts = args.publicationDna ? selectAiMediaFreePublicationDna(args.publicationDna) : null;
+  if (facts && args.essentialOnly) {
+    // Keep complete requested facts, links, opening hours and brand settings.
+    // Only inferred general background competes for the remaining space.
+    const essential = {
+      identite: facts.identite.entreprise || facts.identite.metier,
+      coordonnees: facts.coordonnees, liens: facts.liens, horaires: facts.horaires,
+      informations_demandees: facts.informations_demandees,
+    };
+    return [
+      JSON.stringify(essential),
+      args.colors.length ? "Default palette: " + args.colors.join(",") + "." : "",
+      args.hasLocalLogo ? "Logo added later; never draw it." : "",
+      "Brief first. Requested facts only; no added ads, contacts or captions.",
+    ].filter(Boolean).join(" ");
+  }
   return [
-    args.publicationDna ? `RELEVANT BUSINESS FACTS: ${JSON.stringify(selectAiMediaFreePublicationDna(args.publicationDna))}` : "",
+    facts ? `RELEVANT BUSINESS FACTS: ${JSON.stringify(facts)}` : "",
     args.colors.length ? `Use the official palette ${args.colors.join(", ")} unless the brief specifies other colours.` : "",
     args.hasLocalLogo ? "The exact official logo is added locally afterwards; do not draw or duplicate it in the scene." : "",
     "Use exact requested business facts from the creative direction only; no automatic contact text, slogans, captions or subtitles. Explicit brief overrides business defaults.",
@@ -601,6 +618,7 @@ export function buildAiMediaFreeSceneFramePrompt(args: AiMediaPromptBuilderArgs,
 
 /** Free Omni/Veo transport never invokes the guided visual/speech prompt rules. */
 type FreeVideoScenePromptArgs = Pick<AiVideoProviderGenerationArgs,
+  "essentialBusinessDnaDirection" |
   "request" | "plan" | "providerContract" | "contentLanguage" | "nativeNarrationLines" | "subtitleLines" | "businessDnaDirection" | "directVideo" | "originalCharacterVoiceDirection" | "originalSceneReferenceDirection">;
 
 function renderAiMediaFreeVideoScenePrompt(
@@ -739,7 +757,12 @@ export function buildAiMediaFreeVideoScenePrompt(
   durationSeconds: number,
   options: { continuation?: boolean; continuationFrame?: boolean; firstFrameTag?: boolean; compactEnvelope?: boolean } = {},
 ) {
-  if (args.directVideo) return buildAiMediaDirectVideoScenePrompt(args,index,durationSeconds,Boolean(options.continuation || options.continuationFrame));
+  if (args.directVideo) {
+    const maximum = getAiMediaFreeVideoPromptMaxCharacters(args.request.videoEngine)
+      - buildAiMediaVideoCharacterReferenceDirection(args.request).length;
+    return buildAiMediaDirectVideoScenePrompt(args, index, durationSeconds,
+      Boolean(options.continuation || options.continuationFrame), maximum);
+  }
   const { prompt, reservedCharacters, maximum } = renderAiMediaFreeVideoScenePrompt(args, index, durationSeconds, options);
   // The measured suffix is appended unchanged by the Gateway afterwards.
   if (prompt.length + reservedCharacters > maximum) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length + reservedCharacters}:${maximum}`);
@@ -772,10 +795,29 @@ function renderAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: 
 
 /** The same complete Flash wire format is measured by the planner and sent by
  * the Gateway. Only generated ACTION copy is eligible for bounded rewriting. */
-export function buildAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: number, duration: number, continuation = false) {
-  const prompt = args.directVideo ? buildAiMediaDirectVideoScenePrompt(args,index,duration,continuation) : renderAiMediaFreeWanFlashPrompt(args, index, duration, continuation);
+function checkWanFlashPrompt(prompt: string) {
   if (prompt.length > 1_500) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length}:1500`);
   return prompt;
+}
+
+export function buildAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: number, duration: number, continuation = false) {
+  const prompt = args.directVideo ? buildAiMediaDirectVideoScenePrompt(args, index, duration, continuation, 1_500)
+    : renderAiMediaFreeWanFlashPrompt(args, index, duration, continuation);
+  return checkWanFlashPrompt(prompt);
+}
+
+// Measure the mandatory part of each shot before reserving credits. The final
+// check still applies once account rules and business context have been added.
+export function assertDirectWanFlashBudget(request: AiMediaGenerationRequest) {
+  if (request.kind !== "video" || request.creationMode !== "free" || request.videoEngine !== "wan-flash") return;
+  const plan = buildAiMediaDirectVideoPlan(request);
+  const durations = getAiMediaVideoSegmentDurations(request.durationSeconds || 8, request.videoEngine, request.videoResolution, request.sceneMode);
+  const nativeNarrationLines = request.withNarration && request.spokenScript && !usesSeparateAiMediaFreeVoiceover(request)
+    ? splitAiMediaFreeNarrationByScene(request.spokenScript, durations.length, durations)
+    : undefined;
+  for (const [index, duration] of durations.entries()) {
+    checkWanFlashPrompt(buildAiMediaDirectVideoScenePrompt({ request, plan, nativeNarrationLines }, index, duration, index > 0, 1_500));
+  }
 }
 
 /** Account rules, exact speech, reference bindings and continuity are mandatory.

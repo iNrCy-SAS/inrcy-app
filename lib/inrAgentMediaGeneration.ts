@@ -37,6 +37,8 @@ import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selec
 import { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
 import { createInrAgentMediaCheckpoint, recoverInrAgentMediaCheckpoint } from "./inrAgentMediaCheckpoint.ts";
 import { isAiVideoProviderPending } from "./aiMediaPendingVideo.ts";
+import { getAiMediaVideoFallbackEngine } from "./aiMediaVideoFallback.ts";
+import { isKlingVideoBalanceUnavailable } from "./aiVideoKlingApi.ts";
 
 type SupabaseLike = Parameters<typeof generateAndSaveAiMedia>[0]["supabase"];
 
@@ -143,35 +145,37 @@ async function generateMediaWithReferences(args: {
   const wallet = await getAiMediaQuotaSnapshot({ accountId: args.accountId, actorAuthUserId: args.actorAuthUserId, edition });
   if (!wallet.creditsReady) return { item: null, outcome: "studio_unavailable", kind: args.kind, errorCode: "AI_MEDIA_CREDITS_NOT_READY" };
   let engineSelection: InrAgentMediaEngineSelection | null = null;
+  let initialChoice: Parameters<typeof selectInrAgentMediaEngine>[0] | undefined;
   if (args.enginePolicyVersion === 2) {
     try {
       const previous = await getInrAgentPreviousMediaJob(args.accountId, requestId, args.kind);
       engineSelection = readInrAgentMediaEngineSelection(previous?.engineSelection, args.kind);
       if (previous && !engineSelection) return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_engine_snapshot_unavailable" };
       engineSelection ||= args.retainedEngine || null;
-      engineSelection ||= selectInrAgentMediaEngine({
-        kind: args.kind, seed: args.engineSeed || args.variantSeed || requestId,
-        format: args.outputFormat || mediaMix.format,
-        durationSeconds: args.videoDurationSeconds || mediaMix.durationSeconds,
-        sceneMode: (args.videoDurationSeconds || mediaMix.durationSeconds || 8) <= 8 || mediaMix.connectScenes ? "single" : "multi",
-        withNarration: mediaMix.withNarration, logoRequested: mediaMix.logoMode !== "none",
-        references: referenceInput.images,
-        animationProviderConsent: referenceInput.references.animationProviderConsent,
-        maxCredits: args.adminUnlimited || args.automaticEditorialActionId
-          ? args.maximumCredits
-          : Math.min(wallet.credits.remaining, args.maximumCredits ?? Infinity),
-        requireNativeFormat: Boolean(args.outputFormat),
-        excludedImageEngine: args.excludedImageEngine,
-        available: configuredInrAgentMediaEngines(process.env),
-      });
+      if (!engineSelection) {
+        initialChoice = {
+          kind: args.kind, seed: args.engineSeed || args.variantSeed || requestId,
+          format: args.outputFormat || mediaMix.format,
+          durationSeconds: args.videoDurationSeconds || mediaMix.durationSeconds,
+          sceneMode: (args.videoDurationSeconds || mediaMix.durationSeconds || 8) <= 8 || mediaMix.connectScenes ? "single" : "multi",
+          withNarration: mediaMix.withNarration, logoRequested: mediaMix.logoMode !== "none",
+          references: referenceInput.images,
+          animationProviderConsent: referenceInput.references.animationProviderConsent,
+          maxCredits: args.adminUnlimited || args.automaticEditorialActionId
+            ? args.maximumCredits
+            : Math.min(wallet.credits.remaining, args.maximumCredits ?? Infinity),
+          requireNativeFormat: Boolean(args.outputFormat),
+          excludedImageEngine: args.excludedImageEngine,
+          available: configuredInrAgentMediaEngines(process.env),
+        };
+        engineSelection = selectInrAgentMediaEngine(initialChoice);
+      }
       if (!engineSelection) return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE" };
     } catch {
       return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_engine_selection_unavailable" };
     }
   }
-  let request: AiMediaGenerationRequest;
-  try {
-    request = buildInrAgentMediaGenerationRequest({
+  const buildRequest = (selection: InrAgentMediaEngineSelection | null) => buildInrAgentMediaGenerationRequest({
     requestId,
     idea: args.idea,
     theme: args.theme,
@@ -183,10 +187,35 @@ async function generateMediaWithReferences(args: {
     identityConsent: referenceInput.references.authorized,
     identityReferenceSetId: referenceSignature ? `agent:${referenceSignature}` : "",
     animationProviderConsent: referenceInput.references.animationProviderConsent,
-    engineSelection,
+    engineSelection: selection,
   });
+  let request: AiMediaGenerationRequest;
+  try {
+    request = buildRequest(engineSelection);
   } catch (error) {
     return { item: null, outcome: referenceInput.images.length ? "reference_unavailable" : "generation_failed", kind: args.kind, errorCode: errorCode(error) };
+  }
+  // Only a new automatic slot may adapt before its fingerprint and reservation.
+  // A replay, retained engine, reference or provider consent keeps its route.
+  if (initialChoice?.available && args.kind === "video" && args.automaticEditorialActionId &&
+    !args.legacyFrozenRequest && !args.withoutGeneratedNarration && !referenceInput.images.length &&
+    !referenceInput.references.items.length && !referenceInput.references.animationProviderConsent &&
+    (request.videoEngine === "kling" || request.videoEngine === "kling-flash") && isKlingVideoBalanceUnavailable()) {
+    const candidate = getAiMediaVideoFallbackEngine({ request }, initialChoice.available.videos);
+    if (candidate) {
+      try {
+        const alternative = selectInrAgentMediaEngine({ ...initialChoice, available: { images: [], videos: [candidate] } });
+        if (alternative?.videoEngine === candidate && alternative.videoResolution === request.videoResolution) {
+          const next = buildRequest(alternative);
+          if (quoteAiMediaRequest(args.accountId, next).totalCredits <= quoteAiMediaRequest(args.accountId, request).totalCredits) {
+            engineSelection = alternative;
+            request = next;
+          }
+        }
+      } catch {
+        // An unquotable alternative cannot override the original selection.
+      }
+    }
   }
   const fingerprint = createAiMediaRequestFingerprint({
     contract: "inrcy-agent-ai-media-v1",

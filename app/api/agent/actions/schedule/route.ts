@@ -196,7 +196,7 @@ async function scheduleAgentActionHandler(request: Request) {
 
     if (!isAutomaticEditorialPublication) {
       return NextResponse.json(
-        { error: "Cette action n’est pas autorisée en publication automatique." },
+        { error: "Cette action n’est pas autorisée en publication automatique.", code: "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" },
         { status: 400 },
       );
     }
@@ -228,6 +228,9 @@ async function scheduleAgentActionHandler(request: Request) {
       );
     }
     scheduledAt = sanitizeAutomaticScheduledDate(action.scheduledFor);
+    if (!scheduledAt) {
+      return NextResponse.json({ error: "La date prévue par iNr’Agent est introuvable.", code: "INR_AGENT_EDITORIAL_DATE_MISSING" }, { status: 400 });
+    }
     scheduleSelections = [];
   }
   if (confirmingEditorialPlan && action.status === "refused") {

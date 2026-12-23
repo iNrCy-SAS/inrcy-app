@@ -69,6 +69,14 @@ test("Pinterest impose son schéma natif avant la validation sémantique", () =>
   assert.match(routeSource, /adsCampaignPlanValidationIssueCodes\(rawPlan/);
 });
 
+test("les délais réseau et moteur partagent la réponse 504 sans masquer les autres échecs", () => {
+  const classify = routeSource.slice(routeSource.indexOf("function generationFailureCode"), routeSource.indexOf("function publicPlanError"));
+  assert.match(classify, /code === "fetch_timeout"[^;]*return "ADS_PLAN_TIMEOUT"/);
+  assert.match(classify, /name === "FetchTimeoutError"[^;]*return "ADS_PLAN_TIMEOUT"/);
+  assert.match(classify, /return "ADS_PLAN_GENERATION_FAILED"/);
+  assert.match(routeSource, /code === "ADS_PLAN_TIMEOUT" \? 504/);
+});
+
 test("chaque moteur journalise une étape et des codes non sensibles", () => {
   assert.match(routeSource, /\[ads\.plan\] model attempt rejected/);
   assert.match(routeSource, /stage: "generation"/);

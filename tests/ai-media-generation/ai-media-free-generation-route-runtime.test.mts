@@ -20,7 +20,7 @@ import * as generationTransport from "../../lib/aiMediaGenerationTransport.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as nativeDialogueQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as exactDialogue from "../../lib/aiMediaExactDialogue.ts";
-import { assertAiMediaFreeExactNarrationFits } from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import { assertAiMediaFreeExactNarrationFits, assertDirectWanFlashBudget } from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import type { PreparedAiMediaNarrationVoice } from "../../lib/aiMediaNarrationVoicePreflight.ts";
 const clonePolicy = runtimeModules({ "@/lib/aiGatewayAccountGuard": {} })<typeof import("../../lib/aiMediaNarrationVoiceClone.ts")>("lib/aiMediaNarrationVoiceClone.ts");
@@ -128,7 +128,7 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
     } }],
     ["@/lib/aiMediaDirectVideoPipeline", directVideoPipeline],
     ["@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test-version" }],
-    ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free-version", assertAiMediaFreeExactNarrationFits }],
+    ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free-version", assertAiMediaFreeExactNarrationFits, assertDirectWanFlashBudget }],
     ["@/lib/aiMediaGenerationQuota", {
       AiMediaGenerationQuotaError: QuotaError,
       createAiMediaRequestFingerprint,
@@ -452,6 +452,23 @@ test("les créations libres passent par la même authentification avant tout dé
   assert.equal(response.status, 401);
   assert.equal(route.reservationCalls.length, 0);
   assert.equal(route.generationCalls.length, 0);
+});
+
+test("Wan Flash checks the mandatory scene directives before reserving a single credit", async () => {
+  const route = loadRoute();
+  const response = await route.post(body({
+    kind: "video", videoEngine: "wan-flash", durationSeconds: 8, withNarration: true,
+    freePrompt: "Un jardin en été. ".repeat(25).trim(),
+    spokenScript: "Bonjour et bienvenue dans le jardin. ".repeat(24).trim(),
+    identityReferenceSetId: "11111111-1111-4111-8111-111111111111",
+    inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "product", usage: "inspiration" }],
+  }));
+  const error = await response.json();
+  assert.equal(response.status, 422, JSON.stringify(error));
+  assert.equal(error.code, "AI_MEDIA_VIDEO_INSTRUCTION_TOO_COMPLEX");
+  assert.equal(route.reservationCalls.length, 0);
+  assert.equal(route.generationCalls.length, 0);
+  assert.equal(route.failureCalls.length, 0);
 });
 
 test("reading-speed estimates do not reject exact narration before provider work, in JSON and streaming",async()=>{
