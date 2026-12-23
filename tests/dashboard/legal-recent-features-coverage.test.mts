@@ -94,6 +94,10 @@ test("the legal schema and all nine catalogues cover the recently added features
     assert.ok(settings.version_du_04_10_2026_51f2b1b8, locale);
     assert.ok(publicMessages.version_du_11_10_2026_video_credits, locale);
     assert.ok(settings.version_du_11_10_2026_video_credits, locale);
+    assert.equal(settings.version_du_11_10_2026_video_credits, publicMessages.version_du_11_10_2026_video_credits, locale);
+    assert.equal(legal.cga_0436_revision_20261004, publicMessages.version_du_11_10_2026_video_credits, locale);
+    assert.match(legal.cga_0054_2b9f75aa, /14/, locale);
+    assert.doesNotMatch(legal.cga_0054_2b9f75aa, /21/, locale);
   }
 });
 

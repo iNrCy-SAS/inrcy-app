@@ -855,7 +855,7 @@
   "video_credit_dispute_lost": "İtiraz sonrası ödeme iptal edildi",
   "video_credit_failed": "Başarısız",
   "video_credit_failed_retry": "Ödeme başarısız oldu. Yeni bir ödeme başlatmak için tekrar “Satın al” düğmesine basın.",
-  "version_du_11_10_2026_video_credits": "Sürüm 11 Ekim 2026 tarihinde güncellendi.",
+  "version_du_11_10_2026_video_credits": "Sürüm 23 Aralık 2026 tarihinde güncellendi.",
   "derniere_mise_a_jour_12_10_2026_meta": "Son güncelleme: 12/10/2026",
   "media_credit_quantity": "{credits} kredi",
   "media_credit_debt": "İptal edilen ödeme nedeniyle {credits} kredilik bakiye farkı bulunuyor.",

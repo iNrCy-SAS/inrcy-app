@@ -210,7 +210,7 @@
         "lib/boosterCtaDefaultsServer.ts": "62c42eea39f70b377701d7762a0aa912bc3b00062694dfb46012898d8eedc9d0",
         "lib/personalizationCompletion.ts": "b91b6dfefd1d555e280102e7c17b04b568609f3fd0a1566ac384eb365395676a",
         "messages/fr-FR/dashboard.json": "e14a6b660a59bc36aa884e4b2a90bd8d2dadf00129d63b3b595b55a11bc90ef2",
-        "messages/fr-FR/settings.json": "a3d78ad01eaa04328c06064fe99a79d69bcf0295a31254faa3263d6ff646137b"
+        "messages/fr-FR/settings.json": "3f7fcc5046423b28561075809b2649637acd83d5792dc03daab9f26fe6076023"
       }
     },
     "assistant-attachments": {
