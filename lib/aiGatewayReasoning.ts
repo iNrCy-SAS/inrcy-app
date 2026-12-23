@@ -18,12 +18,10 @@ export function resolveAiMediaEditorialReasoning(feature: string, model: string)
   }
 
   const shortEditorialFeatures = ["media.image", "media.video", "agent.stats-report", "sites.domains.suggest"];
-  const publicationFeatures = ["booster.publish", "agent.publish"];
-  // The live Gateway catalog advertises low/high for this exact fallback.
-  // Its default reasoning exhausted editorial JSON budgets in production,
-  // including small publication batches. Keep the existing output/cost caps.
+  // Gemini shares the output allowance between reasoning and JSON. Even a
+  // single attachment can exhaust its 500 tokens before returning visible text.
   if (model.trim() === "google/gemini-3-flash"
-    && [...shortEditorialFeatures, ...publicationFeatures].includes(feature)) {
+    && [...shortEditorialFeatures, "booster.publish", "agent.publish", "mails.attachment-image"].includes(feature)) {
     return { effort: "low" as const };
   }
   if (!shortEditorialFeatures.includes(feature)) return undefined;

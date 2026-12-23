@@ -184,6 +184,28 @@ function templateRuntime(http: (request: GatewayRequest, index: number) => HttpP
   return { ...h, generate, credits };
 }
 
+test("attachment images keep the 500-token cap and recover from a truncated Gemini response", async () => {
+  const value = { summary: "Une affiche", visible_text: "Portes ouvertes" };
+  const h = runtime({ http: (_, index) => index === 1
+    ? { durationMs: 1200, envelope: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+        output_text: '{"summary":"Une', usage: { output_tokens: 500 } } }
+    : { durationMs: 950, value } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const generate = () => gateway.aiGenerateJSON({
+    feature: "mails.attachment-image", engine: "google", accountId: "test-owner", maxOutputTokens: 500,
+    system: "Réponds en JSON.", input: "Résume l’image.", images: [{ dataUrl: "data:image/png;base64,AAAA", detail: "low" }],
+  });
+  assert.deepEqual(await generate(), value);
+  assert.equal(h.requests.length, 1);
+  assert.deepEqual(await generate(), value);
+  assert.deepEqual(h.requests.map(r => [r.body.model, r.body.reasoning?.effort, r.body.max_output_tokens]), [
+    ["google/gemini-3-flash", "low", 500],
+    ["google/gemini-3-flash", "low", 500],
+    ["openai/gpt-5.6-luna", undefined, 500],
+  ]);
+  assert.deepEqual(h.accounting, { reserved: 3, committed: 3, rolledBack: 0 });
+});
+
 test("domain names leave room for JSON after reasoning on the selected engine, with no second attempt", async () => {
   const feature = "sites.domains.suggest";
   const domains = ["inrcy-web.fr", "sites-inrcy.com", "inrcy-pro.net"];
