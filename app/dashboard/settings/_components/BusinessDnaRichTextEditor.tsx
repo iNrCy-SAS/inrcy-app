@@ -8,6 +8,7 @@ import {
   businessDnaTextToHtml,
   sanitizeBusinessDnaRichHtml,
 } from "@/lib/businessDnaRichText";
+import { editorClipboardHtml, insertEditorHtml } from "@/lib/editorClipboard";
 import MediaSubjectVoiceButton from "../../_components/MediaSubjectVoiceButton";
 import { useInrAssistantLocalInterface } from "../../_hooks/useInrAssistantLocalInterface";
 import { useInrAssistantVisibleControl } from "../../_hooks/useInrAssistantVisibleControl";
@@ -29,6 +30,30 @@ type Props = {
 };
 
 type EditorTextSelection = { start: number; end: number };
+
+// Check the entire replacement before changing the live selection. Truncating
+// the result afterwards would discard formatting and text after the caret.
+function pasteFits(editor: HTMLElement, markup: string, maxLength: number) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return false;
+  const copy = editor.cloneNode(true) as HTMLElement;
+  const copyOf = (node: Node): Node => {
+    if (node === editor) return copy;
+    const parent = node.parentNode!;
+    return copyOf(parent).childNodes[Array.prototype.indexOf.call(parent.childNodes, node)];
+  };
+  const trial = document.createRange();
+  trial.setStart(copyOf(range.startContainer), range.startOffset);
+  trial.setEnd(copyOf(range.endContainer), range.endOffset);
+  trial.deleteContents();
+  trial.insertNode(trial.createContextualFragment(markup));
+  const raw = copy.innerHTML;
+  const html = sanitizeBusinessDnaRichHtml(raw);
+  return html === sanitizeBusinessDnaRichHtml(raw, Number.MAX_SAFE_INTEGER)
+    && businessDnaHtmlToPlainText(html).length <= maxLength;
+}
 
 function captureTextSelection(editor: HTMLDivElement): EditorTextSelection | null {
   if (document.activeElement !== editor) return null;
@@ -287,12 +312,14 @@ export default function BusinessDnaRichTextEditor({
           onKeyUp={saveSelection}
           onMouseUp={saveSelection}
           onPaste={(event) => {
+            if (!event.cancelable) return;
             event.preventDefault();
-            const pasted = event.clipboardData.getData("text/plain").slice(0, maxLength);
-            try {
-              document.execCommand("insertText", false, pasted);
-            } catch {}
+            if (editorLocked) return;
+            const markup = editorClipboardHtml(event.clipboardData, "inline");
+            if (!markup || !pasteFits(event.currentTarget, markup, maxLength)) return;
+            insertEditorHtml(event.currentTarget, markup);
             emitChange();
+            saveSelection();
           }}
           style={{
             ...editorStyle,

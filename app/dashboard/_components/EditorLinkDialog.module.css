@@ -95,3 +95,44 @@
 @media (max-width: 440px) {
   .linkDialog .linkDialogRemove { flex-basis: 100%; }
 }
+
+.symbolsPanel {
+  position: fixed;
+  z-index: 100500;
+  box-sizing: border-box;
+  width: 324px;
+  padding: 10px 14px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #eef5ff;
+  background: linear-gradient(145deg, #102a46, #10152d 70%);
+  border: 1px solid rgba(135, 184, 255, .38);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .48);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.symbolsHeading { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 750; }
+.symbolsGroup { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-top: 9px; }
+.symbolsCaption { grid-column: 1 / -1; color: #b6d5f7; font-size: 13px; font-weight: 600; }
+.symbolsPanel button {
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  height: 39px;
+  border: 1px solid rgba(169, 198, 255, .18);
+  border-radius: 9px;
+  background: rgba(159, 191, 255, .07);
+  color: inherit;
+  font: 20px/1 "Segoe UI Symbol", "Apple Symbols", sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.symbolsPanel button[data-list="true"] { border-color: #75caff55; background: #389bee25; color: #d6f4ff; }
+.symbolsHeading button { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.symbolsPanel button:is(:hover, :focus-visible) { border-color: #7dd3fc; background: #214979; color: white; }
+.symbolsPanel button:focus-visible { outline: 2px solid #70ddff; outline-offset: 1px; }
+@media (pointer: coarse) {
+  .symbolsGroup button { height: 44px; }
+}

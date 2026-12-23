@@ -18,11 +18,11 @@ for (const [name, file] of Object.entries({
   "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js",
 })) sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
 for (const name of ["WorkflowBaseModal", "RichMailEditor", "RichTextToolbar", "EditorLinkDialog", "EditorFontControls", "TemplateSubjectInlineEditor", "TemplateAiEngineSelector",
-  "TemplateAttachmentPicker", "AiContentReportButton", "EmojiPickerButton", "CampaignInstruction", "CampaignFullscreenComposerHeader"]) {
+  "TemplateAttachmentPicker", "AiContentReportButton", "EmojiPickerButton", "EditorSymbolsButton", "CampaignInstruction", "CampaignFullscreenComposerHeader"]) {
   sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
 }
 sources.useCampaignTemplateChoice = compile("app/dashboard/_hooks/useCampaignTemplateChoice.ts");
-for (const name of ["mailRichText", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
+for (const name of ["mailRichText", "editorClipboard", "editorLists", "aiEnginePreference"]) sources[name] = compile(`lib/${name}.ts`);
 for (const [tool, names] of Object.entries(campaigns)) for (const name of names) {
   sources[name] = compile(`app/dashboard/${tool}/components/${name.toLowerCase()}/${name}Modal.tsx`);
 }

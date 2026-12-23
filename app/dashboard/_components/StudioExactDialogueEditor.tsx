@@ -148,7 +148,7 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
             </select></label>
             {row.speaker === 'character' && character?.voiceLabel ? <p className={styles.voiceLabel} title={character.voiceLabel}>{character.voiceLabel}</p> : null}
             </div>
-            <label className={styles.textColumn}><span className={styles.srOnly}>{t('ai_generator_exact_dialogue_text')}</span><textarea rows={2} disabled={disabled} value={row.text}
+            <label className={styles.textColumn}><span className={styles.srOnly}>{t('ai_generator_exact_dialogue_text')}</span><textarea data-native-paste rows={2} disabled={disabled} value={row.text}
               aria-label={t('ai_generator_exact_dialogue_text_line', { index: index + 1 })} onChange={event => onChange(rows.map(item => item.id === row.id ? { ...item, text: event.target.value } : item))} /></label>
             <div className={styles.rowActions}>
               <button type="button" disabled={disabled || index === 0} aria-label={t('ai_generator_exact_dialogue_up', { index: index + 1 })} onClick={() => { const next = move(index, 'up'); if (next) onChange(next); }}>↑</button>

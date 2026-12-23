@@ -53,8 +53,8 @@ for (const [name, file] of Object.entries({ react: "react.production.js", "react
 }
 for (const name of ["PublishContentEditorPanel", "RichSiteContentEditor", "ChannelNavigationRail", "PublishStepTitle"]) sources[name] = compile(`app/dashboard/booster/publier/components/${name}.tsx`);
 sources.publishChannelIdentity = compile("app/dashboard/booster/publier/components/publishChannelIdentity.ts");
-for (const name of ["EditorLinkDialog", "EditorFontControls", "RichTextToolbar", "EmojiPickerButton", "MediaSubjectVoiceButton", "VisiblePublicationLinkButton", "AdDestinationLinkControl", "WorkflowBaseModal"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
-for (const name of ["boosterContentLinks", "boosterFormatting", "mailRichText", "sanitizeHtml", "inrAssistantShellSelection"]) sources[name] = compile(`lib/${name}.ts`);
+for (const name of ["EditorLinkDialog", "EditorFontControls", "EditorSymbolsButton", "RichTextToolbar", "EmojiPickerButton", "MediaSubjectVoiceButton", "VisiblePublicationLinkButton", "AdDestinationLinkControl", "WorkflowBaseModal"]) sources[name] = compile(`app/dashboard/_components/${name}.tsx`);
+for (const name of ["boosterContentLinks", "boosterFormatting", "editorClipboard", "editorLists", "mailRichText", "sanitizeHtml", "inrAssistantShellSelection"]) sources[name] = compile(`lib/${name}.ts`);
 sources.useAgentRichTextEditors = compile("app/dashboard/agent/_hooks/useAgentRichTextEditors.ts");
 sources.AgentPublicationEditor = ts.transpileModule(`export default function AgentPublicationEditor({initial,channel='siteWeb'}) {
  const React=require('react'),[publishTextDraft,setPublishTextDraft]=React.useState({channel,title:'Découvrez nos nouveautés',body:initial,cta:'',ctaMode:'none',ctaUrl:'',ctaPhone:'',ctaAction:'none',hashtags:''});
@@ -119,7 +119,7 @@ function PublicationTools({mode,initial}){
 window.mountTools=(mode,initial)=>load('react-dom').flushSync(()=>root.render(React.createElement(PublicationTools,{key:++mounted,mode,initial})));
 window.mount('bluesky','Voir nos réalisations. Merci.');
 `;
-type FixtureWindow = Window & { mount: (channel: string, body: string, story?: boolean) => void; mountTools: (mode: string, initial: string) => void; toolValue: string; posts: Record<string, { content: string }> };
+type FixtureWindow = Window & { mount: (channel: string, body: string, story?: boolean) => void; mountTools: (mode: string, initial: string) => void; toolValue: string; posts: Record<string, { content: string; title: string }> };
 const destination = "https://app.inrcy.com/dashboard?action=channels";
 const body = "Voir nos réalisations. Merci.";
 
@@ -153,6 +153,16 @@ async function selectText(editor: Locator, text: string) {
   }, text);
 }
 
+async function pasteSelection(editor: Locator, html: string, plain: string) {
+  const prevented = await editor.evaluate((node, { html, plain }) => {
+    const data = new DataTransfer();
+    if (html) data.setData("text/html", html);
+    data.setData("text/plain", plain);
+    return !node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  }, { html, plain });
+  assert.ok(prevented, "The editor handles the pasted fragment exactly once");
+}
+
 async function characterStyles(editor: Locator) {
   return editor.evaluate(node => {
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), result: Array<{ text: string; family: string; size: string; weight: string }> = [];
@@ -166,9 +176,9 @@ async function characterStyles(editor: Locator) {
 }
 
 async function assertToolbar(toolbar: Locator, withVoice: boolean, parent: Locator, viewportWidth: number) {
-  const expected = [messages.mails.gras_bd63d1e9, messages.mails.italique_023eb97e, messages.mails.souligne_591b8563, messages.mails.editor_font_button, messages.booster.editor_link_insert, messages.media.ajouter_un_emoji_5073bf87];
+  const expected = [messages.mails.gras_bd63d1e9, messages.mails.italique_023eb97e, messages.mails.souligne_591b8563, messages.mails.editor_font_button, messages.booster.editor_link_insert, messages.mails.editor_symbols_button, messages.media.ajouter_un_emoji_5073bf87];
   const actual = await toolbar.locator(":scope > button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label") || button.getAttribute("title")));
-  assert.deepEqual(actual, expected, "The actual parent toolbar keeps B/I/U/Aa/link/emoji together in that order");
+  assert.deepEqual(actual, expected, "The actual parent toolbar keeps B/I/U/Aa/link/symbols/emoji together in that order");
   const boxes = await toolbar.locator(":scope > button").evaluateAll(buttons => buttons.map(button => {
     const box = button.getBoundingClientRect(); return { centerY: box.y + box.height / 2, left: box.left, right: box.right };
   }));
@@ -280,6 +290,109 @@ for (const project of toolbarProjects) test(`the actual Booster panel and Agent 
         if (surface === "booster") fixture.mount("bluesky", "Publication sociale"); else fixture.mountTools("publication-social", "Publication sociale");
       }, surface);
       await expect(page.getByRole("button", { name: messages.mails.editor_font_button, exact: true })).toHaveCount(0);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+for (const engine of [chromium, webkit]) test(`Booster and Agent paste paragraphs and lists with the formatting allowed by each field (${engine.name()})`, async () => {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await open(page);
+    const editor = page.getByRole("textbox", { name: "Contenu", exact: true });
+    const html = '<p><strong>Musique</strong></p><p><span style="font-family:Georgia;font-size:22px;color:red">Choisir</span></p>' +
+      `<ul><li>Écouter</li><li><a href="${destination}" onclick="alert(1)">Ouvrir</a></li></ul><script>bad()</script>`;
+    for (const mode of ["booster", "publication", "publication-social"]) {
+      await page.evaluate(mode => {
+        const fixture = window as unknown as FixtureWindow;
+        if (mode === "booster") fixture.mount("site_web", "Avant ceci après.");
+        else fixture.mountTools(mode, "Avant ceci après.");
+      }, mode);
+      await selectText(editor, "ceci");
+      await pasteSelection(editor, html, "Musique\nChoisir\nÉcouter\nOuvrir");
+      const saved = await page.evaluate(mode => {
+        const fixture = window as unknown as FixtureWindow;
+        return mode === "booster" ? fixture.posts.site_web.content : fixture.toolValue;
+      }, mode);
+      const text = saved.replace(/<[^>]+>/g, "");
+      assert.match(text, /^Avant Musique\n\nChoisir\n+•\sÉcouter\n•\sOuvrir/);
+      assert.ok(text.includes(destination) && text.endsWith(" après."), saved);
+      assert.doesNotMatch(saved, /<a\b|onclick|color:|bad\(/);
+      if (mode === "publication-social") {
+        assert.equal(saved, text, "Social text keeps the list and visible URL without website markup");
+      } else {
+        assert.match(saved, /<strong>Musique<\/strong>/);
+        assert.match(saved, /font-family:Georgia;font-size:22px/);
+        await page.evaluate(({ mode, saved }) => {
+          const fixture = window as unknown as FixtureWindow;
+          if (mode === "booster") fixture.mount("site_web", saved);
+          else fixture.mountTools(mode, saved);
+        }, { mode, saved });
+        assert.equal(await editor.innerText(), text, "Restoring the saved site content keeps the pasted layout");
+      }
+      if (mode === "booster") {
+        const title = page.getByRole("textbox", { name: "Titre", exact: true });
+        await selectText(title, "Titre");
+        await pasteSelection(title, '<p><em>Mon</em></p><p><span style="font-size:22px">site</span></p>', "Mon\n\nsite");
+        assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).posts.site_web.title), "<em>Mon</em> site");
+        await selectText(editor, "Musique");
+        await pasteSelection(editor, "", "Un\r\n\r\nDeux");
+        assert.match(await page.evaluate(() => (window as unknown as FixtureWindow).posts.site_web.content), /Un\n\nDeux/);
+      }
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+for (const engine of [chromium, webkit]) test(`Booster and Agent apply list markers per selected line and insert a symbol at the caret (${engine.name()})`, async () => {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(5000);
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await open(page);
+    const editor = page.getByRole("textbox", { name: "Contenu", exact: true });
+    const button = page.getByRole("button", { name: messages.mails.editor_symbols_button, exact: true });
+    for (const mode of ["bluesky", "site_web", "publication", "publication-social"]) {
+      const rich = mode === "site_web" || mode === "publication";
+      await page.evaluate(({ mode, initial }) => {
+        const fixture = window as unknown as FixtureWindow;
+        if (mode.startsWith("publication")) fixture.mountTools(mode, initial);
+        else fixture.mount(mode, initial);
+      }, { mode, initial: rich ? "<strong>Musique</strong>\nSite" : "Musique\nSite" });
+      const stored = () => page.evaluate(mode => {
+        const fixture = window as unknown as FixtureWindow;
+        return mode.startsWith("publication") ? fixture.toolValue : fixture.posts[mode].content;
+      }, mode);
+      await editor.evaluate(node => {
+        (node as HTMLElement).focus();
+        if (node instanceof HTMLTextAreaElement) node.select();
+        else {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          window.getSelection()!.removeAllRanges();
+          window.getSelection()!.addRange(range);
+        }
+      });
+      await button.tap();
+      await page.locator('[data-editor-symbols] [data-symbol="•"][data-list="true"]').tap();
+      const listed = await stored();
+      assert.equal(listed.replace(/<[^>]+>/g, ""), "• Musique\n• Site", mode);
+      if (rich) assert.match(listed, /<strong>[^<]*Musique<\/strong>/);
+      else assert.equal(listed, "• Musique\n• Site");
+      await editor.evaluate(node => {
+        (node as HTMLElement).focus();
+        if (node instanceof HTMLTextAreaElement) node.setSelectionRange(node.value.length, node.value.length);
+        else window.getSelection()!.collapse(node, node.childNodes.length);
+      });
+      await button.tap();
+      await page.locator('[data-editor-symbols] [data-symbol="★"][data-list="false"]').tap();
+      assert.equal(await stored(), listed + "★", mode);
     }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

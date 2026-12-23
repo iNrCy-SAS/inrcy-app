@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { chromium, webkit, expect } from "@playwright/test";
+import { chromium, webkit, expect, type Locator } from "@playwright/test";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
@@ -27,9 +27,9 @@ const sources: Record<string, string> = {};
 for (const [name, file] of Object.entries({ react: "react.production.js", "react/jsx-runtime": "react-jsx-runtime.production.js", "react-dom": "react-dom.production.js", "react-dom/client": "react-dom-client.production.js", scheduler: "scheduler.production.js" })) {
   sources[name] = readFileSync(join(dirname(require.resolve(`${name.split("/")[0]}/package.json`)), "cjs", file), "utf8");
 }
-for (const name of ["RichTextToolbar", "EditorFontControls", "EditorLinkDialog", "VisiblePublicationLinkButton"]) sources[name] = compile(read(`app/dashboard/_components/${name}.tsx`));
+for (const name of ["RichTextToolbar", "EditorFontControls", "EditorLinkDialog", "EditorSymbolsButton", "VisiblePublicationLinkButton"]) sources[name] = compile(read(`app/dashboard/_components/${name}.tsx`));
 sources.RichSiteContentEditor = compile(read("app/dashboard/booster/publier/components/RichSiteContentEditor.tsx"));
-for (const name of ["boosterContentLinks", "boosterFormatting", "mailRichText", "sanitizeHtml"]) sources[name] = compile(read(`lib/${name}.ts`));
+for (const name of ["boosterContentLinks", "boosterFormatting", "editorClipboard", "editorLists", "mailRichText", "sanitizeHtml"]) sources[name] = compile(read(`lib/${name}.ts`));
 sources.Panel = compile(`export default function Panel({channel,busy}){
  const React=require('react'),[publicationEditForm,setForm]=React.useState({content:'Découvrez notre actualité.',title:'Titre'});
  const publicationSiteContentEditorRef=React.useRef(null),publicationContentInputRef=React.useRef(null),publicationContentSelectionRef=React.useRef(null),publicationContentInputSelectionRef=React.useRef(null);
@@ -61,6 +61,21 @@ window.mount=(channel,busy=false)=>load('react-dom').flushSync(()=>root.render(R
 window.mount('site_web');`;
 type HistoryWindow = Window & { mount: (channel: string, busy?: boolean) => void; historyContent: string };
 
+async function pasteHistoryContent(editor: Locator) {
+  await editor.evaluate(node => {
+    (node as HTMLElement).focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const data = new DataTransfer();
+    data.setData("text/html", "<p>Première</p><p><strong>Seconde</strong><br>Suite</p>");
+    data.setData("text/plain", "Première\nSeconde\nSuite");
+    node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  });
+}
+
 for (const engine of [chromium, webkit]) test(`History publication editing uses shared controls and preserves native content (${engine.name()})`, async () => {
   const browser = await engine.launch();
   try {
@@ -77,7 +92,8 @@ for (const engine of [chromium, webkit]) test(`History publication editing uses 
         const editor = page.getByRole("textbox").first();
         try { await editor.waitFor(); } catch (error) { console.error({ channel, width, errors, body: await page.locator("main").innerHTML() }); throw error; }
         const toolbar = page.getByRole("toolbar");
-        assert.deepEqual(await toolbar.getByRole("button").allTextContents(), channel === "site_web" ? ["B", "I", "U", "Aa", "", "😊"] : ["B", "I", "U", "", "😊"]);
+        assert.deepEqual(await toolbar.getByRole("button").allTextContents(), channel === "site_web" ? ["B", "I", "U", "Aa", "", "", "😊"] : ["B", "I", "U", "", "", "😊"]);
+        await expect(toolbar.getByRole("button", { name: messages.mails.editor_symbols_button, exact: true })).toBeEnabled();
         const bold = toolbar.getByRole("button", { name: messages.mails.gras_bd63d1e9, exact: true });
         if (channel === "site_web") await expect(bold).toBeEnabled(); else await expect(bold).toBeDisabled();
         await editor.evaluate(node => {
@@ -106,10 +122,20 @@ for (const engine of [chromium, webkit]) test(`History publication editing uses 
         catch (error) { console.error({ channel, width, errors, html: await editor.evaluate(node => node.outerHTML) }); throw error; }
         value = await page.evaluate(() => (window as unknown as HistoryWindow).historyContent);
         assert.ok(value.includes("Découvrez notre actualité.") && value.includes("https://app.inrcy.com/"), "Emoji insertion preserves the caption and link");
-        if (channel === "site_web") assert.match(value, /font-family:Georgia/);
+        if (channel === "site_web") {
+          assert.match(value, /font-family:Georgia/);
+          await pasteHistoryContent(editor);
+          const pasted = await page.evaluate(() => (window as unknown as HistoryWindow).historyContent);
+          assert.equal(pasted, "Première\n\n<strong>Seconde</strong>\nSuite");
+        }
       }
       await page.evaluate(() => (window as unknown as HistoryWindow).mount("site_web", true));
       for (const button of await page.getByRole("toolbar").getByRole("button").all()) await expect(button).toBeDisabled();
+      const readOnly = page.getByRole("textbox").first();
+      await expect(readOnly).toHaveAttribute("aria-readonly", "true");
+      await pasteHistoryContent(readOnly);
+      assert.equal(await page.evaluate(() => (window as unknown as HistoryWindow).historyContent), "Découvrez notre actualité.");
+      assert.equal(await readOnly.innerText(), "Découvrez notre actualité.");
       assert.deepEqual(errors, []);
       await page.close();
     }

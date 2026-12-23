@@ -3357,7 +3357,7 @@
     ],
     "sourceAnchor": "onChange={event => update(\"storefrontAddress\", { ...draft.storefrontAddress, addressLines: event.target.value.split(\"\\n\") })}",
     "controlIds": [
-      "app/dashboard/_components/GoogleBusinessProfileEditor.tsx#textarea:fd28a4ba020fba6b:1"
+      "app/dashboard/_components/GoogleBusinessProfileEditor.tsx#textarea:1f6724e3b1faa153:1"
     ],
     "capabilityId": "channels.google",
     "toolNames": [
@@ -11727,7 +11727,7 @@
     ],
     "sourceAnchor": "onInput={emitChange}",
     "controlIds": [
-      "app/dashboard/settings/_components/BusinessDnaRichTextEditor.tsx#div:ca0859a311d0ad58:1"
+      "app/dashboard/settings/_components/BusinessDnaRichTextEditor.tsx#div:5c84c8e38bbac79d:1"
     ],
     "capabilityId": "business.write",
     "toolNames": [
@@ -11746,7 +11746,13 @@
     },
     "coverageStatus": "server_equivalent",
     "status": "domain_contract_only",
-    "notes": "Texte du champ métier modifiable par sauvegarde partielle versionnée et relue ; les représentations texte/HTML suivent le normaliseur natif. Cette équivalence serveur n’affirme pas une frappe ou un clic dans contentEditable. La barre de mise en forme est couverte séparément par le pilote natif."
+    "notes": "Texte du champ métier modifiable par sauvegarde partielle versionnée et relue ; les représentations texte/HTML suivent le normaliseur natif. Cette équivalence serveur n’affirme pas une frappe ou un clic dans contentEditable. La barre de mise en forme est couverte séparément par le pilote natif.",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/personalization-layout-browser.test.mts",
+        "testAnchor": "rich strategy paste preserves paragraphs, bullets and existing content through remount"
+      }
+    ]
   },
   {
     "id": "account-239dc1d97eaf9037",

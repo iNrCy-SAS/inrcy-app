@@ -11717,7 +11717,7 @@
     "sourceFiles": [
       "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx"
     ],
-    "sourceAnchor": "<div\n      ref={localRef}\n      contentEditable={!readOnly}\n      suppressContentEditableWarning\n      role=\"textbox\"\n      aria-label={ariaLabel}\n      aria-multiline={multiline}\n      aria-readonly={readOnly}\n      className={allowTypography ? [className, styles.linkEditor].filter(Boolean).join(\" \") : className}\n      onInput={sync}\n      onBlur={sync}\n      onKeyDown={(event) => {\n        event.stopPropagation();\n        if (!multiline && event.key === \"Enter\" && !event.nativeEvent.isComposing) event.preventDefault();\n      }}\n      onPaste={(event) => {\n        if (event.cancelable) event.preventDefault();\n        const pastedText = event.clipboardData.getData(\"text/plain\");\n        const text = multiline ? pastedText : pastedText.replace(/[\\r\\n]+/g, \" \");\n        document.execCommand(\"insertText\", false, text);\n        sync();\n      }}\n      style={{\n        ...style,\n        minHeight,\n        height: \"auto\",\n        whiteSpace: \"pre-wrap\",\n        overflowWrap: \"anywhere\",\n        outline: \"none\",\n      }}\n    />",
+    "sourceAnchor": "<div\n      ref={localRef}\n      data-editor-limit={maxLength}\n      data-editor-length={maxLength !== undefined ? value.length : undefined}\n      contentEditable={!readOnly}\n      suppressContentEditableWarning\n      role=\"textbox\"\n      aria-label={ariaLabel}\n      aria-multiline={multiline}\n      aria-readonly={readOnly}\n      className={allowTypography ? [className, styles.linkEditor].filter(Boolean).join(\" \") : className}\n      onInput={sync}\n      onBlur={sync}\n      onKeyDown={(event) => {\n        event.stopPropagation();\n        if (!multiline && event.key === \"Enter\" && !event.nativeEvent.isComposing) event.preventDefault();\n      }}\n      onPaste={(event) => {\n        if (!event.cancelable) return;\n        event.preventDefault();\n        if (readOnly) return;\n        const mode = pasteAsPlainText ? \"text\" : allowTypography ? \"site\" : \"inline\";\n        const html = editorClipboardHtml(event.clipboardData, mode, multiline);\n        if (!html) return;\n        insertEditorHtml(event.currentTarget, html);\n        sync();\n      }}\n      style={{\n        ...style,\n        minHeight,\n        height: \"auto\",\n        whiteSpace: \"pre-wrap\",\n        overflowWrap: \"anywhere\",\n        outline: \"none\",\n      }}\n    />",
     "capabilityId": "publication.prepare",
     "toolNames": [
       "preparePublication",
@@ -11731,7 +11731,7 @@
     "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#div:e7ca81380be86a98:1"
+      "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx#div:6cdf5e0643407eac:1"
     ],
     "additionalProofs": [
       {
@@ -15934,7 +15934,7 @@
     "label": "Réplique — texte exact de la ligne",
     "sourceAnchor": "aria-label={t('ai_generator_exact_dialogue_text_line', { index: index + 1 })}",
     "controlIds": [
-      "app/dashboard/_components/StudioExactDialogueEditor.tsx#textarea:443026a830f7e741:1"
+      "app/dashboard/_components/StudioExactDialogueEditor.tsx#textarea:067a82c134dd69f7:1"
     ],
     "notes": "studio_exact_dialogue.select({field:text,rowIndex:N,value:texte exact}) exige Studio, Paroles exactes, une seule ligne visible N+1 et le texte littéral de la demande actuelle. Mots, ponctuation et espaces sont conservés. Le compteur affiche le budget de parole calculé pour le moteur, la durée, la langue et les plans, dès le brouillon vide. Le dépassement reste visible sans tronquer la saisie ; validation et devis natifs restent requis avant génération. Les bornes techniques de transport ne définissent pas la capacité affichée. Ancien setter spokenScript refusé ; capture ID de ligne, ordre et compte, ACK après rendu. Aucun choix de voix déduit ni génération."
   },
@@ -17042,6 +17042,88 @@
       {
         "file": "tests/booster/epidemic-provider.test.mts",
         "testAnchor": "all plans can browse Scale metadata, only active Premium with consent can listen, select and render"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.editor-symbols-picker",
+    "label": "Ouvrir ou fermer le sélecteur de listes et de symboles",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/_components/RichTextToolbar.tsx",
+      "app/dashboard/_components/EditorSymbolsButton.tsx",
+      "lib/editorLists.ts"
+    ],
+    "sourceAnchor": "<EditorSymbolsButton buttonStyle={buttonStyle} disabled={symbolsDisabled}\n        onBeforeOpen={() => {\n          onRememberSelection?.();\n          const current = window.getSelection();\n          const range = current?.rangeCount ? current.getRangeAt(0) : null;\n          symbolRange.current = (range && editorRef.current?.contains(range.commonAncestorContainer) ? range : selectionRef.current)?.cloneRange() ?? null;\n          setShowFonts(false);\n        }}\n        onPick={(symbol, asList) => applyEditorSymbol(editorRef.current, symbolRange.current, symbol, asList, onLimit)}\n      />",
+    "capabilityId": "publication.prepare",
+    "toolNames": [
+      "preparePublication",
+      "editPublication"
+    ],
+    "mode": "form",
+    "notes": "La barre mémorise la sélection du champ actif avant de présenter les choix. Fermer sans choisir ne modifie aucun texte. Le parcours Basique permet de préparer ou modifier directement le texte final du brouillon. Cet équivalent serveur ne pilote pas le panneau, le focus ni le presse-papiers.",
+    "testFiles": [
+      "tests/ai-assistant/publication-tools.test.mts"
+    ],
+    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
+    "coverageStatus": "server_equivalent",
+    "controlIds": [
+      "app/dashboard/_components/RichTextToolbar.tsx#EditorSymbolsButton:fc4427076e558c1c:1",
+      "app/dashboard/_components/EditorSymbolsButton.tsx#button:510755af5f454061:1",
+      "app/dashboard/_components/EditorSymbolsButton.tsx#button:c6087fb23745d03b:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/rich-mail-links-browser.test.mts",
+        "testAnchor": "the shared lists and symbols picker edits visible publication text"
+      },
+      {
+        "file": "tests/ai-assistant/scheduled-editor-native-controls.test.mts",
+        "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys"
+      },
+      {
+        "file": "tests/ai-assistant/published-publication-tools.test.mts",
+        "testAnchor": "Basic published SiteWeb formatting uses the exact signed native content patch and readback without a DOM or provider certification claim"
+      }
+    ]
+  },
+  {
+    "id": "basic.media.editor-symbols-insert",
+    "label": "Insérer un symbole ou mettre des lignes en liste",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/_components/RichTextToolbar.tsx",
+      "app/dashboard/_components/EditorSymbolsButton.tsx",
+      "lib/editorLists.ts"
+    ],
+    "sourceAnchor": "<button type=\"button\" key={symbol} title={name} aria-label={name} data-symbol={symbol} data-list={!!listLabels}\n            onMouseDown={event => event.preventDefault()} onClick={() => { setTarget(null); onPick(symbol, !!listLabels); }}>\n            {symbol}\n          </button>",
+    "capabilityId": "publication.prepare",
+    "toolNames": [
+      "preparePublication",
+      "editPublication"
+    ],
+    "mode": "form",
+    "notes": "Les choix de la grille ajoutent un marqueur par ligne ou insèrent un signe au curseur. L’assistant peut préparer un brouillon avec les caractères demandés dans le texte final. Le planning manuel et les publications existantes gardent leurs aperçus signés et validations natives. Cette équivalence ne garantit ni un geste local ni un rendu chez le fournisseur.",
+    "testFiles": [
+      "tests/ai-assistant/publication-tools.test.mts"
+    ],
+    "testAnchor": "preparation records a real Booster draft with owned media, preserving auth and exposing no private media URL",
+    "coverageStatus": "server_equivalent",
+    "controlIds": [
+      "app/dashboard/_components/EditorSymbolsButton.tsx#button:2811eeb53f27209e:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/rich-mail-links-browser.test.mts",
+        "testAnchor": "the shared lists and symbols picker edits visible publication text"
+      },
+      {
+        "file": "tests/ai-assistant/scheduled-editor-native-controls.test.mts",
+        "testAnchor": "the actual scheduled text save uses the local native updater preserving formatting other channels media date and source keys"
+      },
+      {
+        "file": "tests/ai-assistant/published-publication-tools.test.mts",
+        "testAnchor": "Basic published SiteWeb formatting uses the exact signed native content patch and readback without a DOM or provider certification claim"
       }
     ]
   }

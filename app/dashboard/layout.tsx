@@ -21,6 +21,7 @@ import { resolveInrcyAccountScopeForUser } from "@/lib/multicompte/server";
 import ActiveAccountTabSync from "./_components/ActiveAccountTabSync";
 import ResponsiveBottomNav from "./_components/ResponsiveBottomNav";
 import DashboardScrollMemory from "./_components/DashboardScrollMemory";
+import DashboardClipboard from "./_components/DashboardClipboard";
 import DashboardUnsavedNavigationProvider from "./_components/DashboardUnsavedNavigationProvider";
 import DashboardPullToRefresh from "./_components/DashboardPullToRefresh";
 import SentryUserContext from "./_components/SentryUserContext";
@@ -213,6 +214,7 @@ export default async function DashboardLayout({
             <TemporaryPasswordWelcomeGate actorUserId={user.id} temporaryPasswordWelcomeId={paidActionsLocked ? null : getTemporaryPasswordMetadata(user.app_metadata)?.welcome_id ?? null} email={user.email ?? ""}>
             <DashboardAssistantProvider>
             <DashboardScrollMemory />
+            <DashboardClipboard />
             <DashboardPullToRefresh />
             <div className={styles.mobileViewport}>
               {children}
