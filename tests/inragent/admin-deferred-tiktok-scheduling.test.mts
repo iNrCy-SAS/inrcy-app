@@ -69,7 +69,7 @@ function fixture(paidAccount = false) {
     action: () => tables.inr_agent_actions[0], automation: () => tables.inr_agent_automation_settings[0] };
 }
 
-function harness(db: ReturnType<typeof fixture>) {
+function harness(db: ReturnType<typeof fixture>, backendFailure?: Error) {
   let isCron = true;
   let body: Row = { actionId: ACTION, executionSource: "automatic" };
   let built = 0;
@@ -80,7 +80,10 @@ function harness(db: ReturnType<typeof fixture>) {
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => "premium" },
     "@/lib/metaChannelRolloutServer": {},
     "@/lib/observability/withApi": { withApi: (handler: unknown) => handler },
-    "@/lib/observability/sentry": { captureApiException: (_request: Request, error: unknown) => { throw error; } },
+    "@/lib/observability/sentry": { captureApiException: (_request: Request, error: unknown) => {
+      if (!backendFailure) throw error;
+      assert.equal(error, backendFailure);
+    } },
     "@/lib/cronAuth": { buildInternalCronHeaders: () => ({ "Content-Type": "application/json" }) },
     "@/lib/notificationWriter": {}, "@/lib/inrAgentValidationEmailDelivery": {},
     "@/lib/boosterGenerationContext": {}, "@/lib/inrAgentPublicationIdeaLifecycle": {},
@@ -93,6 +96,7 @@ function harness(db: ReturnType<typeof fixture>) {
     } },
     "@/lib/inrAgentSchedulePayloadBuilder": { buildScheduledPayload: async (action: Row) => {
       built++;
+      if (backendFailure) throw backendFailure;
       const channels = filterInrAgentPublicationChannels(action.payload, action.targetChannels as string[]);
       return { actionType: "publication", targetTool: "booster", channels,
         payload: { kind: "manual_publish_schedule", sourceActionId: ACTION, publicationChannelSelection: action.payload.publicationChannelSelection,
@@ -109,7 +113,7 @@ function deferred(db: ReturnType<typeof fixture>) {
   db.action().payload.publicationChannelSelection = { version: 1, availableChannels: ["facebook", "tiktok"], excludedChannels: [], unvalidatedChannels: ["tiktok"] };
 }
 
-async function worker(db: ReturnType<typeof fixture>, h: ReturnType<typeof harness>, response?: () => Promise<Response>) {
+async function worker(db: ReturnType<typeof fixture>, h: ReturnType<typeof harness>, response?: () => Promise<Response>, now?: Date) {
   const fetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async (url, init) => {
@@ -117,8 +121,17 @@ async function worker(db: ReturnType<typeof fixture>, h: ReturnType<typeof harne
     assert.deepEqual(JSON.parse(String(init?.body)), { cronUserId: ACCOUNT, actionId: ACTION, executionSource: "automatic" });
     return response ? response() : h.schedule();
   };
-  try { const result = await h.server.scheduleReadyInrAgentAdminPublications({ supabase: db.client, userId: ACCOUNT, origin: "http://isolated.test" }); return { result, calls }; }
+  try { const result = await h.server.scheduleReadyInrAgentAdminPublications({ supabase: db.client, userId: ACCOUNT, origin: "http://isolated.test", now }); return { result, calls }; }
   finally { globalThis.fetch = fetch; }
+}
+
+function assertOnlyScheduleDiagnosticChanged(action: Row, before: Row, errorCode: string, status: number) {
+  const { automaticScheduleRetry: retry, ...metadata } = action.metadata;
+  assert.deepEqual(metadata, before.metadata);
+  assert.match(retry.revision, /^[a-f0-9]{64}$/);
+  assert.deepEqual(retry, { revision: retry.revision, attempts: 1, retryAt: null, errorCode, status });
+  assert.deepEqual(action, { ...before, metadata: { ...before.metadata, automaticScheduleRetry: retry },
+    last_error: action.last_error, updated_at: action.updated_at });
 }
 
 test("an opted-in Standard account keeps TikTok checked for separate review, preserves all paid media and creates one job for the others", async () => {
@@ -144,25 +157,99 @@ test("an opted-in Standard account keeps TikTok checked for separate review, pre
 
 test("transient scheduling retry reuses deferred content without another edit or fabricated consent", async () => {
   const db = fixture(), h = harness(db), initial = structuredClone(db.action());
-  await worker(db, h, async () => Response.json({ error: "retry later" }, { status: 503 }));
+  const attempt = await worker(db, h, async () => Response.json({ error: "retry later" }, { status: 503 }));
+  assert.equal(attempt.result[0]?.status, "retry");
   const writes = db.writes.length, prepared = structuredClone(db.action());
   assert.equal(prepared.status, "prepared"); assert.deepEqual(prepared.image_assets, initial.image_assets);
-  await worker(db, h, async () => Response.json({ error: "retry later" }, { status: 503 }));
+  assert.equal((await worker(db, h)).calls, 0);
   assert.deepEqual(db.action(), prepared); assert.equal(db.writes.length, writes);
   assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+});
+
+test("the automatic route returns a safe technical error and does not misclassify it as missing input", async () => {
+  const db = fixture(), h = harness(db, new Error("Bearer private-token"));
+  const response = await h.schedule();
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.equal(body.code, "INR_AGENT_SCHEDULE_UNAVAILABLE");
+  assert.doesNotMatch(JSON.stringify(body), /Bearer|private-token/);
+  assert.equal(db.action().status, "prepared");
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+});
+
+test("the automatic claim cannot schedule a stale payload after a simultaneous edit", async () => {
+  const db = fixture(), h = harness(db);
+  deferred(db);
+  db.race(() => {
+    db.action().updated_at = "2026-11-14T00:03:00.000Z";
+    db.action().payload.postByChannel.facebook.content = "Revised before claim";
+  });
+  const response = await h.schedule();
+  assert.equal(response.status, 409);
+  assert.equal(db.action().payload.postByChannel.facebook.content, "Revised before claim");
+  assert.equal(db.action().status, "prepared");
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+});
+
+test("the automatic worker backs off, stops after five attempts and resumes exactly once on a settings edit", async () => {
+  const db = fixture(), h = harness(db);
+  const original = structuredClone(db.action());
+  const base = Date.parse("2026-11-14T01:00:00.000Z");
+  const clock = (minutes: number) => new Date(base + minutes * 60_000);
+  const minutes = [0, 5, 20, 80, 260];
+  for (const [index, minute] of minutes.entries()) {
+    const status = [503, 408, 429, 409, 500][index];
+    const result = await worker(db, h, async () => {
+      // Only a post-claim service failure releases the claim with a new timestamp.
+      if (status >= 500) db.action().updated_at = clock(minute).toISOString();
+      return Response.json({ error: "private technical details" }, { status });
+    }, clock(minute));
+    const nextMinute = minutes[index + 1];
+    assert.equal(result.calls, 1);
+    assert.equal(result.result[0]?.status, nextMinute ? "retry" : "manual_review");
+    const retry = db.action().metadata.automaticScheduleRetry;
+    assert.equal(retry.attempts, index + 1);
+    assert.equal(retry.retryAt, nextMinute ? clock(nextMinute).toISOString() : null);
+    const snapshot = structuredClone(db.action());
+    const skipped = await worker(db, h, undefined, clock(nextMinute ? nextMinute - 1 : 1440));
+    assert.equal(skipped.calls, 0);
+    assert.deepEqual(db.action(), snapshot);
+    assert.doesNotMatch(db.action().last_error, /private technical/);
+  }
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+  assert.deepEqual(db.action().image_assets, original.image_assets);
+  db.automation().metadata.lastSettingsSavedAt = clock(1441).toISOString();
+  assert.equal((await worker(db, h, undefined, clock(1442))).result[0]?.status, "scheduled");
+  assert.deepEqual(db.action().metadata, original.metadata);
+  assert.equal((await worker(db, h)).calls, 0);
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 1);
+});
+
+test("a permanent refusal ignores timestamp churn but a media correction unlocks the existing post", async () => {
+  const db = fixture(), h = harness(db);
+  const first = await worker(db, h, async () => Response.json({
+    error: "Bearer private-token", code: "INR_AGENT_SCHEDULE_MEDIA_REQUIRED",
+  }, { status: 400 }));
+  assert.equal(first.result[0]?.status, "manual_review");
+  assert.match(db.action().last_error, /médias/);
+  db.action().updated_at = new Date().toISOString();
+  assert.equal((await worker(db, h)).calls, 0);
+  db.action().image_assets = [{ id: "corrected" }];
+  assert.equal((await worker(db, h)).result[0]?.status, "scheduled");
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 1);
 });
 
 test("a TikTok settings refusal is visible and retries the paid publication without generating content again", async () => {
   const db = fixture(); delete db.automation().metadata.manualReviewChannels;
   const h = harness(db), original = structuredClone(db.action());
   const refused = await worker(db, h);
-  assert.equal(refused.result[0]?.status, "retry");
+  assert.equal(refused.result[0]?.status, "manual_review");
   assert.equal(refused.result[0]?.errorCode, "INR_AGENT_TIKTOK_SETTINGS_REQUIRED");
   assert.equal(db.action().last_error, "TikTok attend la validation de ses paramètres avant programmation.");
-  assert.deepEqual(db.action(), { ...original, last_error: db.action().last_error, updated_at: db.action().updated_at });
+  assertOnlyScheduleDiagnosticChanged(db.action(), original, "INR_AGENT_TIKTOK_SETTINGS_REQUIRED", 400);
+  assert.equal((await worker(db, h)).calls, 0);
   assert.equal(db.action().status, "prepared");
   assert.deepEqual(db.action().payload, original.payload);
-  assert.deepEqual(db.action().metadata, original.metadata);
   assert.deepEqual(db.action().image_assets, original.image_assets);
   assert.equal(db.action().payload.tiktokPublicationSettings, undefined);
   assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
@@ -174,6 +261,7 @@ test("a TikTok settings refusal is visible and retries the paid publication with
   assert.equal(db.tables.inr_agent_scheduled_actions.length, 1);
   assert.deepEqual(db.tables.inr_agent_scheduled_actions[0].channels, ["facebook", "tiktok"]);
   assert.equal(db.action().last_error, null);
+  assert.deepEqual(db.action().metadata, original.metadata);
   assert.deepEqual(db.action().image_assets, original.image_assets);
 });
 
@@ -190,7 +278,12 @@ test("HTTP 403 and network failures preserve ready content and a public scheduli
     assert.doesNotMatch(db.action().last_error, /private-token|https:|Bearer|internal admin/i);
     if (scenario === "forbidden") assert.equal(db.action().last_error, "Cette publication attend une validation manuelle.");
     assert.deepEqual(db.action().image_assets, original.image_assets);
-    assert.deepEqual(db.action().metadata, original.metadata);
+    const { automaticScheduleRetry: retry, ...metadata } = db.action().metadata;
+    assert.deepEqual(metadata, original.metadata);
+    assert.equal(retry.attempts, 1);
+    assert.equal(Boolean(retry.retryAt), scenario === "network");
+    assert.doesNotMatch(JSON.stringify(retry), /private-token|https:|Bearer|internal admin/i);
+    assert.equal((await worker(db, h)).calls, 0);
     assert.equal(db.action().payload.tiktokPublicationSettings, undefined);
     assert.deepEqual(unvalidatedInrAgentPublicationChannels(db.action().payload), ["tiktok"]);
     assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
@@ -254,11 +347,11 @@ test("default accounts retain their original payload and TikTok consent gate", a
   const db = fixture(); delete db.automation().metadata.manualReviewChannels;
   const h = harness(db), initial = structuredClone(db.action());
   const result = await worker(db, h);
-  assert.equal(result.calls, 1); assert.equal(result.result[0]?.status, "retry");
-  assert.deepEqual(db.action().payload, initial.payload); assert.deepEqual(db.action().metadata, initial.metadata);
+  assert.equal(result.calls, 1); assert.equal(result.result[0]?.status, "manual_review");
+  assert.deepEqual(db.action().payload, initial.payload);
   assert.deepEqual(db.action().image_assets, initial.image_assets); assert.equal(db.action().status, "prepared");
   assert.equal(db.action().last_error, "TikTok attend la validation de ses paramètres avant programmation.");
-  assert.deepEqual(db.action(), { ...initial, last_error: db.action().last_error, updated_at: db.action().updated_at });
+  assertOnlyScheduleDiagnosticChanged(db.action(), initial, "INR_AGENT_TIKTOK_SETTINGS_REQUIRED", 400);
   assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
 });
 
@@ -272,7 +365,7 @@ test("revoking separate TikTok review between preparation and schedule fails clo
     assert.equal((await response.clone().json()).code, "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
     return response;
   });
-  assert.equal(result.result[0]?.status, "retry"); assert.equal(h.built(), 0);
+  assert.equal(result.result[0]?.status, "manual_review"); assert.equal(h.built(), 0);
   assert.deepEqual(unvalidatedInrAgentPublicationChannels(db.action().payload), ["tiktok"]);
   assert.equal(db.action().status, "prepared"); assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
 });
@@ -392,12 +485,11 @@ for (const pending of ["tiktok", "facebook"] as const) {
       assert.equal((await response.clone().json()).code, "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
       return response;
     });
-    assert.equal(result.calls, 1); assert.equal(result.result[0]?.status, "retry");
+    assert.equal(result.calls, 1); assert.equal(result.result[0]?.status, "manual_review");
     assert.deepEqual(db.action().payload, initial.payload, "pending state, media and provenance stay untouched");
-    assert.deepEqual(db.action().metadata, initial.metadata);
     assert.deepEqual(db.action().image_assets, initial.image_assets);
     assert.equal(db.action().last_error, "Un canal sélectionné est vide ou attend sa validation.");
-    assert.deepEqual(db.action(), { ...initial, last_error: db.action().last_error, updated_at: db.action().updated_at });
+    assertOnlyScheduleDiagnosticChanged(db.action(), initial, "INR_AGENT_CHANNEL_REVIEW_REQUIRED", 409);
     assert.equal(db.writes.length, 1); assert.equal(h.built(), 0);
     assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
   });

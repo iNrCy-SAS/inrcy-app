@@ -18,7 +18,7 @@ import {
 import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError } from "@/lib/aiMediaGenerationPublicErrors";
 import { AI_MEDIA_PROMPT_VERSION } from "@/lib/aiMediaGenerationPrompt";
 import { AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION } from "@/lib/aiMediaDirectVideoPipeline";
-import { AI_MEDIA_FREE_PROMPT_VERSION, assertAiMediaFreeExactNarrationFits } from "@/lib/aiMediaFreeGenerationPrompt";
+import { AI_MEDIA_FREE_PROMPT_VERSION, assertAiMediaFreeExactNarrationFits, assertDirectWanFlashBudget } from "@/lib/aiMediaFreeGenerationPrompt";
 import type { PreparedAiMediaNarrationVoice } from "@/lib/aiMediaNarrationVoicePreflight";
 import {
   AiMediaGenerationQuotaError,
@@ -489,9 +489,13 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
       });
     }
 
-    try { assertAiMediaFreeExactNarrationFits(normalizedRequest); }
+    try {
+      assertAiMediaFreeExactNarrationFits(normalizedRequest);
+      assertDirectWanFlashBudget(normalizedRequest);
+    }
     catch (error) {
-      if (error instanceof AiMediaRequestValidationError) return publicGenerationError(error);
+      if (error instanceof AiMediaRequestValidationError ||
+          classifyAiMediaGenerationError(error)?.code === "AI_MEDIA_VIDEO_INSTRUCTION_TOO_COMPLEX") return publicGenerationError(error);
       throw error;
     }
 

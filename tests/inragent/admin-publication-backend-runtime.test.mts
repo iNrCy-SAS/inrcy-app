@@ -782,7 +782,7 @@ test('saving next-cycle preferences returns and reloads the requested nested sch
 test('real automatic schedule route preserves its New York timezone and UTC date through a durable replay without human validation or duplicates', async () => {
   const db = database(); db.tables.inr_agent_scheduled_actions = [];
   const future = '2099-06-04T09:00:00.000Z';
-  Object.assign(db.tables.inr_agent_actions[0], { status: 'prepared', scheduled_for: future,
+  Object.assign(db.tables.inr_agent_actions[0], { status: 'prepared', scheduled_for: future, updated_at: '2026-11-14T00:02:00.000Z',
     target_channels: ['facebook'], payload: { adminAutomaticPublish: structuredClone(marker), editorialPlan: { scheduledFor: future, timezone: 'America/New_York' } } });
   let snapshots = 0, buildCalls = 0;
   const load = modules(db, {
@@ -853,14 +853,23 @@ test('automatic scheduling retries the ready row without another generation and 
     return Response.json({ error: 'isolated scheduling failure' }, { status: 503 });
   };
   try {
-    const args = { supabase: db.client, userId: accountId, origin: 'http://isolated.test' };
-    for (let attempt = 0; attempt < 2; attempt++) assert.deepEqual(await server.scheduleReadyInrAgentAdminPublications(args), [{ actionId, status: 'retry' }]);
+    const args = { supabase: db.client, userId: accountId, origin: 'http://isolated.test', now: new Date('2026-11-14T00:02:00.000Z') };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(await server.scheduleReadyInrAgentAdminPublications(args),
+        [{ actionId, status: 'retry', errorCode: 'INR_AGENT_SCHEDULE_UNAVAILABLE' }]);
+      assert.deepEqual(await server.scheduleReadyInrAgentAdminPublications(args), []);
+      args.now = new Date(args.now.getTime() + 5 * 60_000);
+    }
     assert.equal(paths.length, 2);
     assert.deepEqual(db.tables.inr_agent_actions[0].payload, initial.payload);
-    assert.deepEqual(db.tables.inr_agent_actions[0].metadata, initial.metadata);
+    const { automaticScheduleRetry, ...metadata } = db.tables.inr_agent_actions[0].metadata;
+    assert.deepEqual(metadata, initial.metadata);
+    assert.match(automaticScheduleRetry.revision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(automaticScheduleRetry, { revision: automaticScheduleRetry.revision, attempts: 2,
+      retryAt: '2026-11-14T00:22:00.000Z', errorCode: 'INR_AGENT_SCHEDULE_UNAVAILABLE', status: 503 });
     assert.equal(db.tables.inr_agent_actions[0].status, 'prepared');
     assert.ok(db.tables.inr_agent_actions[0].last_error);
-    const retriedAction: Row = { ...initial,
+    const retriedAction: Row = { ...initial, metadata: { ...initial.metadata, automaticScheduleRetry },
       last_error: db.tables.inr_agent_actions[0].last_error, updated_at: db.tables.inr_agent_actions[0].updated_at };
     assert.deepEqual(db.tables.inr_agent_actions[0], retriedAction);
     db.tables.profiles[0].role = 'user';

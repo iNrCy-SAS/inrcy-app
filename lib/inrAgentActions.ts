@@ -1,4 +1,5 @@
 import { canonicalSiteWebChannel, normalizeSiteWebPublicationPayload } from "./siteWebChannel.ts";
+import { inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode } from "./inrAgentPublicationFailureMessage.ts";
 import { INR_AGENT_AUTOMATION_KEYS, type InrAgentAutomationKey } from "@/lib/inrAgentSettings";
 
 export const INR_AGENT_ACTION_TYPES = ["publication", "campaign", "stats_report", "mailing", "review_request", "loyalty", "custom"] as const;
@@ -125,6 +126,9 @@ type DbInrAgentActionRow = {
   refused_at?: string | null;
   completed_at?: string | null;
   last_error?: string | null;
+  editorial_state?: string | null;
+  editorial_last_error_code?: string | null;
+  editorial_last_error?: string | null;
   metadata?: Record<string, unknown> | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -148,6 +152,24 @@ function sanitizePayload(input: unknown): InrAgentActionPayload {
   return normalizeSiteWebPublicationPayload(input) as InrAgentActionPayload;
 }
 
+// A partial revision can clear last_error without resolving the preparation failure.
+// The revision RPC returns metadata, whereas the dashboard selects only these aliases.
+function activeEditorialFailure(row: DbInrAgentActionRow): string | null {
+  if (row.status !== "failed" || row.automation_key !== "publish" || row.action_type !== "publication"
+      || row.target_tool !== "booster" || row.validated_at || row.completed_at
+      || (row.editorial_state ?? row.metadata?.editorialState) !== "failed") return null;
+  for (const value of [
+    row.editorial_last_error_code ?? row.metadata?.editorialLastErrorCode,
+    row.editorial_last_error ?? row.metadata?.editorialLastError,
+  ]) {
+    if (typeof value !== "string") continue;
+    const code = inrAgentPublicationFailurePublicCode(value);
+    if (code) return code;
+    if (inrAgentPublicationFailureMessageKey(value)) return value.trim();
+  }
+  return null;
+}
+
 export function rowToInrAgentAction(row: DbInrAgentActionRow): InrAgentAction {
   const automationKey = includesValue(INR_AGENT_AUTOMATION_KEYS, row.automation_key) ? row.automation_key : null;
   const actionType = includesValue(INR_AGENT_ACTION_TYPES, row.action_type) ? row.action_type : "custom";
@@ -155,8 +177,9 @@ export function rowToInrAgentAction(row: DbInrAgentActionRow): InrAgentAction {
   const status = includesValue(INR_AGENT_ACTION_STATUSES, row.status) ? row.status : "pending_validation";
   const executionPolicy = includesValue(INR_AGENT_EXECUTION_POLICIES, row.execution_policy) ? row.execution_policy : "manual_validation";
   const fallbackTitle = INR_AGENT_ACTION_LABELS[actionType];
-  const payload = { ...sanitizePayload(row.payload ?? row.metadata) };
   const metadata = row.metadata;
+  const legacyPayload = metadata?.editorialPlan === true || metadata?.editorialState ? null : metadata;
+  const payload = { ...sanitizePayload(row.payload ?? legacyPayload) };
   if (metadata?.editorialPlan === true) {
     const state = typeof metadata.editorialState === "string" && ["queued", "generating", "retry", "ready", "failed"].includes(metadata.editorialState)
       ? metadata.editorialState : "queued";
@@ -192,7 +215,7 @@ export function rowToInrAgentAction(row: DbInrAgentActionRow): InrAgentAction {
     validatedAt: row.validated_at || null,
     refusedAt: row.refused_at || null,
     completedAt: row.completed_at || null,
-    lastError: row.last_error || null,
+    lastError: row.last_error?.trim() || activeEditorialFailure(row),
     createdAt: row.created_at || null,
     updatedAt: row.updated_at || null,
   };

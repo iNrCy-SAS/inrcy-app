@@ -11,7 +11,7 @@ import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 import { type JsonRecord, type BoosterChannel, type NormalizedScheduleSelection, type ScheduledPublicationSnapshotRow, type InrAgentScheduleContext, type InrAgentScheduleResult } from "@/lib/inrAgentScheduleTypes";
-import { ACTION_SELECT, SCHEDULED_ACTION_SELECT, EDITORIAL_VALIDATION_EXPIRED_MESSAGE, asRecord, cleanText, publicationPayloadForChannels, isMissingTableError, isMissingEditorialConfirmationRpc } from "@/lib/inrAgentSchedulePolicy";
+import { ACTION_SELECT, SCHEDULED_ACTION_SELECT, EDITORIAL_VALIDATION_EXPIRED_MESSAGE, InrAgentScheduleValidationError, asRecord, cleanText, publicationPayloadForChannels, isMissingTableError, isMissingEditorialConfirmationRpc } from "@/lib/inrAgentSchedulePolicy";
 import { cleanupScheduledPublicationSnapshotWorkspaces, snapshotAgentScheduledPublicationRows, cancelScheduledPublicationRowsAfterSnapshotFailure } from "@/lib/inrAgentScheduledMediaSnapshot";
 import { buildScheduledPayload } from "@/lib/inrAgentSchedulePayloadBuilder";
 
@@ -37,6 +37,7 @@ export async function scheduleValidatedInrAgentAction(args: {
   const body = args.preferences;
   let action = args.action;
   let automaticClaimed = false;
+  let completedAutomaticMetadata: JsonRecord | undefined;
   let editorialValidationClaimed = false;
   let editorialValidationClaimedAt: string | null = null;
   let publicationSelectionClaimedAt: string | null = null;
@@ -165,6 +166,7 @@ export async function scheduleValidatedInrAgentAction(args: {
           {
             error:
               "Aucun canal prêt à programmer. Vérifiez les canaux sélectionnés et leurs médias.",
+            ...(automaticExecution ? { code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" } : {}),
           },
           { status: 400 },
         );
@@ -281,6 +283,7 @@ export async function scheduleValidatedInrAgentAction(args: {
             {
               error:
                 "Une publication similaire est déjà programmée sur ce créneau. Vérifiez la programmation existante avant d’en créer une nouvelle.",
+              ...(automaticExecution ? { code: "INR_AGENT_SCHEDULE_DUPLICATE" } : {}),
               duplicate,
             },
             { status: 409 },
@@ -521,6 +524,7 @@ export async function scheduleValidatedInrAgentAction(args: {
         .eq("status", "prepared")
         .eq("execution_policy", "automatic_after_settings")
         .eq("validation_required", false)
+        .eq("updated_at", action.updatedAt)
         .select(ACTION_SELECT)
         .maybeSingle();
       if (claimError) throw claimError;
@@ -548,6 +552,11 @@ export async function scheduleValidatedInrAgentAction(args: {
         );
       }
       action = rowToInrAgentAction(claimedRow as any);
+      if (claimedRow.metadata?.automaticScheduleRetry) {
+        const cleanedMetadata = { ...claimedRow.metadata };
+        delete cleanedMetadata.automaticScheduleRetry;
+        completedAutomaticMetadata = cleanedMetadata;
+      }
       automaticClaimed = true;
     }
 
@@ -638,6 +647,7 @@ export async function scheduleValidatedInrAgentAction(args: {
       .update({
         status: "scheduled",
         scheduled_for: scheduledFor,
+        ...(completedAutomaticMetadata ? { metadata: completedAutomaticMetadata } : {}),
         validated_at: automaticExecution
           ? null
           : editorialValidationClaimedAt || now,
@@ -666,6 +676,7 @@ export async function scheduleValidatedInrAgentAction(args: {
     if (automaticExecution) {
       actionUpdate = actionUpdate
         .eq("status", "executing")
+        .eq("updated_at", action.updatedAt)
         .eq("execution_policy", "automatic_after_settings")
         .eq("validation_required", false);
     }
@@ -735,7 +746,16 @@ export async function scheduleValidatedInrAgentAction(args: {
     });
   } catch (error) {
     await releaseScheduleClaims();
+    if (automaticExecution && error instanceof InrAgentScheduleValidationError) {
+      return scheduleResult({ error: error.message, code: error.code }, { status: 400 });
+    }
     args.onError(error);
+    if (automaticExecution) {
+      return scheduleResult({
+        error: "La programmation est temporairement indisponible.",
+        code: "INR_AGENT_SCHEDULE_UNAVAILABLE",
+      }, { status: 500 });
+    }
     return scheduleResult(
       {
         error: getSimpleFrenchErrorMessage(error, "Programmation de l’action impossible."),

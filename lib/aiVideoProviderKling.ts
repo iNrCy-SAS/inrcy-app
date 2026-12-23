@@ -269,6 +269,9 @@ function createKlingAiVideoProvider(engine: KlingVideoEngine): AiVideoProvider {
       const details = signal.aborted ? "ai_video_kling_timeout_or_cancelled" : failureCode(error);
       const cause = safeFailureContext(error, stage);
       console.error("[ai-media] kling_generation_failed", { stage, category: cause.name,
+        ...(error instanceof KlingApiError ? {
+          httpStatus: error.statusCode, upstreamCode: error.upstreamCode, uncertain: error.uncertain,
+        } : {}),
         code: gatewayGuardCode(error) ?? details.match(/^ai_[a-z_]+/)?.[0] ?? "ai_video_kling_processing_failed" });
       if (billableVideo || pendingVideo) throw new AiVideoProviderBillableFailure({ provider: PROVIDER, model, stage, details, cause });
       if (gatewayGuardCode(error) && error instanceof Error) {

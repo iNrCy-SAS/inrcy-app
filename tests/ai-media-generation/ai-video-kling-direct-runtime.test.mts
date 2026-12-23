@@ -385,6 +385,11 @@ test("a definite Kling rejection releases the video reservation and exposes no s
     assert.ok(error instanceof Error); assert.match(error.message, /credentials_rejected/); assert.doesNotMatch(error.message, /PRIVATE|secret.invalid/);
     assert.equal(providerTypes.isAiVideoProviderBillableFailure(error), false); return true;
   });
+  const failure = c.logs.find(([event]) => event === "[ai-media] kling_generation_failed");
+  assert.ok(failure);
+  assert.match(JSON.stringify(failure), /"httpStatus":403/);
+  assert.match(JSON.stringify(failure), /"upstreamCode":1000/);
+  assert.doesNotMatch(JSON.stringify(failure), /PRIVATE|secret\.invalid|https:/);
   assert.equal(c.counts.rolledBack, 1); assert.equal(c.counts.committed, 2); assert.equal(c.deleted.length, 2);
 }));
 

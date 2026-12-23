@@ -48,6 +48,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { selectedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { preparedAgentChannelUsingExistingMedia } from "@/lib/inrAgentNewPublicationChannel";
 import { canReviseInrAgentPublication } from "@/lib/inrAgentPublicationRevision";
+import { editorialPlanRequiresVideo } from "@/lib/inrAgentEditorialManualReview";
 import { saveInrAgentPublicationRevision } from "@/lib/inrAgentPublicationRevisionServer";
 
 export const runtime = "nodejs";
@@ -529,7 +530,10 @@ export async function POST(request: Request) {
     (targetChannel) =>
       cleanPublishMedia(readPublishChannelValue(videoByChannel, targetChannel))?.kind === "video",
   );
+  const editorialPlan = asRecord(payload.editorialPlan) || {};
+  const failedVideoPreparation = action.status === "failed" && editorialPlan.state !== "ready" && editorialPlanRequiresVideo(editorialPlan);
   const mediaKind: "image" | "video" =
+    failedVideoPreparation ? "video" :
     requestedScope === "channel" && currentMode === "images" && getPublicationMaxImageCountForChannel(channel) > 0 ? "image" :
     mediaTargetChannels.some(target => target === "youtube_shorts" || target === "dailymotion") ||
     currentMode === "video" ||
@@ -550,9 +554,8 @@ export async function POST(request: Request) {
   const expectedCount = mediaKind === "image" && requestedScope === "channel"
     ? Math.min(seriesCount, getPublicationMaxImageCountForChannel(channel))
     : seriesCount;
-  const editorialPlan = asRecord(payload.editorialPlan) || {};
   const videoDurationSeconds = mediaKind === "video" && (
-    editorialPlan.videoDurationSeconds === 8 ||
+    editorialPlan.videoDurationSeconds === 8 || editorialPlan.mediaChoice === "video8s" ||
     Number(currentVideo?.duration || globalMedia?.duration) === 8
   ) ? 8 as const : undefined;
   // A failed attempt keeps the action revision and reuses already generated
@@ -602,7 +605,7 @@ export async function POST(request: Request) {
         videoDurationSeconds,
         ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
         engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,
-        allowImageFallback: mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion"),
+        allowImageFallback: !failedVideoPreparation && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion"),
         ...(mediaKind === "video" && fallbackImagePlan.formats.length ? { imageFallbackFormat: fallbackImagePlan.defaultFormat } : {}),
         variantSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:${index}`,
         generationRequestId: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:format:${outputFormat}:${index}`,
@@ -611,7 +614,7 @@ export async function POST(request: Request) {
       results.push(result);
       if (!result.item) break;
       const item = generatedItemToAgentMedia(result.item);
-      const fallbackImage = mediaKind === "video" && result.kind === "image" && result.fallback?.fromKind === "video"
+      const fallbackImage = !failedVideoPreparation && mediaKind === "video" && result.kind === "image" && result.fallback?.fromKind === "video"
         && item?.kind === "image" && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion");
       const fallbackFormat = result.fallback?.outputFormat;
       if (fallbackImage && item && fallbackFormat && fallbackImagePlan.formats.includes(fallbackFormat)) {

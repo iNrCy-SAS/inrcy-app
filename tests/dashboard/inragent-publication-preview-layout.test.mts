@@ -8,6 +8,7 @@ import ts from "typescript";
 import { IntlMessageFormat } from "intl-messageformat";
 import { INR_AGENT_WORKSPACES } from "../../lib/inrAgentWorkspaces.ts";
 import { inrAgentPublicationVideoPolicy } from "../../lib/inrAgentPublicationChannelSelection.ts";
+import { canReviewCorrectedEditorialPreparation } from "../../lib/inrAgentEditorialManualReview.ts";
 import { agentChannelLabel } from "../../app/dashboard/agent/_lib/agent.i18n.ts";
 
 const sourceText = readFileSync(new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url), "utf8");
@@ -71,11 +72,14 @@ function Publication(props) {
  const agentWorkingLabel = i18nT("agent_working_preparing"), prepareProgress = { percent: 37 };
  const editorialGenerationActive = agentWorking, editorialQueueWaitingForCron = publishPreparationState === "queued";
  const activeAccountId = "fixture", publishPlacement = "story", manualPlanningOnly = false;
+ const publicationVisibilityNow = Date.parse("2030-01-01T10:00:00Z");
+ ${declaration("canRestoreEditorialPreparation")}
  const asRecord = value => value && typeof value === "object" ? value : null;
  ${["showEditorialCronWait", "workspaceStatus", "publishMediaRecoveryPending", "publishPreparationStatus", "showPublicationSpinner", "publicationAwaitingContent", "showGenerationProgress", "publicationPreparationMessage", "publicationErrorMessage", "publicationChannelMessage", "runtimeT", "libraryPolicy", "libraryExcluded", "libraryFallback", "libraryNotice", "publicationFeedbackMessage", "scheduledEditBanner", "publicationInfoBand"].map(declaration).join("\n")}
  return noMatchingPublications ? (${filterEmpty.getText(source)}) : (${article.getText(source)});
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
-const Publication = new Function("React", "styles", "i18nT", "inrAgentPublicationVideoPolicy", "agentChannelLabel", "PencilActionIcon", "exitScheduledEditSession", "AgentMediaImage", "renderRichInlineText", `${compiled};return Publication;`)(
+const Publication = new Function("canReviewCorrectedEditorialPreparation", "React", "styles", "i18nT", "inrAgentPublicationVideoPolicy", "agentChannelLabel", "PencilActionIcon", "exitScheduledEditSession", "AgentMediaImage", "renderRichInlineText", `${compiled};return Publication;`)(
+  canReviewCorrectedEditorialPreparation,
   { createElement, Fragment }, new Proxy({}, { get: (_, name) => String(name) }),
   (key: string, values?: Record<string, string>) => values ? new IntlMessageFormat(catalog[key], "fr-FR").format(values) : catalog[key] || key,
   inrAgentPublicationVideoPolicy, agentChannelLabel,
@@ -107,6 +111,8 @@ const states: State[] = [
   { name: "library-photo", payload: { libraryFallback: "image" } },
   { name: "library-ai", payload: { libraryFallback: "ai" } },
   { name: "accepted-media-recovery", pending: true, publishPreparationState: "retry", lastError: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés." },
+  { name: "failed-manually-corrected", publishPreparationState: "failed", publishFailureMessage: "La préparation a échoué.",
+    payload: { lastManualEdit: { editType: "publish_channel_text", editedAt: "2030-01-01T09:00:00Z" } } },
 ];
 
 const preparedTitle = "Votre communication mérite de rayonner";
@@ -117,7 +123,14 @@ const image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 function renderPublication(state: State & { loadState?: string; testNowKey?: string; hasCachedSettings?: boolean }) {
   return renderToStaticMarkup(createElement(Publication, {
     ...state,
-    selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, lastError: state.lastError, payload: { ...state.payload, editorialPlan: { state: state.pending ? "queued" : "ready" } } },
+    selectedPreparedAction: {
+      id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody,
+      automationKey: "publish", actionType: "publication", targetTool: "booster",
+      status: state.publishPreparationState === "failed" ? "failed" : "pending_validation",
+      scheduledFor: "2030-01-03T08:00:00Z", updatedAt: "2030-01-01T09:00:00Z",
+      executionPolicy: "manual_validation", validationRequired: true, lastError: state.lastError,
+      payload: { ...state.payload, editorialPlan: { state: state.pending || state.name === "failed-manually-corrected" ? "queued" : "ready" } },
+    },
     preparedChannelPreview: state.pending ? null : { title: preparedTitle, body: preparedBody, hashtags: [] },
     publishParagraphs: state.pending ? [placeholderBody] : [preparedBody],
     publishMediaPreview: state.pending ? null : { url: image, kind: "image", activeIndex: 0, items: [{}], name: "Image de publication", typeLabel: "Image" },

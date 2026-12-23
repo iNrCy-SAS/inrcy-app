@@ -64,16 +64,16 @@ export function selectInrAgentMediaEngine(args: {
   };
   const seedOrder = (a: { id: string }, b: { id: string }) => score(args.seed, b.id) - score(args.seed, a.id) || a.id.localeCompare(b.id);
   if (args.kind === "image") {
-    const inputReferences = references + Number(Boolean(args.logoRequested));
     const candidates = AI_MEDIA_IMAGE_MODELS.filter(model =>
       (!args.available || args.available.images.includes(model.id)) &&
       model.id !== args.excludedImageEngine &&
       (!args.requireNativeFormat || supportsInrAgentNativeImageFormat(model.id, args.format)) &&
-      (!inputReferences || model.supportsReferences) && inputReferences <= model.maxReferenceImages &&
       // Identity preservation retains the two established identity-capable routes.
       (!args.references.some(image => image.role === "character") || model.id === "openai" || model.id === "gemini") &&
+      // Studio checks both limits in the quote. The official logo consumes
+      // a provider input, not a user reference or an extra reference credit.
       priced({ kind: "image", operation: "generate", inputMode: "essential", imageEngine: model.id,
-        format: args.format, inspirationImagesCount: references })).sort(seedOrder);
+        format: args.format, inspirationImagesCount: references, officialLogoIncluded: Boolean(args.logoRequested) })).sort(seedOrder);
     const selected = candidates[0];
     return selected ? { version: 2, imageEngine: selected.id, videoEngine: null, videoResolution: null,
       reason: references ? "reference_image" : "compatible_catalogue" } : null;

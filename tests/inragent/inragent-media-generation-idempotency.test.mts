@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import ts from "typescript";
 import { createAiMediaRequestFingerprint } from "../../lib/aiMediaGenerationQuotaPolicy.ts";
 import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequest.ts";
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
 import { quoteAiMediaCredits } from "../../lib/aiMediaCreditsPricing.ts";
+import { getAiMediaVideoFallbackEngine } from "../../lib/aiMediaVideoFallback.ts";
 import { inrAgentVideoFailureNeedsRecovery } from "../../lib/inrAgentVideoPolicy.ts";
 import { classifyAiMediaGenerationError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { emptyInrAgentMediaReferences, inrAgentReferencesSignature } from "../../lib/inrAgentMediaReferences.ts";
@@ -19,7 +20,7 @@ import { getInrAgentLegacyMediaFingerprint } from "../../lib/inrAgentMediaLegacy
 import type { AiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 
 type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown; videoPlanningVersion?: unknown };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number; legacyFrozenRequest?: boolean; retainedEngine?: ReturnType<typeof mediaEngines.readInrAgentMediaEngineSelection> };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; engineSeed?: string; allowImageFallback?: boolean; maximumCredits?: number; legacyFrozenRequest?: boolean; retainedEngine?: ReturnType<typeof mediaEngines.readInrAgentMediaEngineSelection> };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -27,6 +28,7 @@ const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.Scri
 // terminal jobs replay unchanged, completion debits once, failure releases only
 // a reservation. The real orchestration, request adapter, mix and hash execute.
 function harness(options: {
+  kling?: typeof import("../../lib/aiVideoKlingApi.ts");
   providerFailures?: number; providerError?: string; persistThenThrow?: number; completionFailures?: number;
   providerFailure?: unknown; failureRecordingFailures?: number;
   referenceInput?: { references: ReturnType<typeof emptyInrAgentMediaReferences>; images: AiMediaInspirationImage[] };
@@ -107,6 +109,8 @@ function harness(options: {
     "./inrAgentMediaFallback.ts": { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE },
     "./inrAgentMediaCheckpoint.ts": checkpointModule,
     "./aiMediaPendingVideo.ts": { isAiVideoProviderPending },
+    "./aiMediaVideoFallback.ts": { getAiMediaVideoFallbackEngine },
+    "./aiVideoKlingApi.ts": options.kling ?? { isKlingVideoBalanceUnavailable: () => false },
     "./inrAgentMediaEngines.ts": { ...mediaEngines, configuredInrAgentMediaEngines: () => availableEngines },
     "./inrAgentMediaLegacyFingerprint.ts": { getInrAgentLegacyMediaFingerprint },
     "./inrAgentPreviousMediaJob.ts": { getInrAgentPreviousMediaJob: async (accountId:string,requestKey:string,kind="video") => {
@@ -687,6 +691,116 @@ test("a version-two job freezes its selected engine through credential and walle
     assert.deepEqual([...h.jobs.values()][0].engineSelection, snapshot);
     assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
   }
+});
+
+function klingFixture(t: TestContext) {
+  const previous = process.env.KLING_API_KEY;
+  const shared = "synthetic-shared-key";
+  process.env.KLING_API_KEY = shared;
+  t.after(() => {
+    if (previous === undefined) delete process.env.KLING_API_KEY;
+    else process.env.KLING_API_KEY = previous;
+  });
+  const kling = runtimeModules()<typeof import("../../lib/aiVideoKlingApi.ts")>("lib/aiVideoKlingApi.ts");
+  async function submit(code: number, status = 429, apiKey = shared) {
+    let attempts = 0;
+    const client = kling.createKlingApiClient({ apiKey, fetch: async (_url, init) => {
+      attempts++;
+      assert.equal(init?.method, "POST");
+      return Response.json({ code, data: { id: "offline-task", status: "submitted" } }, { status });
+    } });
+    const result = client.submitVideo({
+      contents: [{ type: "prompt", text: "Offline clip" }],
+      settings: { resolution: "720p", aspect_ratio: "9:16", duration: 8, audio: "native" },
+      options: { external_task_id: "offline-task" },
+    });
+    if (code) await assert.rejects(result, { upstreamCode: code, statusCode: status, uncertain: false });
+    else await result;
+    assert.equal(attempts, 1);
+  }
+  return { kling, submit };
+}
+
+test("only confirmed Kling billing rejections on the deployment key affect routing until recovery or expiry", async t => {
+  const { kling, submit } = klingFixture(t);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await submit(1102, 429, "other-key");
+  await submit(1101, 401);
+  await submit(1302);
+  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+  await submit(1102);
+  await submit(0, 200, "other-key");
+  now += 30 * 60_000 - 1;
+  assert.equal(kling.isKlingVideoBalanceUnavailable(), true);
+  now++;
+  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+  await submit(1101);
+  assert.equal(kling.isKlingVideoBalanceUnavailable(), true);
+  await submit(0, 200);
+  assert.equal(kling.isKlingVideoBalanceUnavailable(), false);
+});
+
+const automaticVideo = { kind: "video", videoDurationSeconds: 8, enginePolicyVersion: 2, outputFormat: "story",
+  automaticEditorialActionId: "slot", engineSeed: "target-4:part-0" } as const;
+
+test("a new automatic clip avoids recently rejected Kling before a single reservation, preserving price and replays", async t => {
+  const { kling, submit } = klingFixture(t);
+  for (const [primary, alternative, engineSeed] of [
+    ["kling", "grok", "target-4:part-0"], ["kling-flash", "grok-lite", "target-3:part-0"],
+    ["kling", "grok-lite", "target-1:part-0"],
+  ] as const) {
+    const h = harness({ kling });
+    h.setAvailableEngines({ images: [], videos: [primary, alternative] });
+    const original = { ...automaticVideo, engineSeed };
+    const first = await h.run(original);
+    assert.equal(h.providerCalls[0].request.videoEngine, primary);
+    await submit(1102);
+    assert.equal((await h.run(original)).item?.id, first.item?.id);
+    const next = { ...original, generationRequestId: "next-slot", automaticEditorialActionId: "next-action" };
+    const result = await h.run(next);
+    assert.equal(result.outcome, "generated");
+    const request = h.providerCalls[1].request;
+    assert.deepEqual(request, { ...h.providerCalls[0].request, requestId: request.requestId, videoEngine: alternative });
+    assert.ok(h.reservations.at(-1)!.quotaAmount <= h.reservations[0].quotaAmount);
+    assert.equal(h.reservations.at(-1)!.automaticEditorialActionId, "next-action");
+    assert.equal(mediaEngines.readInrAgentMediaEngineSelection(h.reservations.at(-1)!.metadata?.agent_engine_selection, "video")?.videoEngine, alternative);
+    await submit(0, 200);
+    assert.equal((await h.run(next)).item?.id, result.item?.id);
+    assert.equal(h.jobs.size, 2);
+    assert.equal(h.providerCalls.length, 2);
+    assert.equal(h.counts.completions, 2);
+  }
+});
+
+test("manual, frozen, retained, reference-bound and sole-provider choices stay intact during a Kling balance incident", async t => {
+  const { kling, submit } = klingFixture(t);
+  await submit(1102);
+  const h = harness({ kling });
+  h.setAvailableEngines({ images: [], videos: ["kling", "grok"] });
+  const retainedEngine = mediaEngines.selectInrAgentMediaEngine({ kind: "video", seed: "original", format: "story", references: [],
+    available: { images: [], videos: ["kling"] } });
+  await h.run({ ...automaticVideo, generationRequestId: "manual", automaticEditorialActionId: undefined });
+  await h.run({ ...automaticVideo, generationRequestId: "frozen", legacyFrozenRequest: true });
+  await h.run({ ...automaticVideo, generationRequestId: "retained", retainedEngine });
+  h.setAvailableEngines({ images: [], videos: ["kling"] });
+  await h.run({ ...automaticVideo, generationRequestId: "only" });
+  assert.deepEqual(h.providerCalls.map(call => call.request.videoEngine), ["kling", "kling", "kling", "kling"]);
+
+  const referenceInput = { references: { ...emptyInrAgentMediaReferences(), authorized: true,
+    items: [{ id: "11111111-1111-4111-8111-111111111111", name: "Équipe", role: "character" as const, usage: "required" as const }] },
+    images: [{ mimeType: "image/jpeg" as const, data: Buffer.alloc(60, 1).toString("base64"), role: "character" as const, usage: "required" as const, characterIndex: 1 as const }] };
+  const referenced = harness({ kling, referenceInput });
+  referenced.setAvailableEngines({ images: [], videos: ["kling", "grok"] });
+  assert.equal((await referenced.run(automaticVideo)).referencesRequired, true);
+  assert.equal(referenced.providerCalls[0].request.videoEngine, "kling");
+  assert.equal(referenced.providerCalls[0].request.inspirationImages.length, 1);
+  assert.equal(referenced.providerCalls[0].request.identityConsent, true);
+
+  const blocked = harness({ kling, reservationOutcome: "quota_reached" });
+  blocked.setAvailableEngines({ images: [], videos: ["kling", "grok"] });
+  assert.equal((await blocked.run(automaticVideo)).outcome, "quota_reached");
+  assert.equal(blocked.providerCalls.length, 0);
 });
 
 test("an automatic recovery enforces its approved quote before any reservation or provider call", async () => {

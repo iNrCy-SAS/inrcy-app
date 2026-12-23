@@ -1084,7 +1084,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
           maxStageMs: 28_000,
         });
 
-    console.error("[ai-fallback] OpenAI direct emergency fallback", {
+    // A recovery attempt has started. Its outcome is recorded by executeAiJsonAttempt.
+    console.warn("[ai-fallback] OpenAI direct emergency fallback", {
       feature: opts.feature,
       accountId: opts.accountId || undefined,
       primaryEngine,

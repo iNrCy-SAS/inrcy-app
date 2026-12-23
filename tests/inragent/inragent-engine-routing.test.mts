@@ -77,7 +77,45 @@ test("reference count, identity and logo compatibility exclude engines without s
     if (choice) assert.equal(request("image", choice, characters, "image-authorized").inspirationImages.length, 2);
   }
   assert.equal(selectInrAgentMediaEngine({ kind: "image", seed: "logo", format: "portrait", references: [], logoRequested: true, available: { images: ["recraft"], videos: [] } }), null);
-  assert.equal(selectInrAgentMediaEngine({ kind: "image", seed: "reference-plus-logo", format: "portrait", references: Array(5).fill(product), logoRequested: true, available: all }), null);
+  for (const model of AI_MEDIA_IMAGE_MODELS) {
+    for (const count of [2, 3, 5, 6]) {
+      const choice = selectInrAgentMediaEngine({ kind: "image", seed: "reference-plus-logo", format: "portrait",
+        references: Array(count).fill(product), logoRequested: true, available: { images: [model.id], videos: [] } });
+      assert.equal(Boolean(choice), model.supportsReferences && count <= 5 && count <= model.maxReferenceImages &&
+        count + 1 <= model.maxProviderReferenceImages, model.id + " / " + count + " references plus logo");
+    }
+  }
+});
+
+test("portrait and story preserve all five required references, identity consent, logo and the Studio credit limit", () => {
+  const references = [product, product, product, product, characters[0]];
+  for (const format of ["portrait", "story"] as const) {
+    for (const engine of all.images) {
+      const args = { kind: "image" as const, seed: "required-logo", format, references, logoRequested: true,
+        requireNativeFormat: true, available: { images: [engine], videos: [] } };
+      if (engine !== "openai" && engine !== "gemini") {
+        assert.equal(selectInrAgentMediaEngine(args), null, engine);
+        continue;
+      }
+      const cost = quoteAiMediaCredits({ kind: "image", inputMode: "essential", operation: "generate", imageEngine: engine,
+        format, inspirationImagesCount: 5, officialLogoIncluded: true }).totalCredits;
+      assert.equal(selectInrAgentMediaEngine({ ...args, maxCredits: cost - 1 }), null);
+      const selection = selectInrAgentMediaEngine({ ...args, maxCredits: cost });
+      assert.equal(selection?.imageEngine, engine);
+      const normalized = buildInrAgentMediaGenerationRequest({
+        kind: "image", requestId: "required-logo-test", idea: "Présenter notre équipe et ses produits", theme: "services",
+        mediaMix: { ...resolveInrAgentMediaMix({ kind: "image", theme: "services", studioMediaPreferencePercent: 80,
+          seed: "required-logo", maxVideoDurationSeconds: 8 }), logoMode: "discreet" },
+        outputFormat: format, inspirationImages: references, identityConsent: true,
+        identityReferenceSetId: "required-logo-references", engineSelection: selection,
+      });
+      assert.equal(normalized.format, format);
+      assert.equal(normalized.imageEngine, engine);
+      assert.equal(normalized.logoMode, "discreet");
+      assert.equal(normalized.identityConsent, true);
+      assert.deepEqual(normalized.inspirationImages, references);
+    }
+  }
 });
 
 test("every eligible video selection produces a compatible native duration and resolution", () => {

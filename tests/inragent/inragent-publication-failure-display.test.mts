@@ -7,6 +7,7 @@ import ts from "typescript";
 import { aiMediaPublicErrorsFixture, userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { inrAgentEditorialPreparationState } from "../../app/dashboard/agent/_lib/agent.utils.ts";
 import { inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode } from "../../lib/inrAgentPublicationFailureMessage.ts";
+import { automaticScheduleFailure, inrAgentEditorialMediaRefusal } from "../../lib/inrAgentEditorialRetryPolicy.ts";
 import { AI_MEDIA_PUBLIC_ERROR_CATALOG } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 import { canReviseInrAgentPublication } from "../../lib/inrAgentPublicationRevision.ts";
@@ -92,6 +93,91 @@ test("a permanently blocked calendar publication keeps its precise explanation l
   }
 });
 
+test("editing one channel keeps the failed preparation visible through the revision RPC and a dashboard reload", async () => {
+  const code = "AI_MEDIA_VIDEO_INSTRUCTION_TOO_COMPLEX";
+  const metadata = { editorialPlan: true, editorialState: "failed", editorialLastErrorCode: code,
+    editorialLastError: "provider diagnostic token=private", editorialMediaGeneration: { idea: "private" } };
+  const original = { id: "action", automation_key: "publish", action_type: "publication", target_tool: "booster",
+    status: "failed", updated_at: "revision-one", last_error: code, validation_required: true,
+    execution_policy: "manual_validation", target_channels: ["facebook", "instagram"],
+    payload: { editorialPlan: { state: "queued" }, postByChannel: { facebook: { content: "Original" }, instagram: { content: "Autre texte" } } } };
+  type Row = Record<string, unknown>;
+  let row: Row = original;
+  const calls: string[] = [];
+  const source = readFileSync(new URL("../../app/api/agent/actions/route.ts", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("route.ts", source, ts.ScriptTarget.Latest, true);
+  const stubs: Row = {};
+  for (const declaration of ast.statements) if (ts.isImportDeclaration(declaration)) stubs[(declaration.moduleSpecifier as ts.StringLiteral).text] = {};
+  for (const pure of ["./actionPublishDraft.foundations", "@/lib/inrAgentActions", "@/lib/inrAgentPublicationRevisionServer",
+    "@/lib/inrAgentPublicationRevision", "@/lib/inrAgentPublicationChannelSelection", "@/lib/inrAgentPublicationHistory",
+    "@/lib/premiumSocialTypes", "@/lib/boosterCtaActions", "@/lib/mediaRules"]) delete stubs[pure];
+  const supabaseAdmin = {
+    from(table: string) {
+      assert.equal(table, "inr_agent_actions");
+      return {
+        select(columns: string) {
+          assert.match(columns, /editorial_state:metadata->>editorialState/);
+          assert.match(columns, /editorial_last_error_code:metadata->>editorialLastErrorCode/);
+          assert.match(columns, /editorial_last_error:metadata->>editorialLastError/);
+          return this;
+        },
+        eq() { return this; }, gte() { return this; }, order() { return this; },
+        single() { return { data: row }; }, range() { return { data: [] }; },
+        limit() { return { data: [{ ...row, editorial_state: metadata.editorialState,
+          editorial_last_error_code: metadata.editorialLastErrorCode, editorial_last_error: metadata.editorialLastError }] }; },
+      };
+    },
+    rpc(name: string, args: Row) {
+      calls.push(name);
+      assert.equal(args.p_user_id, "account");
+      assert.equal(args.p_expected_updated_at, "revision-one");
+      row = { ...row, payload: args.p_payload, last_error: null, updated_at: "revision-two" };
+      return { data: { outcome: "saved", action: { ...row, metadata } } };
+    },
+  };
+  const route = runtimeModules({ ...stubs,
+    "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
+    "@/lib/requireUser": { requireUser: async () => ({ authUserId: "owner", activeUserId: "account" }) },
+    "@/lib/dashboardEditionServer": { getDashboardEditionForAuthUser: async () => "premium" },
+    "@/lib/supabaseAdmin": { supabaseAdmin },
+    "@/lib/inrAgentMediaPreview": { refreshImageAssetUrls: async (assets: unknown) => assets,
+      refreshPublishPayloadMediaUrls: async (payload: unknown) => payload },
+  })<typeof import("../../app/api/agent/actions/route.ts")>("app/api/agent/actions/route.ts");
+  const save = () => route.PATCH(new Request("https://fixture.invalid/api/agent/actions", { method: "PATCH",
+    body: JSON.stringify({ actionId: "action", editType: "publish_channel_text", channel: "facebook",
+      content: "Texte corrigé", expectedUpdatedAt: "revision-one" }) }));
+  const edited = await save();
+  assert.equal(edited?.status, 200);
+  const refreshed = await route.GET();
+  assert.equal(refreshed?.status, 200);
+  for (const action of [(await edited!.json()).action, (await refreshed!.json()).actions[0]]) {
+    assert.equal(action.payload.postByChannel.facebook.content, "Texte corrigé");
+    assert.equal(action.payload.postByChannel.facebook.editedByUser, true);
+    assert.equal(action.payload.postByChannel.instagram.content, "Autre texte");
+    assert.equal(action.status, "failed");
+    assert.equal(action.lastError, code);
+    assert.equal(message(action, "fr-FR"), aiMediaPublicErrorsFixture.getLocalizedAiMediaGenerationErrorMessage(code, "fr-FR"));
+    assert.equal(canReview(action), false);
+    assert.equal(canReviseInrAgentPublication(action), true);
+    assert.doesNotMatch(JSON.stringify(action), /private|diagnostic|editorialLastError/);
+  }
+  assert.equal((await save())?.status, 409, "a stale edit must not overwrite the saved revision");
+  assert.deepEqual(calls, ["inrcy_save_publication_revision"]);
+});
+
+test("only a current and reviewed preparation error can replace a cleared reason", () => {
+  const blocked = { automation_key: "publish", action_type: "publication", target_tool: "booster", status: "failed",
+    metadata: { editorialPlan: true, editorialState: "failed", editorialLastError: mediaFailure, secret: "private" } };
+  assert.equal(rowToInrAgentAction(blocked).lastError, mediaFailure);
+  assert.doesNotMatch(JSON.stringify(rowToInrAgentAction(blocked)), /private|secret/);
+  assert.equal(rowToInrAgentAction({ ...blocked, last_error: "newer error" }).lastError, "newer error");
+  for (const override of [{ status: "prepared" }, { status: "draft" }, { action_type: "campaign" }, { validated_at: "yesterday" },
+    { completed_at: "yesterday" }, { metadata: { ...blocked.metadata, editorialState: "ready" } },
+    { metadata: { ...blocked.metadata, editorialLastErrorCode: "unknown", editorialLastError: "private" } }]) {
+    assert.equal(rowToInrAgentAction({ ...blocked, ...override }).lastError, null);
+  }
+});
+
 test("an existing media awaiting credit reconciliation asks for support in ten languages without promising an automatic retry", () => {
   const copy = "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.";
   for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
@@ -145,6 +231,57 @@ test("un rendu accepté en attente de récupération ne présente pas une fausse
     lastError: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés." };
   assert.equal(message(action, "fr-FR"), null);
   assert.ok(message({ ...action, status: "failed" }, "fr-FR"), "Un échec terminal reste visible après la fin des reprises");
+});
+
+test("les refus de création et de programmation restent explicites dans les dix langues sans exposer de diagnostic", () => {
+  const media = [
+    ["INR_AGENT_MEDIA_ENGINE_UNAVAILABLE", "publication_preparation_engine_unavailable"],
+    ["INR_AGENT_AI_MEDIA_RETRY_EXHAUSTED", "publication_preparation_attempts_exhausted"],
+    ["INR_AGENT_AI_MEDIA_EXPIRED_REQUIRES_REVIEW", "publication_preparation_reservation_expired"],
+  ] as const;
+  const schedule = [
+    ["INR_AGENT_TIKTOK_SETTINGS_REQUIRED", "publication_scheduling_tiktok_review"],
+    ["INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN", "publication_scheduling_permission_review"],
+    ["INR_AGENT_CHANNEL_REVIEW_REQUIRED", "publication_scheduling_channel_review"],
+    ["INR_AGENT_DAILYMOTION_SETTINGS_REQUIRED", "publication_scheduling_dailymotion_review"],
+    ["INR_AGENT_SCHEDULE_MEDIA_REQUIRED", "publication_scheduling_media_required"],
+    ["INR_AGENT_EDITORIAL_DATE_MISSING", "publication_scheduling_date_missing"],
+    ["INR_AGENT_SCHEDULE_DUPLICATE", "publication_scheduling_duplicate"],
+    ["INR_AGENT_SCHEDULE_INPUT_REQUIRED", "publication_scheduling_input_required"],
+  ] as const;
+  const cases: Array<{ action: ErrorAction; key: string; reasons: string[] }> = [];
+  for (const [code, key] of media) {
+    const refusal = inrAgentEditorialMediaRefusal(code);
+    assert.ok(refusal);
+    cases.push({ action: { ...editorialDraft, status: "failed" }, key, reasons: [code, code.toLowerCase(), refusal.message] });
+  }
+  for (const [code, key] of schedule) {
+    const failure = automaticScheduleFailure(422, code, 1, 0);
+    assert.equal(failure.retryAt, null);
+    cases.push({ action: readyAutomatic, key, reasons: [code, failure.message] });
+  }
+  for (const status of [0, 503]) {
+    const pending = automaticScheduleFailure(status, null, 1, 0);
+    const exhausted = automaticScheduleFailure(status, null, 5, 0);
+    assert.equal(pending.errorCode, exhausted.errorCode);
+    assert.equal(inrAgentPublicationFailureMessageKey(exhausted.errorCode), null);
+    cases.push({ action: readyAutomatic, key: "publication_scheduling_retry_pending", reasons: [pending.message] },
+      { action: readyAutomatic, key: "publication_scheduling_attempts_exhausted", reasons: [exhausted.message] });
+  }
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
+    const translate = (key: string) => catalog[key];
+    for (const { action, key, reasons } of cases) {
+      assert.ok(catalog[key]?.trim(), `${locale}: ${key}`);
+      for (const lastError of reasons) {
+        assert.equal(inrAgentPublicationFailureMessageKey(lastError), key);
+        assert.equal(message({ ...action, lastError }, locale, translate), catalog[key]);
+        const diagnostic = `${lastError} Authorization: Bearer private-token`;
+        assert.equal(inrAgentPublicationFailureMessageKey(diagnostic), null);
+        assert.doesNotMatch(message({ ...action, lastError: diagnostic }, locale, translate)!, /private-token|Bearer/);
+      }
+    }
+  }
 });
 
 test("un contenu prêt dont la programmation est refusée ne redevient jamais une génération", () => {

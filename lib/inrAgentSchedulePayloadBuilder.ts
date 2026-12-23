@@ -21,7 +21,7 @@ import { readInrAgentPinterestBoardSelection } from "@/lib/inrAgentPinterestBoar
 import { getScheduledPublicationMediaWorkspaceId } from "@/lib/scheduledPublicationMediaSnapshot";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 import { type JsonRecord, type BoosterPost } from "@/lib/inrAgentScheduleTypes";
-import { UUID_PATTERN, canPublishWithoutMedia, isVideoOnlyChannel, isImageRequiredChannel, asRecord, cleanText, filterRecordByChannels, normalizePost, ensurePublishablePost, normalizeBoosterChannels, getFirstPost, normalizeCampaignRecipients, normalizeCampaignAttachments, isCampaignAgentAction, isManualEditorialPublicationAction } from "@/lib/inrAgentSchedulePolicy";
+import { InrAgentScheduleValidationError, UUID_PATTERN, canPublishWithoutMedia, isVideoOnlyChannel, isImageRequiredChannel, asRecord, cleanText, filterRecordByChannels, normalizePost, ensurePublishablePost, normalizeBoosterChannels, getFirstPost, normalizeCampaignRecipients, normalizeCampaignAttachments, isCampaignAgentAction, isManualEditorialPublicationAction } from "@/lib/inrAgentSchedulePolicy";
 
 function mimeFromPath(path: string) {
   const lower = path.toLowerCase();
@@ -460,15 +460,15 @@ export async function buildScheduledPayload(
     const selectedChannels = filterInrAgentPublicationChannels(payload, normalizeBoosterChannels(
       payload.selectedChannels || payload.channels || action.targetChannels,
     ), snapchatAccess);
-    if (!selectedChannels.length) throw new Error("Choisissez au moins un canal avant de valider.");
+    if (!selectedChannels.length) throw new InrAgentScheduleValidationError("Choisissez au moins un canal avant de valider.", "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
     if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, actorAuthUserId)) {
-      throw new Error("X nécessite le pack Premium pour les nouveaux inscrits.");
+      throw new InrAgentScheduleValidationError("X nécessite le pack Premium pour les nouveaux inscrits.");
     }
     if (selectedChannels.some(requiresPremiumSocialAccess) &&
         !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, selectedChannels, actorAuthUserId)) {
-      throw new Error("Snapchat et Dailymotion nécessitent un abonnement Premium actif.");
+      throw new InrAgentScheduleValidationError("Snapchat et Dailymotion nécessitent un abonnement Premium actif.");
     }
-    if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId))) throw new Error("Threads est réservé aux comptes ADMIN.");
+    if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId))) throw new InrAgentScheduleValidationError("Threads est réservé aux comptes ADMIN.");
     const imagePayloads = await buildImagePayloadsFromAgentAction(
       payload,
       action.id,
@@ -521,22 +521,25 @@ export async function buildScheduledPayload(
         !autoDisabledChannels.includes(channel),
     );
     if (blockedChannels.length)
-      throw new Error(
+      throw new InrAgentScheduleValidationError(
         `Programmation complète impossible : média requis pour ${blockedChannels.join(", ")}. Ajoutez le média attendu puis relancez.`,
+        "INR_AGENT_SCHEDULE_MEDIA_REQUIRED",
       );
     if (!publishChannels.length && autoDisabledChannels.length)
-      throw new Error(
+      throw new InrAgentScheduleValidationError(
         autoDisabledChannels.includes("dailymotion") ? "Dailymotion nécessite une vidéo. Ajoutez-en une ou choisissez un canal compatible avec les images." :
         "YouTube a été désactivé automatiquement : une vidéo est obligatoire pour programmer sur ce canal. Activez un autre canal compatible avec les images.",
+        "INR_AGENT_SCHEDULE_MEDIA_REQUIRED",
       );
     if (!publishChannels.length)
-      throw new Error(
+      throw new InrAgentScheduleValidationError(
         "Aucun canal prêt à programmer. Les canaux sélectionnés nécessitent un média ou une vidéo.",
+        "INR_AGENT_SCHEDULE_MEDIA_REQUIRED",
       );
 
     const dailymotionForKids = payload.dailymotionForKids ?? nestedPublishPayload.dailymotionForKids;
     if (publishChannels.includes("dailymotion") && typeof dailymotionForKids !== "boolean") {
-      throw new Error("Indiquez si la vidéo Dailymotion est destinée aux enfants.");
+      throw new InrAgentScheduleValidationError("Indiquez si la vidéo Dailymotion est destinée aux enfants.", "INR_AGENT_DAILYMOTION_SETTINGS_REQUIRED");
     }
     const rawPostByChannel = asRecord(payload.postByChannel) || {};
     const fallbackText = cleanText(
@@ -669,5 +672,5 @@ export async function buildScheduledPayload(
     };
   }
 
-  throw new Error("Cette action iNr’Agent ne peut pas être programmée.");
+  throw new InrAgentScheduleValidationError("Cette action iNr’Agent ne peut pas être programmée.");
 }

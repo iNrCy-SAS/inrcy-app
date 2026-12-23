@@ -6,6 +6,7 @@ type HistoryStorageReference = {
 export type HistoryStorageUrlOptions = {
   activeUserId: string;
   supabaseUrl: string;
+  allowReference?: (bucket: string, storagePath: string) => boolean;
   resolvePrivateUrl: (bucket: string, path: string) => Promise<string | null>;
   resolveStudioDownloads?: (ids: string[]) => Promise<Map<string, HistoryStorageReference & { href: string | null }>>;
 };
@@ -147,7 +148,7 @@ export async function sanitizeHistoryStorageValue<T>(
       options.supabaseUrl,
     );
     const resolution = (async () => {
-      if (!reference) return null;
+      if (!reference || (options.allowReference && !options.allowReference(reference.bucket, reference.path))) return null;
       if (reference.bucket === "booster") {
         return buildBoosterPublicHistoryUrl(options.supabaseUrl, reference.path);
       }

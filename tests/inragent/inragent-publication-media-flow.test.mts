@@ -5,7 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import sharp from "sharp";
 import { normalizeAiMediaGeneratorPreferences } from "../../lib/aiMediaGenerationPreferences.ts";
-import { INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout, inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
+import { INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout, inrAgentEditorialErrorCode, inrAgentEditorialMediaRefusal, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
 import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants } from "../../lib/inrAgentMediaFormats.ts";
 import { MEDIA_FIRST_PUBLICATION_IDEA } from "../../lib/aiMediaSubject.ts";
@@ -112,7 +112,7 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
     const scope: Record<string, unknown> = {
       createHash, randomUUID, normalizeAiMediaGeneratorPreferences, MEDIA_FIRST_PUBLICATION_IDEA, blocksInrAgentReferenceFallback,
       InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia,
-      classifyAiMediaGenerationError, getAiMediaGenerationPublicError, INR_AGENT_EDITORIAL_SLOT_CHANGED,
+      classifyAiMediaGenerationError, getAiMediaGenerationPublicError, inrAgentEditorialMediaRefusal, INR_AGENT_EDITORIAL_SLOT_CHANGED,
       INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout,
       preparationContext: { accountId, actorAuthUserId: "actor", isCron: true },
       supabase, supabaseAdmin: supabase, userId: accountId, quotaAccountId: accountId, actorUserId: "actor", authUserId: "actor",
@@ -217,6 +217,50 @@ test("the actual preparation HTTP response preserves precise permanent and tempo
   assert.equal(result.status, 503);
   assert.equal(result.body.retryable, true);
   assert.doesNotMatch(JSON.stringify(result.body), /private|token|secret|https/);
+});
+
+test("the three explicit terminal media states stop automatic retries with a safe diagnostic", async () => {
+  for (const [errorCode, outcome, status, message] of [
+    ["INR_AGENT_MEDIA_ENGINE_UNAVAILABLE", "generation_failed", 422, /moteur disponible/],
+    ["inr_agent_ai_media_retry_exhausted", "generation_failed", 409, /tentatives.*épuisées/],
+    ["inr_agent_ai_media_expired_requires_review", "generation_failed", 409, /réservation.*expiré/],
+    ["inr_agent_ai_media_expired_requires_review", "finalization_failed", 409, /réservation.*expiré/],
+  ] as const) {
+    for (const referencesRequired of [true, false]) {
+      const h = harness({ imageCount: 1 });
+      const result = await h.run({ generateInrAgentMedia: async () => ({ item: null, kind: "image", outcome, errorCode, referencesRequired }) });
+      assert.equal(result.status, status);
+      assert.equal(result.body.code, errorCode.toUpperCase());
+      assert.match(String(result.body.error), message);
+      assert.equal(result.body.retryable, false);
+      assert.equal(h.credits.rolledBack, 1);
+      assert.equal(h.credits.committed, 0);
+      assert.equal(h.textCalls.length, 0);
+      assert.equal(h.storedAction, null);
+      const worker = retryCoordinatorHarness({ code: String(result.body.code), error: String(result.body.error), retryable: false, httpStatus: status });
+      assert.equal((await worker.run()).status, "failed");
+      assert.equal(worker.row.last_error, result.body.error);
+      assert.equal((worker.row.metadata as RecordValue).editorialNextRetryAt, null);
+      assert.equal((await worker.run()).status, "idle");
+      assert.equal(worker.preparationCalls, 1);
+    }
+  }
+});
+
+test("receipt recovery and temporary engine selection failures remain retryable even alongside an expired reservation", async () => {
+  for (const code of ["inr_agent_ai_media_generation_in_progress", "inr_agent_ai_media_engine_selection_unavailable"]) {
+    const h = harness({ imageCount: 3 });
+    let part = 0;
+    const result = await h.run({ generateInrAgentMedia: async () => ({
+      item: null, kind: "image", outcome: "finalization_failed", referencesRequired: true,
+      errorCode: part++ === 0 ? "inr_agent_ai_media_expired_requires_review" : code,
+    }) });
+    assert.equal(result.status, 503);
+    assert.equal(result.body.code, code);
+    assert.equal(result.body.retryable, true);
+    assert.equal(h.credits.rolledBack, 1);
+    assert.equal(h.storedAction, null);
+  }
 });
 
 test("an existing terminal media needing credit reconciliation is retained for review instead of another generation", async () => {

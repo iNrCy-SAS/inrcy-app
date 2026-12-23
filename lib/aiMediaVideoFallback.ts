@@ -14,7 +14,10 @@ const CANDIDATES: Readonly<Partial<Record<AiMediaVideoEngine, readonly AiMediaVi
 };
 const PREFIX = "ai_media_video_technical_fallback:";
 
-export function getAiMediaVideoFallbackEngine(args: AiVideoProviderGenerationArgs): AiMediaVideoEngine | null {
+export function getAiMediaVideoFallbackEngine(
+  args: Pick<AiVideoProviderGenerationArgs, "request" | "identityTeamPrecomposed" | "identityTeamProviderEgressConsent" | "identityTeamGoogleEgressConsent">,
+  available?: readonly AiMediaVideoEngine[],
+): AiMediaVideoEngine | null {
   const request = args.request;
   if (request.operation !== "generate" || request.identityMode !== "auto" || request.teamVideoSpeechMode === "characters" ||
     request.exactDialogue || request.narrationVoiceMode === "provided" || request.teamVideoProviderConsent || request.teamVideoVeoConsent ||
@@ -32,6 +35,7 @@ export function getAiMediaVideoFallbackEngine(args: AiVideoProviderGenerationArg
     slots = getAiMediaVideoSegmentDurations(request.durationSeconds || 8, primary.id, resolution, request.sceneMode);
   } catch { return null; }
   for (const engine of CANDIDATES[primary.id] || []) {
+    if (available && !available.includes(engine)) continue;
     const candidate = AI_MEDIA_AVAILABLE_VIDEO_MODELS.find(model => model.id === engine);
     if (!candidate || candidate.transport === "heygen-direct" || candidate.transport === "kling-direct" ||
       !candidate.resolutions.includes(resolution) || request.withNarration && !candidate.nativeAudio) continue;

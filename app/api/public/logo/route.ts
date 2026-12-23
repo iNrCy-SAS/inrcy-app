@@ -8,6 +8,17 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_LOGO_PATH = /^[0-9a-f-]{20,}\/logo\.(?:png|jpe?g|webp|svg)$/i;
 
+// Storage downloads use noResolveJson. In that case the SDK wraps the HTTP
+// response in StorageUnknownError instead of putting the status on the error.
+function logoStorageStatus(error: unknown): number {
+  if (!error || typeof error !== "object") return 0;
+  const { status, statusCode, originalError, code } = error as {
+    status?: number; statusCode?: string | number; originalError?: unknown; code?: string;
+  };
+  if (code === "NoSuchKey" || statusCode === "NoSuchKey") return 404;
+  return Number(statusCode) || status || (originalError instanceof Response ? originalError.status : 0);
+}
+
 function contentTypeFromPath(path: string) {
   const extension = path.split(".").pop()?.toLowerCase();
   if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
@@ -27,16 +38,17 @@ export async function GET(request: Request) {
   const { data, error } = await runTransientPostgrestRead(async () => {
     try {
       const result = await supabaseAdmin.storage.from(LOGO_BUCKET).download(path);
-      return { ...result, status: isTransientSupabaseReadError(result.error) ? 503 : 0 };
+      return { ...result, status: logoStorageStatus(result.error) || (isTransientSupabaseReadError(result.error) ? 503 : 0) };
     } catch (error) {
+      const status = logoStorageStatus(error);
+      if (status) return { data: null, error, status };
       if (!isTransientSupabaseReadError(error)) throw error;
       // Return a retryable result; a second failure becomes a proper 503.
       return { data: null, error, status: 503 };
     }
   });
   if (error || !data) {
-    const storageError = error as { statusCode?: string | number; status?: number } | null;
-    const status = Number(storageError?.statusCode || storageError?.status || 0);
+    const status = logoStorageStatus(error);
     return NextResponse.json(
       { error: "Logo introuvable." },
       { status: status === 404 || status === 400 ? 404 : 503,
