@@ -10,14 +10,15 @@ export const UBUNTU_CI_UPDATE_TIMEOUT_SECONDS = 150;
 export const UBUNTU_CI_PROBE_TIMEOUT_MS = 18_000;
 export const UBUNTU_CI_PROBE_BYTES = 256 * 1024;
 
+const AZURE_MIRROR = 'https://azure.archive.ubuntu.com/ubuntu';
 export const UBUNTU_CI_MIRRORS = [
   'https://archive.ubuntu.com/ubuntu',
-  'https://azure.archive.ubuntu.com/ubuntu',
+  AZURE_MIRROR,
   'https://mirrors.edge.kernel.org/ubuntu',
 ];
 
 export async function selectUbuntuCiMirror(probe = probeUbuntuCiMirror, mirrors = UBUNTU_CI_MIRRORS, {
-  timeoutMs = UBUNTU_CI_PROBE_TIMEOUT_MS, onMeasurement = () => {},
+  timeoutMs = UBUNTU_CI_PROBE_TIMEOUT_MS, onMeasurement = () => {}, fallbackMirror,
 } = {}) {
   if (mirrors.some(mirror => !UBUNTU_CI_MIRRORS.includes(mirror))) throw new Error('Unreviewed Ubuntu mirror');
   const controller = new AbortController();
@@ -40,7 +41,10 @@ export async function selectUbuntuCiMirror(probe = probeUbuntuCiMirror, mirrors 
     });
     await Promise.race([Promise.all(probes), deadline]);
     measurements.sort((a, b) => a.elapsedMs - b.elapsedMs || a.order - b.order);
-    if (measurements.length) return measurements[0].mirror;
+    if (measurements.length) {
+      const preferred = measurements.find(sample => sample.mirror !== fallbackMirror);
+      return (preferred ?? measurements[0]).mirror;
+    }
     throw new Error('No Ubuntu mirror supplies signed Noble/security metadata and a usable package-index download within the probe deadline.');
   } finally {
     clearTimeout(timer);
@@ -139,9 +143,14 @@ export async function configureCiApt({
     throw new Error('APT preparation is limited to the GitHub Actions Linux runner.');
   }
   const source = readSource(UBUNTU_SOURCES_PATH, 'utf8');
-  const mirror = await chooseMirror(undefined, undefined, { onMeasurement: (url, sample) =>
-    log(`[ci:apt] ${url}: ${sample.bytes} bytes and both metadata prefixes in ${Math.round(sample.elapsedMs)}ms`) });
-  log(`[ci:apt] Using fastest usable mirror ${mirror}`);
+  // On hosted runners Azure can serve the index in 130 ms yet stall for
+  // minutes on the browser packages. Probe it in parallel for outages.
+  const mirror = await chooseMirror(undefined, undefined, {
+    fallbackMirror: AZURE_MIRROR,
+    onMeasurement: (url, sample) =>
+      log(`[ci:apt] ${url}: ${sample.bytes} bytes and both metadata prefixes in ${Math.round(sample.elapsedMs)}ms`),
+  });
+  log(`[ci:apt] Using ${mirror === AZURE_MIRROR ? 'fallback' : 'preferred'} mirror ${mirror}`);
   runCommand(['tee', UBUNTU_SOURCES_PATH], ubuntuCiSources(source, mirror));
   runCommand(['tee', '/etc/apt/apt.conf.d/zzzz-ci-network'], ubuntuCiAptConfiguration());
   // Fail here on stale/missing repository metadata, before Playwright spends

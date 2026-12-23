@@ -21,6 +21,31 @@ test('CI probes every whitelisted mirror concurrently and selects the fastest re
   assert.equal(await selection, UBUNTU_CI_MIRRORS[2]);
 });
 
+test('GitHub Linux prefers a healthy package mirror but keeps Azure as a signed fallback', async () => {
+  const [archive, azure, kernel] = UBUNTU_CI_MIRRORS;
+  for (const [durations, expected] of [
+    [[850, 130, 910], archive],
+    [[920, 120, 650], kernel],
+    [[null, 120, null], azure],
+  ]) {
+    const probes = [];
+    const commands = [];
+    await configureCiApt({
+      platform: 'linux', githubActions: 'true', log() {},
+      readSource: () => 'URIs: https://archive.ubuntu.com/ubuntu\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n',
+      chooseMirror: (_, mirrors, options) => selectUbuntuCiMirror(async mirror => {
+        probes.push(mirror);
+        const duration = durations[UBUNTU_CI_MIRRORS.indexOf(mirror)];
+        if (duration === null) throw new Error('unavailable');
+        return sample(duration);
+      }, mirrors, options),
+      runCommand: (...args) => commands.push(args),
+    });
+    assert.deepEqual(probes, UBUNTU_CI_MIRRORS);
+    assert.equal(commands[0][1].split('\n')[0], 'URIs: ' + expected);
+  }
+});
+
 test('CI skips failed or insignificant downloads and never accepts a boolean reachability probe', async () => {
   assert.equal(await selectUbuntuCiMirror(async mirror => {
     if (mirror === UBUNTU_CI_MIRRORS[0]) throw new Error('DNS resolution failed');
