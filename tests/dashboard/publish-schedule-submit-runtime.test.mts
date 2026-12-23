@@ -34,6 +34,7 @@ function harness(overrides: Record<string, unknown> = {}) {
     timezone: "Europe/Paris", publicationScheduleTimezone,
     toLocalIso: compile("toLocalIso", { publicationScheduleIso }),
     enableImmediateUnselectedWarning: true,
+    localizedValidationMessage: undefined,
     confirmInrcy: async (request: unknown) => { result.warnings.push(request); return true; },
     i18nT: translate, getSafeClientErrorMessage: userFacingErrorsFixture.getClientUserFacingErrorMessage,
     setLocalError: (message: string) => result.errors.push(message),
@@ -99,6 +100,22 @@ test("a scheduling failure leaves the form retryable and never reports success",
   const busy = harness({ busy: true });
   await busy.submit();
   assert.deepEqual(busy.result.submissions, []);
+});
+
+test("the agent displays the channel-specific image warning and a corrected schedule can be retried", async () => {
+  const failure = new Error("private diagnostic");
+  const message = "Format d’image incompatible sur Instagram.";
+  let attempts = 0;
+  const h = harness({
+    localizedValidationMessage: (error: unknown) => error === failure ? message : undefined,
+    onConfirm: async () => { if (++attempts === 1) throw failure; },
+  });
+  await h.submit();
+  assert.deepEqual(h.result.errors, ["", message]);
+  assert.deepEqual(h.result.success, []);
+  await h.submit();
+  assert.equal(attempts, 2);
+  assert.deepEqual(h.result.success, ["scheduled"]);
 });
 
 test("a rapid double click and queued click after acknowledgement schedule once and finish once", async () => {
