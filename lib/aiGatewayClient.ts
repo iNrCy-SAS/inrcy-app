@@ -717,13 +717,14 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
 
   const actualCostMicroUsd = estimateAiGatewayCostMicroUsd(target.accountingModel, usageForGuard);
   const pricingSource = resolveAiGatewayGuardPricing(target.accountingModel).source;
-  recordAiGatewayOperationCall({
+  // A billable HTTP response can still be an unusable draft.
+  const recordOutput = (status: "success" | "failure") => recordAiGatewayOperationCall({
     feature: opts.feature,
     engine: target.engine,
     model: target.accountingModel,
     transport: target.transport,
     fallbackStage: target.stage,
-    status: "success",
+    status,
     inputTokens: usageForGuard.inputTokens,
     outputTokens: usageForGuard.outputTokens,
     totalTokens: usageForGuard.totalTokens,
@@ -753,6 +754,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   });
 
   if (!contentText) {
+    recordOutput("failure");
     const status = typeof json?.status === "string" ? ` (${json.status})` : "";
     console.error("[ai-generation] empty output", JSON.stringify({
       ...getOutputDiagnostics(json),
@@ -783,8 +785,10 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
     if (opts.responseSchema) {
       assertAiJsonMatchesSchema(normalized, opts.responseSchema.schema);
     }
+    recordOutput("success");
     return normalized as T;
   } catch (error) {
+    recordOutput("failure");
     // JSON.parse and schema errors may include fragments of the professional's content.
     const safeError = requireCompleteMessage ? new Error("Sortie JSON incomplète ou invalide.") : error;
     console.error("[ai-generation] invalid structured output", {

@@ -450,7 +450,7 @@ RÈGLES DURES :
 - Respecte les préférences explicites du pro : langue, pronom, tutoiement/vouvoiement et interdits personnalisés.
 - Chaque canal demandé reçoit une vraie adaptation, jamais un copier-coller.
 - Écris comme un professionnel réel : naturel, concret, crédible, sans jargon marketing ni formules IA génériques.
-- Relis silencieusement l'intégralité de chaque title, content et cta avant de produire le JSON final. Orthographe, grammaire, conjugaison, accords, ponctuation et typographie doivent être irréprochables dans la langue finale.
+- Orthographe, grammaire, conjugaison, accords, ponctuation et typographie doivent être irréprochables dans chaque titre, texte et CTA.
 - Aucune citation, note de bas de page, référence, bibliographie, mention de source ni bloc « Sources ». Interdits notamment : [1], [2][4], [1, 2], 【1†source】 et tout marqueur équivalent.
 - Aucun commentaire méta sur la rédaction. Interdits : « la description doit », « ce contenu sert à », « cette publication peut », ou équivalent.
 - Utilise des paragraphes courts pour TOUS les canaux. Au-delà de 2–3 phrases, sépare les idées par deux sauts de ligne consécutifs ; ces retours font partie du texte final, ne jamais les supprimer. Laisser le moteur choisir librement le nombre de paragraphes utile. Les listes restent facultatives.
@@ -518,15 +518,12 @@ export function boosterUserPrompt(args: {
     preferences.emojiLevel === "dynamic"
       ? "- Niveau emojis BEAUCOUP : sur les canaux sociaux compatibles, le résultat doit contenir réellement beaucoup d'emojis visibles. Ne compense pas par un seul emoji dans le titre : répartis-les naturellement dans le contenu. Les canaux site restent à zéro emoji."
       : "- La politique emojis ci-dessous doit être perceptible, compatible avec chaque canal et respectée sans décoration automatique.",
-    "- Le CTA préféré est une orientation, pas une obligation. Le champ cta reste un libellé court : aucune coordonnée et aucune répétition du CTA dans content.",
-    "- Téléphone, email et URL du contexte entreprise ne doivent jamais être recopiés dans title, content ou cta : iNrCy les ajoute séparément uniquement lorsque le CTA structuré le demande.",
-    "- Place tous les hashtags uniquement dans le tableau hashtags, jamais dans title, content ou cta.",
+    "- Le CTA préféré est une orientation, pas une obligation.",
     preferences.engine === "perplexity"
       ? "- SÉCURITÉ SONAR : utilise tes connaissances uniquement pour expliquer le sujet demandé, mais ne restitue jamais de citations, sources ou références de recherche. N'ajoute aucun chiffre, statistique, date, actualité, nom de quartier, lieu précis, entreprise ou fait local absent du contexte fourni."
       : "",
     "- Conserve les vrais retours à la ligne dans content avec \\n\\n entre paragraphes.",
-    "- CONTRÔLE FINAL SILENCIEUX : avant de répondre, vérifie une fois que chaque canal demandé est présent, dans la bonne langue, ancré dans la phrase libre, distinct des autres, sans fuite de consigne ni coordonnée, avec la longueur et les emojis demandés, puis corrige directement le JSON si nécessaire.",
-    "- Renvoie uniquement le JSON attendu, sans explication.",
+    `- CONTRÔLE FINAL SILENCIEUX — Vérifie que chaque canal demandé est présent, distinct et fidèle au sujet (${args.mediaSubjectSource === "media" ? "média observé" : "phrase libre"}), à la langue, à la longueur et aux emojis demandés. Renvoie directement le JSON final sans explication.`,
   ].filter(Boolean).join("\n");
 
   return `MISSION

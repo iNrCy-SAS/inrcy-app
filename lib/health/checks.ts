@@ -92,11 +92,15 @@ function canCheckSmtp() {
   );
 }
 
+async function probeTable(table: string, columns = "*") {
+  const { error, status } = await supabaseAdmin.from(table).select(columns, { head: true }).limit(1);
+  if (error) throw new Error(`table_${table}:${error.message}`);
+  // PostgREST JS maps a bodyless 404 on HEAD to 204 with no error.
+  if (status !== 200 && status !== 206) throw new Error(`table_${table}:unexpected_status_${status}`);
+}
+
 async function checkSupabase() {
-  return timeCheck(async () => {
-    const { error } = await supabaseAdmin.from("profiles").select("user_id", { head: true }).limit(1);
-    if (error) throw new Error(error.message);
-  });
+  return timeCheck(() => probeTable("profiles", "user_id"));
 }
 
 async function checkKv(): Promise<HealthCheckResult> {
@@ -166,10 +170,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         "publication_workspace_media",
         "media_variants",
         "media_processing_jobs",
-      ].map(async (table) => {
-        const { error } = await supabaseAdmin.from(table).select("*", { head: true }).limit(1);
-        if (error) throw new Error(`table_${table}:${error.message}`);
-      }),
+      ].map((table) => probeTable(table)),
     );
 
     const [boosterBucket, privateBucket] = await Promise.all([
@@ -222,6 +223,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
       ["delayed_publication_preparations", delayedPreparations],
     ] as const) {
       if (result.error) throw new Error(`metric_${label}:${result.error.message}`);
+      if (result.count == null) throw new Error(`metric_${label}:missing_count`);
     }
 
     const expiredJobCount = expiredJobs.count || 0;

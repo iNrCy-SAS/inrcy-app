@@ -27,6 +27,7 @@ function runtime(options: {
   let now = Date.parse("2026-10-30T12:00:00Z");
   const startedAt = now;
   const requests: GatewayRequest[] = [];
+  const attempts: Array<{ status: string; outputTokens: number }> = [];
   const accounting = { reserved: 0, committed: 0, rolledBack: 0 };
   const cache = new Map<string, Row>();
   const diagnostics: unknown[][] = [];
@@ -51,7 +52,9 @@ function runtime(options: {
       rollbackAiGatewayAccountAttempt: async () => { accounting.rolledBack++; },
       recordAiGatewayAccountFailure: async () => undefined,
     },
-    "lib/aiGatewayOperationTelemetry.ts": { recordAiGatewayOperationCall() {} },
+    "lib/aiGatewayOperationTelemetry.ts": {
+      recordAiGatewayOperationCall(call: typeof attempts[number]) { attempts.push(call); },
+    },
     "lib/observability/fetch.ts": {
       fetchWithRetry: async (url: string, httpOptions: HttpOptions) => {
         const body = JSON.parse(httpOptions.body);
@@ -142,7 +145,7 @@ function runtime(options: {
     cache.set(file, moduleRecord.exports);
     return moduleRecord.exports;
   }
-  return { load, requests, accounting, diagnostics, elapsed: () => now - startedAt, payload };
+  return { load, requests, attempts, accounting, diagnostics, elapsed: () => now - startedAt, payload };
 }
 
 const completeMail = {
@@ -685,6 +688,34 @@ test("Mistral agent publications leave room for JSON with images and use a singl
   assert.equal(h.requests[0].model, "mistral/mistral-large-4");
   assert.equal(h.requests[0].body.max_output_tokens, 2600);
   assert.deepEqual(h.accounting, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("a reasoning-only image draft at low effort is charged, reported as failed and recovered once", async () => {
+  const h = runtime({ direct: true, http: (_, index) => index
+    ? { durationMs: 16_667, value: { title: "Projet" } }
+    : { durationMs: 57_748, envelope: {
+        status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+        output: [{ type: "reasoning", content: [{ type: "reasoning_text", text: "Draft" }] }],
+        usage: { input_tokens: 9523, output_tokens: 5735, total_tokens: 15258 },
+      } },
+  });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("agent.publish", { maxDurationMs: 96_000 });
+  const result = await gateway.aiGenerateJSON({
+    feature: "agent.publish", engine: "mistral", system: "JSON", input: "Projet", budget,
+    images: FIVE_IMAGES, timeoutMs: 64_000, maxOutputTokens: 5735, retries: 0,
+    responseSchema: { name: "publication", schema: {
+      type: "object", properties: { title: { type: "string" } }, required: ["title"], additionalProperties: false,
+    } },
+  });
+  assert.deepEqual(result, { title: "Projet" });
+  assert.deepEqual(h.requests[0].body.reasoning, { effort: "low" });
+  assert.ok(h.requests[0].body.text?.format?.schema);
+  assert.equal(h.requests.length, 2);
+  assert.equal(budget.calls, 1);
+  assert.deepEqual(h.attempts.map(call => [call.status, call.outputTokens]), [["failure", 5735], ["success", 100]]);
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 2, rolledBack: 0 });
 });
 
 test("a reasoning fragment alone is never a completed Mistral publication", async () => {
