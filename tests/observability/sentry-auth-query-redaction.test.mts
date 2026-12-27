@@ -4,6 +4,7 @@ import test from "node:test";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, SpanJSON, TransactionEvent } from "@sentry/core";
 import ts from "typescript";
+import * as sentrySampling from "../../lib/observability/sentrySampling.ts";
 
 type RecordLike = Record<string, unknown>;
 type SdkOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
@@ -35,6 +36,7 @@ function callbacks(relative: string): SdkOptions {
   evaluate(relative, {
     "@sentry/nextjs": { init: (input: SdkOptions) => { options = input; }, captureRouterTransitionStart() {} },
     "@/lib/observability/sentryEventFilter": helpers,
+    "@/lib/observability/sentrySampling": sentrySampling,
     "@/lib/clientExpectedErrors": { installExpectedClientRejectionGuard() {} },
   });
   assert.ok(options);
