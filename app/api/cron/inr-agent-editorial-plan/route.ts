@@ -39,6 +39,27 @@ function isMissingSchemaError(
   );
 }
 
+// A negative result can save an entire acquire/check/release cycle per idle
+// account. A partial page is never evidence that an account has no drafts.
+async function accountsWithEditorialDrafts(accountIds: string[]) {
+  try {
+    const { data, error, count } = await supabaseAdmin
+      .from("inr_agent_actions")
+      .select("user_id", { count: "exact" })
+      .in("user_id", accountIds)
+      .eq("automation_key", "publish")
+      .eq("status", "draft")
+      .eq("metadata->>editorialPlan", "true")
+      .limit(1000);
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length !== count || data.some((row) => !row.user_id)) return null;
+    return new Set(data.map((row) => row.user_id));
+  } catch {
+    console.warn("[inr-agent-editorial] draft lookup unavailable, checking accounts individually");
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
@@ -157,6 +178,7 @@ export async function POST(request: Request) {
     userId: string;
     automation: InrAgentAutomationSettings;
     lastAttemptAt?: string;
+    hasEditorialDraft?: boolean;
   }> = [];
   if (!dryRun) {
     for (const row of rows) {
@@ -269,6 +291,15 @@ export async function POST(request: Request) {
     }
   }
 
+  // Read after reconciliation, which can create or requeue drafts. The actual
+  // candidate and its eligibility are still checked under the account lease.
+  if (!dryRun && maxGenerations > 0 && enabledRows.length > 0) {
+    const drafts = await accountsWithEditorialDrafts(enabledRows.map((entry) => entry.userId));
+    if (drafts) {
+      for (const entry of enabledRows) entry.hasEditorialDraft = drafts.has(entry.userId);
+    }
+  }
+
   const generated: Array<Record<string, unknown>> = [];
   if (!dryRun && maxGenerations > 0 && enabledRows.length > 0) {
     const { data: attemptRows, error: attemptError } = await supabaseAdmin
@@ -304,6 +335,7 @@ export async function POST(request: Request) {
 
     for (const entry of generationUsers) {
       if (generationAttempts >= maxGenerations) break;
+      if (entry.hasEditorialDraft === false) continue;
       try {
         const result = await prepareNextInrAgentEditorialSlot({
           supabase: supabaseAdmin,

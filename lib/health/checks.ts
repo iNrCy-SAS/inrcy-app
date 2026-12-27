@@ -5,6 +5,7 @@ import { Redis } from "@upstash/redis";
 import { requireEnv, optionalEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { shouldBypassUpstashInCurrentEnv } from "@/lib/upstashMode";
+import { kvFailureCode } from "@/lib/observability/dependencyErrors";
 import { stripeGet } from "@/lib/stripeRest";
 import { buildMediaPipelineCertificationSnapshot } from "@/lib/mediaPipelineCertification";
 import { verifySmtpWithHandshakeRetry } from "@/lib/health/smtpRetryPolicy";
@@ -77,7 +78,7 @@ function getRedis() {
   const token = requireEnv("KV_REST_API_TOKEN");
   const g = globalThis as GlobalWithHealthRedis;
   if (!g.__inrcy_health_redis) {
-    g.__inrcy_health_redis = new Redis({ url, token });
+    g.__inrcy_health_redis = new Redis({ url, token, retry: { retries: 0 }, signal: () => AbortSignal.timeout(2500) });
   }
   return g.__inrcy_health_redis as Redis;
 }
@@ -100,6 +101,9 @@ async function checkSupabase() {
 
 async function checkKv(): Promise<HealthCheckResult> {
   if (shouldBypassUpstashInCurrentEnv()) {
+    if (process.env.VERCEL_ENV === "production") {
+      return { ok: false, ms: null, error: "kv_not_configured" };
+    }
     return {
       ok: true,
       ms: null,
@@ -109,8 +113,11 @@ async function checkKv(): Promise<HealthCheckResult> {
   }
 
   return timeCheck(async () => {
-    const redis = getRedis();
-    await redis.ping();
+    try {
+      if (await getRedis().ping() !== "PONG") throw new Error("invalid_ping_response");
+    } catch (error) {
+      throw new Error(kvFailureCode(error));
+    }
   });
 }
 

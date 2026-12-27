@@ -2,7 +2,7 @@ import "server-only";
 
 import crypto from "crypto";
 import { persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
-import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
+import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, IntegrationTokenRefreshLockError, withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import { decryptToken, encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { log } from "@/lib/observability/logger";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -246,14 +246,17 @@ async function loadLatestXIntegration(userId: string): Promise<XIntegrationRecor
   return Array.isArray(data) && data[0] ? (data[0] as XIntegrationRecord) : null;
 }
 
-export async function getXAccessToken(params: {
+type XAccessTokenOptions = {
   userId: string;
   forceRefresh?: boolean;
-}): Promise<XAuthState> {
+  throwOnRefreshLockError?: boolean;
+};
+
+export async function getXAccessToken(params: XAccessTokenOptions): Promise<XAuthState> {
   return resolveXAccessToken(params);
 }
 
-async function resolveXAccessToken(params: { userId: string; forceRefresh?: boolean }, guard?: IntegrationTokenRefreshGuard,
+async function resolveXAccessToken(params: XAccessTokenOptions, guard?: IntegrationTokenRefreshGuard,
   previous?: XIntegrationRecord): Promise<XAuthState> {
   const row = await loadLatestXIntegration(params.userId);
   if (!row) {
@@ -360,6 +363,8 @@ async function resolveXAccessToken(params: { userId: string; forceRefresh?: bool
       canReconnectSilently: true,
     };
   } catch (error) {
+    // Publishing must distinguish a blocked refresh from revoked credentials.
+    if (params.throwOnRefreshLockError && error instanceof IntegrationTokenRefreshLockError) throw error;
     return {
       row,
       accessToken: null,

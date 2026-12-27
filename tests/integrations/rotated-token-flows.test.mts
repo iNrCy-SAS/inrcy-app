@@ -44,15 +44,21 @@ function fixture(provider: "tiktok" | "microsoft", failure?: "read" | "write" | 
     const filters: Array<[string, unknown]> = [];
     let patch: Row | null = null;
     return {
-      select() { return this; },
+      select(columns: string) {
+        if (!patch) return this;
+        assert.equal(columns, "id");
+        if (++writeAttempts === 1 && failure === "firstWrite") return { data: null, error: { message: "storage busy" } };
+        if (failure === "write") return { data: null, error: { message: "PRIVATE_DATABASE_DETAIL" } };
+        if (!filters.every(([key, value]) => (row[key] ?? null) === value)) return { data: [], error: null };
+        writes++; Object.assign(row, patch);
+        return { data: [{ id: row.id }], error: null };
+      },
       update(value: Row) { patch = value; return this; },
       eq(key: string, value: unknown) { filters.push([key, value]); return this; },
       is(key: string, value: null) { filters.push([key, value]); return this; },
       async maybeSingle() {
-        if (patch && ++writeAttempts === 1 && failure === "firstWrite") return { data: null, error: { message: "storage busy" } };
-        if (failure === (patch ? "write" : "read")) return { data: null, error: { message: "PRIVATE_DATABASE_DETAIL" } };
+        if (failure === "read") return { data: null, error: { message: "PRIVATE_DATABASE_DETAIL" } };
         if (!filters.every(([key, value]) => (row[key] ?? null) === value)) return { data: null, error: null };
-        if (patch) { writes++; Object.assign(row, patch); return { data: { id: row.id }, error: null }; }
         return { data: structuredClone(row), error: null };
       },
     };

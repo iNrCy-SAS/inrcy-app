@@ -120,16 +120,22 @@ export async function ensureMetaDirectAccessToken(admin: SupabaseLike, integrati
   // A preference write during the Meta request must not be overwritten by this older snapshot.
   const metadataUpdate = integration.meta == null ? guardedUpdate.is("meta", null)
     : guardedUpdate.eq("meta", JSON.stringify(integration.meta));
-  const { data: changed, error } = await metadataUpdate.select("id").maybeSingle();
-  if (error) throw new MetaDirectApiError("meta_token_save_failed", "L’autorisation n’a pas pu être actualisée. Réessayez.", 503);
-  if (changed) return refreshedToken;
+  // A concurrent write legitimately matches no rows. A singular PATCH asks
+  // PostgREST for exactly one row and turns this expected race into a 406.
+  const { data: changed, error } = await metadataUpdate.select("id");
+  if (error || !Array.isArray(changed) || changed.length > 1 ||
+      (changed.length === 1 && asRecord(changed[0]).id !== id)) {
+    throw new MetaDirectApiError("meta_token_save_failed", "L’autorisation n’a pas pu être actualisée. Réessayez.", 503);
+  }
+  if (changed.length === 1) return refreshedToken;
   // Another refresh/reconnection won. Reuse it only if it still names this exact channel/account.
   const { data: winner, error: winnerError } = await admin.from("integrations")
     .select("id,user_id,provider,source,product,status,resource_id,access_token_enc,expires_at,meta")
     .eq("id", id).eq("user_id", userId).maybeSingle();
   const winning = asRecord(winner);
   const winningExpiry = Date.parse(asString(winning.expires_at) || "");
-  if (winnerError || winning.status !== "connected" || winning.provider !== integration.provider
+  if (winnerError || winning.id !== id || winning.user_id !== userId ||
+    winning.status !== "connected" || winning.provider !== integration.provider
     || winning.source !== integration.source || winning.product !== integration.product
     || asString(winning.resource_id) !== asString(integration.resource_id)
     || resolveInstagramAuthMode(winning.meta) !== resolveInstagramAuthMode(integration.meta)

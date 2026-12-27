@@ -75,6 +75,25 @@ test("consent configuration access and permanent refusals stop even when transpo
   assert.equal(inrAgentEditorialRetryDecision({ error: stopped, attempts: 1, nowMs: 0 }).retry, false);
 });
 
+test("a failed quota check blocks generation but uses the bounded 15 minute retry", () => {
+  const error = inrAgentEditorialPreparationError({
+    code: "ai_quota_unavailable", error: "La protection de quota iNr’Agent est momentanément indisponible.",
+  }, 503);
+  assert.equal(isInrAgentEditorialQuotaLimitError(error), false);
+  assert.equal(isInrAgentEditorialQuotaLimitError(error.message), false);
+  assert.equal(inrAgentEditorialRetryReason(error), "transient_error");
+  assert.match(inrAgentEditorialPublicErrorMessage(error), /quota IA.*indisponible/);
+  assert.deepEqual(inrAgentEditorialRetryDecision({ error, attempts: 7, nowMs: 0 }),
+    { quotaLimited: false, retry: true, retryAt: "1970-01-01T00:15:00.000Z" });
+  assert.equal(inrAgentEditorialRetryDecision({ error, attempts: 8, nowMs: 0 }).retry, false);
+  const row = { status: "failed", editorialState: "failed", error: "Erreur", errorCode: error.code, retryReason: "quota", attempts: 8 };
+  assert.equal(isTerminalInrAgentEditorialFailure(row), true);
+  assert.equal(shouldRecoverInrAgentEditorialFailure(row), false);
+  for (const code of ["ai_quota_reached", "inr_agent_quota_reached"]) {
+    assert.equal(inrAgentEditorialRetryReason({ code, status: 429 }), "quota");
+  }
+});
+
 test("temporary provider and finalization failures retain bounded retries and quotas retain their slower limit", () => {
   for (const code of ["AI_MEDIA_GENERATION_TIMEOUT", "AI_MEDIA_CONNECTION_INTERRUPTED", "INR_AGENT_AI_MEDIA_FINALIZATION_PENDING"]) {
     const error = inrAgentEditorialPreparationError({ code, retryable: true }, 503);

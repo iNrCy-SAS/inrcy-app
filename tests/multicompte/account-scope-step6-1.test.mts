@@ -79,14 +79,14 @@ test("le helper réel de refresh conserve le scope établissement et refuse une 
         update(value: Record<string, unknown>) { patch = value; return this; },
         eq(key: string, value: unknown) { filters.push([key, value]); return this; },
         is(key: string, value: null) { filters.push([key, value]); return this; },
-        select(columns: string) { assert.equal(columns, "id"); return this; },
-        async maybeSingle() {
+        async select(columns: string) {
+          assert.equal(columns, "id");
           const matches = rows.filter(row => filters.every(([key, value]) => (row as Record<string, unknown>)[key] === value));
           assert.ok(matches.length <= 1);
-          if (!matches.length) return { data: null, error: null };
+          if (!matches.length) return { data: [], error: null };
           writes++;
           Object.assign(matches[0], patch);
-          return { data: { id: matches[0].id }, error: null };
+          return { data: [{ id: matches[0].id }], error: null };
         },
       };
       return query;

@@ -673,6 +673,46 @@ test("a short existing operation deadline is never extended by Booster recovery"
   assert.equal(budget.calls, 1);
 });
 
+test("Mistral agent publications leave room for JSON with images and use a single logical credit", async () => {
+  const h = runtime({ direct: true, http: ({ body }) => body.reasoning?.effort === "low"
+    ? { durationMs: 18000, value: { title: "Projet" } }
+    : { durationMs: 50000, envelope: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [{ type: "reasoning" }] } } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const result = await gateway.aiGenerateJSON({ feature: "agent.publish", engine: "mistral", system: "JSON", input: "Projet",
+    images: FIVE_IMAGES, timeoutMs: 64000, maxOutputTokens: 2600 });
+  assert.deepEqual(result, { title: "Projet" });
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].model, "mistral/mistral-large-4");
+  assert.equal(h.requests[0].body.max_output_tokens, 2600);
+  assert.deepEqual(h.accounting, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+test("a reasoning fragment alone is never a completed Mistral publication", async () => {
+  const h = runtime({ http: () => ({ durationMs: 12000, envelope: {
+    status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+    output: [{ type: "reasoning", content: [{ type: "text", text: JSON.stringify({ title: "Not final" }) }] }],
+  } }) });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await assert.rejects(gateway.aiGenerateJSON({ feature: "agent.publish", engine: "mistral", system: "JSON", input: "Projet",
+    images: FIVE_IMAGES, timeoutMs: 64000, allowProviderFallback: false }), /manquant|incomplète/u);
+  assert.equal(h.requests.length, 1);
+});
+
+test("agent publications skip a 5712 ms intermediate vision call while preserving direct recovery", async () => {
+  const h = runtime({ direct: true, http: (_, index) => index === 0
+    ? { durationMs: 64000, status: 503 } : { durationMs: 18000 } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("agent.publish", { maxDurationMs: 105462 });
+  await gateway.aiGenerateJSON({ feature: "agent.publish", engine: "mistral", system: "JSON", input: "Projet", images: FIVE_IMAGES, timeoutMs: 64000, budget });
+  assert.equal(h.requests.length, 2);
+  assert.match(h.requests[1].url, /^https:\/\/api\.openai\.com\//);
+  assert.equal(h.requests[1].body.input[1].content.filter(part => part.type === "input_image").length, 5);
+  assert.ok(h.elapsed() < budget.maxDurationMs);
+  assert.equal(budget.calls, 1);
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 1, rolledBack: 1 });
+});
+
 for (const direct of [true, false]) test(`Agent preserves a writing fallback after a Mistral timeout with direct transport ${direct}`, async () => {
   const h = runtime({ direct, http: (_request, index) => index === 0
     ? { durationMs: 64_000 } : { durationMs: 17_000 } });

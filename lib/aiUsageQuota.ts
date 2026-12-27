@@ -170,6 +170,29 @@ function buildQuotaError(period: QuotaPeriod) {
   return "Vous avez atteint votre quota IA mensuel sur ce compte. Réessayez après le prochain renouvellement ou contactez iNrCy.";
 }
 
+// Upstash errors can embed the entire command, account keys and credentials.
+// Only report fixed categories, including the distinction from a product cap.
+function quotaStoreFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (/max requests|command limit|rate limit|quota exceeded|too many requests/i.test(message)) return "store_limit";
+  if (/timeout|timed out|abort/i.test(message)) return "store_timeout";
+  if (/unauthorized|forbidden|invalid token|wrongpass/i.test(message)) return "store_access_denied";
+  if (/fetch failed|econn|network|socket/i.test(message)) return "store_connection";
+  if (message === "invalid_quota_response") return "invalid_quota_response";
+  return "store_unavailable";
+}
+
+function reservationStatus(result: unknown, editorial: boolean) {
+  const status = Array.isArray(result) ? result[0] : undefined;
+  if (status === 1 || status === "1") return 1;
+  if (editorial && (status === 2 || status === "2")) return 2;
+  if (editorial && (status === 3 || status === "3")) return 3;
+  if ((status === 0 || status === "0") && Array.isArray(result) && result.length >= 5 &&
+      [1, 2].includes(Number(result[1])) &&
+      result.slice(2, 5).every((value) => /^(0|[1-9]\d*)$/.test(String(value)))) return 0;
+  throw new Error("invalid_quota_response");
+}
+
 function newReservationId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
@@ -373,7 +396,7 @@ export async function reserveAiCredits(args: ReserveAiCreditsArgs): Promise<AiCr
       [credits, 15 * 60, limits.week, limits.month, AI_QUOTA_PERIODS.week, AI_QUOTA_PERIODS.month],
     ) as Array<number | string>;
 
-    if (Number(result?.[0]) !== 1) {
+    if (reservationStatus(result, false) !== 1) {
       const periodIndex = Math.max(1, Math.min(2, Number(result?.[1]) || 1)) - 1;
       const period = QUOTA_PERIODS[periodIndex];
       const used = Number(result?.[2] || 0);
@@ -405,7 +428,7 @@ export async function reserveAiCredits(args: ReserveAiCreditsArgs): Promise<AiCr
   } catch (error) {
     console.error("[ai-quota] reservation unavailable; quota enforcement is unavailable", {
       action: args.action,
-      message: error instanceof Error ? error.message : String(error),
+      reason: quotaStoreFailure(error),
     });
     return {
       reservation: null,
@@ -485,7 +508,7 @@ export async function reserveInrAgentEditorialCredits(
       ],
     ) as Array<number | string>;
 
-    const status = Number(result?.[0]);
+    const status = reservationStatus(result, true);
     if (status === 2) {
       reservation.state = "bypassed";
       return { reservation, errorResponse: null };
@@ -546,7 +569,7 @@ export async function reserveInrAgentEditorialCredits(
   } catch (error) {
     console.error("[ai-quota] iNrAgent reservation unavailable", {
       action: "agent_publish",
-      message: error instanceof Error ? error.message : String(error),
+      reason: quotaStoreFailure(error),
     });
     return {
       reservation: null,
@@ -601,7 +624,7 @@ export async function commitAiCredits(reservation: AiCreditReservation | null | 
     );
     reservation.state = "committed";
   } catch (error) {
-    console.warn("[ai-quota] commit unavailable", { action: reservation.action, message: error instanceof Error ? error.message : String(error) });
+    console.warn("[ai-quota] commit unavailable", { action: reservation.action, reason: quotaStoreFailure(error) });
   }
 }
 
@@ -632,7 +655,7 @@ export async function rollbackAiCredits(reservation: AiCreditReservation | null 
     await (redis as any).eval(ROLLBACK_SCRIPT, [...keys.reserved, keys.marker], [reservation.credits]);
     reservation.state = "rolled_back";
   } catch (error) {
-    console.warn("[ai-quota] rollback unavailable", { action: reservation.action, message: error instanceof Error ? error.message : String(error) });
+    console.warn("[ai-quota] rollback unavailable", { action: reservation.action, reason: quotaStoreFailure(error) });
   }
 }
 

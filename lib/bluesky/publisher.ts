@@ -77,14 +77,21 @@ export async function publishRecord(input: PremiumSocialPublishInput, ctx: Publi
     ...(embed ? { embed } : {}),
   };
   await ctx.beforeWrite();
+  let rejected = false;
   try {
     const response = await session.fetchHandler("/xrpc/com.atproto.repo.createRecord", jsonPost({ ...target, record }));
+    rejected = response.status >= 400 && response.status < 500 && response.status !== 408;
     const result = await parseResponse(response, "bluesky_post_failed");
     if (result.uri !== expected.externalId || !result.cid) throw new Error("bluesky_post_mismatch");
     return expected;
   } catch (error) {
     // A lost response must never cause a second create. Resolve by the stable record URI.
     if (await existing().catch(() => false)) return expected;
+    if (!rejected) {
+      throw Object.assign(new Error("Bluesky n’a pas confirmé la publication. Vérifiez le canal avant de réessayer."), {
+        code: "bluesky_publication_unconfirmed", retryable: false, requestMayHaveSucceeded: true,
+      });
+    }
     throw error;
   }
 }

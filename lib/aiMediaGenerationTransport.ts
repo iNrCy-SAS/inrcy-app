@@ -44,11 +44,11 @@ const MAX_EVENT_CHARS = 1_048_576;
 const incompleteResponse = () => new Error("La réponse de génération est incomplète. Réessayez pour retrouver le même média.");
 
 /** A truncated stream remains an uncertain attempt; the caller keeps its request ID. */
-export async function readAiMediaGenerationResponse(response: Response, onBillingLocked: () => void) {
+export async function readAiMediaGenerationResponse(response: Response, onBillingLocked: (source: "legacy_headers" | "billing_locked") => void) {
   const contentType = (response.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== AI_MEDIA_GENERATION_STREAM_TYPE) {
     // Older JSON routes provide no intermediate paid-work boundary.
-    onBillingLocked();
+    onBillingLocked("legacy_headers");
     // Proxy HTML and broken JSON are not authoritative generation failures.
     // Keeping them uncertain also avoids showing their internal URLs/logs.
     if (contentType !== "application/json") throw incompleteResponse();
@@ -69,7 +69,7 @@ export async function readAiMediaGenerationResponse(response: Response, onBillin
     try { event = JSON.parse(line) as AiMediaGenerationEvent; }
     catch { throw incompleteResponse(); }
     if (event?.type === "billing_locked") {
-      if (!locked) { locked = true; onBillingLocked(); }
+      if (!locked) { locked = true; onBillingLocked("billing_locked"); }
       return;
     }
     if (event?.type !== "result" || !Number.isInteger(event.status) || event.status < 200 || event.status > 599 ||

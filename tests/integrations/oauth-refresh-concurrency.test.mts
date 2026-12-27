@@ -72,7 +72,12 @@ function runtime(provider: Provider, options: { storageFailure?: boolean; zeroRo
       return { data: { id: row.id }, error: null };
     };
     const query = {
-      select: (columns?: string) => { if (patch) assert.equal(columns, "id"); return query; },
+      select: (columns?: string) => {
+        if (!patch) return query;
+        assert.equal(columns, "id");
+        const value = result();
+        return { ...value, data: value.data ? [value.data] : [] };
+      },
       eq: (key: string, value: unknown) => { filters.push([key, value]); return query; },
       is: (key: string, value: unknown) => { filters.push([key, value]); return query; },
       order: () => query,

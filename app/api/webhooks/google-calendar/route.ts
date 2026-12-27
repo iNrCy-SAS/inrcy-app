@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 
 import { syncVisioSharedCalendarToInrCalendar } from "@/lib/inrCalendarGoogleSync";
+import { calendarSyncErrorCode } from "@/lib/observability/dependencyErrors";
 import {
   syncVisioTeamCalendarsToShared,
 } from "@/lib/visioBookingGoogle";
@@ -45,7 +46,17 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!(await claimVisioCalendarWebhookSync())) {
+  let claimed: boolean;
+  try {
+    claimed = await claimVisioCalendarWebhookSync();
+  } catch (error) {
+    console.error("[google-calendar-webhook][coalesce-failed]", calendarSyncErrorCode(error));
+    return NextResponse.json(
+      { ok: false, error: "calendar_sync_unavailable" },
+      { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60" } },
+    );
+  }
+  if (!claimed) {
     return NextResponse.json(
       { ok: true, accepted: true, coalesced: true },
       { status: 202, headers: { "Cache-Control": "no-store" } },
@@ -64,7 +75,7 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error(
         "[google-calendar-webhook][sync-failed]",
-        error instanceof Error ? error.message : "sync_failed",
+        calendarSyncErrorCode(error),
       );
     }
   });

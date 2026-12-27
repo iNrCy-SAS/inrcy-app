@@ -131,6 +131,7 @@ import { isTiktokIntegrationActive } from "@/lib/tiktokRouteStorage";
 import { buildTiktokMediaProxyUrl } from "@/lib/tiktokMediaUrl";
 import { prewarmTiktokPhoto } from "@/lib/tiktokPhotoPrewarm";
 import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
+import { IntegrationTokenRefreshLockError } from "@/lib/integrationTokenRefreshLock";
 import {
   tiktokDirectPostPhotos,
   type TiktokPublicationSettings,
@@ -4157,7 +4158,7 @@ async function publishNowHandler(req: Request) {
             continue;
           }
 
-          const xAuth = await getXAccessToken({ userId });
+          const xAuth = await getXAccessToken({ userId, throwOnRefreshLockError: true });
           if (!xAuth.accessToken) {
             const xUserError =
               xAuth.error || "X à reconnecter. Rendez-vous dans Canaux.";
@@ -7330,10 +7331,26 @@ async function publishNowHandler(req: Request) {
           retryable: false,
         };
       } catch (e: unknown) {
+        // These channels acquire the credential guard before publishing. Bluesky
+        // separately marks an unconfirmed create, which must never enter this path.
+        if ((ch === "x" || ch === "tiktok" || ch === "bluesky") && e instanceof IntegrationTokenRefreshLockError) {
+          const message = `${PUBLICATION_CHANNEL_LABELS[ch]} — ${e.message}`;
+          await setDelivery(ch, { status: "failed", error: message });
+          results[ch] = {
+            ok: false, code: e.code, error: message, retryable: true,
+            stage: "before_publish", requestMayHaveSucceeded: false,
+          };
+          logPublishChannelFailure({
+            route: "booster_publish_now", channel: ch, userId, publicationId,
+            stage: "before_publish", error: e.code, userMessage: message,
+          });
+          continue;
+        }
         const exceptionRecord = asRecord(e);
         const exceptionCode = String(exceptionRecord.code || "").trim();
         const exceptionRetryable = exceptionRecord.retryable;
-        const socialUnconfirmed = (ch === "snapchat" && exceptionCode === "snapchat_publication_unconfirmed") ||
+        const socialUnconfirmed = (ch === "bluesky" && exceptionCode === "bluesky_publication_unconfirmed") ||
+          (ch === "snapchat" && exceptionCode === "snapchat_publication_unconfirmed") ||
           (ch === "dailymotion" && exceptionCode === "dailymotion_publication_unconfirmed");
         const outcomeUnknown = socialUnconfirmed || isGoogleBusinessPostOutcomeUnknown(e);
         const msg = getPublishChannelUserMessage(

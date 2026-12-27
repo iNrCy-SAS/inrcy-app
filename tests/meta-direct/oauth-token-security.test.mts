@@ -235,7 +235,12 @@ test("Refresh CAS retains account/token ownership, rejects a reconnection to ano
   const original = { id: "integration-id", user_id: ACCOUNT, provider: "threads", source: "threads", product: "threads", status: "connected", resource_id: "123", access_token_enc: encryption.encryptToken("old-token"), expires_at: new Date(Date.now() + 86400000).toISOString(), meta: { auth_mode: "threads_login", token_issued_at: new Date(Date.now() - 2 * 86400000).toISOString() } };
   for (const changed of [true, false]) for (const resource of ["123", "456"]) {
     const filters: any[] = [];
-    const query = { update() { return this; }, select() { return this; }, eq(key: string, value: unknown) { filters.push([key, value]); return this; }, async maybeSingle() { return { data: filters.some(([key]) => key === "access_token_enc") ? changed ? { id: original.id } : null : { ...original, resource_id: resource, access_token_enc: encryption.encryptToken("winner-token"), expires_at: new Date(Date.now() + 60 * 86400000).toISOString() }, error: null }; } };
+    const query = {
+      update() { return this; },
+      select(columns: string) { return columns === "id" ? { data: changed ? [{ id: original.id }] : [], error: null } : this; },
+      eq(key: string, value: unknown) { filters.push([key, value]); return this; },
+      async maybeSingle() { return { data: { ...original, resource_id: resource, access_token_enc: encryption.encryptToken("winner-token"), expires_at: new Date(Date.now() + 60 * 86400000).toISOString() }, error: null }; },
+    };
     const admin = { from() { filters.length = 0; return query; } };
     await withFetch(async () => Response.json({ access_token: "refreshed-token", expires_in: 5184000 }), async () => {
       if (!changed && resource !== "123") await assert.rejects(tokens.ensureMetaDirectAccessToken(admin, original), (error: any) => error.code === "meta_connection_changed");
@@ -268,14 +273,21 @@ test("A token refresh cannot overwrite a publication-preference edit that comple
   const original = structuredClone(stored);
   const admin = { from() {
     let patch: any = null; const filters: Array<[string, any]> = [];
-    return { update(value: any) { patch = value; return this; }, select() { return this; }, eq(key: string, value: any) { filters.push([key, value]); return this; }, async maybeSingle() {
-      const matches = filters.every(([key, value]) => JSON.stringify((stored as any)[key]) === JSON.stringify(key === "meta" && typeof value === "string" ? JSON.parse(value) : value));
-      if (patch) { if (!matches) return { data: null, error: null }; Object.assign(stored, patch); return { data: { id: stored.id }, error: null }; }
-      return { data: matches ? structuredClone(stored) : null, error: null };
-    } };
+    const matches = () => filters.every(([key, value]) => JSON.stringify((stored as any)[key]) === JSON.stringify(key === "meta" && typeof value === "string" ? JSON.parse(value) : value));
+    return {
+      update(value: any) { patch = value; return this; },
+      select() {
+        if (!patch) return this;
+        if (!matches()) return { data: [], error: null };
+        Object.assign(stored, patch);
+        return { data: [{ id: stored.id }], error: null };
+      },
+      eq(key: string, value: any) { filters.push([key, value]); return this; },
+      async maybeSingle() { return { data: matches() ? structuredClone(stored) : null, error: null }; },
+    };
   } };
   await withFetch(async () => { stored.meta.publication_preferences.reply_control = "followers_only"; return Response.json({ access_token: "refreshed-token", expires_in: 5184000 }); }, async () => {
-    await tokens.ensureMetaDirectAccessToken(admin, original);
+    assert.equal(await tokens.ensureMetaDirectAccessToken(admin, original), "old-token");
     assert.equal(stored.meta.publication_preferences.reply_control, "followers_only");
   });
 }));
@@ -292,11 +304,51 @@ test("The installed PostgREST client serializes token/resource/meta CAS filters 
     assert.equal(url.searchParams.get("access_token_enc"), `eq.${integration.access_token_enc}`);
     assert.equal(url.searchParams.get("resource_id"), "eq.123");
     assert.deepEqual(JSON.parse(String(url.searchParams.get("meta")).replace(/^eq\./, "")), integration.meta);
-    return Response.json({ id: integration.id });
+    assert.doesNotMatch(new Headers(init.headers).get("accept") || "", /vnd\.pgrst\.object/);
+    return Response.json([{ id: integration.id }]);
   };
   const admin = createClient("https://fixture.supabase.co", "fixture-service-key", { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: fakeFetch } });
   await withFetch(fakeFetch, async () => assert.equal(await tokens.ensureMetaDirectAccessToken(admin, integration), "refreshed-token"));
   assert.equal(urls.length, 2);
+}));
+
+test("a lost Meta refresh race returns an empty PATCH array, then reads only the scoped winner", async () => configured(async () => {
+  const original = { id: "00000000-0000-4000-8000-000000000030", user_id: ACCOUNT, provider: "instagram", source: "instagram", product: "instagram", status: "connected", resource_id: "123", access_token_enc: encryption.encryptToken("old-token"), expires_at: new Date(Date.now() + 86400000).toISOString(), meta: { auth_mode: "instagram_login" } };
+  for (const owner of [ACCOUNT, OTHER]) {
+    const methods: string[] = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.host === "graph.instagram.com") return Response.json({ access_token: "unused-refresh", expires_in: 5184000 });
+      assert.equal(url.host, "fixture.supabase.co");
+      assert.equal(url.searchParams.get("id"), `eq.${original.id}`);
+      assert.equal(url.searchParams.get("user_id"), `eq.${ACCOUNT}`);
+      methods.push(String(init?.method));
+      if (init?.method === "PATCH") {
+        assert.doesNotMatch(new Headers(init.headers).get("accept") || "", /vnd\.pgrst\.object/);
+        return Response.json([]);
+      }
+      assert.equal(init?.method, "GET");
+      return Response.json([{ ...original, user_id: owner, access_token_enc: encryption.encryptToken("winner-token") }]);
+    };
+    const admin = createClient("https://fixture.supabase.co", "fixture-service-key", { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: fakeFetch } });
+    await withFetch(fakeFetch, async () => {
+      if (owner === ACCOUNT) assert.equal(await tokens.ensureMetaDirectAccessToken(admin, original), "winner-token");
+      else await assert.rejects(tokens.ensureMetaDirectAccessToken(admin, original), (error: any) => error.code === "meta_connection_changed");
+    });
+    assert.deepEqual(methods, ["PATCH", "GET"]);
+  }
+}));
+
+test("a malformed, ambiguous or failed PATCH never authorizes the freshly issued Meta token", async () => configured(async () => {
+  const original = { id: "integration-id", user_id: ACCOUNT, provider: "threads", resource_id: "123", access_token_enc: encryption.encryptToken("old-token"), expires_at: new Date(Date.now() + 86400000).toISOString(), meta: {} };
+  const row = { id: original.id };
+  await withFetch(async () => Response.json({ access_token: "unused-refresh", expires_in: 5184000 }), async () => {
+    for (const data of [null, row, [row, row], [null], [{ id: "wrong" }], []]) {
+      const query = { update() { return this; }, eq() { return this; }, select() { return { data, error: Array.isArray(data) && !data.length ? { code: "failed" } : null }; } };
+      const admin = { from: () => query };
+      await assert.rejects(tokens.ensureMetaDirectAccessToken(admin, original), (error: any) => error.code === "meta_token_save_failed" && error.status === 503);
+    }
+  });
 }));
 
 test("Direct OAuth refuses HTTP and Threads refuses HTTPS localhost before any Meta request", async () => configured(async () => {

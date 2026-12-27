@@ -13,10 +13,12 @@ const source = ts.transpileModule(readFileSync(new URL("../../lib/aiUsageQuota.t
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function quotaRuntime(monthlyLimit = 500) {
+function quotaRuntime(monthlyLimit = 500, evaluate: () => unknown = () => [1]) {
   const calls: Array<{ script: string; keys: string[]; args: Array<string | number> }> = [];
-  const context = vm.createContext({ console, process: { env: { AI_QUOTA_CREDITS_MONTH: String(monthlyLimit) } },
-    __inrcy_redis: { async eval(script: string, keys: string[], args: Array<string | number>) { calls.push({ script, keys, args }); return [1]; } } });
+  const logs: unknown[][] = [];
+  const recordFailure = (...args: unknown[]) => logs.push(args);
+  const context = vm.createContext({ console: { warn: recordFailure, error: recordFailure }, process: { env: { AI_QUOTA_CREDITS_MONTH: String(monthlyLimit) } },
+    __inrcy_redis: { async eval(script: string, keys: string[], args: Array<string | number>) { calls.push({ script, keys, args }); return evaluate(); } } });
   const dependencies: Record<string, unknown> = {
     "server-only": {}, "node:crypto": { createHash }, "@upstash/redis": { Redis: class { constructor() { throw new Error("No live Redis access"); } } },
     "next/server": { NextResponse: Response }, "@/lib/env": { requireEnv: () => "isolated-fixture" },
@@ -28,7 +30,7 @@ function quotaRuntime(monthlyLimit = 500) {
     assert.ok(Object.hasOwn(dependencies, id), "Unexpected quota dependency " + id);
     return dependencies[id];
   }, record, record.exports);
-  return { api: record.exports, calls };
+  return { api: record.exports, calls, logs };
 }
 
 function account() {
@@ -55,6 +57,25 @@ function account() {
   const count = () => access.resolveInrAgentEditorialQuotaPublicationsPerDay(client as unknown as import("../../lib/inrAgentPublicationOptionAccessServer.ts").InrAgentEditorialQuotaClient, { accountId, actorAuthUserId });
   return { state, client, count, reads };
 }
+
+test("quota transport and malformed replies block generation without logging Redis payloads", async () => {
+  const args = { supabase: account().client, userId: accountId, credits: 2, horizonDays: 15, idempotencyKey: "test-slot" };
+  for (const evaluate of [() => { throw new Error("ERR max requests " + accountId + " secret"); }, () => null, () => [false], () => ["unexpected"]]) {
+    const { api, logs } = quotaRuntime(500, evaluate);
+    for (const response of [await api.reserveInrAgentEditorialCredits(args), await api.reserveAiCredits({ ...args, action: "booster" })]) {
+      assert.equal(response.reservation, null);
+      assert.equal(response.errorResponse?.status, 503);
+      assert.equal((await response.errorResponse?.json()).code, "ai_quota_unavailable");
+    }
+    assert.equal(logs.length, 2);
+    assert.ok(!JSON.stringify(logs).includes(accountId));
+    assert.doesNotMatch(JSON.stringify(logs), /secret/);
+  }
+  const { api } = quotaRuntime(500, () => [0, 2, 35, 1, 120]);
+  const limited = await api.reserveInrAgentEditorialCredits(args);
+  assert.equal(limited.errorResponse?.status, 429);
+  assert.equal((await limited.errorResponse?.json()).code, "inr_agent_quota_reached");
+});
 
 test("technical horizon ceilings scale by an authorized count while the monthly and per-action quotas stay unchanged", () => {
   const { api } = quotaRuntime();

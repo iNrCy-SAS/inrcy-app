@@ -7,6 +7,7 @@ import { TikTokCreatorInfoError, tiktokCreatorInfoFailureResponse } from "@/lib/
 import { isTiktokIntegrationActive, readTiktokIntegration, readTiktokSettingsWithOAuth } from "@/lib/tiktokRouteStorage";
 import { asRecord, asString } from "@/lib/tsSafe";
 import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
+import { IntegrationTokenRefreshLockError } from "@/lib/integrationTokenRefreshLock";
 
 function asBoolean(value: unknown) {
   return value === true;
@@ -45,15 +46,21 @@ export async function GET() {
     return NextResponse.json({ ok: false, error: "TikTok à connecter avant publication." }, { status: 409 });
   }
 
-  const accessToken = await getTiktokAccessToken(activeUserId, integration);
-  if (!accessToken) {
-    return NextResponse.json({ ok: false, error: "Connexion TikTok expirée. Reconnecte TikTok dans Canaux." }, { status: 401 });
-  }
-
   let creatorInfo: Record<string, unknown>;
   try {
+    const accessToken = await getTiktokAccessToken(activeUserId, integration);
+    if (!accessToken) {
+      return NextResponse.json({ ok: false, error: "Connexion TikTok expirée. Reconnecte TikTok dans Canaux." }, { status: 401 });
+    }
     creatorInfo = await fetchTiktokCreatorInfo(accessToken);
   } catch (error) {
+    if (error instanceof IntegrationTokenRefreshLockError) {
+      // No provider permissions have been verified. Never invent defaults or request a reconnect.
+      return NextResponse.json(
+        { ok: false, error: error.message, code: "TIKTOK_TEMPORARILY_UNAVAILABLE", reason: error.code, retryable: true },
+        { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } },
+      );
+    }
     if (!(error instanceof TikTokCreatorInfoError)) throw error;
     const failure = tiktokCreatorInfoFailureResponse(error);
     console.warn("[tiktok] creator info unavailable", {

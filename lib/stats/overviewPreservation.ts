@@ -2,11 +2,44 @@ export const OVERVIEW_CACHE_SOURCE = "overview";
 export const OVERVIEW_LAST_GOOD_SOURCE = "overview_last_good";
 export const OVERVIEW_LAST_GOOD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const OVERVIEW_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const TIKTOK_RETRY_MS = 5 * 60_000;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+// A successful profile lookup can still contain only a partial list of videos.
+export function hasTikTokMetricsFailure(metrics: Record<string, unknown>) {
+  return Boolean(metrics.error || metrics.needs_reconnect === true || asRecord(asRecord(metrics.raw).videoList).error);
+}
+
+function needsTikTokRetry(payload: Record<string, unknown>) {
+  const source = asRecord(asRecord(payload.sources).tiktok);
+  return asRecord(payload.meta).preservedCube === "tiktok" || hasTikTokMetricsFailure(asRecord(source.metrics));
+}
+
+export function overviewCacheTtlMs(payload: Record<string, unknown>) {
+  return needsTikTokRetry(payload) ? TIKTOK_RETRY_MS : 12 * 60 * 60_000;
+}
+
+// Also reject old 12-hour error entries on read, before the next hourly retry.
+export function canReuseTikTokOverview(payload: Record<string, unknown>, now = Date.now()) {
+  if (!needsTikTokRetry(payload)) return true;
+  const age = now - Date.parse(String(asRecord(payload.meta).generatedAt));
+  return age >= 0 && age < TIKTOK_RETRY_MS;
+}
+
+export function overviewRangePrefix(metaPilotEnabled: boolean, days: number, includeRaw: string) {
+  return `metaPilot=${metaPilotEnabled ? 1 : 0}|days=${days}|include=${includeRaw || "all"}|snapshot=`;
+}
+
+export function overviewRangeSuffix(includeRaw: string, socialSuffix: string) {
+  const channels = includeRaw.split(",").map(key => key.trim()).filter(Boolean);
+  const linkedin = !channels.length || channels.includes("linkedin");
+  return (linkedin ? "|liDateRange=restli2" : "") +
+    (linkedin || channels.includes("threads") ? "|providerRefusal=2" : "") + socialSuffix;
 }
 
 function positiveNumber(value: unknown) {

@@ -5,6 +5,14 @@ type MailFailureContext = {
   userId: string;
 };
 
+export function isRecipientDomainFailure(error: unknown) {
+  const smtp = error as { code?: string; command?: string; responseCode?: number; response?: string } | null;
+  if (smtp?.code !== "EENVELOPE" || smtp.command?.toUpperCase() !== "RCPT TO") return false;
+  const reply = smtp.response?.trim() || "";
+  return (smtp.responseCode === 450 && /^450[ -]4\.1\.2\b/.test(reply)) ||
+    (smtp.responseCode === 550 && /^550[ -]5\.1\.2\b/.test(reply));
+}
+
 /** Deferred reminders remain pending; a known SMTP outage is not a new error per customer. */
 export function createBillingMailFailureTracker(report: (error: unknown, context: MailFailureContext) => void) {
   let failures = 0;
@@ -12,8 +20,16 @@ export function createBillingMailFailureTracker(report: (error: unknown, context
   let smtpAuthBlocked = false;
   let authFailureReported = false;
   return {
+    deferRecipient() {
+      failures++;
+      deferred++;
+    },
     record(error: unknown, context: MailFailureContext) {
       failures++;
+      if (isRecipientDomainFailure(error)) {
+        report(new Error("billing_recipient_domain_unavailable"), context);
+        return;
+      }
       if (isTxSmtpCircuitOpenError(error)) {
         deferred++;
         smtpAuthBlocked = true;

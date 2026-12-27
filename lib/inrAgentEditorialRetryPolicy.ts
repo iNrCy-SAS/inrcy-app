@@ -148,6 +148,7 @@ export function inrAgentEditorialPublicErrorMessage(error: unknown) {
   const code = inrAgentEditorialErrorCode(error);
   const refusal = inrAgentEditorialMediaRefusal(code);
   if (refusal) return refusal.message;
+  if (code === "AI_QUOTA_UNAVAILABLE") return "La vérification du quota IA est temporairement indisponible. Réessayez dans quelques minutes.";
   if (code === INR_AGENT_WRITER_TIMEOUT) return INR_AGENT_WRITER_TIMEOUT_MESSAGE;
   if (code === "INR_AGENT_LIBRARY_UNAVAILABLE") return "Aucun import disponible. Ajoutez une photo ou une vidéo dans la médiathèque.";
   if (code === "INR_AGENT_LIBRARY_NO_COMPATIBLE_CHANNEL") return "Aucun média importé ne convient aux canaux choisis. Ajoutez un fichier compatible ou modifiez les canaux.";
@@ -187,6 +188,7 @@ export function inrAgentEditorialRetryReason(error: unknown) {
     /consent_required|credentials_(?:missing|rejected)|permission_denied|authentication_error|reference_required|references_unsupported|configuration_rejected|not_configured|engine_snapshot_unavailable|engine_unavailable|idempotency_conflict/.test(diagnostic);
   if (configuration || isAiMediaProviderBillingFailure(error)) return "configuration";
   if (properties.retryable === false) return "permanent_error";
+  if (code === "AI_QUOTA_UNAVAILABLE") return "transient_error";
   if (isInrAgentEditorialQuotaLimitError(error) || properties.status === 429) return "quota";
   if ([400, 401, 403, 404, 405, 410, 422].includes(Number(properties.status))) return "configuration";
   if (/finalization|finalisation|recovery_pending|generation_in_progress/.test(diagnostic)) return "finalization_pending";
@@ -221,6 +223,7 @@ export function shouldResumeInrAgentMediaCreditFailure(args: {
  */
 export function isInrAgentEditorialQuotaLimitError(value: unknown) {
   const message = normalizedError(value);
+  if (isQuotaCheckUnavailable(message)) return false;
   return (
     /\bquota\b|_quota_|rate.?limit|too many requests|\b429\b/.test(message) ||
     message.includes("ai_gateway_account_limit_reached") ||
@@ -229,7 +232,14 @@ export function isInrAgentEditorialQuotaLimitError(value: unknown) {
   );
 }
 
+// A failed quota check blocks generation, but says nothing about credits left.
+function isQuotaCheckUnavailable(message: string) {
+  return /\bai_quota_unavailable\b|(?:protection de|verification du) quota [^\n]{0,40}indisponible/.test(message);
+}
+
 function maxAttemptsFor(error: unknown, retryReason?: unknown) {
+  // Older drafts can still carry the previous, incorrect "quota" reason.
+  if (isQuotaCheckUnavailable(normalizedError(error))) return INR_AGENT_EDITORIAL_MAX_TRANSIENT_ATTEMPTS;
   return isInrAgentEditorialQuotaLimitError(error) ||
     normalizedError(retryReason) === "quota"
     ? INR_AGENT_EDITORIAL_MAX_QUOTA_ATTEMPTS
@@ -273,7 +283,7 @@ export function shouldRecoverInrAgentEditorialFailure(args: {
   const retryReason = normalizedError(args.retryReason);
   if (isPermanentReason(retryReason) || isPermanentReason(reason)) return false;
   const transientFailure = retryReason === "transient_error" || retryReason === "finalization_pending";
-  const maxAttempts = maxAttemptsFor(args.error, args.retryReason);
+  const maxAttempts = maxAttemptsFor(error, args.retryReason);
   return (
     args.status === "failed" &&
     args.editorialState === "failed" &&
@@ -296,5 +306,5 @@ export function isTerminalInrAgentEditorialFailure(args: {
   return args.status === "failed" &&
     args.editorialState === "failed" &&
     (isPermanentReason(normalizedError(args.retryReason)) || isPermanentReason(reason) ||
-      Math.max(0, args.attempts) >= maxAttemptsFor(args.error, args.retryReason));
+      Math.max(0, args.attempts) >= maxAttemptsFor({ message: args.error, code: args.errorCode }, args.retryReason));
 }
