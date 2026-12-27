@@ -428,10 +428,3 @@ export type CachedAgentViewSnapshot = {
   tableMissing?: boolean;
   scheduledActionsTableMissing?: boolean;
 };
-
-export type HeaderToolLink = {
-  label: string;
-  compactLabel: string;
-  href: string;
-  logoSrc?: string;
-};

@@ -109,27 +109,6 @@ function lastMonthlyAnniversary(start: Date, now: Date) {
   return cand;
 }
 
-// ✅ prochaine date d’anniversaire mensuelle ( > aujourd’hui )
-function _nextMonthlyAnniversary(start: Date, now: Date) {
-  const day = start.getDate();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-
-  let cand = new Date(y, m, day);
-
-  // jour inexistant => dernier jour du mois
-  if (cand.getMonth() !== m) cand = new Date(y, m + 1, 0);
-
-  // si on est déjà passé (ou pile), on prend le mois suivant
-  if (cand <= now) {
-    cand = new Date(y, m + 1, day);
-    const targetMonth = (m + 1) % 12;
-    if (cand.getMonth() !== targetMonth) cand = new Date(y, m + 2, 0);
-  }
-
-  return cand;
-}
-
 function addMonthsSafe(date: Date, months: number) {
   const d = date.getDate();
   const res = new Date(date);

@@ -71,39 +71,6 @@ export const INR_AGENT_ACTION_LABELS = {
   custom: "Action iNr'Agent",
 } satisfies Record<InrAgentActionType, string>;
 
-export const INR_AGENT_TOOL_LABELS = {
-  booster: "Booster",
-  mails: "Mails",
-  propulser: "Propulser",
-  fideliser: "Fidéliser",
-  inrstats: "iNrStats",
-  agent: "iNr'Agent",
-} satisfies Record<InrAgentTargetTool, string>;
-
-export const INR_AGENT_STATUS_LABELS = {
-  prepared: "Préparée",
-  pending_validation: "À valider",
-  pending: "À valider",
-  draft: "Brouillon",
-  scheduled: "Programmée",
-  validated: "Validée",
-  refused: "Refusée",
-  executing: "Exécution en cours",
-  completed: "Terminée",
-  failed: "Erreur",
-  cancelled: "Annulée",
-} satisfies Record<InrAgentActionStatus, string>;
-
-export const INR_AGENT_ACTION_ICONS = {
-  publication: "📢",
-  campaign: "📧",
-  stats_report: "📊",
-  mailing: "📧",
-  review_request: "⭐",
-  loyalty: "💎",
-  custom: "✦",
-} satisfies Record<InrAgentActionType, string>;
-
 type DbInrAgentActionRow = {
   id?: string | null;
   automation_key?: string | null;

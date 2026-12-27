@@ -48,15 +48,6 @@ export type InrcyTrackType =
   | "thanks_mail"
   | "satisfaction_mail";
 
-type InrcyToolDefinition = {
-  key: InrcyWorkflowTool;
-  label: string;
-  path: string;
-  shortPurpose: string;
-  dashboardSubtitle: string;
-  primaryCta: string;
-};
-
 type InrcyActionDefinition = {
   key: InrcyWorkflowAction;
   label: string;
@@ -67,33 +58,6 @@ type InrcyActionDefinition = {
   trackType: InrcyTrackType;
   purpose: string;
 };
-
-export const INRCY_WORKFLOW_TOOLS = {
-  booster: {
-    key: "booster",
-    label: "Booster",
-    path: "/dashboard?action=publish",
-    shortPurpose: "Visibilité immédiate",
-    dashboardSubtitle: "Active vos canaux",
-    primaryCta: "Publier maintenant",
-  },
-  propulser: {
-    key: "propulser",
-    label: "Propulser",
-    path: "/dashboard/propulser",
-    shortPurpose: "Développement commercial",
-    dashboardSubtitle: "Accélère votre activité",
-    primaryCta: "Développer",
-  },
-  fideliser: {
-    key: "fideliser",
-    label: "Fidéliser",
-    path: "/dashboard/fideliser",
-    shortPurpose: "Relation client",
-    dashboardSubtitle: "Pérennise l’activité",
-    primaryCta: "Communiquer",
-  },
-} as const satisfies Record<InrcyWorkflowTool, InrcyToolDefinition>;
 
 export const INRCY_WORKFLOW_ACTIONS = {
   publier: {
@@ -167,10 +131,6 @@ export const INRCY_WORKFLOW_ACTIONS = {
   },
 } as const satisfies Record<InrcyWorkflowAction, InrcyActionDefinition>;
 
-export const BOOSTER_ACTIONS = ["publier"] as const satisfies readonly InrcyWorkflowAction[];
-export const PROPULSER_ACTIONS = ["valoriser", "recolter", "offrir"] as const satisfies readonly InrcyWorkflowAction[];
-export const FIDELISER_ACTIONS = ["informer", "suivre", "enqueter"] as const satisfies readonly InrcyWorkflowAction[];
-
 export const INRSEND_GROUPED_FOLDERS = [
   "mails",
   "factures",
@@ -192,31 +152,6 @@ export const INRSEND_LEGACY_FOLDERS = [
   "suivis",
   "enquetes",
 ] as const satisfies readonly InrcyLegacyHistoryFolder[];
-
-export const WEEKLY_WORKFLOW_GOALS = {
-  booster: {
-    tool: "booster",
-    label: "Publier au moins 1 fois",
-    target: 1,
-    actions: BOOSTER_ACTIONS,
-  },
-  propulser: {
-    tool: "propulser",
-    label: "Lancer 1 action Propulser",
-    target: 1,
-    actions: PROPULSER_ACTIONS,
-  },
-  fideliser: {
-    tool: "fideliser",
-    label: "Lancer 1 action Fidéliser",
-    target: 1,
-    actions: FIDELISER_ACTIONS,
-  },
-} as const;
-
-export function isLegacyHistoryFolder(value: string | null | undefined): value is InrcyLegacyHistoryFolder {
-  return Boolean(value && (INRSEND_LEGACY_FOLDERS as readonly string[]).includes(value));
-}
 
 export function isGroupedHistoryFolder(value: string | null | undefined): value is InrcyGroupedHistoryFolder {
   return Boolean(value && (INRSEND_GROUPED_FOLDERS as readonly string[]).includes(value));
@@ -259,19 +194,6 @@ export function getWorkflowToolForAction(action: InrcyWorkflowAction): InrcyWork
   return INRCY_WORKFLOW_ACTIONS[action].tool;
 }
 
-export function getWorkflowToolForFolder(folder: string | null | undefined): InrcyWorkflowTool | null {
-  const action = getActionFromLegacyFolder(folder);
-  if (action) return getWorkflowToolForAction(action);
-  if (folder === "publications") return "booster";
-  if (folder === "propulsions") return "propulser";
-  if (folder === "fidelisations") return "fideliser";
-  return null;
-}
-
 export function getWorkflowActionLabel(action: InrcyWorkflowAction | null | undefined): string {
   return action ? INRCY_WORKFLOW_ACTIONS[action].label : "Action";
-}
-
-export function getWorkflowToolLabel(tool: InrcyWorkflowTool | null | undefined): string {
-  return tool ? INRCY_WORKFLOW_TOOLS[tool].label : "Outil";
 }

@@ -771,35 +771,6 @@ export function extractPublishMediaAdaptationPreview(
   };
 }
 
-export function publishContentKindLabel(args: {
-  media: AgentPublishMediaPreview | null;
-  hasText: boolean;
-}): string {
-  const { media, hasText } = args;
-  const kind = media?.kind || "none";
-  if (kind === "video") return hasText ? "Texte + Vidéo" : "Vidéo seule";
-  if (kind === "image")
-    return hasText ? "Texte + Photo(s)" : "Photo(s) seule(s)";
-  if (kind === "file") return hasText ? "Texte + Média" : "Média seul";
-  return hasText ? "Texte seul" : "—";
-}
-
-export function publishStatusLabel(args: {
-  action: AgentPreparedAction | null;
-  media: AgentPublishMediaPreview | null;
-  hasText: boolean;
-}): { label: string; tone: "ready" | "blocked" | "warning" | "neutral" } {
-  const { action, media, hasText } = args;
-  if (!action) return { label: "—", tone: "neutral" };
-  if (media?.statusTone === "blocked")
-    return { label: "Bloquant", tone: "blocked" };
-  if (media?.statusTone === "warning")
-    return { label: media.statusLabel || "À vérifier", tone: "warning" };
-  if (!hasText && media?.kind === "none")
-    return { label: "Bloquant", tone: "blocked" };
-  return { label: "Prêt", tone: "ready" };
-}
-
 export function extractPublishCtaLine(
   action: AgentPreparedAction | null,
   channelKey: ChannelKey | null,

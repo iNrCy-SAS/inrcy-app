@@ -108,6 +108,14 @@ const nextConfig: NextConfig = {
   ...(process.env.INR_SEARCH_LOCAL_PREVIEW === "1"
     ? { experimental: { workerThreads: true } }
     : {}),
+  // Keep old dashboard tabs and saved public avatar URLs working.
+  async rewrites() {
+    const destination = "/agent/agent-assist-pink-v3.png";
+    return [
+      { source: "/agent/agent-assist-pink.png", destination },
+      { source: "/agent/agent-assist-pink-v2.png", destination },
+    ];
+  },
   async headers() {
     return [
       {

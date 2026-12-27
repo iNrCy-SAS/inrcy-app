@@ -1,7 +1,7 @@
 import type { InrAgentTiktokCreatorInfo } from "@/lib/inrAgentTiktokValidationSession";
 import { normalizeTiktokCreatorDurationLimit } from "../../../../lib/tiktokCreatorDuration.ts";
 
-type Creator = InrAgentTiktokCreatorInfo & { avatarUrl?: string | null };
+export type TiktokCreatorInfo = InrAgentTiktokCreatorInfo & { avatarUrl?: string | null };
 type ReadOptions = {
   actorId: string;
   accountId: string;
@@ -36,7 +36,7 @@ function sleep(ms: number, signal: AbortSignal) {
 }
 
 /** Re-read only the creator's current capabilities, at most once after a transient failure. */
-export async function readTiktokCreatorInfo(options: ReadOptions): Promise<Creator> {
+export async function readTiktokCreatorInfo(options: ReadOptions): Promise<TiktokCreatorInfo> {
   const { signal, actorId, accountId } = options;
   const key = JSON.stringify([actorId, accountId]);
   const check = () => {
@@ -57,7 +57,7 @@ export async function readTiktokCreatorInfo(options: ReadOptions): Promise<Creat
     signal.addEventListener("abort", abort, { once: true });
     const timeout = setTimeout(abort, 45_000);
     let response: Response | undefined;
-    let creator: Creator | null = null;
+    let creator: TiktokCreatorInfo | null = null;
     try {
       response = await fetch("/api/integrations/tiktok/creator-info", {
         method: "GET", credentials: "include", cache: "no-store", signal: request.signal,

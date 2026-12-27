@@ -76,11 +76,6 @@ export function markChannelsSynced(channels: DashboardChannelKey[], at?: number)
   }
 }
 
-export function getChannelSyncAt(channel: DashboardChannelKey) {
-  const value = Number(readChannelSyncMap()[channel]);
-  return Number.isFinite(value) ? value : 0;
-}
-
 export function getLastChannelSyncAt() {
   const maxMapSync = Object.values(readChannelSyncMap()).reduce((max, value) => {
     const syncAt = Number(value);
@@ -154,11 +149,6 @@ export function readCachedGeneratorChannelBlocks(): GeneratorChannelBlocksByChan
     // ignore malformed generator cache entries
   }
   return null;
-}
-
-export function getInitialGeneratorKpis() {
-  const payload = readGeneratorCache()?.payload;
-  return (payload as any)?.leads ? payload : null;
 }
 
 export function getInitialOppTotal() {

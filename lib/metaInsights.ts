@@ -53,23 +53,6 @@ const IG_ACCOUNT_TOTAL_VALUE_METRICS = [
   "content_views",
 ] as const;
 
-const IG_MEDIA_METRICS = [
-  "impressions",
-  "reach",
-  "likes",
-  "comments",
-  "saved",
-  "shares",
-  "total_interactions",
-  "profile_activity",
-  "profile_visits",
-  "profile_links_taps",
-  "views",
-  "replies",
-  "follows",
-  "video_views",
-] as const;
-
 function normalizeMetricError(error: unknown): string {
   return String((error as { message?: string })?.message || error || "unknown_error").trim();
 }
@@ -260,93 +243,5 @@ export async function igFetchDailyInsights(
       unsupportedMetrics: { account: unsupportedMetrics },
       metricErrors: { account: metricErrors },
     },
-  };
-}
-
-function metricListForMediaType(mediaType: string): string[] {
-  const normalized = String(mediaType || "").toUpperCase();
-  if (normalized === "IMAGE" || normalized === "CAROUSEL_ALBUM") {
-    return IG_MEDIA_METRICS.filter((metric) => metric !== "video_views" && metric !== "views");
-  }
-  return [...IG_MEDIA_METRICS];
-}
-
-export async function igFetchRecentMediaInsights(accessToken: string, igUserId: string, start: Date, authMode: InstagramAuthMode = "facebook_login") {
-  const mediaUrl = `${buildInstagramGraphUrl(`${encodeURIComponent(igUserId)}/media`, authMode)}?` +
-    new URLSearchParams({ fields: "id,timestamp,media_type", limit: "50", access_token: accessToken }).toString();
-
-  const mediaResp = await fetchJson(mediaUrl);
-  const media = Array.isArray(mediaResp?.data) ? mediaResp.data : [];
-  const totals: Record<string, number> = {};
-  const supportedMetrics = new Set<string>();
-  const unsupportedMetrics = new Set<string>();
-  const metricErrors: Record<string, string> = {};
-
-  for (const item of media) {
-    const mediaId = String(item?.id || "");
-    const ts = String(item?.timestamp || "");
-    if (!mediaId) continue;
-    if (ts) {
-      const when = Date.parse(ts);
-      if (Number.isFinite(when) && when < start.getTime()) continue;
-    }
-
-    const requestedMetrics = metricListForMediaType(String(item?.media_type || ""));
-    const buildUrl = (metricList: string[]) => `${buildInstagramGraphUrl(`${encodeURIComponent(mediaId)}/insights`, authMode)}?` +
-      new URLSearchParams({ metric: metricList.join(","), access_token: accessToken }).toString();
-
-    let rows: Array<Record<string, unknown>> = [];
-    let needsFallback = false;
-
-    try {
-      const resp = await fetchJson(buildUrl(requestedMetrics));
-      rows = Array.isArray(resp?.data) ? resp.data : [];
-      if (!rows.length) needsFallback = true;
-      else requestedMetrics.forEach((metric) => supportedMetrics.add(metric));
-    } catch (error) {
-      const message = normalizeMetricError(error);
-      if (/valid insights metric|unsupported|not available|metric/i.test(message)) {
-        needsFallback = true;
-      } else {
-        metricErrors[`${mediaId}:batch`] = message;
-        continue;
-      }
-    }
-
-    if (needsFallback) {
-      rows = [];
-      for (const metric of requestedMetrics) {
-        try {
-          const resp = await fetchJson(buildUrl([metric]));
-          const arr = Array.isArray(resp?.data) ? resp.data : [];
-          rows.push(...arr);
-          supportedMetrics.add(metric);
-        } catch (error) {
-          unsupportedMetrics.add(metric);
-          metricErrors[`${mediaId}:${metric}`] = normalizeMetricError(error);
-        }
-      }
-    }
-
-    for (const row of rows) {
-      const name = String(row?.name || "").trim();
-      const values = Array.isArray(row?.values) ? row.values : [];
-      if (!name) continue;
-      if (!values.length && row?.total_value && typeof row.total_value === "object") {
-        addMetricValue(totals, name, (row.total_value as Record<string, unknown>)?.value ?? row.total_value);
-        continue;
-      }
-      for (const valueRow of values) {
-        addMetricValue(totals, name, (valueRow as Record<string, unknown>)?.value);
-      }
-    }
-  }
-
-
-  return {
-    totals,
-    supportedMetrics: Array.from(supportedMetrics).sort(),
-    unsupportedMetrics: Array.from(unsupportedMetrics).sort(),
-    metricErrors,
   };
 }

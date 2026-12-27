@@ -107,9 +107,12 @@ test("the default Booster prompt keeps the user's subject; Agent existing-media 
   const defaults = h.prompt.compileBoosterGenerationPrompt({ ...args, generationProfile });
   assert.match(defaults.system, /phrase libre du pro définit le sujet obligatoire/);
   assert.match(defaults.input, /La phrase libre reste prioritaire/);
+  assert.match(defaults.input, /CONTRÔLE FINAL SILENCIEUX.*sujet \(phrase libre\)/);
   const mediaFirst = h.prompt.compileBoosterGenerationPrompt({ ...args, idea: MEDIA_FIRST_PUBLICATION_IDEA, mediaSubjectSource: "media", generationProfile });
   assert.match(mediaFirst.system, /contenu réellement observé dans le média définit le sujet obligatoire/);
   assert.match(mediaFirst.input, /LECTURE DU FICHIER → CHOIX DU SUJET → RÉDACTION/);
+  assert.match(mediaFirst.input, /CONTRÔLE FINAL SILENCIEUX.*sujet \(média observé\)/);
+  assert.doesNotMatch(mediaFirst.input, /CONTRÔLE FINAL SILENCIEUX.*phrase libre/);
   assert.doesNotMatch(mediaFirst.input, /Massage des pieds|Une image ambiguë ou hors sujet peut être ignorée/);
 });
 

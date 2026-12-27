@@ -400,7 +400,3 @@ export async function inspectWordPressConnection(credentials: WordPressCredentia
     throw connectorError(error);
   } finally { clearTimeout(timer); deadline.abort(); }
 }
-
-export async function readWordPressInventory(credentials: WordPressCredentials, options: WordPressConnectorOptions = {}): Promise<WordPressInventory> {
-  return (await inspectWordPressConnection(credentials, options)).inventory;
-}

@@ -1,12 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-
-
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import styles from "./InrSearchLeadForm.module.css";
 import { getClientUserFacingErrorMessage } from "@/lib/userFacingErrors";
+import { detectSource } from "./inrSearchSource";
 
 const VISITOR_STORAGE_KEY = "inrcy.inrsearch.visitor";
 
@@ -50,22 +49,6 @@ function getVisitorId() {
   }
 }
 
-function detectSource() {
-  const params = new URLSearchParams(window.location.search);
-  const explicit = String(params.get("utm_source") || params.get("source") || "").toLowerCase();
-  const referrer = document.referrer.toLowerCase();
-  const haystack = `${explicit} ${referrer}`;
-  if (/chatgpt|openai/.test(haystack)) return "chatgpt";
-  if (/perplexity/.test(haystack)) return "perplexity";
-  if (/gemini|bard\.google/.test(haystack)) return "gemini";
-  if (/copilot|bing\.com\/chat/.test(haystack)) return "copilot";
-  if (/google\./.test(haystack)) return "google";
-  if (/bing\./.test(haystack)) return "bing";
-  if (/facebook|instagram|linkedin|x\.com|twitter\.com|tiktok|youtube|pinterest/.test(haystack)) return "social";
-  if (!document.referrer && !explicit) return "direct";
-  return "other";
-}
-
 export default function InrSearchLeadForm({ slug, companyName, modal = false }: Props) {
   const i18nT = useTranslations("public");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -104,7 +87,7 @@ export default function InrSearchLeadForm({ slug, companyName, modal = false }: 
         body: JSON.stringify({
           slug,
           ...form,
-          source: detectSource(),
+          source: detectSource(window.location.search, document.referrer),
           visitorId: getVisitorId(),
         }),
       });

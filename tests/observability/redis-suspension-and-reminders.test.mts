@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 const suspension = new Error("ERR This database has been suspended because of the defined budget limit. SET private-data");
@@ -134,27 +135,37 @@ test("a Redis incident is reported even without monitoring email, deduplicated a
   }
 });
 
+const healthStubs = {
+  ...stubs,
+  "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => true },
+  "@/lib/stripeRest": { stripeGet: async () => ({}) },
+  "@/lib/health/smtpRetryPolicy": {},
+  "@/lib/txSmtpCircuit": {},
+  "@/lib/txResend": {},
+  "@/lib/mediaPipelineCertification": { buildMediaPipelineCertificationSnapshot: () => ({
+    stage: "full_cutover", errors: [], warnings: [], fullCutoverEnabled: true,
+  }) },
+};
+
 test("the media check detects requeued publications by original creation time even when zero workers are failed", async () => {
   const filters: unknown[] = [];
+  const tableProbes: string[] = [];
   const previous = process.env.TX_SMTP_HOST;
   delete process.env.TX_SMTP_HOST;
   try {
     const load = runtimeModules({
-      ...stubs,
-      "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => true },
-      "@/lib/stripeRest": { stripeGet: async () => ({}) },
-      "@/lib/health/smtpRetryPolicy": {},
-      "@/lib/txSmtpCircuit": {},
-      "@/lib/txResend": {},
-      "@/lib/mediaPipelineCertification": { buildMediaPipelineCertificationSnapshot: () => ({
-        stage: "full_cutover", errors: [], warnings: [], fullCutoverEnabled: true,
-      }) },
+      ...healthStubs,
       "@/lib/supabaseAdmin": { supabaseAdmin: {
         storage: { getBucket: async () => ({ data: { public: false } }) },
         from(table: string) {
           const query = {
+            status: 200,
             count: table === "app_events" ? 2 : 0,
-            select() { return query; }, limit() { return query; }, gte() { return query; },
+            select(_fields: string, options?: { head?: boolean; count?: string }) {
+              if (!options?.count && options?.head) tableProbes.push(table);
+              return query;
+            },
+            limit() { return query; }, gte() { return query; },
             eq(...args: unknown[]) { if (table === "app_events") filters.push(args); return query; },
             in(...args: unknown[]) { filters.push(args); return query; },
             lt(key: string, value: string) {
@@ -169,6 +180,10 @@ test("the media check detects requeued publications by original creation time ev
     const before = Date.now() - 1_800_000;
     const { runDeepHealthChecks } = load<typeof import("../../lib/health/checks.ts")>("lib/health/checks.ts");
     const result = (await runDeepHealthChecks()).checks.media_pipeline;
+    assert.deepEqual(tableProbes.sort(), [
+      "media_processing_jobs", "media_variants", "pro_media_library", "profiles",
+      "publication_workspace_media", "publication_workspaces",
+    ]);
     assert.equal(result.ok, true);
     assert.equal(result.details?.failed_jobs_24h, 0);
     assert.equal(result.details?.delayed_publication_preparations, 2);
@@ -180,6 +195,45 @@ test("the media check detects requeued publications by original creation time ev
     const [key, cutoff] = filters[3] as [string, number];
     assert.equal(key, "created_at");
     assert.ok(cutoff >= before && cutoff <= Date.now() - 1_800_000);
+  } finally {
+    if (previous !== undefined) process.env.TX_SMTP_HOST = previous;
+  }
+});
+
+test("Supabase HEAD probes distinguish empty tables from bodyless 404s and missing counts", async () => {
+  let absent = "";
+  const supabaseAdmin = createClient("https://example.test", "test", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        if (path.startsWith("/storage/v1/bucket/")) return Response.json({ public: false });
+        assert.equal(init?.method, "HEAD");
+        if (path === `/rest/v1/${absent}`) return new Response(null, { status: 404 });
+        return new Response(null, {
+          status: path.endsWith("/profiles") ? 206 : 200,
+          headers: { "content-range": "*/0" },
+        });
+      },
+    },
+  });
+  const previous = process.env.TX_SMTP_HOST;
+  delete process.env.TX_SMTP_HOST;
+  try {
+    const load = runtimeModules({
+      ...healthStubs,
+      "@/lib/supabaseAdmin": { supabaseAdmin },
+    });
+    const { runDeepHealthChecks } = load<typeof import("../../lib/health/checks.ts")>("lib/health/checks.ts");
+    const healthy = (await runDeepHealthChecks()).checks;
+    assert.equal(healthy.supabase.ok, true);
+    assert.equal(healthy.media_pipeline.ok, true);
+    absent = "profiles";
+    assert.equal((await runDeepHealthChecks()).checks.supabase.ok, false);
+    absent = "media_variants";
+    assert.equal((await runDeepHealthChecks()).checks.media_pipeline.ok, false);
+    absent = "app_events";
+    assert.equal((await runDeepHealthChecks()).checks.media_pipeline.ok, false);
   } finally {
     if (previous !== undefined) process.env.TX_SMTP_HOST = previous;
   }

@@ -120,20 +120,3 @@ export function contactDisplayName(c: CrmContact) {
     "(Sans nom)";
   return label;
 }
-
-export function contactSearchText(c: CrmContact) {
-  return [
-    contactDisplayName(c),
-    c.email,
-    c.phone,
-    c.address,
-    c.billing_address,
-    c.delivery_address,
-    c.city,
-    c.postal_code,
-    c.siret,
-    c.vat_number,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}

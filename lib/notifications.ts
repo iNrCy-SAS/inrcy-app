@@ -196,16 +196,6 @@ export function getCategoryLabel(category: NotificationCategory) {
   return "Information";
 }
 
-export function getCategoryAccent(category: NotificationCategory) {
-  if (category === "performance") return "rgba(56,189,248,0.18)";
-  if (category === "action") return "rgba(244,114,182,0.18)";
-  return "rgba(251,146,60,0.16)";
-}
-
-export function safeMeta(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
 export function formatRelativeDate(iso: string) {
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return "À l’instant";

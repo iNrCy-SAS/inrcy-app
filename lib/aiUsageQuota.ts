@@ -212,8 +212,11 @@ for i=1,2 do
   end
 end
 for i=1,2 do
-  local nextReserved = redis.call('INCRBY', KEYS[i+2], credits)
-  redis.call('EXPIRE', KEYS[i+2], markerTtl)
+  redis.call('INCRBY', KEYS[i+2], credits)
+  -- The monthly counter is shared with longer editorial reservations.
+  if i == 1 or redis.call('TTL', KEYS[i+2]) <= markerTtl then
+    redis.call('EXPIRE', KEYS[i+2], markerTtl)
+  end
 end
 redis.call('SET', KEYS[5], 'reserved', 'EX', markerTtl)
 return {1, 0, 0, 0, markerTtl}
@@ -359,6 +362,17 @@ function inrAgentRedisKeys(keys: ReturnType<typeof inrAgentQuotaKeys>) {
   ];
 }
 
+function unavailableQuota(product: "IA" | "iNr’Agent"): AiCreditReservationResult {
+  const message = `La protection de quota ${product} est momentanément indisponible. Merci de réessayer dans quelques minutes.`;
+  return {
+    reservation: null,
+    errorResponse: NextResponse.json(
+      { error: message, user_message: message, code: "ai_quota_unavailable", error_code: "ai_quota_unavailable" },
+      { status: 503, headers: { "Retry-After": "5" } },
+    ),
+  };
+}
+
 export async function reserveAiCredits(args: ReserveAiCreditsArgs): Promise<AiCreditReservationResult> {
   if (!args.userId || await isAdminUserForAi(args.supabase, args.userId)) {
     return { reservation: null, errorResponse: null };
@@ -368,18 +382,7 @@ export async function reserveAiCredits(args: ReserveAiCreditsArgs): Promise<AiCr
     if (process.env.NODE_ENV !== "production") {
       return { reservation: null, errorResponse: null };
     }
-    return {
-      reservation: null,
-      errorResponse: NextResponse.json(
-        {
-          error: "La protection de quota IA est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          user_message: "La protection de quota IA est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          code: "ai_quota_unavailable",
-          error_code: "ai_quota_unavailable",
-        },
-        { status: 503, headers: { "Retry-After": "5" } },
-      ),
-    };
+    return unavailableQuota("IA");
   }
 
   const credits = Math.max(1, Math.floor(args.credits || 1));
@@ -430,18 +433,7 @@ export async function reserveAiCredits(args: ReserveAiCreditsArgs): Promise<AiCr
       action: args.action,
       reason: quotaStoreFailure(error),
     });
-    return {
-      reservation: null,
-      errorResponse: NextResponse.json(
-        {
-          error: "La protection de quota IA est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          user_message: "La protection de quota IA est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          code: "ai_quota_unavailable",
-          error_code: "ai_quota_unavailable",
-        },
-        { status: 503, headers: { "Retry-After": "5" } },
-      ),
-    };
+    return unavailableQuota("IA");
   }
 }
 
@@ -456,18 +448,7 @@ export async function reserveInrAgentEditorialCredits(
     if (process.env.NODE_ENV !== "production") {
       return { reservation: null, errorResponse: null };
     }
-    return {
-      reservation: null,
-      errorResponse: NextResponse.json(
-        {
-          error: "La protection de quota iNr’Agent est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          user_message: "La protection de quota iNr’Agent est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          code: "ai_quota_unavailable",
-          error_code: "ai_quota_unavailable",
-        },
-        { status: 503, headers: { "Retry-After": "5" } },
-      ),
-    };
+    return unavailableQuota("iNr’Agent");
   }
 
   const credits = Math.max(1, Math.floor(args.credits || 1));
@@ -571,18 +552,7 @@ export async function reserveInrAgentEditorialCredits(
       action: "agent_publish",
       reason: quotaStoreFailure(error),
     });
-    return {
-      reservation: null,
-      errorResponse: NextResponse.json(
-        {
-          error: "La protection de quota iNr’Agent est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          user_message: "La protection de quota iNr’Agent est momentanément indisponible. Merci de réessayer dans quelques minutes.",
-          code: "ai_quota_unavailable",
-          error_code: "ai_quota_unavailable",
-        },
-        { status: 503, headers: { "Retry-After": "5" } },
-      ),
-    };
+    return unavailableQuota("iNr’Agent");
   }
 }
 

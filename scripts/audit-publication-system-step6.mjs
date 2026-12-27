@@ -10,6 +10,8 @@ const asyncPublication = read("lib/boosterAsyncPublication.ts");
 const modal = read("app/dashboard/_components/PublishExecutionResultModal.tsx");
 const mailbox = read("app/dashboard/mails/_components/MailboxDetailsModal.tsx");
 const mailboxHelpers = read("app/dashboard/mails/_lib/mailboxPhase1.tsx");
+const boosterFr = JSON.parse(read("messages/fr-FR/booster.json"));
+const mailsFr = JSON.parse(read("messages/fr-FR/mails.json"));
 
 const checks = [
   [/published_with_warning/.test(outcome), "statut définitif publié avec avertissement"],
@@ -17,8 +19,10 @@ const checks = [
   [/iNrSend/.test(outcome) && /directement sur le canal/.test(outcome), "conseil de correction visible pour le pro"],
   [/classifyBoosterPublicationResult/.test(immediate) && /warningCount/.test(immediate), "bilan immédiat unifié"],
   [/classifyBoosterPublicationResult/.test(asyncPublication) && /completed_with_warnings/.test(asyncPublication), "bilan asynchrone unifié"],
-  [/Publication publiée avec avertissement/.test(modal), "modale Booster explicite"],
-  [/Publiée avec avertissement/.test(mailbox), "détail iNrSend explicite"],
+  [modal.includes('i18nT("execution_result_warnings", { count: warningCount })') &&
+    /plural.*avertissement.*avertissements/.test(boosterFr.execution_result_warnings), "modale Booster explicite"],
+  [mailbox.includes('t("publiee_avec_avertissement_47eb62fb")') &&
+    mailsFr.publiee_avec_avertissement_47eb62fb === "Publiée avec avertissement", "détail iNrSend explicite"],
   [/channelWarningDot/.test(mailboxHelpers), "indicateur canal iNrSend dédié"],
 ];
 

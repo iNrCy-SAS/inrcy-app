@@ -32,27 +32,6 @@ export async function collectStripeListPages<T>(input: {
   return { rows, pages };
 }
 
-export async function collectSupabaseRangePages<T>(input: {
-  fetchRange: (from: number, to: number) => Promise<T[]>;
-  pageSize?: number;
-  maxPages?: number;
-}): Promise<{ rows: T[]; pages: number }> {
-  const pageSize = Math.max(1, input.pageSize ?? 500);
-  const maxPages = Math.max(1, input.maxPages ?? 10_000);
-  const rows: T[] = [];
-  let pages = 0;
-
-  for (let from = 0; ; from += pageSize) {
-    const page = await input.fetchRange(from, from + pageSize - 1);
-    pages += 1;
-    rows.push(...page);
-    if (page.length < pageSize) break;
-    if (pages >= maxPages) throw new Error("supabase_pagination_page_limit_exceeded");
-  }
-
-  return { rows, pages };
-}
-
 export async function collectSupabaseKeysetPages<T>(input: {
   fetchPage: (after: string | null, limit: number) => Promise<T[]>;
   getCursor: (row: T) => string | null;

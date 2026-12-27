@@ -37,26 +37,6 @@ export function getErrorMessage(error: unknown): string {
   return String(error || "");
 }
 
-export function isTiktokReconnectError(error: unknown): boolean {
-  const text = getErrorMessage(error).toLowerCase();
-  return Boolean(text.trim()) && (
-    text.includes("access token") ||
-    text.includes("invalid token") ||
-    text.includes("token is invalid") ||
-    text.includes("invalid or not found") ||
-    text.includes("invalid_grant") ||
-    text.includes("expired") ||
-    text.includes("unauthorized") ||
-    text.includes("forbidden") ||
-    text.includes("scope") ||
-    text.includes("permission") ||
-    text.includes("autorisation") ||
-    text.includes("reconnect") ||
-    text.includes("reconnecte") ||
-    text.includes("reconnecter")
-  );
-}
-
 export function clearTiktokReconnectMeta(meta: Record<string, unknown>) {
   const next = { ...meta };
   delete next["needs_reconnect"];
@@ -65,43 +45,6 @@ export function clearTiktokReconnectMeta(meta: Record<string, unknown>) {
   delete next["tiktok_token_invalid_at"];
   delete next["tiktok_stats_last_error"];
   return next;
-}
-
-export async function flagTiktokStatsReconnectNeeded({
-  supabase,
-  userId,
-  tiktokRow,
-  rawMessage,
-}: {
-  supabase: SupabaseClient;
-  userId: string;
-  tiktokRow: Record<string, unknown>;
-  rawMessage: string;
-}) {
-  try {
-    const now = new Date().toISOString();
-    const nextMeta = {
-      ...asRecord(tiktokRow["meta"]),
-      needs_reconnect: true,
-      tiktok_needs_reconnect: true,
-      tiktok_stats_needs_reconnect_at: now,
-      tiktok_token_invalid_at: now,
-      tiktok_stats_last_error: rawMessage.slice(0, 500) || "Token TikTok invalide.",
-    };
-
-    await supabase
-      .from("integrations")
-      .update({
-        meta: nextMeta,
-        updated_at: now,
-      })
-      .eq("user_id", userId)
-      .eq("provider", "tiktok")
-      .eq("source", "tiktok")
-      .eq("product", "tiktok");
-  } catch {
-    // Ne jamais faire échouer iNrStats à cause d'un simple marquage de reconnexion.
-  }
 }
 
 export async function clearTiktokStatsReconnectNeeded({
@@ -136,7 +79,7 @@ export async function clearTiktokStatsReconnectNeeded({
       .eq("source", "tiktok")
       .eq("product", "tiktok");
   } catch {
-    // Idem : les stats doivent rester disponibles même si le nettoyage méta échoue.
+    // Les stats doivent rester disponibles même si le nettoyage méta échoue.
   }
 }
 
@@ -1050,7 +993,6 @@ export async function loadPreviousOverviewCandidate(args: {
     }
   }
 
-
   return null;
 }
 
@@ -1127,12 +1069,6 @@ export async function stabilizeOverviewPayload(args: {
       preservedReason: "technical_refresh_failure",
     },
   };
-}
-
-export function _sumMap<K extends string>(items: Array<{ key: K; value: number }>) {
-  const m = new Map<K, number>();
-  for (const it of items) m.set(it.key, (m.get(it.key) || 0) + it.value);
-  return m;
 }
 
 export type OverviewPayload = {

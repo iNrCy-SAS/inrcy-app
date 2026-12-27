@@ -138,9 +138,9 @@ function dueReminderOffset(daysUntilDate: number, offsets: readonly number[]): n
 async function loadProfileEmails(userIds: string[]) {
   const emails = new Map<string, ProfileEmailRow>();
   const uniqueUserIds = [...new Set(userIds.filter(Boolean))];
-  if (uniqueUserIds.length === 0) return emails;
+  if (uniqueUserIds.length === 0) return { emails, error: null };
 
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("profiles")
     .select("user_id, admin_email, contact_email, first_name, last_name, company_legal_name, phone")
     .in("user_id", uniqueUserIds);
@@ -149,7 +149,11 @@ async function loadProfileEmails(userIds: string[]) {
     emails.set(profile.user_id, profile);
   }
 
-  return emails;
+  return { emails, error };
+}
+
+function billingRecipient(profile: ProfileEmailRow | undefined, subscriptionEmail: string | null) {
+  return profile?.admin_email?.trim() || profile?.contact_email?.trim() || subscriptionEmail?.trim() || null;
 }
 
 export async function GET(req: Request) {
@@ -206,20 +210,8 @@ export async function GET(req: Request) {
   if (tErr) return NextResponse.json({ error: "Impossible de vérifier les essais en cours pour le moment." }, { status: 500 });
 
   const trialUserIds = ((trials || []) as TrialRow[]).map((row) => row.user_id);
-  const profileEmails = new Map<string, ProfileEmailRow>();
-
-  if (trialUserIds.length > 0) {
-    const { data: profiles, error: pErr } = await supabaseAdmin
-      .from("profiles")
-      .select("user_id, admin_email, contact_email, first_name, last_name, company_legal_name, phone")
-      .in("user_id", trialUserIds);
-
-    if (pErr) return NextResponse.json({ error: "Impossible de récupérer les coordonnées des comptes concernés pour le moment." }, { status: 500 });
-
-    for (const profile of (profiles || []) as ProfileEmailRow[]) {
-      profileEmails.set(profile.user_id, profile);
-    }
-  }
+  const { emails: profileEmails, error: profileError } = await loadProfileEmails(trialUserIds);
+  if (profileError) return NextResponse.json({ error: "Impossible de récupérer les coordonnées des comptes concernés pour le moment." }, { status: 500 });
 
   let sent = 0;
   let repairedTrialDates = 0;
@@ -257,6 +249,7 @@ export async function GET(req: Request) {
     const daysUntilEnd = calendarDaysUntil(end, now);
     if (daysUntilEnd === null) continue;
     const profile = profileEmails.get(s.user_id);
+    const to = billingRecipient(profile, s.contact_email);
     const hasScheduledStripeSubscription = Boolean(s.stripe_subscription_id?.trim());
     const adminFollowupOffset = hasScheduledStripeSubscription
       ? null
@@ -271,11 +264,7 @@ export async function GET(req: Request) {
           trialUserId: s.user_id,
           fullName,
           companyName: profile?.company_legal_name?.trim() || null,
-          email:
-            profile?.admin_email?.trim() ||
-            profile?.contact_email?.trim() ||
-            s.contact_email?.trim() ||
-            null,
+          email: to,
           phone: profile?.phone?.trim() || null,
           trialStartAt,
           trialEndAt,
@@ -295,11 +284,6 @@ export async function GET(req: Request) {
     const reminderMarker = 100 - reminderOffset;
     if (already >= reminderMarker) continue;
 
-    const to =
-      profile?.admin_email?.trim() ||
-      profile?.contact_email?.trim() ||
-      s.contact_email?.trim() ||
-      null;
     if (!to) continue;
 
     const subject = hasScheduledStripeSubscription
@@ -367,12 +351,7 @@ export async function GET(req: Request) {
   for (const s of (maybeExpired || []) as TrialRow[]) {
     if (!shouldExpireTrialStatus(s.status)) continue;
 
-    const profile = profileEmails.get(s.user_id);
-    const accountEmail =
-      profile?.admin_email?.trim() ||
-      profile?.contact_email?.trim() ||
-      s.contact_email?.trim() ||
-      null;
+    const accountEmail = billingRecipient(profileEmails.get(s.user_id), s.contact_email);
 
     const end = s.trial_end_at ? new Date(s.trial_end_at) : null;
     if (!end || !Number.isFinite(end.getTime())) continue;
@@ -492,7 +471,8 @@ export async function GET(req: Request) {
     const annualRowsForReminder = ((annualSubscriptions || []) as AnnualSubscriptionRow[]).filter(
       (row) => !row.cancel_requested_at && !row.end_date
     );
-    const annualProfiles = await loadProfileEmails(annualRowsForReminder.map((row) => row.user_id));
+    // Annual reminders can still use the subscription email if the profile lookup fails.
+    const { emails: annualProfiles } = await loadProfileEmails(annualRowsForReminder.map((row) => row.user_id));
 
     for (const s of annualRowsForReminder) {
       if (!s.next_renewal_date) continue;
@@ -509,12 +489,7 @@ export async function GET(req: Request) {
       const already = Number(s.last_annual_reminder_marker || 0);
       if (already >= reminderMarker) continue;
 
-      const profile = annualProfiles.get(s.user_id);
-      const to =
-        profile?.admin_email?.trim() ||
-        profile?.contact_email?.trim() ||
-        s.contact_email?.trim() ||
-        null;
+      const to = billingRecipient(annualProfiles.get(s.user_id), s.contact_email);
       if (!to) continue;
 
       const subject =

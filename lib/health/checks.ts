@@ -92,11 +92,15 @@ function canCheckSmtp() {
   );
 }
 
+async function probeTable(table: string, columns = "*") {
+  const { error, status } = await supabaseAdmin.from(table).select(columns, { head: true }).limit(1);
+  if (error) throw new Error(`table_${table}:${error.message}`);
+  // PostgREST JS maps a bodyless 404 on HEAD to 204 with no error.
+  if (status !== 200 && status !== 206) throw new Error(`table_${table}:unexpected_status_${status}`);
+}
+
 async function checkSupabase() {
-  return timeCheck(async () => {
-    const { error } = await supabaseAdmin.from("profiles").select("user_id").limit(1);
-    if (error) throw new Error(error.message);
-  });
+  return timeCheck(() => probeTable("profiles", "user_id"));
 }
 
 async function checkKv(): Promise<HealthCheckResult> {
@@ -159,19 +163,15 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
   }
 
   try {
-    const tableChecks = await Promise.all(
+    await Promise.all(
       [
         "pro_media_library",
         "publication_workspaces",
         "publication_workspace_media",
         "media_variants",
         "media_processing_jobs",
-      ].map(async (table) => {
-        const { error } = await supabaseAdmin.from(table).select("*").limit(1);
-        if (error) throw new Error(`table_${table}:${error.message}`);
-      }),
+      ].map((table) => probeTable(table)),
     );
-    void tableChecks;
 
     const [boosterBucket, privateBucket] = await Promise.all([
       supabaseAdmin.storage.getBucket("booster"),
@@ -223,6 +223,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
       ["delayed_publication_preparations", delayedPreparations],
     ] as const) {
       if (result.error) throw new Error(`metric_${label}:${result.error.message}`);
+      if (result.count == null) throw new Error(`metric_${label}:missing_count`);
     }
 
     const expiredJobCount = expiredJobs.count || 0;
@@ -340,22 +341,12 @@ async function checkSmtp(): Promise<HealthCheckResult> {
   return {
     ...fallback,
     ms: (result.ms || 0) + (fallback.ms || 0),
-    warning: quotaStatus.storage === "unavailable"
-      ? "Authentification SMTP refusée ; domaine Resend vérifié mais état partagé des quotas inconnu."
-      : "Authentification SMTP refusée ; domaine du secours Resend vérifié, capacité d’envoi non vérifiée.",
+    warning: !fallback.ok
+      ? "Authentification SMTP refusée. La vérification du domaine Resend a échoué."
+      : quotaStatus.storage === "unavailable"
+        ? "Authentification SMTP refusée. Domaine Resend vérifié mais état partagé des quotas inconnu."
+        : "Authentification SMTP refusée. Domaine du secours Resend vérifié, capacité d’envoi non vérifiée.",
     details: { provider: "resend", smtp_auth_blocked: true, quota_state_storage: quotaStatus.storage, send_capacity_verified: false },
-  };
-}
-
-export async function runPublicHealthCheck() {
-  const started = Date.now();
-  const supabase = await checkSupabase();
-
-  return {
-    ok: supabase.ok,
-    ts: new Date().toISOString(),
-    version: getVersion(),
-    total_ms: Date.now() - started,
   };
 }
 

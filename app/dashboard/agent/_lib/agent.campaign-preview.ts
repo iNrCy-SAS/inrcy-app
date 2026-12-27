@@ -270,15 +270,6 @@ export function formatRecipientMetaValue(value: string | null | undefined) {
     .join(" ");
 }
 
-export function contactMetaLine(contact: CrmContactForAgent) {
-  const parts = [
-    formatRecipientMetaValue(contact.contact_type),
-    formatRecipientMetaValue(contact.category),
-    contactDepartment(contact.postal_code),
-  ].filter(Boolean);
-  return parts.join(" · ") || "Contact CRM";
-}
-
 export function recipientMetaLine(recipient: CampaignRecipientPreview) {
   const parts = [
     formatRecipientMetaValue(recipient.contact_type),

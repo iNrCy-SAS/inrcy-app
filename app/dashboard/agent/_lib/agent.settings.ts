@@ -22,7 +22,6 @@ import type {
   ChannelKey as BoosterChannelKey,
   BoosterCtaMode,
   DisplayKey as BoosterDisplayKey,
-  BoosterPreferredCta,
 } from "../../booster/publier/publishModal.shared";
 import {
   agentChannelToBoosterDisplay,
@@ -51,7 +50,6 @@ import type {
   AutomationKey,
   ChannelKey,
   ConnectedChannelMap,
-  HeaderToolLink,
   SelectOption,
 } from "./agent.types";
 import { asRecord, toggleItem } from "./agent.utils";
@@ -162,27 +160,6 @@ export function normalizeAgentCtaMode(value: unknown): BoosterCtaMode {
   return "none";
 }
 
-export function inferPreferredCtaChoiceFromLabel(
-  label: string,
-  fallback: BoosterPreferredCta = "devis",
-): BoosterPreferredCta {
-  const normalized = label.trim().toLowerCase();
-  if (!normalized) return "none";
-  if (
-    /(devis|quote|presupuesto|preventivo|offerte|angebot|orçamento)/i.test(
-      normalized,
-    )
-  )
-    return "devis";
-  if (/(appeler|call|llamar|chiama|anrufen|bellen|ligar)/i.test(normalized))
-    return "appeler";
-  if (/whats\s*app/i.test(normalized)) return "whatsapp";
-  if (/(message|mensaje|messaggio|nachricht|bericht)/i.test(normalized))
-    return "message";
-  if (/(site|website|web|sitio)/i.test(normalized)) return "site";
-  return fallback;
-}
-
 export function normalizeAgentExternalHref(input: unknown) {
   const raw = String(input || "").trim();
   if (!raw) return "";
@@ -240,20 +217,6 @@ export function connectedChannelsForAutomation(
     ),
     automation.availableChannels,
   );
-}
-
-export function connectedChannelMessage(automation: Automation | null) {
-  if (!automation || automation.availableChannels.length === 0) return "";
-  if (automation.key === "grow") {
-    return "Aucune boîte mail connectée. Connecte une boîte dans iNr’Send avant de laisser iNr’Agent travailler dans Propulser.";
-  }
-  if (automation.key === "loyalty") {
-    return "Aucune boîte mail connectée. Connecte une boîte dans iNr’Send avant de laisser iNr’Agent travailler dans Fidéliser.";
-  }
-  if (automation.key === "publish") {
-    return "Aucun canal de publication connecté. Connecte au moins un canal dans l’application avant de laisser iNr’Agent publier.";
-  }
-  return "Aucun canal connecté pour cette automatisation.";
 }
 
 export function normalizeConfigsForConnectedChannels(
@@ -643,41 +606,4 @@ export function configsToSettings(
     allowedChannels: automationsByKey.publish.allowedChannels,
     useMediaLibrary: automationsByKey.publish.useImageBank,
   });
-}
-
-export function inrSendFolderForAutomation(key: AutomationKey) {
-  if (key === "grow") return "propulsions";
-  if (key === "loyalty") return "fidelisations";
-  if (key === "stats") return "stats";
-  return "publications";
-}
-
-export function headerToolLinkForAutomation(key: AutomationKey): HeaderToolLink {
-  if (key === "grow") {
-    return {
-      label: "Propulser",
-      compactLabel: "P",
-      href: "/dashboard/propulser",
-    };
-  }
-  if (key === "loyalty") {
-    return {
-      label: "Fidéliser",
-      compactLabel: "F",
-      href: "/dashboard/fideliser",
-    };
-  }
-  if (key === "stats") {
-    return {
-      label: "iNr’Stats",
-      compactLabel: "S",
-      href: "/dashboard/stats",
-      logoSrc: "/inrstats-logo-seul.png",
-    };
-  }
-  return {
-    label: "Booster",
-    compactLabel: "B",
-    href: "/dashboard?action=publish",
-  };
 }

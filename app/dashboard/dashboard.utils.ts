@@ -1,16 +1,9 @@
-import styles from "./dashboard.module.css";
 import type { ModuleStatus } from "./dashboard.types";
 import { DRAWER_PANELS, DRAWER_TITLES } from "./dashboard.constants";
 import { getDashboardStatusLabel, type DashboardCopy } from "@/i18n/dashboard";
 
 export function statusLabel(s: ModuleStatus, copy: DashboardCopy) {
   return getDashboardStatusLabel(s, copy);
-}
-
-export function statusClass(s: ModuleStatus) {
-  if (s === "connected") return styles.badgeOk;
-  if (s === "available" || s === "reconnect") return styles.badgeWarn;
-  return styles.badgeSoon;
 }
 
 export function getDrawerTitle(panel: string | null, copy: DashboardCopy) {

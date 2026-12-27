@@ -366,22 +366,3 @@ export async function consumeInrSendPublicationEditorSnapshot(key: string) {
     await deleteCachedFiles(snapshot.cacheKeys).catch(() => undefined);
   }
 }
-
-export async function clearInrSendPublicationEditorSnapshot(key: string) {
-  if (typeof window === "undefined") return;
-  const normalizedKey = String(key || "").trim();
-  if (!normalizedKey) return;
-  const storageKey = `${SNAPSHOT_PREFIX}${normalizedKey}`;
-  const raw = window.sessionStorage.getItem(storageKey);
-  let cacheKeys: string[] = [];
-  try {
-    const parsed = raw
-      ? (JSON.parse(raw) as StoredPublicationEditorSnapshot)
-      : null;
-    cacheKeys = Array.isArray(parsed?.cacheKeys) ? parsed.cacheKeys : [];
-  } catch {
-    cacheKeys = [];
-  }
-  window.sessionStorage.removeItem(storageKey);
-  await deleteCachedFiles(cacheKeys).catch(() => undefined);
-}

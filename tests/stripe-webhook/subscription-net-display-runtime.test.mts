@@ -36,6 +36,31 @@ test("admin prices preserve zero, qualify verified HT or TTC, and leave an unkno
   assert.doesNotMatch(userFormat({ monthly_price_eur: 69 }), /HT|TTC/);
 });
 
+test("billing recipients prefer the admin, profile contact and subscription contact in order", async () => {
+  const file = "app/api/cron/billing/route.ts";
+  const recipient = functionFromSource(file, "billingRecipient");
+  const profile = { user_id: "one", admin_email: " admin@example.test ", contact_email: " contact@example.test " };
+  assert.equal(recipient(profile, "backup@example.test"), "admin@example.test");
+  assert.equal(recipient({ ...profile, admin_email: " " }, "backup@example.test"), "contact@example.test");
+  assert.equal(recipient(undefined, " backup@example.test "), "backup@example.test");
+  assert.equal(recipient(undefined, " "), null);
+
+  const load = functionFromSource(file, "loadProfileEmails", {
+    supabaseAdmin: { from: () => ({ select: () => ({ in: (_column: string, ids: string[]) => {
+      assert.deepEqual(ids, ["one"]);
+      return { data: [profile], error: null };
+    } }) }) },
+  });
+  assert.equal((await load([])).emails.size, 0);
+  assert.equal((await load(["one", "one"])).emails.get("one"), profile);
+  const unavailable = functionFromSource(file, "loadProfileEmails", {
+    supabaseAdmin: { from: () => ({ select: () => ({ in: () => ({ data: null, error: "unavailable" }) }) }) },
+  });
+  const failed = await unavailable(["one"]);
+  assert.equal(failed.error, "unavailable");
+  assert.equal(recipient(failed.emails.get("one"), "backup@example.test"), "backup@example.test");
+});
+
 test("annual reminders use the exact HT charge, including a free contract, without multiplying rounded monthly terms", () => {
   const label = functionFromSource("app/api/cron/billing/route.ts", "annualRenewalAmountLabel");
   const row = { monthly_price_eur: 107.83, monthly_price_tax_behavior: "exclusive", billing_charge_net_eur: 1294 };
