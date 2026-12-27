@@ -27,6 +27,7 @@ function evaluate(name: string, scope: Record<string, unknown>) {
 const settings = { privacyLevel: "SELF_ONLY", commercialContent: "self", musicUsageConfirmed: true };
 const post = { title: "A local draft", content: "Its content", hashtags: ["demo"] };
 const signatureScope = {
+  tiktokCreatorScope: "actor:account", currentCreator: { accountKey: "creator" },
   getChannelDetailInfo: () => ({ mobileLabel: "@demo" }), connected: { tiktok: true },
   buildPreparedPostsByChannel: () => ({ tiktok: post }),
   resolveChannelMediaMode: () => "images", getPublishImageKeysForChannel: () => ["image-a"],
@@ -38,6 +39,9 @@ test("TikTok card approval belongs to the exact account, text, selection and med
   const signature = evaluate("tiktokCurrentSignature", signatureScope);
   assert.equal(evaluate("tiktokCurrentSignature", { ...signatureScope }), signature);
   const changed = [
+    { tiktokCreatorScope: "delegate:account" },
+    { tiktokCreatorScope: "actor:other-account" },
+    { currentCreator: { accountKey: "other-creator" } },
     { getChannelDetailInfo: () => ({ mobileLabel: "@another" }) },
     { connected: { tiktok: false } },
     { buildPreparedPostsByChannel: () => ({ tiktok: { ...post, content: "Edited" } }) },

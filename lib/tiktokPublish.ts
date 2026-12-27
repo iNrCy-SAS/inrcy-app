@@ -16,6 +16,7 @@ import {
   type TikTokVideoUploadCheckpoint,
 } from "@/lib/tiktokRangeUpload";
 import { validateVideoDurationForChannel } from "@/lib/videoPublicationPolicy";
+import { normalizeTiktokCreatorDurationLimit } from "@/lib/tiktokCreatorDuration";
 import {
   ensureFrenchPublicationErrorMessage,
   getProviderPublicationErrorMessage,
@@ -156,10 +157,15 @@ function validatePublicationSettings({
   }
 
   if (!isPhoto) {
+    const limit = normalizeTiktokCreatorDurationLimit(creatorInfo.max_video_post_duration_sec);
+    if (limit === null) {
+      throw new Error("La limite de durée TikTok n’a pas pu être vérifiée. Réessayez dans quelques instants.");
+    }
     const durationValidation = validateVideoDurationForChannel({
       channel: "tiktok",
       durationSeconds: videoDurationSeconds,
-      tiktokMaxDurationSeconds: creatorInfo.max_video_post_duration_sec,
+      tiktokMaxDurationSeconds: limit,
+      tiktokAccountLimitVerified: true,
       enforceAccountCapabilities: true,
     });
     if (!durationValidation.ok) {

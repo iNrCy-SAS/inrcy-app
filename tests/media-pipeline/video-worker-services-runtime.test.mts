@@ -124,6 +124,36 @@ test("foreign storage path is rejected before signing even for a scoped registry
   assert.equal(result.failed, 1); assert.equal(result.jobs[0].errorCode, "video_source_scope_invalid"); assert.ok(!h.events.includes("sign"));
 });
 
+test("the video worker prepares the active owner's original and optimized library uploads", async () => {
+  for (const relative of ["2026/1798359220310-001-abc-clip.mp4", "optimized/2026/abc-clip.mp4"]) {
+    const h = harness();
+    Object.assign(h.media, { is_active: true, storage_path: `users/${accountId}/video/${relative}` });
+    const result = await h.run();
+    assert.equal(result.succeeded, 1);
+    assert.equal(h.normalizationCalls, 1);
+    assert.ok(h.events.includes("sign"));
+  }
+});
+
+test("library reuse rejects inactive, foreign, malformed and non-video paths before signing", async () => {
+  const prefix = `users/${accountId}/video/`;
+  for (const row of [
+    { storage_path: "users/other-account/video/2026/clip.mp4" },
+    { storage_path: prefix + "2026/clip.mp4", is_active: false },
+    { storage_path: prefix + "2026/clip.mp4", bucket_name: "other" },
+    { storage_path: prefix + "../2026/clip.mp4" },
+    { storage_path: prefix + "2026/%2e%2e%2fother.mp4" },
+    { storage_path: prefix + "2026/image.png" },
+    { storage_path: prefix + "2026/clip.mp4?token=other" },
+  ]) {
+    const h = harness();
+    Object.assign(h.media, { is_active: true, ...row });
+    const result = await h.run();
+    assert.equal(result.jobs[0].errorCode, "video_source_scope_invalid");
+    assert.ok(!h.events.includes("sign"));
+  }
+});
+
 test("partial upload keeps completed variants ready and original publication available", async () => {
   const h = harness({ uploadFailure: 2 }); const result = await h.run();
   assert.equal(result.retrying, 1); assert.equal(h.uploaded.length, 1);

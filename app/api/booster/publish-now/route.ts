@@ -229,6 +229,7 @@ import {
   updateAsyncChannelEvent,
   updateAsyncPublicationJobEvent,
 } from "@/lib/boosterAsyncPublication";
+import { claimRefreshGuardedChannel } from "@/lib/boosterRefreshLockRetry";
 import {
   enqueueBoosterPublication,
   normalizeClientPreflightFailuresByChannel,
@@ -2506,6 +2507,7 @@ async function publishNowHandler(req: Request) {
     const publicationSoundtrackId = requestedSoundtrackId ?? automaticPublicationSoundtrackId;
     const publicationSoundtrackByChannel = resolveBoosterSoundtrackByChannel(requestedSoundtrackByChannel, requestedSoundtrackId, automaticPublicationSoundtrackId);
     let asyncChannelLockId: string | null = null;
+    let guardedDispatch: Awaited<ReturnType<typeof claimRefreshGuardedChannel>> = null;
 
     if (internalAsyncDispatch) {
       const channel = selected[0];
@@ -2591,6 +2593,16 @@ async function publishNowHandler(req: Request) {
       // compte déjà comme tentative 1 dans l'événement créé par le parent ; le
       // worker ne double donc plus le compteur du cron.
       asyncChannelLockId = channelExecution.lock?.id || null;
+      if (channel === "x" || channel === "bluesky" || channel === "tiktok") {
+        guardedDispatch = await claimRefreshGuardedChannel({
+          userId, publicationId, channel, eventId: asyncChannelEventId,
+          lock: channelExecution.lock, tiktokCheckpoint: body._tiktokUploadCheckpoint,
+        });
+        if (!guardedDispatch) {
+          return NextResponse.json({ ok: false, code: "async_channel_claim_unavailable",
+            publication_id: publicationId, channel }, { status: 409 });
+        }
+      }
       asyncFailureContext = {
         userId,
         publicationId,
@@ -2600,21 +2612,23 @@ async function publishNowHandler(req: Request) {
         targetKey: asyncTargetKey || channel,
         targetCount: Math.max(1, Number(body._asyncTargetCount || 1)),
       };
-      await updateAsyncChannelEvent({
-        userId,
-        eventId: asyncChannelEventId,
-        patch: {
-          status: "processing",
-          startedAt: new Date().toISOString(),
-          channel,
-        },
-      });
-      await supabaseAdmin
-        .from("publication_deliveries")
-        .update({ status: "processing", error: null })
-        .eq("publication_id", publicationId)
-        .eq("user_id", userId)
-        .eq("channel", channel);
+      if (!guardedDispatch) {
+        await updateAsyncChannelEvent({
+          userId,
+          eventId: asyncChannelEventId,
+          patch: {
+            status: "processing",
+            startedAt: new Date().toISOString(),
+            channel,
+          },
+        });
+        await supabaseAdmin
+          .from("publication_deliveries")
+          .update({ status: "processing", error: null })
+          .eq("publication_id", publicationId)
+          .eq("user_id", userId)
+          .eq("channel", channel);
+      }
     }
     const publicationVideoByChannel = buildPublicationVideoByChannel();
 
@@ -3797,6 +3811,7 @@ async function publishNowHandler(req: Request) {
       // This closes the race where a credential expires or an administrator
       // disables a channel while a long image/video preparation is running.
       let liveChannelStates: ChannelStates;
+      let checkingRefreshGuard = false;
       let liveBubbleAccess: Awaited<ReturnType<typeof getAppBubbleAccessMapForUser>>;
       try {
         [liveChannelStates, liveBubbleAccess] = await Promise.all([
@@ -4158,7 +4173,9 @@ async function publishNowHandler(req: Request) {
             continue;
           }
 
+          checkingRefreshGuard = true;
           const xAuth = await getXAccessToken({ userId, throwOnRefreshLockError: true });
+          checkingRefreshGuard = false;
           if (!xAuth.accessToken) {
             const xUserError =
               xAuth.error || "X à reconnecter. Rendez-vous dans Canaux.";
@@ -4794,11 +4811,15 @@ async function publishNowHandler(req: Request) {
             results[ch] = { ok: false, error, code, retryable: false };
             continue;
           }
+          // publishBluesky converts any ambiguous createRecord into
+          // bluesky_publication_unconfirmed, never a refresh lock failure.
+          checkingRefreshGuard = ch === "bluesky";
           const sent = ch === "dailymotion"
             ? await (await import("@/lib/dailymotion")).publishDailymotion(input)
             : ch === "snapchat"
             ? await (await import("@/lib/snapchat")).publishSnapchat(input)
             : await (await import("@/lib/bluesky")).publishBluesky(input);
+          checkingRefreshGuard = false;
           if ((ch === "dailymotion" || ch === "snapchat" && snapchatMode === "spotlight") && sent.externalId && sent.status === "processing") {
             await setDelivery(ch, { status: "processing", error: null });
             results[ch] = { ok: true, pending: true, status: "processing", retryable: false,
@@ -6039,9 +6060,11 @@ async function publishNowHandler(req: Request) {
         if (ch === "tiktok") {
           const tiktokSettings = normalizeTiktokSettings(proSettings["tiktok"]);
           const activeTiktok = isTiktokIntegrationActive(tiktokRow);
+          checkingRefreshGuard = true;
           const tiktokAccessToken = activeTiktok
             ? await getTiktokAccessToken(tiktokRow)
             : "";
+          checkingRefreshGuard = false;
 
           if (!activeTiktok || !tiktokAccessToken) {
             const tiktokUserError = activeTiktok
@@ -7334,6 +7357,30 @@ async function publishNowHandler(req: Request) {
         // These channels acquire the credential guard before publishing. Bluesky
         // separately marks an unconfirmed create, which must never enter this path.
         if ((ch === "x" || ch === "tiktok" || ch === "bluesky") && e instanceof IntegrationTokenRefreshLockError) {
+          const failure = asRecord(e);
+          if (!checkingRefreshGuard || guardedDispatch?.resumingUpload || failure.requestMayHaveSucceeded ||
+              failure.outcome_unknown || failure.delivery_unknown || failure.deliveryUnknown) {
+            const error = "Vérifiez la publication sur le canal avant toute nouvelle tentative.";
+            await setDelivery(ch, { status: "failed", error });
+            results[ch] = { ok: false, code: "provider_status_unknown", error, retryable: false,
+              outcome_unknown: true, requestMayHaveSucceeded: true };
+            continue;
+          }
+          if (guardedDispatch?.defer) {
+            // A lost compare-and-swap must never fall through to terminal writes.
+            asyncFailureContext = null;
+            const pollAfterMs = await guardedDispatch.defer(e);
+            if (!pollAfterMs) {
+              return NextResponse.json({ ok: false, code: "async_channel_claim_lost",
+                publication_id: publicationId, channel: ch }, { status: 409 });
+            }
+            return NextResponse.json({
+              ok: true, done: false, queued: true, asyncDispatch: true,
+              publication_id: publicationId, channel: ch, pollAfterMs,
+              results: { [ch]: { ok: true, pending: true, status: "processing",
+                code: e.code, stage: "before_publish", requestMayHaveSucceeded: false } },
+            }, { status: 202, headers: { "Retry-After": String(Math.ceil(pollAfterMs / 1_000)) } });
+          }
           const message = `${PUBLICATION_CHANNEL_LABELS[ch]} — ${e.message}`;
           await setDelivery(ch, { status: "failed", error: message });
           results[ch] = {

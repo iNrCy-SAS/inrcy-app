@@ -16,6 +16,7 @@ export type ClaimedVideoJob = {
 export type MediaRow = {
   id: string;
   user_id: string;
+  is_active: boolean | null;
   bucket_name: string;
   storage_path: string;
   media_type: string;

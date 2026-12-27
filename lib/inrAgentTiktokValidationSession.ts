@@ -1,4 +1,5 @@
 import { validateVideoDurationForChannel } from "./videoPublicationPolicy.ts";
+import { normalizeTiktokCreatorDurationLimit } from "./tiktokCreatorDuration.ts";
 
 export type InrAgentTiktokPublicationSettings = {
   privacyLevel: string;
@@ -122,10 +123,13 @@ export function resolveReusableInrAgentTiktokSettings(args: {
   }
 
   if (mediaType === "video") {
+    const limit = normalizeTiktokCreatorDurationLimit(creatorInfo.maxVideoDurationSeconds);
+    if (limit === null) return null;
     const durationValidation = validateVideoDurationForChannel({
       channel: "tiktok",
       durationSeconds: args.videoDurationSeconds ?? null,
-      tiktokMaxDurationSeconds: creatorInfo.maxVideoDurationSeconds,
+      tiktokMaxDurationSeconds: limit,
+      tiktokAccountLimitVerified: true,
       enforceAccountCapabilities: true,
     });
     if (!durationValidation.ok) return null;

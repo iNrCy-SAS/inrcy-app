@@ -17,6 +17,20 @@ function sliceBetween(source: string, start: string, end: string) {
 const route = read("app/api/booster/publish-now/route.ts");
 const preparation = read("lib/mediaWorkspacePublicationPreparation.ts");
 
+test("repeated preparation never moves a waiting video behind another or shortens retry backoff", () => {
+  const manual = read("app/api/media-pipeline/workspace/prepare/route.ts");
+  for (const fn of [
+    sliceBetween(preparation, "async function prioritizeJobs(", "export async function prepareWorkspaceMediaForPublication("),
+    sliceBetween(manual, "async function prioritizeWorkspaceJobs(", "export async function POST("),
+  ]) {
+    assert.match(fn, /\.update\(\{\s*priority: 10_000\s*\}\)/);
+    assert.match(fn, /\.eq\("account_id", params.accountId\)/);
+    assert.match(fn, /\.in\("media_id", params.mediaIds\)/);
+    assert.match(fn, /\.in\("status", \["queued", "retry_wait"\]\)/);
+    assert.doesNotMatch(fn, /available_at\s*:/);
+  }
+});
+
 test("strict workspace publication never falls back to body.video or a legacy cover", () => {
   const strictFamilyGuard = sliceBetween(
     route,

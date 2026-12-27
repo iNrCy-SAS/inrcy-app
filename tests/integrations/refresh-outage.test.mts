@@ -96,6 +96,7 @@ test("only the unsubmitted channel is retryable, and uncertain Bluesky submissio
   const results: Record<string, Row> = { facebook: { ok: true, external_id: "already-delivered" } };
   const bindings = {
     results, userId: "fixture", publicationId: "pub", publicationAttemptStartedAt: "",
+    guardedDispatch: null, checkingRefreshGuard: true, NextResponse: Response, asyncFailureContext: {},
     IntegrationTokenRefreshLockError: lock.IntegrationTokenRefreshLockError, PUBLICATION_CHANNEL_LABELS: { tiktok: "TikTok", x: "X", bluesky: "Bluesky" },
     setDelivery: async (channel: string, change: Row) => deliveries.push({ channel, ...change }),
     logPublishChannelFailure: () => {}, asRecord: safe.asRecord, isGoogleBusinessPostOutcomeUnknown: () => false,
@@ -122,6 +123,34 @@ test("only the unsubmitted channel is retryable, and uncertain Bluesky submissio
   assert.equal(results.bluesky.retryable, false);
   assert.equal(results.bluesky.outcome_unknown, true);
   assert.deepEqual(results.facebook, { ok: true, external_id: "already-delivered" });
+
+  let deferred = 0;
+  const guardedDispatch = { resumingUpload: false, defer: async () => { deferred++; return 301_000; } };
+  const runGuarded = (channel: string, failure: Error, overrides: Row = {}) =>
+    run(channel, failure, ...Object.values({ ...bindings, guardedDispatch, ...overrides }));
+  const before = deliveries.length;
+  for (const channel of ["x", "bluesky", "tiktok"]) {
+    for (const code of lockCodes) {
+      const response = await runGuarded(channel, new lock.IntegrationTokenRefreshLockError(code));
+      assert.equal(response.status, 202);
+      assert.equal(response.headers.get("Retry-After"), "301");
+      const body = await response.json();
+      assert.equal(body.publication_id, "pub");
+      assert.equal(body.queued, true);
+      assert.deepEqual(Object.keys(body.results), [channel]);
+      assert.equal(body.results[channel].pending, true);
+    }
+  }
+  const lockError = new lock.IntegrationTokenRefreshLockError("refresh_guard_unavailable");
+  assert.equal((await runGuarded("x", lockError, { guardedDispatch: { defer: async () => null } })).status, 409);
+  assert.equal(deliveries.length, before);
+  await runGuarded("x", lockError, { checkingRefreshGuard: false });
+  assert.equal(results.x.retryable, false);
+  await runGuarded("tiktok", lockError, { guardedDispatch: { ...guardedDispatch, resumingUpload: true } });
+  assert.equal(results.tiktok.outcome_unknown, true);
+  await runGuarded("bluesky", Object.assign(new Error("unconfirmed"), { code: "bluesky_publication_unconfirmed" }));
+  assert.equal(results.bluesky.retryable, false);
+  assert.equal(deferred, 9);
 });
 
 test("Microsoft lock outages do not pause or disconnect a mailbox, real failures still count", async () => {

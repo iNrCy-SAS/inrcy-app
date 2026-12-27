@@ -105,6 +105,20 @@ test("redemande la modale si le compte, les capacités ou la session changent", 
   );
 });
 
+test("une session ne remplace jamais une limite vidéo TikTok absente ou invalide, même si les capacités sont inchangées", () => {
+  for (const limit of [undefined, null, 0, -1, 24.5, 2 ** 31, Infinity, NaN, true, "bad"]) {
+    const info = { ...creatorInfo, maxVideoDurationSeconds: limit } as InrAgentTiktokCreatorInfo;
+    const session = createInrAgentTiktokValidationSession({ settings, creatorInfo: info, now: 1_000 });
+    const options = { session, creatorInfo: info, now: 2_000 };
+    assert.equal(resolveReusableInrAgentTiktokSettings({ ...options, mediaType: "video", videoDurationSeconds: 24 }), null);
+    assert.equal(resolveReusableInrAgentTiktokSettings({ ...options, mediaType: "images" })?.privacyLevel, settings.privacyLevel);
+  }
+  const session = createInrAgentTiktokValidationSession({ settings, creatorInfo, now: 1_000 });
+  assert.deepEqual(resolveReusableInrAgentTiktokSettings({
+    session, creatorInfo, mediaType: "video", videoDurationSeconds: 180, now: 2_000,
+  }), { ...settings, photoAutoMusic: false });
+});
+
 test("redemande la modale si la vidéo dépasse la capacité TikTok", () => {
   const session = createInrAgentTiktokValidationSession({
     settings,

@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "d73037904d7f0d526083391c873f676dba855b8bb413706cbd214b82848d0f89",
+  "fragmentsDigest": "2f9c013c269880aa3b65032502265d07532d7bb9a3d53babf97990bfbc9e2506",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -43,7 +43,7 @@
     "app/api/booster/publish-now/publishNow.continuations.ts": "7cc71b41fcaff21f255f0a9a0d9df496571de139744ddcc61665c7bc956caf3e",
     "app/api/booster/publish-now/publishNow.foundations.ts": "8665ca9dde73191d1ae803900c135bf59b806c24bc0772ff33d78448810f354c",
     "app/api/booster/publish-now/publishNow.server-preparation.ts": "375276b02a0716a11dbd86eaeab39f1127bf009908acca3d08eec94571cd0476",
-    "app/api/booster/publish-now/route.ts": "98bc19e64bb526e0747012d14f43d628f87affb2238e4813dcf7e70569ce1db1",
+    "app/api/booster/publish-now/route.ts": "f5f044ed0c31e49d7408263c9e2280a6952b7bca2d8e62ca2d3e5a73f243fd8d",
     "app/api/booster/soundtracks/route.ts": "4668bc0334815b3c14d83f3391990b93d05fbde4ca085072db50626629a91bcd",
     "app/api/booster/video-transform/route.ts": "30b10adab6a1b487b16005611455c542c28695ac17fd2730247061ac72d8bffb",
     "app/api/boutique/image-credits/orders/[orderId]/route.ts": "1f66a8c74ff7bee77f138a5b66873c45673fa9b8650e2f8e48a98150a7129235",
@@ -569,7 +569,7 @@
     "app/dashboard/agent/_lib/agent.workspace-messages.ts": "9d3627308c0172d6116c8242a8d1611465e21f7ea66d9e7b91b1d69e966e9ecd",
     "app/dashboard/agent/agent.module.css": "c7f14f18af13fac46848f40f61412481ca0e1e52857543ec12cad23384f4677f",
     "app/dashboard/booster/booster.module.css": "24fc46135ec97d1aa4f04667ff6440fdb594e758b26c75e4673d38e2a146cc83",
-    "app/dashboard/booster/publier/PublishModal.tsx": "79d8e5dcf0e267830feeacbd703f69c34abe91926cf9bf4422ab06666328bbe8",
+    "app/dashboard/booster/publier/PublishModal.tsx": "cc19f0fedd168e749946b0a6eda5709488ec0ba3dd9e8f2de2fc6febf17a38d0",
     "app/dashboard/booster/publier/boosterGenerationContext.ts": "ebfbad27ed306f6aa1e020fd0be35ea2bb8c90f610b63353af6a741ec0e2be35",
     "app/dashboard/booster/publier/components/BoosterVideoFormatManager.tsx": "fb3738064d1f848691182c9cf7557c8875b78428634df59749c766d6fdb0c8d4",
     "app/dashboard/booster/publier/components/ChannelNavigationRail.module.css": "8990dad7b6cdc715acd1c4f736733b1bc1aceec9c73816f1d34f2451f9c34698",
@@ -607,7 +607,7 @@
     "app/dashboard/booster/publier/components/RichSiteContentEditor.tsx": "ba8121feecee29b9ee17d892cd182600689cb8b61e1d5930693fd92050e5a73e",
     "app/dashboard/booster/publier/components/ThreadsPublicationModeControls.tsx": "c6fb8f3f6dd7218708dfe349ebbc584cc71b4f9b47d0fd8c789160b47716410d",
     "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.module.css": "44076f21cdbcdfbe927f1742e9803deab887fd8ca5e35a3d33ad4680f78a2bfd",
-    "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx": "5600713dda6fc3c75b16c983e3b6290f16081972b42f2da4b5ce68410baa9321",
+    "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx": "d58891f8e5be11eb11cac5f8f1561f1d74725c71a79f2f38b574c17a13e18933",
     "app/dashboard/booster/publier/components/TiktokReviewCheckbox.module.css": "2ef5a2d1908d0a7a85a50257769ab67a62cac16f2c0fb7aa27dd695ade586204",
     "app/dashboard/booster/publier/components/TiktokReviewCheckbox.tsx": "8ffc4110dd31574db6636a9d84a8a87d09830c6fc5a9bfa044728c31dee27232",
     "app/dashboard/booster/publier/components/publishChannelIdentity.ts": "6a89e0c3c2eb505f48f8e2e31e295c0638f9eb1127a2ab250a3e11647c9c1479",
@@ -633,6 +633,7 @@
     "app/dashboard/booster/publier/publishModal.styles.ts": "3007d1a38035d277bdf0974d0a5c9260e82eff7ab86e85080753ec9d96bbbfba",
     "app/dashboard/booster/publier/publishModal.videoAiRuntime.ts": "d0ab9f16e5b97fd328c69d1daad7c78a53f4bde2345bcf7e3ddefa4c223bccd7",
     "app/dashboard/booster/publier/threadsPublicationUi.ts": "99809a10d16b079eb9638d6d71f170280fb54716867900cece6a028459c85d8e",
+    "app/dashboard/booster/publier/tiktokCreatorInfoClient.ts": "363ef7e744cce3165475414806430efe71419d9318bb37c4efe255bbf463e287",
     "app/dashboard/booster/publier/useBoosterGeneration.ts": "81adad3c7c5b460c4793534a6db12746399ad3338be31625e56891e5c6908ce2",
     "app/dashboard/booster/publier/usePersistentMediaWorkspace.ts": "91c64ac77d5faa8e8bad3d1d4972089e7a068c536bec950f4a1b500f69fe3ea5",
     "app/dashboard/booster/publier/usePublishImageController.ts": "334cd6272305faf519426b70922b9bde324812764963513eebf33e0ab1b042bb",
@@ -1244,6 +1245,7 @@
     "lib/boosterPublicationTextPreview.ts": "17953e6acecae5164fe935c7e1e484275aa10e1b1f24f5b280bc5916aa04a30d",
     "lib/boosterPublishClient.ts": "1930297dd161909e6a2e13c9e92dd1bb9c3837293fe1bb01728d2af20b14b085",
     "lib/boosterPublishGeneration.ts": "0db966fadf1d277c9d3324a54b5518bc674f4bb98782ee9f47320bd5a320080c",
+    "lib/boosterRefreshLockRetry.ts": "bee6c88644ee0e0aa5fcc483c443df9909d8b9a45260820bead9dadc87c77934",
     "lib/boosterScheduleClient.ts": "d59d19c418e44e75c31faa02a517ed857625e032b8d3c9770518dc2537db2b69",
     "lib/boosterSoundtracks.ts": "024f1447a19c777fb82a2f20e1f8713d3b77c38fb91fa881936fcef7d7ccb8d8",
     "lib/boosterStoredVideoProbePolicy.ts": "83accc2fb6215fbbbb3ae33d677a4077c4510747c50ed92aedd99ce58f1ae302",
@@ -1460,7 +1462,7 @@
     "lib/inrAgentScheduledPublication.ts": "8bc612ef86e5bdc92ae4de2104ae4cdbf98fbde957681ec4e71b0f473e04cdfb",
     "lib/inrAgentSettings.ts": "83917b9727b02934cddb2bf49e2519d9bf82b8abfa2a1198873a96438583d931",
     "lib/inrAgentThreadsPublication.ts": "43907ec35eaf544d25bab002328d9368f036daf68a18da7c329ccb0817a28026",
-    "lib/inrAgentTiktokValidationSession.ts": "097db818374e2ef8dfd6c7de8da1ccb019328635b813477df1c31e48228f09a9",
+    "lib/inrAgentTiktokValidationSession.ts": "1d963d1c693a864df165446d462cf50b75eb8db138ffd5fc23ad492054867d41",
     "lib/inrAgentUnvalidatedPublicationRefusal.ts": "a7aa40187b6ada70f8cff686d36ca65edc0685129bcbcd719f044146d77fb759",
     "lib/inrAgentValidationEmailDelivery.ts": "9b424524b5fd696a5d05e984c83b61254caab0ac52c9ef8978d73c8b11dfbf87",
     "lib/inrAgentValidationEmailPolicy.ts": "045cbea2be5a98e01f6f33a04140915e149cb72ffa7d6153b79865251bb82287",
@@ -1523,7 +1525,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "d50527ac92b4c25561b67fa6065ccb21b8a01252f133df30b2981eeb5db8e4d7",
+    "lib/inrAssistantCodeIndex.generated.ts": "5df565da497831076ca0c6e88e8bb462f59996d654a5307eead825380417d9f0",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1811,7 +1813,7 @@
     "lib/mediaVideoSourceCompatibility.ts": "7384ecbd8f2d28301440ad3dfb0b5c0236ed1b99924e381d38fc9f9050259db1",
     "lib/mediaWorkspaceClient.ts": "dc7420e5c47ac53bbfba46790c8b3da09733768773032b2420a91261fdab48f3",
     "lib/mediaWorkspaceConsumption.ts": "09e11f1790cfb302090283fe7b06502465ab2d8627002b2bfcb52c6d8017e4e5",
-    "lib/mediaWorkspacePublicationPreparation.ts": "0b016dd9e08704e507a52bf41b5bc0357aef8016f9fe4ae4eaf4ab814d20d149",
+    "lib/mediaWorkspacePublicationPreparation.ts": "94e350757d5d1963cf2ef6496559a02120815ac59e3d9176818ce882a36157cf",
     "lib/mediaWorkspaceServer.ts": "414e9741adf1c8657e88bc2a577a495334a0276b22a9b29b0c319c82529e881d",
     "lib/mediaWorkspaceTimeout.ts": "085b4ccc5ef26b2e0e0f4b30f8b317233f3ff886e661c818a18639aa688ba99b",
     "lib/messageTemplates.ts": "3a38007136f8dfe7b4765e7e793ab3153821cf47dd50f3a0a2070a205cba1fc5",
@@ -2491,13 +2493,14 @@
     "lib/threadsPublicationPreferencesServer.ts": "38465dd0fae72ff21e005d2889e5255a985b0fbdeeb863fa26eee4da05a9e46d",
     "lib/threadsPublish.ts": "77acfd3454a8a8a820b5d6b40aae9ebd0be0eb05c4f4a04580071a996668ecd3",
     "lib/tiktokAnalytics.ts": "e1ea5b25d14483e91a6c6c205e13dc93fe12aabebdb0017bfc1727ab254af1e0",
+    "lib/tiktokCreatorDuration.ts": "7ecc09749318e8e14dd8a93bf22d32903fbbae25e99cf62f45c5023fbf8210c1",
     "lib/tiktokCreatorInfo.ts": "5c8a4d0a86d559bd10657f9936e5c6fcd74cfd650cf08db6259bca81122d1c0b",
     "lib/tiktokHostedVideo.ts": "ae1d90f99557783becefc9619644d99c9cb0272aa7de2b9d38a081c968c3f176",
     "lib/tiktokMediaUrl.ts": "567fda252c4cbd183d650817120206a919d84cac4ddd8f66bd0a964128324322",
     "lib/tiktokOAuth.ts": "7fcd09b7f7c6e8c40847e26b36e7bca01e138c473bb5048a8709de90be346437",
     "lib/tiktokPhotoPrewarm.ts": "ebd269ab58c194fc6abc008b764f7517eb90b5a3aa9629a2ccd51a9442fe046a",
     "lib/tiktokPrivateVideoMedia.ts": "0939588aad80196060c27342526f00c6d431830904e086e1dc5745293855f610",
-    "lib/tiktokPublish.ts": "991d5dafc2d58cbc8152229ac40629e0e171c2e52cae7113d54f1e7d39b42cc0",
+    "lib/tiktokPublish.ts": "e94f00d3fe012392dbf4c113a780dcf62b0860472dc9d3922a2785b4cc076611",
     "lib/tiktokRangeUpload.ts": "c259c93b5f1bd18d897b086875320caa1cd5a4a0397269adfd76d6fc820c2542",
     "lib/tiktokRouteStorage.ts": "a7a157b6eedec8cf1e77d63816062273a243cc28778514420afff49af71ea92c",
     "lib/tiktokSettings.ts": "0ed52fe01d9573160eb93b17341ae976d9c4a48145e44263a260238e5f4ec5c6",
@@ -2706,7 +2709,8 @@
     "tests/inrsend/mailbox-controllers-runtime.test.mts": "fbb2e32d15a92476659c85ef7bc6c6d08e23375d1eb6c0c385e08378a55f6757",
     "tests/inrsend/mailbox-instagram-edit-validation.test.mts": "50a19c5806dbe7fd7a7e1a14420c6dd444e20550e51576c317cb433c628d9027",
     "tests/inrsend/mailbox-pinterest-edit-validation.test.mts": "0d0ad43a0c8718ae7895ed8b21ade9dbf358d0b615a3690887704b35c8c70fd6",
-    "tests/media-generation/epidemic-exports.test.mts": "7ee121886977a22d01ca4431caa4e28df9aaf1fb5623867e09522f904d65e280"
+    "tests/media-generation/epidemic-exports.test.mts": "7ee121886977a22d01ca4431caa4e28df9aaf1fb5623867e09522f904d65e280",
+    "tests/tiktok/creator-info-client.test.mts": "a7aecc2ab66eeb23ca199bf6dc8948a9733b0c90552d431383876e1633d40efc"
   },
   "files": {
     "app/_components/CookieConsentBanner.tsx": {
@@ -7764,7 +7768,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "79d8e5dcf0e267830feeacbd703f69c34abe91926cf9bf4422ab06666328bbe8",
+      "sourceDigest": "cc19f0fedd168e749946b0a6eda5709488ec0ba3dd9e8f2de2fc6febf17a38d0",
       "controlIds": [
         "app/dashboard/booster/publier/PublishModal.tsx#TiktokReviewCheckbox:98b762a092bc9c8d:1",
         "app/dashboard/booster/publier/PublishModal.tsx#input:1a65af1a209ac64e:1",
@@ -8179,9 +8183,10 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "5600713dda6fc3c75b16c983e3b6290f16081972b42f2da4b5ce68410baa9321",
+      "sourceDigest": "d58891f8e5be11eb11cac5f8f1561f1d74725c71a79f2f38b574c17a13e18933",
       "controlIds": [
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#a:1eec18dcd4cf9936:1",
+        "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:dde47af8b4d66641:1",
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:868bb28722bf1d25:1",
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:f3c93f1b6e399654:1",
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#select:bf52a89e82835e84:1",
@@ -8201,7 +8206,7 @@
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#input:4eb3309928161069:1",
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#input:485e39baa496b3a3:1",
         "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:8afbf4bafad6a73c:1",
-        "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:b331948aaab6f98d:1"
+        "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:7f7e454254ca7652:1"
       ]
     },
     "app/dashboard/booster/publier/components/TiktokReviewCheckbox.tsx": {

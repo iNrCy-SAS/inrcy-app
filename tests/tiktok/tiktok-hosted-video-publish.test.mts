@@ -104,6 +104,25 @@ test("hosted TikTok video validates link, creator, settings, duration and lock b
   assert.deepEqual(events, Array(9).fill("creator"));
 });
 
+test("video requires the creator's actual duration limit before reserving or initializing a post", async t => {
+  const { creator, events, params, send } = fixture(t);
+  delete creator.max_video_post_duration_sec;
+  await assert.rejects(send(params), /limite de durée TikTok/);
+  for (const limit of [null, 0, -1, 10.5, 2 ** 31, Infinity, NaN, true, [90], "", "bad", "0x60", "1e2"]) {
+    creator.max_video_post_duration_sec = limit;
+    await assert.rejects(send(params), /limite de durée TikTok/);
+  }
+  creator.max_video_post_duration_sec = 9;
+  await assert.rejects(send(params), /trop longue/);
+  assert.ok(events.every(event => event === "creator"));
+  for (const limit of [10, "10"]) {
+    creator.max_video_post_duration_sec = limit;
+    events.length = 0;
+    assert.equal((await send(params)).ok, true);
+    assert.deepEqual(events, ["creator", "claimed", initUrl, publishId, statusUrl]);
+  }
+});
+
 test("only explicit TikTok URL ownership refusal without any ID permits fallback", async t => {
   const { api, events, params, send } = fixture(t);
   for (const [status, code, rejected] of [
