@@ -6,6 +6,7 @@ import test from "node:test";
 import * as Sentry from "@sentry/node";
 import type { SpanJSON, TransactionEvent } from "@sentry/core";
 import ts from "typescript";
+import * as sentrySampling from "../../lib/observability/sentrySampling.ts";
 
 type RecordLike = Record<string, unknown>;
 type SdkOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
@@ -31,13 +32,14 @@ const helpers = evaluate<{
   "@/lib/clientExpectedErrors": { isExpectedRateLimitError: () => false, isTransientBrowserNetworkError: () => false },
 });
 
-function configuredCallbacks(relative: string): SdkOptions {
+function configuredCallbacks(relative: string, env: RecordLike = {}): SdkOptions {
   let options: SdkOptions | undefined;
   evaluate(relative, {
     "@sentry/nextjs": { init: (input: SdkOptions) => { options = input; }, captureRouterTransitionStart() {} },
     "@/lib/observability/sentryEventFilter": helpers,
+    "@/lib/observability/sentrySampling": sentrySampling,
     "@/lib/clientExpectedErrors": { installExpectedClientRejectionGuard() {} },
-  }, { SENTRY_DSN: "https://fakepublic@example.invalid/1", NEXT_PUBLIC_SENTRY_DSN: "https://fakepublic@example.invalid/1", NODE_ENV: "test" });
+  }, { SENTRY_DSN: "https://fakepublic@example.invalid/1", NEXT_PUBLIC_SENTRY_DSN: "https://fakepublic@example.invalid/1", NODE_ENV: "test", ...env });
   assert.ok(options);
   return options;
 }
@@ -65,11 +67,32 @@ test("span redaction handles full URLs and first query pairs with or without a q
   }
 });
 
+const configs = ["sentry.server.config.ts", "sentry.edge.config.ts", "instrumentation-client.ts"];
+
+test("all runtimes sample 4% of traces by default and leave error sampling unchanged", () => {
+  for (const relative of configs) {
+    const options = configuredCallbacks(relative);
+    assert.equal(options.tracesSampleRate, 0.04, relative);
+    assert.equal(options.sampleRate, undefined, relative);
+    const overrides = { SENTRY_TRACES_SAMPLE_RATE: "0.08", NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE: "0" };
+    const custom = configuredCallbacks(relative, overrides);
+    assert.equal(custom.tracesSampleRate, relative === "instrumentation-client.ts" ? 0 : 0.08, relative);
+    assert.equal(custom.sampleRate, undefined, relative);
+  }
+});
+
+test("invalid trace rates fall back to 4% and finite overrides stay within bounds", () => {
+  for (const input of ["", "invalid", "Infinity"]) {
+    assert.equal(sentrySampling.resolveTracesSampleRate(input), 0.04);
+  }
+  assert.equal(sentrySampling.resolveTracesSampleRate("-1"), 0);
+  assert.equal(sentrySampling.resolveTracesSampleRate("2"), 1);
+});
+
 test("all three actual Sentry configs scrub span, root context and transaction request credentials", async () => {
-  for (const relative of ["sentry.server.config.ts", "sentry.edge.config.ts", "instrumentation-client.ts"]) {
+  for (const relative of configs) {
     const options = configuredCallbacks(relative);
     assert.equal(options.sendDefaultPii, false);
-    assert.equal(options.tracesSampleRate, 0.1);
     assert.equal(typeof options.beforeSend, "function");
     assert.equal(typeof options.beforeSendSpan, "function");
     assert.equal(typeof options.beforeSendTransaction, "function");

@@ -4,13 +4,12 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { filterSentryEvent, scrubSentrySpan } from "@/lib/observability/sentryEventFilter";
+import { resolveTracesSampleRate } from "@/lib/observability/sentrySampling";
 import { installExpectedClientRejectionGuard } from "@/lib/clientExpectedErrors";
 
 installExpectedClientRejectionGuard();
 
 const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
-
-const tracesSampleRate = Number.parseFloat(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE || "0.1");
 
 if (sentryDsn) {
   Sentry.init({
@@ -18,7 +17,7 @@ if (sentryDsn) {
     environment: process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.NODE_ENV,
     release: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || undefined,
     sendDefaultPii: false,
-    tracesSampleRate: Number.isFinite(tracesSampleRate) ? Math.min(1, Math.max(0, tracesSampleRate)) : 0.1,
+    tracesSampleRate: resolveTracesSampleRate(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE),
     beforeSendSpan(span) {
       return scrubSentrySpan(span);
     },

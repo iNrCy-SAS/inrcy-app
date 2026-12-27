@@ -107,8 +107,13 @@ Variables à renseigner dans Vercel :
 SENTRY_DSN=...
 NEXT_PUBLIC_SENTRY_DSN=...
 SENTRY_AUTH_TOKEN=...                 # uniquement pour l’upload des sourcemaps en CI
-SENTRY_TRACES_SAMPLE_RATE=0.1         # ajustable selon le volume
+SENTRY_TRACES_SAMPLE_RATE=0.04             # facultatif, serveur et Edge
+NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE=0.04 # facultatif, navigateur à la compilation
 ```
+
+Par défaut, Sentry échantillonne 4 % des traces de performance. Ces deux variables
+n’affectent pas la collecte des erreurs. Une valeur de `0` désactive l’échantillonnage
+des nouvelles traces pour l’environnement concerné.
 
 Le filtre Sentry retire les cookies, autorisations, paramètres OAuth (`code`, `state`, tokens),
 les corps de requête et les champs métier sensibles. `sendDefaultPii` reste désactivé.
