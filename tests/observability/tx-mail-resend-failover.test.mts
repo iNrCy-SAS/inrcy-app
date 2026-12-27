@@ -164,6 +164,8 @@ test("deep health reports a usable Resend fallback and keeps the SMTP warning vi
 test("deep health stays degraded if both the SMTP authentication and the fallback fail",async () => {
   const h = runtime({smtpError:authError,provider:async () => Response.json({message:"Key is invalid"},{status:401})});
   const result = await h.health(); assert.equal(result.ok,false); assert.match(result.error || "",/HTTP 401/);
+  assert.match(result.warning || "", /vérification du domaine Resend a échoué/);
+  assert.doesNotMatch(result.warning || "", /domaine.*vérifié/i);
 });
 
 test("deferrable mail never consumes the backup provider while SMTP authentication is unavailable",async () => {

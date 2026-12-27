@@ -12,7 +12,6 @@ import type { BoosterVideoTransformedVariant } from "@/lib/boosterVideoTransform
 import {
   getBoosterImageDisplayPlan,
   getBoosterImageSafetyBackgroundMode,
-  type BoosterImageDecisionMode,
 } from "@/lib/boosterImageDecision";
 import { mergeBoosterChannelImageSelection } from "@/lib/boosterChannelImageSelection";
 import {
@@ -21,22 +20,17 @@ import {
   INR_MEDIA_ALLOWED_VIDEO_EXTENSIONS,
   INR_MEDIA_ALLOWED_VIDEO_MIME_TYPES,
   INR_MEDIA_IMAGE_FORMATS_LABEL,
-  INR_MEDIA_IMAGE_LIMITS_LABEL,
   INR_MEDIA_IMAGE_MAX_BYTES,
   INR_MEDIA_IMAGE_MAX_MB_LABEL,
   INR_MEDIA_PUBLICATION_IMAGES_TOTAL_MAX_BYTES,
   INR_MEDIA_PUBLICATION_IMAGES_TOTAL_MAX_MB_LABEL,
   INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT,
-  INR_MEDIA_VIDEO_LIMITS_LABEL,
-  INR_MEDIA_VIDEO_PUBLISH_MAX_BYTES,
-  INR_MEDIA_VIDEO_PUBLISH_MAX_MB_LABEL,
   INR_MEDIA_VIDEO_SOURCE_MAX_BYTES,
   INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL,
 } from "@/lib/mediaRules";
 import {
   buildBoosterGmbSummary,
   getCtaMode,
-  getSupportedBoosterCtaModesForChannel,
   isBoosterCtaLabelCompatibleWithMode,
   isBoosterWhatsAppUrl,
   type BoosterCtaContext,
@@ -253,13 +247,6 @@ export function normalizeBoosterPreferredCta(
   return "devis";
 }
 
-export function getPreferredCtaOptionLabel(choice: BoosterPreferredCta) {
-  return (
-    BOOSTER_PREFERRED_CTA_OPTIONS.find((option) => option.value === choice)
-      ?.label || "Demander un devis"
-  );
-}
-
 export function getPreferredCtaChoiceFromPost(
   channel: DisplayKey,
   post: Partial<ChannelPost> | null | undefined,
@@ -394,56 +381,6 @@ export const DEFAULT_TRANSFORM: ImageTransform = {
   blurBackground: false,
   backgroundMode: "color",
   backgroundColor: "#ffffff",
-};
-
-export function getImageFitLabel(
-  transform?: Pick<ImageTransform, "fit"> | null,
-) {
-  return transform?.fit === "cover" ? "Plein cadre" : "Image entière";
-}
-
-export function getLocalizedImageFitLabel(
-  transform: Pick<ImageTransform, "fit"> | null | undefined,
-  translate: (key: string) => string,
-) {
-  return translate(
-    transform?.fit === "cover"
-      ? "plein_cadre_96d0dd78"
-      : "image_entiere_76cd8175",
-  );
-}
-
-export function getLocalizedImageDecisionLabel(
-  mode: BoosterImageDecisionMode,
-  translate: (key: string) => string,
-) {
-  return translate(
-    mode === "original"
-      ? "image_decision_original"
-      : mode === "adapted"
-        ? "image_decision_adapted"
-        : mode === "customized"
-          ? "image_decision_customized"
-          : "image_decision_unavailable",
-  );
-}
-
-export const DISPLAY_LABELS: Record<DisplayKey, string> = {
-
-  site_web: "Site web",
-  inr_search: "iNr'Search",
-  gmb: "Google Business",
-  facebook: "Facebook",
-  instagram: "Instagram",
-  threads: "Threads",
-  snapchat: "Snapchat",
-  bluesky: "Bluesky",
-  dailymotion: "Dailymotion",
-  linkedin: "LinkedIn",
-  x: "X",
-  tiktok: "TikTok",
-  youtube_shorts: "YouTube",
-  pinterest: "Pinterest",
 };
 
 export const CHANNEL_LABELS: Record<ChannelKey, string> = {
@@ -596,26 +533,6 @@ export function channelRequiresMedia(channel: ChannelKey) {
   );
 }
 
-export function getUnavailableMediaModeMessage(
-  channel: ChannelKey,
-  mode: ChannelMediaMode,
-) {
-  if (channel === "dailymotion" && mode !== "video") return "Dailymotion nécessite une vidéo.";
-  if (channel === "snapchat" && mode === "none") return "Snapchat nécessite une photo ou une vidéo.";
-  if (channel === "youtube_shorts") {
-    if (mode === "images")
-      return "YouTube nécessite une vidéo. Les photos seules ne peuvent pas être publiées sur YouTube.";
-    if (mode === "none") return "YouTube nécessite une vidéo.";
-  }
-  if (channel === "tiktok" && mode === "none") {
-    return "TikTok nécessite au moins une photo ou une vidéo.";
-  }
-  if (channel === "pinterest" && mode === "none") {
-    return "Pinterest nécessite une image ou une vidéo.";
-  }
-  return "";
-}
-
 export function getLocalizedUnavailableMediaModeMessage(
   channel: ChannelKey,
   mode: ChannelMediaMode,
@@ -666,42 +583,10 @@ export const BOOSTER_MAX_IMAGE_MB_LABEL = INR_MEDIA_IMAGE_MAX_MB_LABEL;
 export const BOOSTER_MAX_VIDEO_COUNT = 1;
 export const BOOSTER_MAX_VIDEO_BYTES = INR_MEDIA_VIDEO_SOURCE_MAX_BYTES;
 export const BOOSTER_MAX_VIDEO_MB_LABEL = INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL;
-export const BOOSTER_MAX_VIDEO_PUBLISH_BYTES =
-  INR_MEDIA_VIDEO_PUBLISH_MAX_BYTES;
-export const BOOSTER_MAX_VIDEO_PUBLISH_MB_LABEL =
-  INR_MEDIA_VIDEO_PUBLISH_MAX_MB_LABEL;
-export const BOOSTER_RECOMMENDED_VIDEO_DURATION_LABEL = "3 min conseillées";
-export const BOOSTER_IMAGE_LIMITS_LABEL = INR_MEDIA_IMAGE_LIMITS_LABEL;
-export const BOOSTER_VIDEO_LIMITS_LABEL = INR_MEDIA_VIDEO_LIMITS_LABEL;
 export const BOOSTER_GENERATION_MEDIA_OPTIMIZATION_LABEL =
   `Jusqu’à ${BOOSTER_MAX_IMAGE_COUNT} images et 1 vidéo (${MEDIA_LIBRARY_VIDEO_SOURCE_MAX_MB_LABEL} max) · médias optimisés si nécessaire : format adapté et/ou poids ramené à ${BOOSTER_MAX_IMAGE_MB_LABEL}/image ou ${BOOSTER_MAX_VIDEO_MB_LABEL}/vidéo.`;
 export const BOOSTER_PUBLICATION_MEDIA_OPTIMIZATION_LABEL =
   `Jusqu’à ${BOOSTER_MAX_IMAGE_COUNT} images et 1 vidéo (${MEDIA_LIBRARY_VIDEO_SOURCE_MAX_MB_LABEL} max) · médias optimisés si nécessaire : format adapté et/ou poids ramené à ${BOOSTER_MAX_IMAGE_MB_LABEL}/image ou ${BOOSTER_MAX_VIDEO_MB_LABEL}/vidéo.`;
-
-export function getBoosterSelectedMediaSummary(params: {
-  imageCount: number;
-  hasVideo: boolean;
-  context?: "generation" | "publication";
-}) {
-  const parts: string[] = [];
-  if (params.imageCount > 0) {
-    parts.push(
-      `${params.imageCount}/${BOOSTER_MAX_IMAGE_COUNT} image${params.imageCount > 1 ? "s" : ""} · ${BOOSTER_MAX_IMAGE_MB_LABEL} par image · ${BOOSTER_MAX_MEDIA_MB_LABEL} au total`,
-    );
-  }
-  if (params.hasVideo) {
-    parts.push(
-      `1 vidéo ajoutée · source jusqu’à ${MEDIA_LIBRARY_VIDEO_SOURCE_MAX_MB_LABEL} · optimisation au-delà de ${BOOSTER_MAX_VIDEO_MB_LABEL} · original conservé`,
-    );
-  }
-  return parts.length
-    ? parts.join(" · ")
-    : `Aucun média ajouté · ${
-        params.context === "generation"
-          ? BOOSTER_GENERATION_MEDIA_OPTIMIZATION_LABEL
-          : BOOSTER_PUBLICATION_MEDIA_OPTIMIZATION_LABEL
-      }`;
-}
 
 type BoosterMediaTranslator = (
   key: string,
@@ -1241,16 +1126,6 @@ export function isUnsupportedBrowserImageFile(
   return isHeicOrHeifImageFile(file);
 }
 
-export function unsupportedBrowserImageMessage(
-  file?: Pick<File, "name" | "type"> | null,
-): string {
-  const name = String(file?.name || "").trim();
-  const prefix = name
-    ? `L'image ${name} n'est pas lisible par le navigateur.`
-    : "Cette image n'est pas lisible par le navigateur.";
-  return `${prefix} Utilisez un format compatible : ${BOOSTER_IMAGE_FORMATS_LABEL}.`;
-}
-
 export function isBoosterVideoFile(file: Pick<File, "type" | "name">) {
   const type =
     String(file?.type || "")
@@ -1267,18 +1142,6 @@ export function isBoosterVideoFile(file: Pick<File, "type" | "name">) {
     BOOSTER_ALLOWED_VIDEO_MIME_TYPES.includes(type as any);
   return extensionAccepted && mimeAccepted;
 }
-
-export function getPublicationMediaLabel(
-  mediaType: PublicationMediaType,
-  count: number,
-) {
-  if (mediaType === "video") return count ? "1 vidéo" : "Aucune vidéo";
-  return count
-    ? `${count}/${BOOSTER_MAX_IMAGE_COUNT} image${count > 1 ? "s" : ""}`
-    : "Aucune image";
-}
-
-export type TextFieldKey = "title" | "content" | "cta" | "hashtags";
 export type LimitTone = "ok" | "warn" | "over";
 
 export type ChannelTextGuidelines = {
@@ -1384,67 +1247,6 @@ export const CHANNEL_TEXT_GUIDELINES: Record<
   },
 };
 
-export const CTA_MODE_OPTIONS: Record<
-  DisplayKey,
-  Array<{ value: BoosterCtaMode; label: string }>
-> = Object.fromEntries(
-  BOOSTER_CHANNEL_ORDER.map((channel) => [
-    channel,
-    getSupportedBoosterCtaModesForChannel(channel).map((value) => ({
-      value,
-      label:
-        value === "none"
-          ? "Aucun bouton"
-          : value === "website"
-            ? "Voir le site"
-            : value === "call"
-              ? "Appeler"
-              : value === "message"
-                ? "Envoyer un message"
-                : "Lien personnalisé",
-    })),
-  ]),
-) as Record<DisplayKey, Array<{ value: BoosterCtaMode; label: string }>>;
-
-export function getCtaModeHelp(
-  channel: DisplayKey,
-  mode: BoosterCtaMode,
-  preferredChoice?: BoosterPreferredCta,
-) {
-  if (preferredChoice === "whatsapp") {
-    if (channel === "gmb")
-      return "Google Business affichera un bouton « En savoir plus » qui ouvrira WhatsApp.";
-    if (channel === "pinterest")
-      return "Le clic sur l’épingle ouvrira directement la conversation WhatsApp.";
-    if (["instagram", "tiktok", "youtube_shorts", "dailymotion"].includes(channel))
-      return "Le lien WhatsApp sera ajouté à la légende. Selon le réseau, il peut être affiché comme texte non cliquable.";
-    if (channel === "x")
-      return "Le lien WhatsApp sera ajouté au texte du post X.";
-    return "Un lien WhatsApp sécurisé sera ajouté à la publication.";
-  }
-  if (mode === "none") return "Aucun bouton ne sera ajouté à la fin du texte.";
-  if (channel === "x") {
-    if (mode === "website" || mode === "custom")
-      return "Le lien sera ajouté au post X et comptera dans sa limite de 280 caractères pondérés.";
-    if (mode === "call")
-      return "X n’affiche pas de bouton natif : le libellé et le numéro seront ajoutés proprement dans le texte du post.";
-    return "Une phrase naturelle d’invitation au message privé sera ajoutée au texte du post.";
-  }
-  if (mode === "website")
-    return channel === "gmb"
-      ? "Un vrai bouton Google Business sera utilisé quand une URL de site est disponible."
-      : "Le lien du site sera ajouté proprement à la fin du contenu. L’URL du site est préremplie automatiquement quand elle est disponible.";
-  if (mode === "call")
-    return channel === "gmb"
-      ? "Google utilise un vrai bouton Appeler lié au numéro vérifié de la fiche, pas à un numéro saisi uniquement ici."
-      : "Le texte « Appeler : votre numéro » sera ajouté à la publication si le numéro est disponible.";
-  if (mode === "message")
-    return "Une phrase naturelle du type “Envoyez-nous un message privé.” sera ajoutée.";
-  return channel === "gmb"
-    ? "Lien ou texte personnalisé. À utiliser seulement si le bouton automatique ne convient pas."
-    : "Lien personnalisé. Renseignez une URL et le texte du bouton si besoin.";
-}
-
 export function getLocalizedCtaModeHelp(
   channel: DisplayKey,
   mode: BoosterCtaMode,
@@ -1491,17 +1293,6 @@ export function getDefaultPost(): ChannelPost {
   };
 }
 
-export function getChannelDefaultCtaLabel(
-  channel: DisplayKey,
-  mode: BoosterCtaMode,
-) {
-  void channel;
-  if (mode === "website") return "Voir le site";
-  if (mode === "call") return "Appeler";
-  if (mode === "message") return "Envoyer un message";
-  return "";
-}
-
 export function getLocalizedChannelDefaultCtaLabel(
   mode: BoosterCtaMode,
   translate: (key: string) => string,
@@ -1521,17 +1312,6 @@ export function getWebsiteUrlForChannel(
   defaults: BoosterCtaDefaults | null,
 ) {
   return getPreferredWebsiteUrlForChannel(channel, defaults);
-}
-
-export function getWebsiteSourceLabelForChannel(
-  channel: DisplayKey,
-  defaults: BoosterCtaDefaults | null,
-) {
-  const url = getWebsiteUrlForChannel(channel, defaults);
-  if (!url || !defaults) return "";
-  if (defaults.siteWebUrl && url === defaults.siteWebUrl)
-    return "Site web connecté";
-  return defaults.preferredWebsiteLabel || "Site connecté";
 }
 
 export function getLocalizedWebsiteSourceLabelForChannel(
@@ -1583,16 +1363,6 @@ export function buildPreferredCtaPatch(
     language,
     allowIncompleteInput: true,
   });
-}
-
-export function getWebsiteSourceLabel(defaults: BoosterCtaDefaults | null) {
-  if (!defaults?.preferredWebsiteUrl) return "";
-  if (
-    defaults.siteWebUrl &&
-    defaults.preferredWebsiteUrl === defaults.siteWebUrl
-  )
-    return "Site web connecté";
-  return defaults.preferredWebsiteLabel || "Site connecté";
 }
 
 export function normalizePost(post?: Partial<ChannelPost> | null): ChannelPost {
@@ -1678,36 +1448,11 @@ export const THEME_OPTIONS: Array<{ value: ThemeKey; label: string }> = [
   { value: "autre", label: "Autre" },
 ];
 
-export const THEME_PLACEHOLDERS: Record<ThemeKey, string> = {
-  "": "Ex : Chantier réalisé chez Michel à Arras",
-  promotion: "Ex : Offre de printemps sur la taille de haies jusqu’au 30 avril",
-  information:
-    "Ex : Nous intervenons désormais aussi le samedi sur Berck et ses alentours",
-  conseil:
-    "Ex : Pensez à faire entretenir votre chaudière avant l’hiver pour éviter les pannes",
-  avis_client:
-    "Ex : Merci à Mme Dupont pour sa confiance après la rénovation complète de sa salle de bain",
-  realisation:
-    "Ex : Terrasse en bois posée cette semaine chez un client à Montreuil",
-  actualite:
-    "Ex : Notre nouvelle prestation de nettoyage toiture est maintenant disponible",
-  autre:
-    "Ex : Intervention rapide réalisée ce matin suite à une fuite en cuisine",
-};
-
 export const STYLE_OPTIONS: Array<{ value: StyleKey; label: string }> = [
   { value: "sobre", label: "Sobre" },
   { value: "equilibre", label: "Équilibré" },
   { value: "dynamique", label: "Dynamique" },
 ];
-
-export const STYLE_HELPERS: Record<StyleKey, string> = {
-  sobre: "Ton plus posé, accroches sobres, très peu d’emojis.",
-  equilibre:
-    "Ton chaleureux et pro, avec juste ce qu’il faut de peps et d’emojis.",
-  dynamique:
-    "Ton plus vivant, accroches plus fortes, phrases plus rythmées et emojis adaptés au canal.",
-};
 
 export function makeImageKey(file: File): string {
   return `${file.name}__${file.size}__${file.lastModified}`;
@@ -2028,25 +1773,6 @@ export function getEffectiveTransformZoom(
 ) {
   const maxZoom = transform.fit === "cover" ? 3 : 1;
   return clamp(transform.zoom || 1, 0.4, maxZoom);
-}
-
-export function normalizeContainTransform(
-  transform: ImageTransform,
-): ImageTransform {
-  if (transform.fit === "cover") return transform;
-  return {
-    ...transform,
-    fit: "contain",
-    zoom: getEffectiveTransformZoom(transform),
-    offsetX: clamp(transform.offsetX || 0, -100, 100),
-    offsetY: clamp(transform.offsetY || 0, -100, 100),
-  };
-}
-
-export function getChannelSafetyBackgroundMode(
-  channel: ChannelKey,
-): BackgroundMode {
-  return getBoosterImageSafetyBackgroundMode(channel);
 }
 
 export function getBackgroundMode(transform: ImageTransform): BackgroundMode {

@@ -29,13 +29,6 @@ const AUTOMATION_SETTINGS_TITLE_KEYS: Record<AutomationKey, string> = {
   stats: "reglages_statistiques_4eba336a",
 };
 
-const AUTOMATION_STEP_KEYS: Record<AutomationKey, readonly [string, string, string]> = {
-  publish: ["agent_step_publish_analyze", "agent_step_publish_prepare", "agent_step_publish_validate"],
-  grow: ["agent_step_grow_identify", "agent_step_grow_prepare", "agent_step_campaign_validate"],
-  loyalty: ["agent_step_loyalty_analyze", "agent_step_loyalty_prepare", "agent_step_campaign_validate"],
-  stats: ["agent_step_stats_analyze", "agent_step_stats_pdf", "agent_step_stats_send"],
-};
-
 const CHANNEL_LABEL_KEYS: Partial<Record<ChannelKey, string>> = {
 
   siteWeb: "site_web_7e78af33",
@@ -167,10 +160,6 @@ export function agentAutomationSettingsTitle(key: AutomationKey, t: AgentTransla
   return t(AUTOMATION_SETTINGS_TITLE_KEYS[key]);
 }
 
-export function agentAutomationStep(key: AutomationKey, index: number, t: AgentTranslator) {
-  return t(AUTOMATION_STEP_KEYS[key][index] || AUTOMATION_STEP_KEYS[key][0]);
-}
-
 export function agentChannelLabel(channel: ChannelKey | string | null | undefined, t: AgentTranslator) {
   const key = String(channel || "") as ChannelKey;
   const messageKey = CHANNEL_LABEL_KEYS[key];
@@ -277,24 +266,4 @@ export function agentMediaStatusLabel(status: string, t: AgentTranslator) {
   if (status === "Prêt") return t("pret_c5e3c29f");
   if (status === "À vérifier") return t("a_verifier_8f5f7255");
   return status;
-}
-
-export function agentProgressLabel(label: string, t: AgentTranslator) {
-  const keys: Record<string, string> = {
-    "Bilan envoyé": "bilan_envoye_ad83545d",
-    "Finalisation + envoi mail": "finalisation_envoi_mail_313cdc6f",
-    "Stockage du bilan": "stockage_du_bilan_108a0fe8",
-    "Création du PDF": "creation_du_pdf_413be5b6",
-    "Analyse iNr’Agent": "analyse_inr_agent_503a6b60",
-    Stats: "stats_be763e9a",
-    "Publication prête": "publication_prete_64babf2f",
-    "Enregistrement dans iNr’Agent": "enregistrement_dans_inr_agent_826c3ef4",
-    "Adaptation par canal": "adaptation_par_canal_e632a77a",
-    "Préparation de la campagne": "preparation_de_la_campagne_8219678c",
-    "Génération IA": "generation_ia_9dd2b7e5",
-    "Analyse de l’activité": "analyse_de_l_activite_9b3b620a",
-    Initialisation: "initialisation_f1679691",
-  };
-  const key = keys[label];
-  return key ? t(key) : label;
 }

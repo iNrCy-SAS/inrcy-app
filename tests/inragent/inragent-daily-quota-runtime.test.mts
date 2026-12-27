@@ -58,6 +58,19 @@ function account() {
   return { state, client, count, reads };
 }
 
+test("the shorter general reservation cannot reduce the lifetime of an active editorial counter", async () => {
+  const { api, calls } = quotaRuntime();
+  const args = { supabase: account().client, userId: accountId, credits: 2, horizonDays: 15, idempotencyKey: "test-slot" };
+  await api.reserveInrAgentEditorialCredits(args);
+  await api.reserveAiCredits({ ...args, action: "booster" });
+  const [editorial, general] = calls;
+  assert.equal(general.keys[3], editorial.keys[1]);
+  assert.equal(general.keys[3], "inrcy_aiq:v2:reserved:month:" + accountId);
+  assert.equal(general.args[1], 900);
+  assert.equal(editorial.args[1], 1800);
+  assert.match(general.script, /if i == 1 or redis\.call\('TTL', KEYS\[i\+2\]\) <= markerTtl then\s+redis\.call\('EXPIRE', KEYS\[i\+2\], markerTtl\)\s+end/);
+});
+
 test("quota transport and malformed replies block generation without logging Redis payloads", async () => {
   const args = { supabase: account().client, userId: accountId, credits: 2, horizonDays: 15, idempotencyKey: "test-slot" };
   for (const evaluate of [() => { throw new Error("ERR max requests " + accountId + " secret"); }, () => null, () => [false], () => ["unexpected"]]) {
@@ -65,7 +78,11 @@ test("quota transport and malformed replies block generation without logging Red
     for (const response of [await api.reserveInrAgentEditorialCredits(args), await api.reserveAiCredits({ ...args, action: "booster" })]) {
       assert.equal(response.reservation, null);
       assert.equal(response.errorResponse?.status, 503);
-      assert.equal((await response.errorResponse?.json()).code, "ai_quota_unavailable");
+      assert.equal(response.errorResponse?.headers.get("Retry-After"), "5");
+      const body = await response.errorResponse?.json();
+      assert.equal(body.code, "ai_quota_unavailable");
+      assert.equal(body.error_code, body.code);
+      assert.equal(body.user_message, body.error);
     }
     assert.equal(logs.length, 2);
     assert.ok(!JSON.stringify(logs).includes(accountId));

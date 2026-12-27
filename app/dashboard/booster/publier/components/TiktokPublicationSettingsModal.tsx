@@ -7,37 +7,16 @@ import { useUnsavedExitGuard } from "../../../_hooks/useUnsavedExitGuard";
 import { useDashboardViewerAccess } from "../../../_components/DashboardViewerAccessProvider";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { subscribeToChannelConnectionUpdates } from "@/lib/channelConnectionUpdates";
-import { readTiktokCreatorInfo } from "../tiktokCreatorInfoClient";
+import { readTiktokCreatorInfo, type TiktokCreatorInfo } from "../tiktokCreatorInfoClient";
 import {
   formatVideoDuration,
   validateVideoDurationForChannel,
 } from "@/lib/videoPublicationPolicy";
-import type { InrAgentTiktokCreatorInfo } from "@/lib/inrAgentTiktokValidationSession";
+import type { InrAgentTiktokCreatorInfo, InrAgentTiktokPublicationSettings } from "@/lib/inrAgentTiktokValidationSession";
 import reviewStyles from "./TiktokPublicationSettingsModal.module.css";
 
-export type TiktokPrivacyLevel =
-  | "PUBLIC_TO_EVERYONE"
-  | "MUTUAL_FOLLOW_FRIENDS"
-  | "FOLLOWER_OF_CREATOR"
-  | "SELF_ONLY"
-  | string;
-
-export type TiktokCommercialContent = "none" | "self" | "branded" | "both";
-
-export type TiktokPublicationSettings = {
-  privacyLevel: TiktokPrivacyLevel;
-  allowComments: boolean;
-  allowDuo: boolean;
-  allowStitch: boolean;
-  commercialContent: TiktokCommercialContent;
-  aiContent: boolean;
-  photoAutoMusic: boolean;
-  musicUsageConfirmed: boolean;
-};
-
-type CreatorInfo = InrAgentTiktokCreatorInfo & {
-  avatarUrl?: string | null;
-};
+export type TiktokPublicationSettings = InrAgentTiktokPublicationSettings;
+export type TiktokCommercialContent = TiktokPublicationSettings["commercialContent"];
 
 export type TiktokPublicationValidationMeta = {
   rememberForSession: boolean;
@@ -61,7 +40,7 @@ type Props = {
   allowSessionReuse?: boolean;
   validateLabel?: string;
   onRetouchVideo?: () => void;
-  onCreatorInfo?: (creator: CreatorInfo) => void;
+  onCreatorInfo?: (creator: TiktokCreatorInfo) => void;
   onCancel: () => void;
   onValidate: (
     settings: TiktokPublicationSettings,
@@ -193,7 +172,7 @@ export default function TiktokPublicationSettingsModal({
   const titleId = useId();
   const { activeAccountId, actorUserId } = useDashboardViewerAccess();
   const [readRevision, setReadRevision] = useState(0);
-  const [creatorInfo, setCreatorInfo] = useState<CreatorInfo | null>(null);
+  const [creatorInfo, setCreatorInfo] = useState<TiktokCreatorInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [privacyLevel, setPrivacyLevel] = useState("");

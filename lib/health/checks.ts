@@ -94,7 +94,7 @@ function canCheckSmtp() {
 
 async function checkSupabase() {
   return timeCheck(async () => {
-    const { error } = await supabaseAdmin.from("profiles").select("user_id").limit(1);
+    const { error } = await supabaseAdmin.from("profiles").select("user_id", { head: true }).limit(1);
     if (error) throw new Error(error.message);
   });
 }
@@ -159,7 +159,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
   }
 
   try {
-    const tableChecks = await Promise.all(
+    await Promise.all(
       [
         "pro_media_library",
         "publication_workspaces",
@@ -167,11 +167,10 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         "media_variants",
         "media_processing_jobs",
       ].map(async (table) => {
-        const { error } = await supabaseAdmin.from(table).select("*").limit(1);
+        const { error } = await supabaseAdmin.from(table).select("*", { head: true }).limit(1);
         if (error) throw new Error(`table_${table}:${error.message}`);
       }),
     );
-    void tableChecks;
 
     const [boosterBucket, privateBucket] = await Promise.all([
       supabaseAdmin.storage.getBucket("booster"),
@@ -340,22 +339,12 @@ async function checkSmtp(): Promise<HealthCheckResult> {
   return {
     ...fallback,
     ms: (result.ms || 0) + (fallback.ms || 0),
-    warning: quotaStatus.storage === "unavailable"
-      ? "Authentification SMTP refusée ; domaine Resend vérifié mais état partagé des quotas inconnu."
-      : "Authentification SMTP refusée ; domaine du secours Resend vérifié, capacité d’envoi non vérifiée.",
+    warning: !fallback.ok
+      ? "Authentification SMTP refusée. La vérification du domaine Resend a échoué."
+      : quotaStatus.storage === "unavailable"
+        ? "Authentification SMTP refusée. Domaine Resend vérifié mais état partagé des quotas inconnu."
+        : "Authentification SMTP refusée. Domaine du secours Resend vérifié, capacité d’envoi non vérifiée.",
     details: { provider: "resend", smtp_auth_blocked: true, quota_state_storage: quotaStatus.storage, send_capacity_verified: false },
-  };
-}
-
-export async function runPublicHealthCheck() {
-  const started = Date.now();
-  const supabase = await checkSupabase();
-
-  return {
-    ok: supabase.ok,
-    ts: new Date().toISOString(),
-    version: getVersion(),
-    total_ms: Date.now() - started,
   };
 }
 

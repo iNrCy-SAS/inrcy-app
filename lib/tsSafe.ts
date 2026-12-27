@@ -22,22 +22,6 @@ export function asNumber(v: unknown): number | null {
   return null;
 }
 
-export function pickFirstString(...vals: unknown[]): string | undefined {
-  for (const v of vals) {
-    const s = asString(v);
-    if (s) return s;
-  }
-  return undefined;
-}
-
-export function pickFirstNumber(...vals: unknown[]): number | undefined {
-  for (const v of vals) {
-    const n = asNumber(v);
-    if (n !== null) return n;
-  }
-  return undefined;
-}
-
 export function asHttpStatus(v: unknown, fallback: number): number {
   const n = asNumber(v);
   if (n === null) return fallback;
@@ -48,13 +32,4 @@ export function asHttpStatus(v: unknown, fallback: number): number {
 
 export function safeErrorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-export function safeDateFrom(v: unknown): Date | null {
-  if (v instanceof Date) return v;
-  if (typeof v === "string" || typeof v === "number") {
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  return null;
 }

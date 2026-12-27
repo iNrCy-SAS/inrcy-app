@@ -69,7 +69,6 @@ export type WordPressContentWriteResult = {
   verified: true;
 };
 export type WordPressContentUpdate = WordPressContentRef & { expectedRevision: string; patch: WordPressContentPatch; allowPublishedUpdate?: boolean };
-export type WordPressTestDraftInput = { kind: WordPressContentKind; title: string; content?: string; excerpt?: string };
 export type AlignmentProof = { operation: WordPressAlignment; reverse: boolean };
 export function wordPressAlignmentVerified(document: WordPressContentDocument, proof: AlignmentProof): boolean {
   return document.editor.kind === "gutenberg" && !document.content.renderedTruncated && !document.content.rawTruncated && document.content.raw !== null
@@ -80,7 +79,6 @@ export type WordPressContentWriteOptions = { signal?: AbortSignal; beforeWrite?:
 const LIMITS: Record<WordPressContentField, number> = { title: 4 * 1024, excerpt: 32 * 1024, content: 256 * 1024 };
 const FIELDS: WordPressContentField[] = ["title", "excerpt", "content"];
 const READABLE_META_KEYS = new Set(["_elementor_data", "_elementor_edit_mode", "_elementor_version", "_yoast_wpseo_title", "_yoast_wpseo_metadesc", "_yoast_wpseo_canonical", "_yoast_wpseo_meta-robots-noindex", "rank_math_title", "rank_math_description", "rank_math_canonical_url", "rank_math_robots"]);
-const TEST_PREFIX = "[iNrCy TEST] ";
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -491,22 +489,6 @@ export async function createWordPressPageDraft(credentials: WordPressCredentials
     if (session.capabilities.editPages !== true) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
     if (Object.values(patch).some(value => session.containsSecret(value))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
     return writeAndVerify(session, "wp/v2/pages", { ...patch, status: "draft" }, { kind: "pages", id: 0 }, null, patch, options);
-  });
-}
-
-/** Dedicated, visibly named TEST draft only. No status/meta/slug can be passed. */
-export async function createWordPressTestDraft(credentials: WordPressCredentials, input: WordPressTestDraftInput, options: WordPressContentWriteOptions = {}): Promise<WordPressContentWriteResult> {
-  if (!input || !["pages", "posts"].includes(input.kind) || typeof input.title !== "string" || !input.title.trim() || /[<>]/u.test(input.title)
-    || Object.keys(input).some(key => !["kind", "title", "content", "excerpt"].includes(key))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
-  const patch: WordPressContentPatch = { title: TEST_PREFIX + input.title.trim().replace(/^\[iNrCy TEST\]\s*/u, ""), ...(input.content === undefined ? {} : { content: input.content }), ...(input.excerpt === undefined ? {} : { excerpt: input.excerpt }) };
-  for (const key of Object.keys(patch) as WordPressContentField[]) {
-    const value = patch[key];
-    if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > LIMITS[key] || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
-    assertStaticMarkup(value);
-  }
-  return withWordPressRestSession(credentials, options, async session => {
-    if (Object.values(patch).some(value => session.containsSecret(value))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
-    return writeAndVerify(session, `wp/v2/${input.kind}`, { ...patch, status: "draft" }, { kind: input.kind, id: 0 }, null, patch, options);
   });
 }
 

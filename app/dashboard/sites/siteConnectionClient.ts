@@ -28,22 +28,6 @@ export function siteConnectionErrorKey(code: string | null): string {
   return keys[code as SiteErrorCode] || "connectionErrorGeneric";
 }
 
-/** One interactive pass; capacity waiting preserves the caller's saved intent. */
-export async function requestAdminPoolPreparation(accountId: string, signal: AbortSignal): Promise<string> {
-  let result: { status: string; workers: unknown[] };
-  try { result = await requestSiteJson("/api/sites/pool/run", accountId, signal, "POST", {}); }
-  catch (error) {
-    // A fresh capacity refusal can race the probe. It is the same queued wait,
-    // including the legacy HTTP503 response, and must not stop automatic resume.
-    if (!signal.aborted && error instanceof SiteConnectionRequestError && error.code === "SITE_SQL_CAPACITY_UNAVAILABLE") return "waiting_capacity";
-    throw error;
-  }
-  if (!["ready", "pending", "idle", "busy", "waiting_capacity", "configuration_required"].includes(result.status)
-    || !Array.isArray(result.workers) || result.workers.length > 32) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
-  if (result.status === "configuration_required") throw new SiteConnectionRequestError("SITE_POOL_NOT_READY");
-  return result.status;
-}
-
 export function siteRequestErrorCode(error: unknown): string {
   return error instanceof SiteConnectionRequestError ? error.code : "SITE_REQUEST_FAILED";
 }

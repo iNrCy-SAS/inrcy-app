@@ -10,8 +10,6 @@ import type { BackgroundMode, RenderTransform } from "./types";
 export const MOBILE_DOCK_HEIGHT =
   "var(--inrcy-mobile-bottom-nav-total-height, calc(50px + var(--inrcy-safe-area-bottom)))";
 
-export const CARD_WIDTH = 220;
-
 export const CHECKERBOARD = "linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.08) 75%, rgba(255,255,255,0.08)), linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.08) 75%, rgba(255,255,255,0.08))";
 
 export function legacyColorFromMode(mode: BackgroundMode, backgroundColor?: string) {

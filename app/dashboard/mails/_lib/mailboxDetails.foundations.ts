@@ -9,55 +9,17 @@ import {
   getFrenchPublicationErrorMessage,
   getProviderPublicationErrorMessage,
 } from "@/lib/publicationErrorFrench";
-import {
-  formatCampaignProgress,
-  type CampaignExperienceReport,
-  type CampaignRecipientsFilterId,
-  type ChannelPublication,
-  type PublicationEditForm,
+import type {
+  CampaignExperienceReport,
+  CampaignRecipientsFilterId,
+  ChannelPublication,
+  PublicationEditForm,
 } from "./mailboxPhase1";
-
-export function formatCampaignProgressFromHealth(raw: any, health: any | null, locale = "fr-FR") {
-  if (!health || typeof health !== "object") return formatCampaignProgress(raw || {}, locale);
-
-  const total = Math.max(0, Number(health.total ?? raw?.total_count ?? 0) || 0);
-  const sent = Math.max(0, Number(health.sent ?? raw?.sent_count ?? 0) || 0);
-  const processing = Math.max(0, Number(health.processing ?? raw?.processing_count ?? 0) || 0);
-  const queued = Math.max(0, Number(health.queued ?? raw?.queued_count ?? 0) || 0);
-  const failed = Math.max(0, Number(health.failed ?? raw?.failed_count ?? 0) || 0);
-
-  const formatNumber = new Intl.NumberFormat(locale).format;
-  const bits = [`${formatNumber(sent)}/${formatNumber(total || sent)} acceptés`];
-  if (processing > 0) bits.push(`${formatNumber(processing)} en cours`);
-  if (queued > 0) bits.push(`${formatNumber(queued)} en attente`);
-  if (failed > 0) bits.push(`${formatNumber(failed)} en échec`);
-  return bits.join(" • ");
-}
 
 export function isCampaignFinishedStatus(statusValue: unknown) {
   return ["completed", "partial", "failed", "sent"].includes(
     String(statusValue || "").toLowerCase(),
   );
-}
-
-export function campaignStatusLabel(statusValue: unknown) {
-  const status = String(statusValue || "").toLowerCase();
-  if (status === "queued") return "En attente de distribution";
-  if (status === "processing") return "Distribution en cours";
-  if (status === "paused") return "Campagne en pause";
-  if (status === "partial") return "Terminée avec des erreurs";
-  if (status === "failed") return "Campagne en échec";
-  if (status === "completed" || status === "sent") return "Campagne terminée";
-  return "Suivi de campagne";
-}
-
-export function completionEmailLabel(statusValue: unknown) {
-  const status = String(statusValue || "pending").toLowerCase();
-  if (status === "sent") return "Bilan envoyé";
-  if (status === "sending") return "Envoi du bilan en cours";
-  if (status === "failed") return "Bilan non envoyé";
-  if (status === "skipped") return "Bilan non configuré";
-  return "Bilan en attente";
 }
 
 export type PublicationEditVideoState = {
@@ -150,23 +112,6 @@ export type MailboxDetailsModalProps = {
   resumeDraft: (item: any) => void;
 };
 
-export function formatVideoBytes(value: unknown) {
-  const bytes = typeof value === "number" ? value : Number(value || 0);
-  if (!Number.isFinite(bytes) || bytes <= 0) return null;
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} Mo`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} Ko`;
-  return `${Math.round(bytes)} o`;
-}
-
-export function formatVideoDuration(value: unknown) {
-  const seconds = typeof value === "number" ? value : Number(value || 0);
-  if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  const total = Math.round(seconds);
-  const min = Math.floor(total / 60);
-  const sec = total % 60;
-  return `${min}:${String(sec).padStart(2, "0")}`;
-}
-
 export function getVideoAttachmentUrl(att: any) {
   return String(att?.url || att?.publicUrl || att?.renderedUrl || att?.downloadUrl || "").trim();
 }
@@ -178,15 +123,6 @@ export function sameVideoAttachment(a: any, b: any) {
   const ap = String(a?.storagePath || "").trim();
   const bp = String(b?.storagePath || "").trim();
   return Boolean(ap && bp && ap === bp);
-}
-
-export function getVideoFileLabel(att: any) {
-  const pieces = [
-    att?.name ? String(att.name) : null,
-    formatVideoBytes(att?.size),
-    formatVideoDuration(att?.duration),
-  ].filter(Boolean);
-  return pieces.join(" · ") || "Vidéo iNrCy";
 }
 
 export function firstStringDeep(...values: unknown[]) {
@@ -209,25 +145,6 @@ export function formatVisibleMailError(value: unknown, provider?: unknown) {
   const raw = typeof value === "string" ? value.trim() : String(value || "").trim();
   if (!raw) return "";
   return getUserFacingMailError(raw, typeof provider === "string" ? provider : undefined);
-}
-
-export function getTiktokPublicationUrl(result: any) {
-  const direct = firstStringDeep(
-    result?.external_url,
-    result?.share_url,
-    result?.post_url,
-    result?.video_url,
-    result?.profile_url,
-    getNestedString(result, ["diagnostics", "share_url"]),
-    getNestedString(result, ["diagnostics", "status", "shareUrl"]),
-    getNestedString(result, ["diagnostics", "status", "raw", "data", "share_url"]),
-    getNestedString(result, ["diagnostics", "raw", "data", "share_url"]),
-  );
-  if (direct) return direct;
-
-  const username = firstStringDeep(result?.username, getNestedString(result, ["diagnostics", "creatorInfo", "creator_username"]));
-  const cleanUsername = username.replace(/^@+/, "").trim();
-  return cleanUsername ? `https://www.tiktok.com/@${cleanUsername}` : "https://www.tiktok.com";
 }
 
 export function getTiktokPublishId(result: any) {

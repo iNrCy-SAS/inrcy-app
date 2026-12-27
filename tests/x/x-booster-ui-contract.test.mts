@@ -52,8 +52,20 @@ test("X offers website and custom CTA links without promising native buttons", (
     cta,
     /case "call":[\s\S]*?joinCtaLabelAndValue\(label, phone/,
   );
-  assert.match(shared, /Le lien WhatsApp sera ajouté au texte du post X/);
-  assert.match(shared, /Le lien sera ajouté au post X et comptera/);
+  assert.match(
+    shared,
+    /if \(channel === "x"\)\s*return translate\("cta_help_x_whatsapp"\)/,
+  );
+  assert.match(
+    shared,
+    /if \(channel === "x"\) \{\s*if \(mode === "website" \|\| mode === "custom"\)\s*return translate\("cta_help_x_link"\)/,
+  );
+  assertUiCopy("booster", "cta_help_x_whatsapp", "Le lien WhatsApp sera ajouté au texte du post X.");
+  assertUiCopy(
+    "booster",
+    "cta_help_x_link",
+    "Le lien sera ajouté au post X et comptera dans sa limite de 280 caractères pondérés.",
+  );
 });
 
 test("Booster keeps forbidden X URLs visible and blocks only X", () => {

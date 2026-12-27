@@ -1,14 +1,7 @@
 import { getBoosterLinkCtaChoice, type BoosterLinkCtaAction } from "@/lib/boosterCtaActions";
-import { listAllGoogleBusinessAccounts, listAllGoogleBusinessLocations } from "@/lib/googleBusinessLocations";
 import { getGoogleTokenForAnyGoogle } from "@/lib/googleStats";
 import { postGoogleBusinessLocalPost } from "@/lib/googleBusinessPostTransport";
 import { assertGmbPublicationVerification } from "@/lib/googleBusinessPublicationGate";
-
-type GMBLocation = { name: string; title?: string; storefrontAddress?: any };
-
-export async function gmbListAccounts(accessToken: string) {
-  return listAllGoogleBusinessAccounts(accessToken);
-}
 
 function normalizeLocationName(name: string): string {
   // Accept:
@@ -19,12 +12,6 @@ function normalizeLocationName(name: string): string {
   if (m) return `locations/${m[1]}`;
   return name;
 }
-
-export async function gmbListLocations(accessToken: string, accountName: string) {
-  return listAllGoogleBusinessLocations(accessToken, accountName);
-}
-
-export const gmbListLocationsWithFallback = gmbListLocations;
 
 /**
  * Returns an access token + the stored integration row for the current user,
@@ -52,19 +39,6 @@ export async function getGmbToken(ctx?: GmbTokenContext) {
     });
   }
   return tok;
-}
-
-/**
- * Best-effort "real connectivity" test: call the accounts endpoint.
- * Returns { connected, accountsCount }.
- */
-export async function testGmbConnectivity(accessToken: string) {
-  try {
-    const accounts = await gmbListAccounts(accessToken);
-    return { connected: true, accountsCount: accounts.length };
-  } catch {
-    return { connected: false, accountsCount: 0 };
-  }
 }
 
 // --- Performance API (best-effort, depends on the user's enabled API access) ---
@@ -252,96 +226,6 @@ export async function gmbFetchDailyMetricsNormalized(accessToken: string, locati
   const raw = await gmbFetchDailyMetrics(accessToken, locationName, start, end);
   return gmbNormalizePerformanceResponse(raw, start, end);
 }
-
-function locationIdOf(name: string): string {
-  const normalized = normalizeLocationName(String(name || ""));
-  return normalized.split("/").pop() || normalized;
-}
-
-
-
-export type ResolvedGmbLocation = {
-  accountName: string;
-  locationName: string;
-  locationTitle: string | null;
-};
-
-async function gmbCanReadPerformanceMetrics(args: {
-  accessToken: string;
-  locationName: string;
-  start: Date;
-  end: Date;
-}): Promise<boolean> {
-  try {
-    await gmbFetchDailyMetrics(args.accessToken, args.locationName, args.start, args.end);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function gmbResolveWorkingLocation(
-  accessToken: string,
-  preferredLocationName: string,
-  preferredAccountName?: string | null,
-  start?: Date,
-  end?: Date
-): Promise<ResolvedGmbLocation | null> {
-  const targetId = locationIdOf(preferredLocationName);
-  const accounts = await gmbListAccounts(accessToken);
-  if (!accounts.length) return null;
-
-  const orderedAccounts = [...accounts].sort((a, b) => {
-    if (a.name === preferredAccountName) return -1;
-    if (b.name === preferredAccountName) return 1;
-    return 0;
-  });
-
-  const exactMatches: ResolvedGmbLocation[] = [];
-
-  for (const account of orderedAccounts) {
-    if (!account?.name) continue;
-    let locations: GMBLocation[] = [];
-    try {
-      locations = await gmbListLocationsWithFallback(accessToken, account.name);
-    } catch {
-      continue;
-    }
-    for (const loc of locations) {
-      const normalizedName = normalizeLocationName(String(loc?.name || ""));
-      if (!normalizedName) continue;
-      const candidate: ResolvedGmbLocation = {
-        accountName: account.name,
-        locationName: normalizedName,
-        locationTitle: typeof loc?.title === "string" && loc.title.trim() ? loc.title.trim() : null,
-      };
-      if (locationIdOf(normalizedName) === targetId || normalizedName === normalizeLocationName(preferredLocationName)) {
-        exactMatches.push(candidate);
-      }
-    }
-  }
-
-  const candidates = exactMatches;
-  if (!candidates.length) return null;
-
-  if (!start || !end) {
-    if (exactMatches.length > 0) return exactMatches[0];
-    return null;
-  }
-
-  for (const candidate of candidates) {
-    const ok = await gmbCanReadPerformanceMetrics({
-      accessToken,
-      locationName: candidate.locationName,
-      start,
-      end,
-    });
-    if (ok) return candidate;
-  }
-
-  return null;
-}
-
 
 export async function gmbCreateLocalPost(args: {
   accessToken: string;

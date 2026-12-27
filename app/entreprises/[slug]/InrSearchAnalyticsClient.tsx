@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { detectSource } from "./inrSearchSource";
 
 const VISITOR_STORAGE_KEY = "inrcy.inrsearch.visitor";
 
@@ -34,28 +35,11 @@ function privacySafeUrl(value: string | null | undefined) {
   }
 }
 
-function detectSource() {
-  const params = new URLSearchParams(window.location.search);
-  const explicit = String(params.get("utm_source") || params.get("source") || "").toLowerCase();
-  const referrer = document.referrer.toLowerCase();
-  const haystack = `${explicit} ${referrer}`;
-
-  if (/chatgpt|openai/.test(haystack)) return "chatgpt";
-  if (/perplexity/.test(haystack)) return "perplexity";
-  if (/gemini|bard\.google/.test(haystack)) return "gemini";
-  if (/copilot|bing\.com\/chat/.test(haystack)) return "copilot";
-  if (/google\./.test(haystack)) return "google";
-  if (/bing\./.test(haystack)) return "bing";
-  if (/facebook|instagram|linkedin|x\.com|twitter\.com|tiktok|youtube|pinterest/.test(haystack)) return "social";
-  if (!document.referrer && !explicit) return "direct";
-  return "other";
-}
-
 function sendEvent(slug: string, payload: Record<string, unknown>) {
   const body = JSON.stringify({
     slug,
     visitorId: getVisitorId(),
-    source: detectSource(),
+    source: detectSource(window.location.search, document.referrer),
     referrer: privacySafeUrl(document.referrer),
     pathname: window.location.pathname,
     ...payload,

@@ -79,6 +79,7 @@ test("X identity and diagnostics remain connected to canonical channel state", (
   const inrSearchStyles = read("app/entreprises/[slug]/inrSearchPublic.module.css");
   const inrSearchAnalytics = read("app/entreprises/[slug]/InrSearchAnalyticsClient.tsx");
   const inrSearchLeadForm = read("app/entreprises/[slug]/InrSearchLeadForm.tsx");
+  const inrSearchSource = read("app/entreprises/[slug]/inrSearchSource.ts");
   const inrSearchAnalyticsServer = read("lib/inrSearchAnalytics.ts");
   const diagnostics = read("lib/channelPublishDiagnostics.ts");
 
@@ -87,8 +88,11 @@ test("X identity and diagnostics remain connected to canonical channel state", (
   assert.match(inrSearch, /key: "x", label: "X", url: normalizeExternalUrl\(channelStates\.x\.profile_url\)/);
   assert.match(inrSearchOrbit, /x: "\/icons\/x\.svg"/);
   assert.match(inrSearchStyles, /\.social_x\s*\{/);
-  assert.match(inrSearchAnalytics, /x\\\.com\|twitter\\\.com/);
-  assert.match(inrSearchLeadForm, /x\\\.com\|twitter\\\.com/);
+  assert.match(inrSearchSource, /x\\\.com\|twitter\\\.com/);
+  for (const client of [inrSearchAnalytics, inrSearchLeadForm]) {
+    assert.match(client, /import \{ detectSource \} from "\.\/inrSearchSource"/);
+    assert.match(client, /source: detectSource\(window\.location\.search, document\.referrer\)/);
+  }
   assert.match(inrSearchAnalyticsServer, /"linkedin",\s*"x",\s*"tiktok"/);
   assert.match(diagnostics, /x: \{ provider: "x", source: "x", product: "x" \}/);
   assert.match(diagnostics, /x: "X à reconnecter\. Rendez-vous dans Canaux\."/);

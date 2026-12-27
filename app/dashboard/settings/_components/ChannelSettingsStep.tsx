@@ -48,20 +48,3 @@ export default function ChannelSettingsStep({
     </section>
   );
 }
-
-export function ChannelSettingsHint({
-  children,
-  icon = "✦",
-}: {
-  children: ReactNode;
-  icon?: string;
-}) {
-  return (
-    <div className={styles.hint}>
-      <span className={styles.hintIcon} aria-hidden="true">
-        {icon}
-      </span>
-      <div>{children}</div>
-    </div>
-  );
-}

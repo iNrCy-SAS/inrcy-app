@@ -49,14 +49,6 @@ function storageKey(mediaKind: MediaCreditKind, accountId: string, actorId: stri
   return `inrcy:${mediaKind}-credit-checkout:v1:${accountId}:${actorId}:${packKey}`;
 }
 
-export function VideoCreditBalance() {
-  return <MediaCreditBalance mediaKind="video" />;
-}
-
-export function StudioCreditBalance() {
-  return <MediaCreditBalance mediaKind="video" />;
-}
-
 export function ImageCreditBalance() {
   return <MediaCreditBalance mediaKind="image" />;
 }

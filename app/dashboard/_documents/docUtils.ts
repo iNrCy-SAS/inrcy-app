@@ -1,4 +1,4 @@
-import { readAccountCacheValue, writeAccountCacheValue } from "@/lib/browserAccountCache";
+import { readAccountCacheValue } from "@/lib/browserAccountCache";
 
 export type LineItem = {
   id: string;
@@ -122,87 +122,4 @@ export function loadDocs(): DocRecord[] {
   } catch {
     return [];
   }
-}
-
-export function saveDocs(docs: DocRecord[]) {
-  if (typeof window === "undefined") return;
-  writeAccountCacheValue(LS_KEY, JSON.stringify(docs));
-}
-
-export function upsertDoc(doc: DocRecord) {
-  const docs = loadDocs();
-  const idx = docs.findIndex((d) => d.id === doc.id);
-  const next = idx >= 0 ? docs.map((d) => (d.id === doc.id ? doc : d)) : [doc, ...docs];
-  saveDocs(next);
-  return next;
-}
-
-export function deleteDoc(id: string) {
-  const docs = loadDocs().filter((d) => d.id !== id);
-  saveDocs(docs);
-  return docs;
-}
-
-/* -------- Actions helpers (LISTES) -------- */
-
-export function getDoc(id: string) {
-  return loadDocs().find((d) => d.id === id) ?? null;
-}
-
-export function setStatus(id: string, status: DocRecord["status"]) {
-  const doc = getDoc(id);
-  if (!doc) return loadDocs();
-  return upsertDoc({ ...doc, status });
-}
-
-export function duplicateDoc(id: string) {
-  const doc = getDoc(id);
-  if (!doc) return null;
-
-  const cloned: DocRecord = {
-    ...doc,
-    id: uid("doc"),
-    number: generateNumber(doc.kind === "devis" ? "DEV" : "FAC"),
-    createdAtISO: new Date().toISOString(),
-    dueAtISO:
-      doc.kind === "facture"
-        ? (() => {
-            const d = new Date();
-            d.setDate(d.getDate() + 30);
-            return d.toISOString();
-          })()
-        : null,
-    status: "brouillon",
-    lines: doc.lines.map((l) => ({ ...l, id: uid("l") })),
-  };
-
-  upsertDoc(cloned);
-  return cloned;
-}
-
-export function transformDevisToFacture(id: string) {
-  const doc = getDoc(id);
-  if (!doc || doc.kind !== "devis") return null;
-
-  const due = new Date();
-  due.setDate(due.getDate() + 30);
-
-  const facture: DocRecord = {
-    id: uid("doc"),
-    kind: "facture",
-    number: generateNumber("FAC"),
-    createdAtISO: new Date().toISOString(),
-    dueAtISO: due.toISOString(),
-    clientName: doc.clientName,
-    clientAddress: doc.clientAddress,
-    clientEmail: doc.clientEmail,
-    status: "brouillon",
-    lines: doc.lines.map((l) => ({ ...l, id: uid("l") })),
-    vatDispense: !!doc.vatDispense,
-    discountKind: doc.discountKind,
-    discountValue: doc.discountValue,
-  };
-
-  upsertDoc(facture);
-  return facture;
 }

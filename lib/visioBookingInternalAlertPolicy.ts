@@ -140,38 +140,6 @@ export function buildVisioBookingInternalAlertPayload(input: {
   };
 }
 
-export function readVisioBookingInternalAlertPayload(
-  value: unknown,
-): VisioBookingInternalAlertPayload | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  try {
-    return buildVisioBookingInternalAlertPayload({
-      googleEventId: row.googleEventId,
-      prospectUserId: row.prospectUserId,
-      recipient: row.recipient,
-      assignedMemberId: row.assignedMemberId,
-      assignedMemberName: row.assignedMemberName,
-      prospectName: row.prospectName,
-      company: row.company,
-      prospectEmail: row.prospectEmail,
-      prospectPhone: row.prospectPhone,
-      dateLabel: row.dateLabel,
-      timeLabel: row.timeLabel,
-      meetUrl: row.meetUrl,
-      calendarUrl: row.calendarUrl,
-    });
-  } catch {
-    return null;
-  }
-}
-
-export function visioBookingInternalAlertAttemptCount(metadata: unknown) {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return 0;
-  const count = Number((metadata as Record<string, unknown>).attemptCount || 0);
-  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-}
-
 export function visioBookingInternalAlertRetryAt(input: {
   attemptCount: number;
   deliveryKey: string;

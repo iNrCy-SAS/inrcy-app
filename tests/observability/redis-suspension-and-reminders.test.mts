@@ -136,6 +136,7 @@ test("a Redis incident is reported even without monitoring email, deduplicated a
 
 test("the media check detects requeued publications by original creation time even when zero workers are failed", async () => {
   const filters: unknown[] = [];
+  const tableProbes: string[] = [];
   const previous = process.env.TX_SMTP_HOST;
   delete process.env.TX_SMTP_HOST;
   try {
@@ -154,7 +155,11 @@ test("the media check detects requeued publications by original creation time ev
         from(table: string) {
           const query = {
             count: table === "app_events" ? 2 : 0,
-            select() { return query; }, limit() { return query; }, gte() { return query; },
+            select(_fields: string, options?: { head?: boolean; count?: string }) {
+              if (!options?.count && options?.head) tableProbes.push(table);
+              return query;
+            },
+            limit() { return query; }, gte() { return query; },
             eq(...args: unknown[]) { if (table === "app_events") filters.push(args); return query; },
             in(...args: unknown[]) { filters.push(args); return query; },
             lt(key: string, value: string) {
@@ -169,6 +174,10 @@ test("the media check detects requeued publications by original creation time ev
     const before = Date.now() - 1_800_000;
     const { runDeepHealthChecks } = load<typeof import("../../lib/health/checks.ts")>("lib/health/checks.ts");
     const result = (await runDeepHealthChecks()).checks.media_pipeline;
+    assert.deepEqual(tableProbes.sort(), [
+      "media_processing_jobs", "media_variants", "pro_media_library", "profiles",
+      "publication_workspace_media", "publication_workspaces",
+    ]);
     assert.equal(result.ok, true);
     assert.equal(result.details?.failed_jobs_24h, 0);
     assert.equal(result.details?.delayed_publication_preparations, 2);

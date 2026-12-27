@@ -1,10 +1,9 @@
 import { hasInstagramDeletionUnconfirmedAnnotation, isInstagramDeletionUnconfirmed, projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
 import { canonicalSiteWebChannel, normalizeSiteWebChannelMap, normalizeSiteWebPublicationPayload } from "@/lib/siteWebChannel";
-import React from "react";
+import type React from "react";
 import styles from "../mails.module.css";
 import type { MailCampaignRecipientInput } from "@/lib/crmRecipients";
 import type { MailCampaignExperienceReport } from "@/lib/mailCampaignReport";
-import { getUserFacingMailError } from "@/lib/mailDeliveryErrors";
 import { getFrenchPublicationErrorMessage } from "@/lib/publicationErrorFrench";
 import {
   getDefaultChannelVideoSettings,
@@ -40,15 +39,6 @@ export function stripText(v: unknown): string {
 export function safeS(v: unknown, fallback = ""): string {
   const s = stripText(v);
   return s || fallback;
-}
-
-export function applySignaturePreview(text: string, signature: string): string {
-  const base = String(text || "").trimEnd();
-  const sig = String(signature || "").trim();
-  if (!sig) return base;
-  if (!base) return sig;
-  if (base.replace(/\r\n/g, "\n").trim().endsWith(sig.replace(/\r\n/g, "\n").trim())) return base;
-  return `${base}\n\n${sig}`;
 }
 
 export function buildDefaultMailText(opts: { kind: SendType; name?: string; docRef?: string; signature?: string }): string {
@@ -181,20 +171,6 @@ export function resolveCampaignFolder(raw: any): Folder {
   if (isFolderValue(explicit)) return explicit;
   const tracked = folderFromTrack(raw?.track_kind, raw?.track_type, defaultFolderFromSendType(raw?.type));
   return tracked;
-}
-
-export function campaignTitleFromFolder(folder: Folder, subject: string) {
-  const safeSubject = safeS(subject, "(sans objet)");
-  if (folder === "offres") return `Offre — ${safeSubject}`;
-  if (folder === "recoltes") return `Récolte — ${safeSubject}`;
-  if (folder === "informations") return `Information — ${safeSubject}`;
-  if (folder === "suivis") return `Suivi — ${safeSubject}`;
-  if (folder === "enquetes") return `Enquête — ${safeSubject}`;
-  if (folder === "propulsions") return safeSubject;
-  if (folder === "fidelisations") return safeSubject;
-  if (folder === "factures") return `Envoi facture — ${safeSubject}`;
-  if (folder === "devis") return `Envoi devis — ${safeSubject}`;
-  return `Campagne — ${safeSubject}`;
 }
 
 export function groupedFolderFor(folder: Folder): Folder {
@@ -562,14 +538,6 @@ export function getPublicationBackgroundMode(transform: PublicationImageTransfor
   return "black";
 }
 
-export function withPublicationBackgroundMode(transform: PublicationImageTransform, backgroundMode: PublicationImageBackgroundMode): PublicationImageTransform {
-  return {
-    ...transform,
-    backgroundMode,
-    blurBackground: false,
-  };
-}
-
 export function getPublicationBackgroundFill(mode: PublicationImageBackgroundMode, backgroundColor?: string): string {
   if (backgroundColor) return backgroundColor;
   switch (mode) {
@@ -596,48 +564,6 @@ export function arePublicationTransformsEquivalent(a: PublicationImageTransform,
 export function isPublicationTransformModified(transform: PublicationImageTransform, channel: string): boolean {
   const defaults = buildPublicationDefaultTransform(channel);
   return !arePublicationTransformsEquivalent(transform, defaults);
-}
-
-export function computePublicationPreviewLayout(params: {
-  containerWidth: number;
-  containerHeight: number;
-  imageWidth: number;
-  imageHeight: number;
-  transform: PublicationImageTransform;
-}): PublicationPreviewLayout {
-  const { containerWidth, containerHeight, imageWidth, imageHeight, transform } = params;
-  if (!containerWidth || !containerHeight || !imageWidth || !imageHeight) {
-    return { drawW: 0, drawH: 0, dx: 0, dy: 0 };
-  }
-
-  const baseScale = transform.fit === "cover"
-    ? Math.max(containerWidth / imageWidth, containerHeight / imageHeight)
-    : Math.min(containerWidth / imageWidth, containerHeight / imageHeight);
-  const scale = baseScale * getPublicationEffectiveZoom(transform);
-  const drawW = imageWidth * scale;
-  const drawH = imageHeight * scale;
-  const maxX = Math.abs(drawW - containerWidth) / 2;
-  const maxY = Math.abs(drawH - containerHeight) / 2;
-  const dx = (containerWidth - drawW) / 2 - maxX * publicationClamp(transform.offsetX || 0, -100, 100) / 100;
-  const dy = (containerHeight - drawH) / 2 - maxY * publicationClamp(transform.offsetY || 0, -100, 100) / 100;
-
-  return { drawW, drawH, dx, dy };
-}
-
-export function offsetFromPublicationDrawPosition(params: {
-  containerWidth: number;
-  containerHeight: number;
-  drawW: number;
-  drawH: number;
-  dx: number;
-  dy: number;
-}): Pick<PublicationImageTransform, "offsetX" | "offsetY"> {
-  const { containerWidth, containerHeight, drawW, drawH, dx, dy } = params;
-  const maxX = Math.abs(drawW - containerWidth) / 2;
-  const maxY = Math.abs(drawH - containerHeight) / 2;
-  const offsetX = maxX ? publicationClamp((((containerWidth - drawW) / 2 - dx) / maxX) * 100, -100, 100) : 0;
-  const offsetY = maxY ? publicationClamp((((containerHeight - drawH) / 2 - dy) / maxY) * 100, -100, 100) : 0;
-  return { offsetX, offsetY };
 }
 
 export function makePublicationImageAssetKey(prefix: string, name: string, suffix: string) {
@@ -1424,16 +1350,6 @@ export function getChannelIndicatorMeta(result: any, channel = ""): { kind: "fai
   return null;
 }
 
-export function getFailedChannelMessage(result: any, channel = ""): string {
-  if (!isFailedChannelResult(result)) return "";
-  const message = result?.error ?? result?.message ?? result?.last_error ?? "";
-  return getFrenchPublicationErrorMessage(
-    channel || "site_web",
-    message,
-    "La publication n'a pas pu aboutir sur ce canal. Merci de réessayer.",
-  );
-}
-
 export function getPublicationChannelStatuses(payload: any, fallbackChannels: string[] = []) {
   const results = extractPublicationResults(payload);
   const channels = orderChannelKeys([
@@ -1456,28 +1372,6 @@ export function getPublicationChannelStatuses(payload: any, fallbackChannels: st
       result,
     };
   });
-}
-
-export function renderPublicationChannelsWithFailures(payload: any, fallbackChannels: string[] = []) {
-  const channels = getPublicationChannelStatuses(payload, fallbackChannels);
-  if (!channels.length) return null;
-
-  return (
-    <span className={styles.channelStatusInlineWrap}>
-      {channels.map((entry, index) => (
-        <span className={styles.channelStatusInline} key={`${entry.key}-${index}`}>
-          <span className={styles.channelStatusLabel}>{entry.label}</span>
-          {entry.indicator ? (
-            <span
-              className={entry.indicator.className}
-              title={entry.indicator.title}
-              aria-label={entry.indicator.title}
-            />
-          ) : null}
-        </span>
-      ))}
-    </span>
-  );
 }
 
 export function extractChannelPublications(payload: any): ChannelPublication[] {
@@ -1663,38 +1557,6 @@ export function bulkConfirmationMessage(recipientCount: number): string {
   return `Confirmer l’envoi de cette campagne à ${recipientCount} destinataires ?\n\nChaque contact recevra un email individuel.`;
 }
 
-export function historyEmptyState(folder: Folder, view: BoxView, query: string): string {
-  const trimmed = query.trim();
-  if (trimmed) return `Aucun résultat pour “${trimmed}”.`;
-  if (view === "drafts") return `Aucun brouillon dans ${folderLabel(folder).toLowerCase()}.`;
-  switch (folder) {
-    case "publications":
-      return "Aucune publication pour le moment.";
-    case "recoltes":
-      return "Aucune récolte pour le moment.";
-    case "offres":
-      return "Aucune offre pour le moment.";
-    case "informations":
-      return "Aucune information envoyée pour le moment.";
-    case "suivis":
-      return "Aucun suivi envoyé pour le moment.";
-    case "enquetes":
-      return "Aucune enquête envoyée pour le moment.";
-    case "propulsions":
-      return "Aucune propulsion pour le moment.";
-    case "fidelisations":
-      return "Aucune fidélisation pour le moment.";
-    case "stats":
-      return "Aucun bilan statistique pour le moment.";
-    case "factures":
-      return "Aucune facture envoyée pour le moment.";
-    case "devis":
-      return "Aucun devis envoyé pour le moment.";
-    default:
-      return "Aucun mail pour le moment.";
-  }
-}
-
 export function folderLabel(f: Folder) {
   switch (f) {
     case "mails":
@@ -1814,95 +1676,6 @@ export function applyCampaignRecipientsFilter(query: any, filter: CampaignRecipi
     default:
       return query;
   }
-}
-
-export function formatCampaignFilterLabel(filter: CampaignRecipientsFilterId) {
-  switch (filter) {
-    case "sent":
-      return "Envoyés";
-    case "queued":
-      return "En attente";
-    case "processing":
-      return "En cours";
-    case "failed":
-      return "Échecs";
-    case "blocked":
-      return "Bloqués";
-    case "opt_out":
-      return "Désinscrits";
-    case "blacklist":
-      return "Blacklist";
-    default:
-      return "Tous";
-  }
-}
-
-export function getCampaignRecipientStatusLabel(recipient: CampaignRecipientLog, locale = "fr-FR") {
-  if (recipient.status === "sent") {
-    if (recipient.unsubscribed_at) {
-      return `Envoyé • désinscrit le ${new Date(recipient.unsubscribed_at).toLocaleString(locale)}`;
-    }
-    if (recipient.delivery_status === "delivered" && recipient.delivered_at) {
-      return `Délivré • ${new Date(recipient.delivered_at).toLocaleString(locale)}`;
-    }
-    if (recipient.delivery_status === "accepted") {
-      return recipient.sent_at
-        ? `Accepté par la messagerie d’envoi • ${new Date(recipient.sent_at).toLocaleString(locale)}`
-        : "Accepté par la messagerie d’envoi";
-    }
-    if (recipient.sent_at) {
-      return `Envoyé • ${new Date(recipient.sent_at).toLocaleString(locale)}`;
-    }
-    return "Envoyé";
-  }
-
-  if (recipient.status === "failed") {
-    if (recipient.suppression_reason === "opt_out") return "Bloqué • désinscription";
-    if (recipient.suppression_reason === "blacklist") return "Bloqué • blacklist";
-    if (recipient.suppression_reason === "hard_bounce") return "Bloqué • rebond dur";
-    if (recipient.suppression_reason === "complaint") return "Bloqué • plainte spam";
-    if (recipient.bounce_type === "hard") return "Échec final • rebond dur";
-    if (recipient.bounce_type === "soft") return "Échec final • rebond souple";
-    if (recipient.failure_kind === "invalid_recipient") return "Échec final • adresse invalide";
-    if (recipient.failure_kind === "blocked_recipient") return "Échec final • refus destinataire";
-    return "Échec final";
-  }
-
-  if (recipient.status === "processing") return "En cours";
-  if (recipient.next_attempt_at) {
-    const retryLabel = recipient.failure_retryable ? "Nouvel essai" : "En attente";
-    return `${retryLabel} • ${new Date(recipient.next_attempt_at).toLocaleString(locale)}`;
-  }
-  return "En attente";
-}
-
-export function formatOutboxStatusLabel(item: OutboxItem, locale = "fr-FR") {
-  if (item.source === "mail_campaigns") {
-    const raw = (item.raw || {}) as any;
-    const status = String(raw?.status || item.status || "").toLowerCase();
-    const counts = campaignCounts(raw);
-    if (status === "queued") return `En attente • ${formatCampaignProgress(raw, locale)}`;
-    if (status === "processing") return `Campagne en cours • ${formatCampaignProgress(raw, locale)}`;
-    if (status === "paused") {
-      const resumeAt = raw?.resume_at ? new Date(raw.resume_at) : null;
-      const hasValidResumeAt = resumeAt && Number.isFinite(resumeAt.getTime());
-      if (hasValidResumeAt) return `Campagne en pause • reprise automatique le ${resumeAt.toLocaleString(locale)}`;
-      return raw?.last_error
-        ? `Campagne en pause • ${getUserFacingMailError(raw.last_error, raw?.provider)}`
-        : `Campagne en pause • ${formatCampaignProgress(raw, locale)}`;
-    }
-    if (status === "partial") return `Campagne partielle • ${formatCampaignProgress(raw, locale)}`;
-    if (status === "failed") return `Campagne en échec • ${new Intl.NumberFormat(locale).format(counts.failed)}/${new Intl.NumberFormat(locale).format(counts.total || counts.failed)} en échec`;
-    if (status === "sent" || status === "completed") return item.sent_at ? `Campagne terminée • ${new Date(item.sent_at).toLocaleString(locale)}` : `Campagne terminée • ${formatCampaignProgress(raw, locale)}`;
-    return `Campagne • ${formatCampaignProgress(raw, locale)}`;
-  }
-
-  if (item.status === "draft") return "Brouillon";
-  if (item.status === "error" || item.status === "failed") return "En échec";
-  if (item.source === "inr_agent_actions") {
-    return item.sent_at ? `Bilan envoyé • ${new Date(item.sent_at).toLocaleString(locale)}` : `Bilan généré • ${new Date(item.created_at).toLocaleString(locale)}`;
-  }
-  return item.sent_at ? `Envoyé • ${new Date(item.sent_at).toLocaleString(locale)}` : `Historique • ${new Date(item.created_at).toLocaleString(locale)}`;
 }
 
 export function isRetryableCampaignItem(item: OutboxItem | null) {

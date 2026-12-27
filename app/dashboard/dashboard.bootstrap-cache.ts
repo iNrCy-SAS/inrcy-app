@@ -235,24 +235,6 @@ export function readCachedInrBadgeProfile() {
   }
 }
 
-export function readCachedInrSearchConnected(): boolean | null {
-  try {
-    const state = readCachedDashboardChannelState();
-    return typeof state?.inrSearchConnected === "boolean" ? state.inrSearchConnected : null;
-  } catch {
-    return null;
-  }
-}
-
-export function readCachedInrSearchDirectoryEnabled(): boolean | null {
-  try {
-    const state = readCachedDashboardChannelState();
-    return typeof state?.inrSearchDirectoryEnabled === "boolean" ? state.inrSearchDirectoryEnabled : null;
-  } catch {
-    return null;
-  }
-}
-
 export function readCachedDashboardOptionalBoolean(key: string): boolean | null {
   try {
     const state = readCachedDashboardChannelState();

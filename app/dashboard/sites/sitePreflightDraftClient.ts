@@ -52,10 +52,6 @@ type SiteDraftCheckpointInput = {
   checkCurrent?: () => void;
   persist: (state: { intent: SiteLaunchIntent; checkpoint: SitePreflightCheckpoint }) => boolean | void | Promise<boolean | void>;
 };
-/** Save generated/imported work before choosing a name. This cannot allocate or authorize publication. */
-export function checkpointSiteDraftWithoutDomain(input: SiteDraftCheckpointInput) {
-  return checkpointSiteDraft(input, null, true);
-}
 /** Saving a preview may retain its chosen name, without claiming registrar ownership or publication. */
 export async function checkpointSiteDraftPreview(input: SiteDraftCheckpointInput & { domain?: RetainedDomainSelection | null }) {
   return checkpointSiteDraft(input, input.domain ? contextFor(input.accountId, input.domain) : null, true);
