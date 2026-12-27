@@ -87,7 +87,7 @@ export async function loadMedia(job: ClaimedVideoJob): Promise<MediaRow> {
   const result = await supabaseAdmin
     .from("pro_media_library")
     .select(
-      "id,user_id,bucket_name,storage_path,media_type,mime_type,detected_mime_type,size_bytes,width,height,duration_seconds,upload_status,processing_status,publication_status,original_file_name,media_metadata,updated_at",
+      "id,user_id,is_active,bucket_name,storage_path,media_type,mime_type,detected_mime_type,size_bytes,width,height,duration_seconds,upload_status,processing_status,publication_status,original_file_name,media_metadata,updated_at",
     )
     .eq("id", job.media_id)
     .eq("user_id", job.account_id)

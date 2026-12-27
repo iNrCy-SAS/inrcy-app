@@ -93,7 +93,12 @@ function scrubDiagnosticText(value: unknown): unknown {
     scrubbed += `${text.slice(cursor, start)}[Filtered]`;
     cursor = end;
   }
-  return scrubbed + text.slice(cursor);
+  // SMTP diagnostics and exception messages may contain a plain recipient
+  // outside a URL or structured "email" field.
+  return (scrubbed + text.slice(cursor)).replace(
+    /[\p{L}\p{N}\p{M}._%+!#$&'*\/=?^`{|}~-]{1,128}@[\p{L}\p{N}\p{M}.-]{1,255}/gu,
+    "[Filtered email]",
+  );
 }
 
 function scrubDiagnosticData(value: unknown, sensitiveKeys: RegExp, seen = new WeakSet<object>()): unknown {

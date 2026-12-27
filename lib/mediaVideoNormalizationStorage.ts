@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createSafeStorageSignedUrl } from "@/lib/safeStorageSignedUrl";
+import { UNIVERSAL_MEDIA_VIDEO_EXTENSIONS } from "@/lib/mediaUploadPolicy";
 import { VIDEO_NORMALIZATION_MAX_SOURCE_BYTES, VIDEO_NORMALIZATION_MAX_SOURCE_MB_LABEL, VIDEO_NORMALIZATION_PIPELINE_VERSION, buildVideoNormalizationStoragePath } from "@/lib/mediaVideoNormalizationPolicy";
 import { type NormalizedVideoVariant } from "@/lib/mediaVideoNormalizer";
 import { withStorageBinaryMetadata } from "@/lib/supabaseStorageBinary";
@@ -16,6 +17,19 @@ import { VideoNormalizationError } from "@/lib/mediaVideoNormalizationWorkerPoli
 // The source is capped at exactly 75,000,000 bytes before this worker. Keep a bounded transfer
 // timeout while still tolerating a slow private Storage link.
 const VIDEO_SOURCE_DOWNLOAD_TIMEOUT_MS = 240_000;
+
+// Native library uploads and optimized copies are reused by scheduled posts.
+// Match only the two storage layouts produced by the library for this owner.
+function isOwnedLibraryVideo(media: MediaRow) {
+  if (!media.user_id || media.is_active !== true || media.media_type !== "video" ||
+      media.upload_status !== "uploaded" || media.bucket_name !== "inrcy-pro-media") return false;
+  const prefix = `users/${media.user_id}/video/`;
+  if (!media.storage_path?.startsWith(prefix)) return false;
+  const relative = media.storage_path.slice(prefix.length);
+  const match = /^(optimized\/)?\d{4}\/[a-zA-Z0-9_-]{1,200}\.([a-z0-9]{2,5})$/.exec(relative);
+  if (!match) return false;
+  return match[1] ? match[2] === "mp4" : UNIVERSAL_MEDIA_VIDEO_EXTENSIONS.some(ext => ext === match[2]);
+}
 
 export async function downloadSourceToTemp(
   media: MediaRow,
@@ -40,7 +54,8 @@ export async function downloadSourceToTemp(
         allowedPrivatePrefixes.some((prefix) =>
           String(media.storage_path || "").startsWith(prefix),
         )) ||
-      ownedBoosterSource
+      ownedBoosterSource ||
+      isOwnedLibraryVideo(media)
     )
   ) {
     throw new VideoNormalizationError(

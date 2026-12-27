@@ -40,6 +40,16 @@ const CACHE_VERSION = "v2-ai-memory";
 const PROFESSIONAL_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const PUBLICATIONS_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
+// Back off only this optional cache. Quotas, locks and explicit cache
+// invalidations never use this gate. No account data is retained in process.
+let cacheRetryAt = 0;
+function noteCacheFailure(operation: "read" | "write" | "connect") {
+  const now = Date.now();
+  if (now < cacheRetryAt) return;
+  cacheRetryAt = now + 30_000;
+  console.warn("[booster-context] cache unavailable, using database", { operation });
+}
+
 function getRedis(): Redis | null {
   if (shouldBypassUpstashInCurrentEnv()) return null;
 
@@ -54,6 +64,7 @@ function getRedis(): Redis | null {
     }
     return globalCache.__inrcy_booster_context_redis;
   } catch {
+    noteCacheFailure("connect");
     return null;
   }
 }
@@ -128,6 +139,7 @@ async function readProfessionalCache(
     const cached = await redis.get(professionalCacheKey(userId, edition));
     return parseProfessionalContext(cached);
   } catch {
+    noteCacheFailure("read");
     return null;
   }
 }
@@ -140,6 +152,7 @@ async function readPublicationsCache(
     const cached = await redis.get(publicationsCacheKey(userId));
     return normalizeRecentPublications(cached);
   } catch {
+    noteCacheFailure("read");
     return null;
   }
 }
@@ -153,7 +166,7 @@ async function writeCache(
   try {
     await redis.set(key, JSON.stringify(value), { ex: ttlSeconds });
   } catch {
-    // Le cache est une optimisation uniquement. Supabase reste la source de vérité.
+    noteCacheFailure("write");
   }
 }
 
@@ -242,7 +255,7 @@ async function getProfessionalContext(args: {
   edition: DashboardEdition;
   freshProfessional?: boolean;
 }): Promise<ProfessionalContext & { source: CacheSource }> {
-  const redis = getRedis();
+  const redis = args.freshProfessional || Date.now() >= cacheRetryAt ? getRedis() : null;
   if (redis && !args.freshProfessional) {
     const cached = await readProfessionalCache(redis, args.userId, args.edition);
     if (cached) return { ...cached, source: "hit" };
@@ -253,7 +266,7 @@ async function getProfessionalContext(args: {
     args.userId,
     args.edition,
   );
-  if (redis && loaded.cacheable) {
+  if (redis && loaded.cacheable && (args.freshProfessional || Date.now() >= cacheRetryAt)) {
     await writeCache(
       redis,
       professionalCacheKey(args.userId, args.edition),
@@ -272,7 +285,7 @@ async function getRecentPublications(args: {
   supabase: SupabaseLike;
   userId: string;
 }): Promise<{ publications: BoosterRecentPublication[]; source: CacheSource }> {
-  const redis = getRedis();
+  const redis = Date.now() >= cacheRetryAt ? getRedis() : null;
   if (redis) {
     const cached = await readPublicationsCache(redis, args.userId);
     if (cached) return { publications: cached, source: "hit" };
@@ -282,7 +295,7 @@ async function getRecentPublications(args: {
     args.supabase,
     args.userId,
   );
-  if (redis && loaded.cacheable) {
+  if (redis && loaded.cacheable && Date.now() >= cacheRetryAt) {
     await writeCache(
       redis,
       publicationsCacheKey(args.userId),

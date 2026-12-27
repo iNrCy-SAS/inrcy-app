@@ -428,10 +428,11 @@ function hasTimeForFallback(deadlineAt: number, minimumMs = 5_750) {
   return deadlineAt - Date.now() > minimumMs;
 }
 
-function classifyRejectedTemplateOption(error: unknown, opts: AiGenerateJsonOptions, model: string) {
+function classifyRejectedEditorialOption(error: unknown, opts: AiGenerateJsonOptions, model: string) {
   // Only these server-selected options can warrant a transport change here.
   // An ordinary invalid prompt or field must still fail on the first attempt.
-  if (opts.feature === "templates.generate" && model === "mistral/mistral-large-4" && opts.responseSchema &&
+  if ((opts.feature === "templates.generate" || opts.feature === "agent.publish") &&
+      model === "mistral/mistral-large-4" && opts.responseSchema &&
       error instanceof AiGatewayHttpError && [400, 422].includes(error.status)) {
     const detail = error.message.replace(/[\\"'`]/g, "").replace(/\s+/g, " ");
     if (
@@ -693,7 +694,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   const usageForGuard = usage.totalTokens > 0
     ? usage
     : estimatedUsage;
-  const requireCompleteMessage = opts.feature === "templates.generate" || opts.feature === "sites.domains.suggest";
+  const requireCompleteMessage = opts.feature === "templates.generate" || opts.feature === "sites.domains.suggest" ||
+    (opts.feature === "agent.publish" && target.requestModel === "mistral/mistral-large-4");
   const contentText = extractAiGatewayResponseText(requireCompleteMessage && Array.isArray(json?.output)
     ? { ...json, output: json.output.filter((item: { type?: string } | null) => item?.type === "message") }
     : json);
@@ -768,7 +770,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
 
   try {
     // A partial response can contain a valid-looking JSON object (for example
-    // in a reasoning block). Never use a fragment as an email or domain batch.
+    // in a reasoning block). Never publish a fragment as a complete response.
     if (requireCompleteMessage && (json?.status === "incomplete" || json?.incomplete_details?.reason ||
       (usage.outputTokens >= args.policyMaxOutputTokens && json?.status !== "completed"))) {
       throw new Error("Sortie JSON incomplète.");
@@ -960,7 +962,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     } catch (error) {
       lastError = error;
       if (opts.allowProviderFallback === false) throw error;
-      const classification = classifyRejectedTemplateOption(error, opts, primaryModel)
+      const classification = classifyRejectedEditorialOption(error, opts, primaryModel)
         ?? classifyAiAttemptFallback(error, hasImages);
       if(opts.feature==="sites.generate"&&opts.returnInvalidOutputToCaller&&classification.reason==="invalid_output")throw error;
       if (!classification.eligible) throw error;
@@ -972,7 +974,11 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
             preserveDirectFallback: !boosterContinuation,
           })
         : undefined;
-      const gatewayFallback = classification.skipGatewayModelFallback || boosterGatewayTimeoutMs === 0
+      // Avoid paying for a second multimodal request with only a few seconds
+      // to finish. Keep the existing direct recovery and operation deadline.
+      const shortAgentWindow = opts.feature === "agent.publish" && hasImages && directFallbackAvailable &&
+        boosterGatewayTimeoutMs !== undefined && boosterGatewayTimeoutMs < 10_000;
+      const gatewayFallback = classification.skipGatewayModelFallback || boosterGatewayTimeoutMs === 0 || shortAgentWindow
         ? null
         : resolveGatewayFallbackRouting(primaryModel);
 

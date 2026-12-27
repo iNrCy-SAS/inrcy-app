@@ -268,6 +268,24 @@ for (const options of [{ candidateError: true }, { candidateThrow: true }, { cla
   assert.equal(db.locks[0].status, "expired");
 });
 
+test("only recoverable quota-check outages shorten the previous six-hour delay", async () => {
+  for (const [code, failedAt, expected] of [
+    ["AI_QUOTA_UNAVAILABLE", "08:45", 1],
+    ["AI_QUOTA_UNAVAILABLE", "08:46", 0],
+    ["AI_QUOTA_REACHED", "08:45", 0],
+  ] as const) {
+    const db = database();
+    const candidate = queuedCandidate();
+    db.actions.push({ ...candidate, metadata: { ...candidate.metadata, editorialState: "retry",
+      editorialRetryReason: "quota", editorialAttempts: 1, editorialLastErrorCode: code,
+      editorialLastErrorAt: `2026-11-21T${failedAt}:00Z`, editorialNextRetryAt: "2026-11-21T14:45:00Z" } });
+    const h = coordinator(db);
+    await h.run();
+    assert.equal(h.calls(), expected);
+    assert.equal(db.locks[0].status, "expired");
+  }
+});
+
 test("a contended real coordinator claim leaves generation budget available", async () => {
   const db = database({ claimContended: true });
   db.actions.push(queuedCandidate());

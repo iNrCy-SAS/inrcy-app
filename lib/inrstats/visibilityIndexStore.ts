@@ -5,6 +5,7 @@ import type { ChannelStates } from "@/lib/channelConnectionState";
 import type { InrstatsChannelBlocksByChannel } from "@/lib/inrstats/channelBlocks";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDefaultSnapshotDate } from "@/lib/stats/snapshotWindow";
+import { hasTikTokMetricsFailure } from "@/lib/stats/overviewPreservation";
 import { isChannelReleased } from "../socialChannelRelease.ts";
 import { visibilityIndexBasis, visibilityIndexCoefficient, visibilityMetric, VISIBILITY_INDEX_CHANNELS, type VisibilityIndexChannel } from "./visibilityIndexModel";
 import { visibilityDay } from "./visibilityIndexSnapshots";
@@ -63,11 +64,13 @@ export async function captureVisibilityIndex(args: { userId: string; snapchatAcc
       const connected = key === "inrbadge" ? true : key === "inr_search" ? args.channelStates.inr_search.connected : key === "mails" ? args.channelStates.mails.connected && !args.channelStates.mails.requiresUpdate : Boolean(block?.connection.statsConnected && !block.connection.requiresUpdate);
       const overview = object(block?.overview ?? args.bulk.overviews[key]);
       const metrics = object(object(object(overview.sources)[key]).metrics);
-      if (connected && block?.snapshotDate && ![day, getDefaultSnapshotDate(now)].includes(block.snapshotDate)) {
+      if (connected && (object(overview.meta).preservedReason ||
+          (block?.snapshotDate && ![day, getDefaultSnapshotDate(now)].includes(block.snapshotDate)))) {
         blockedChannel = key;
         throw new Error("visibility_provider_snapshot_stale");
       }
-      if (connected && (block?.error || metrics.error || metrics.needs_reconnect === true)) {
+      if (connected && (block?.error || metrics.error || metrics.needs_reconnect === true ||
+          (key === "tiktok" && hasTikTokMetricsFailure(metrics)))) {
         if (key === "gmb") {
           verificationStatus = confirmedGmbHold(metrics, args.channelStates.gmb);
           if (verificationStatus) continue; // Check other providers before deferring the whole observation.

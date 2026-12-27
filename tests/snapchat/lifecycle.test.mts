@@ -31,14 +31,14 @@ function database() {
     from(name: string) {
       const match: ((row: Row) => boolean)[] = [];
       let remove = false, change: Row | null = null;
-      const run = () => {
+      const run = (single = false) => {
         const table = rows(name);
         const selected = table.filter(row => match.every(check => check(row)));
         for (const row of selected) {
           if (change) Object.assign(row, change);
           if (remove) table.splice(table.indexOf(row), 1);
         }
-        return { data: selected[0] || null, error: null };
+        return { data: single ? selected[0] || null : selected, error: null };
       };
       const query = {
         eq(key: string, value: unknown) { match.push(row => row[key] === value); return query; },
@@ -55,7 +55,7 @@ function database() {
           else table.push({ id: String(table.length + 1), ...fields });
           return { error: null };
         },
-        async maybeSingle() { return run(); },
+        async maybeSingle() { return run(true); },
         then(done: (result: ReturnType<typeof run>) => void) { done(run()); },
       };
       return query;

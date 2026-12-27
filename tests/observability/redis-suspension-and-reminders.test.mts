@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+
+const suspension = new Error("ERR This database has been suspended because of the defined budget limit. SET private-data");
+const stubs = {
+  "@/lib/env": {
+    requireEnv: () => "test",
+    optionalEnv: (key: string, fallback: string) => key === "NEXT_PUBLIC_APP_URL" ? "https://example.test"
+      : ["KV_REST_API_URL", "KV_REST_API_TOKEN", "CRON_SECRET"].includes(key) ? "test" : fallback,
+  },
+  "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => false },
+  "next/server": { NextResponse: Response },
+};
+
+test("an SDK timeout cannot bypass rate limits or use a paid feature without a check", async () => {
+  let timeout = true;
+  const load = runtimeModules({
+    ...stubs,
+    "@upstash/redis": { Redis: class {} },
+    "@upstash/ratelimit": { Ratelimit: class {
+      static slidingWindow() { return {}; }
+      async limit() { return { success: true, reason: timeout ? "timeout" : undefined }; }
+    } },
+  });
+  const { enforceRateLimit } = load<typeof import("../../lib/rateLimit.ts")>("lib/rateLimit.ts");
+  const request = { name: "test-outage", identifier: "id", limit: 1, window: "1 m" as const };
+  const refused = await enforceRateLimit({ ...request, failClosed: true });
+  assert.equal(refused?.status, 503);
+  assert.equal((await refused?.json()).code, "rate_limiter_unavailable");
+  assert.equal(await enforceRateLimit(request), null);
+  assert.equal((await enforceRateLimit(request))?.status, 429);
+  timeout = false;
+  assert.equal(await enforceRateLimit({ ...request, failClosed: true }), null);
+});
+
+test("one watch read per run, no blind recreation on outage, only expired channels are renewed", async () => {
+  let down = true;
+  let reads = 0;
+  const renewed: string[] = [];
+  const current = { channelId: "channel", resourceId: "resource", expirationMs: Date.now() + 172800000 };
+  const load = runtimeModules({
+    ...stubs,
+    "@upstash/redis": { Redis: class {
+      async mget(...keys: string[]) {
+        reads++;
+        assert.equal(new Set(keys).size, 3);
+        if (down) throw suspension;
+        return [current, JSON.stringify(current), null];
+      }
+      async set() { if (down) throw suspension; return "OK"; }
+    } },
+    "@/lib/visioBookingGoogle": {
+      getVisioSharedCalendarId: () => "shared",
+      getVisioPublicCalendarId: () => "public",
+      getVisioTeamMembers: () => [{ calendarId: "shared" }, { calendarId: "third" }],
+      createVisioGoogleCalendarWatch: async ({ calendarId }: { calendarId: string }) => {
+        renewed.push(calendarId);
+        return { resourceId: "new", expiration: current.expirationMs };
+      },
+    },
+  });
+  const watches = load<typeof import("../../lib/visioCalendarWatch.ts")>("lib/visioCalendarWatch.ts");
+  const failed = await watches.ensureVisioCalendarWatches();
+  assert.equal(failed.ok, false);
+  assert.deepEqual(failed.errors, [{ calendarId: "system", code: "kv_budget_exceeded" }]);
+  assert.equal(renewed.length, 0);
+  await assert.rejects(watches.claimVisioCalendarWebhookSync(), { message: "kv_budget_exceeded" });
+  down = false;
+  const restored = await watches.ensureVisioCalendarWatches();
+  assert.equal(restored.active, 2);
+  assert.equal(restored.created, 1);
+  assert.deepEqual(renewed, ["third"]);
+  assert.equal(reads, 2);
+});
+
+test("Google handshake stays cheap and an unclaimed notification receives a retryable response", async () => {
+  let scheduled = 0;
+  let claims = 0;
+  const load = runtimeModules({
+    "next/server": { NextResponse: Response, after: () => { scheduled++; } },
+    "@/lib/inrCalendarGoogleSync": {},
+    "@/lib/visioBookingGoogle": {},
+    "@/lib/visioCalendarWatch": {
+      calendarIdFromVisioWatchToken: () => "calendar",
+      isWatchedVisioCalendar: () => true,
+      claimVisioCalendarWebhookSync: async () => { claims++; throw suspension; },
+    },
+  });
+  const { POST } = load<typeof import("../../app/api/webhooks/google-calendar/route.ts")>("app/api/webhooks/google-calendar/route.ts");
+  const request = (state: string) => new Request("https://example.test", { headers: {
+    "x-goog-channel-id": "valid", "x-goog-resource-state": state,
+  } });
+  assert.equal((await POST(request("sync"))).status, 202);
+  assert.equal(claims, 0);
+  const retry = await POST(request("exists"));
+  assert.equal(retry.status, 503);
+  assert.equal(retry.headers.get("retry-after"), "60");
+  assert.doesNotMatch(await retry.text(), /private-data/);
+  assert.equal(scheduled, 0);
+});
+
+test("a Redis incident is reported even without monitoring email, deduplicated and reset on recovery", async () => {
+  const previous = process.env.VERCEL_CRON_SECRET;
+  process.env.VERCEL_CRON_SECRET = "test";
+  try {
+    const events: string[] = [];
+    let ok = false;
+    const load = runtimeModules({
+      ...stubs,
+      "@upstash/redis": { Redis: class { constructor() { throw new Error("Unexpected Redis call"); } } },
+      "@/lib/observability/logger": { log: { error() {}, info() {} } },
+      "@/lib/observability/withApi": { withApi: (handler: unknown) => handler },
+      "@/lib/observability/sentry": { captureApiException: (_req: Request, error: Error) => events.push(error.message) },
+      "@/lib/health/checks": { runDeepHealthChecks: async () => ({ ok, checks: { kv: { ok, error: ok ? null : "kv_budget_exceeded" } } }) },
+      "@/lib/txMailer": {},
+      "@/lib/txSmtpCircuit": {},
+    });
+    const { GET } = load<{ GET(req: Request): Promise<Response> }>("app/api/cron/health/route.ts");
+    const check = () => GET(new Request("https://example.test", { headers: { authorization: "Bearer test" } }));
+    const first = await check();
+    assert.equal(first.status, 503);
+    assert.equal((await first.json()).alert_status, "not_configured");
+    assert.equal((await check()).status, 503);
+    assert.deepEqual(events, ["kv_budget_exceeded"]);
+    ok = true;
+    assert.equal((await check()).status, 200);
+    ok = false;
+    assert.equal((await check()).status, 503);
+    assert.equal(events.length, 2);
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL_CRON_SECRET;
+    else process.env.VERCEL_CRON_SECRET = previous;
+  }
+});
+
+test("the media check detects requeued publications by original creation time even when zero workers are failed", async () => {
+  const filters: unknown[] = [];
+  const previous = process.env.TX_SMTP_HOST;
+  delete process.env.TX_SMTP_HOST;
+  try {
+    const load = runtimeModules({
+      ...stubs,
+      "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => true },
+      "@/lib/stripeRest": { stripeGet: async () => ({}) },
+      "@/lib/health/smtpRetryPolicy": {},
+      "@/lib/txSmtpCircuit": {},
+      "@/lib/txResend": {},
+      "@/lib/mediaPipelineCertification": { buildMediaPipelineCertificationSnapshot: () => ({
+        stage: "full_cutover", errors: [], warnings: [], fullCutoverEnabled: true,
+      }) },
+      "@/lib/supabaseAdmin": { supabaseAdmin: {
+        storage: { getBucket: async () => ({ data: { public: false } }) },
+        from(table: string) {
+          const query = {
+            count: table === "app_events" ? 2 : 0,
+            select() { return query; }, limit() { return query; }, gte() { return query; },
+            eq(...args: unknown[]) { if (table === "app_events") filters.push(args); return query; },
+            in(...args: unknown[]) { filters.push(args); return query; },
+            lt(key: string, value: string) {
+              if (table === "app_events") filters.push([key, Date.parse(value)]);
+              return query;
+            },
+          };
+          return query;
+        },
+      } },
+    });
+    const before = Date.now() - 1_800_000;
+    const { runDeepHealthChecks } = load<typeof import("../../lib/health/checks.ts")>("lib/health/checks.ts");
+    const result = (await runDeepHealthChecks()).checks.media_pipeline;
+    assert.equal(result.ok, true);
+    assert.equal(result.details?.failed_jobs_24h, 0);
+    assert.equal(result.details?.delayed_publication_preparations, 2);
+    assert.match(result.warning || "", /2 publication.*30 min/);
+    assert.deepEqual(filters.slice(0, 3), [
+      ["type", "publish_async_job"], ["payload->>stage", "media_preparation"],
+      ["payload->>status", ["queued", "preparing"]],
+    ]);
+    const [key, cutoff] = filters[3] as [string, number];
+    assert.equal(key, "created_at");
+    assert.ok(cutoff >= before && cutoff <= Date.now() - 1_800_000);
+  } finally {
+    if (previous !== undefined) process.env.TX_SMTP_HOST = previous;
+  }
+});
+
+test("domain rejects remain pending and are scoped by recipient, user, operation and reminder", async () => {
+  let unavailable = false;
+  const keys = new Map<string, unknown>();
+  const load = runtimeModules({
+    ...stubs,
+    "@/lib/txSmtpCircuit": { isTxSmtpAuthenticationFailure: () => false, isTxSmtpCircuitOpenError: () => false },
+    "@upstash/redis": { Redis: class {
+      async exists(key: string) { if (unavailable) throw suspension; return Number(keys.has(key)); }
+      async set(key: string, _value: string, config: unknown) { keys.set(key, config); }
+    } },
+  });
+  const { billingRecipientBackoff } = load<typeof import("../../lib/billingRecipientBackoff.ts")>("lib/billingRecipientBackoff.ts");
+  const { createBillingMailFailureTracker, isRecipientDomainFailure } =
+    load<typeof import("../../lib/billingMailFailures.ts")>("lib/billingMailFailures.ts");
+  const recipient = "client+tag@bad.invalid";
+  const smtp = { code: "EENVELOPE", command: "RCPT TO", responseCode: 450, response: "450 4.1.2 <" + recipient + ">: Domain not found" };
+  assert.equal(isRecipientDomainFailure(smtp), true);
+  assert.equal(isRecipientDomainFailure({ ...smtp, command: "MAIL FROM" }), false);
+  assert.equal(isRecipientDomainFailure({ ...smtp, response: "450 4.2.0 Busy" }), false);
+  const reports: unknown[] = [];
+  const tracker = createBillingMailFailureTracker(error => reports.push(error));
+  const operation = "trial_reminder";
+  tracker.record(smtp, { operation, userId: "owner" });
+  const hint = billingRecipientBackoff("owner", operation, 97, recipient);
+  assert.equal(await hint.active(), false);
+  await hint.remember();
+  assert.equal(await hint.active(), true);
+  assert.deepEqual([...keys.values()], [{ ex: 43200, nx: true }]);
+  assert.doesNotMatch([...keys.keys()].join(), /owner|client|bad\.invalid/);
+  assert.equal(await billingRecipientBackoff("owner", operation, 97, "fixed@example.test").active(), false);
+  assert.equal(await billingRecipientBackoff("owner", operation, 99, recipient).active(), false);
+  assert.equal(await billingRecipientBackoff("other", operation, 97, recipient).active(), false);
+  assert.equal(await billingRecipientBackoff("owner", "annual_renewal_reminder", 97, recipient).active(), false);
+  tracker.deferRecipient();
+  assert.deepEqual(tracker.summary(), { mail_failures: 2, mail_deferred: 1, smtp_auth_blocked: false, degraded: true });
+  assert.equal(reports.length, 1);
+  assert.match(String(reports[0]), /billing_recipient_domain_unavailable/);
+  unavailable = true;
+  assert.equal(await hint.active(), false);
+});
+
+test("email addresses embedded in SMTP diagnostics are removed before Sentry serialization", () => {
+  const { filterSentryEvent } = runtimeModules()<typeof import("../../lib/observability/sentryEventFilter.ts")>("lib/observability/sentryEventFilter.ts");
+  const message = "450 4.1.2 <client+tag@bad.invalid> Domain not found";
+  const event = filterSentryEvent({ message, exception: { values: [{ value: message }] } });
+  assert.match(JSON.stringify(event), /450 4.1.2/);
+  assert.doesNotMatch(JSON.stringify(event), /client|bad\.invalid/);
+});

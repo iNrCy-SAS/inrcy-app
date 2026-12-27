@@ -833,21 +833,26 @@ export async function reconcileInrAgentEditorialPlan(args: {
       });
     }
   }
-  const [generationContext, publishedHistory] = await Promise.all([
-    getBoosterGenerationContext({
-      supabase: args.supabase,
-      userId: args.userId,
-    }).catch(() => ({
-      profile: null,
-      business: null,
-      recentPublications: [],
-      cacheSource: { professional: "disabled", publications: "disabled" },
-    })),
-    loadPublishedEditorialSubjectHistory({
-      supabase: args.supabase,
-      userId: args.userId,
-    }),
-  ]);
+  // The focus builder preserves every compatible persisted subject. Only
+  // unassigned slots need the account context and publication history.
+  // Keep reconciling settings, reservations, cancellations and retries below.
+  const needsFocus = basePlan.some((slot) => !existingFocusBySlotKey.has(slot.slotKey));
+  const emptyContext = { profile: null, business: null, recentPublications: [] };
+  const [generationContext, publishedHistory] = needsFocus
+    ? await Promise.all([
+        getBoosterGenerationContext({
+          supabase: args.supabase,
+          userId: args.userId,
+        }).catch(() => {
+          console.warn("[inr-agent-editorial] generation context unavailable");
+          return emptyContext;
+        }),
+        loadPublishedEditorialSubjectHistory({
+          supabase: args.supabase,
+          userId: args.userId,
+        }),
+      ])
+    : [emptyContext, []] as const;
   const availableIdeas = ideaRows
     .filter((idea) => idea.status === "active" && !idea.reserved_action_id)
     .map((idea) => idea.idea_text);
@@ -865,7 +870,7 @@ export async function reconcileInrAgentEditorialPlan(args: {
       .filter((focus) => focus?.source === "professional_idea" &&
         ideaForFocus(focus.subject)?.status === "active")
       .map((focus) => focus!.subject),
-    historicalSubjects: [
+    historicalSubjects: needsFocus ? [
       ...publishedHistory,
       ...generationContext.recentPublications.flatMap((publication) => [
         publication.title,
@@ -873,7 +878,7 @@ export async function reconcileInrAgentEditorialPlan(args: {
         publication.content,
       ]),
       ...editorialSubjectHistory(editorialRows),
-    ],
+    ] : [],
     existingFocusBySlotKey,
     seed: `${args.userId}:inr-agent-editorial`,
   });
@@ -1809,6 +1814,20 @@ export async function prepareNextInrAgentEditorialSlot(args: {
       const state = cleanText(metadata.editorialState, 40) || "queued";
       if (!['queued', 'retry'].includes(state)) return false;
       const retryAt = Date.parse(cleanText(metadata.editorialNextRetryAt, 80));
+      // Re-evaluate only still-pending drafts delayed by the old 6-hour
+      // quota rule. Keep the original attempts, lease and credit checks.
+      if (state === "retry" && metadata.editorialRetryReason === "quota" &&
+        metadata.editorialLastErrorCode === "AI_QUOTA_UNAVAILABLE" && retryAt > now.getTime()) {
+        const failedAt = Date.parse(cleanText(metadata.editorialLastErrorAt, 80));
+        if (Number.isFinite(failedAt)) {
+          const decision = inrAgentEditorialRetryDecision({
+            error: { code: metadata.editorialLastErrorCode },
+            attempts: Number(metadata.editorialAttempts) || 0,
+            nowMs: failedAt,
+          });
+          return !!decision.retryAt && Date.parse(decision.retryAt) <= now.getTime();
+        }
+      }
       return !Number.isFinite(retryAt) || retryAt <= now.getTime();
     })[0];
   if (!candidate) return { status: "idle" as const, actionId: null, generationStarted: false as const };

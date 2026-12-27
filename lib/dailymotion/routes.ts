@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireUser } from "@/lib/requireUser";
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { getCookie } from "@/lib/security";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
@@ -63,7 +64,7 @@ async function callback(req: Request, url: URL, who: Principal) {
     await assertOwned();
     const tokens = await exchangeToken(config, { code });
     const profile = await connectedProfile(api(tokens.access));
-    await assertPremium(who.account_id);
+    await assertPremium(who.account_id, who.actor_id);
     await assertOwned();
     await saveProfile(who.account_id, profile, tokens);
     return finish(url, "connected");
@@ -77,12 +78,14 @@ async function execute(req: Request, url: URL, op: Operation) {
   const who = { account_id: auth.activeUserId, actor_id: auth.authUserId };
   if (!who.account_id || !who.actor_id) throw new DailymotionError("auth_required", 401);
   if (op === "disconnect") {
+    // Keep cleanup available to the primary owner during the private rollout.
+    if (!isChannelReleased("dailymotion") && who.actor_id !== who.account_id) throw new DailymotionError("bubble_access_disabled", 403);
     const revoked = await disconnectAccount(who.account_id);
     return setCookie(url, NextResponse.json({ ok: true, connected: false, revoked }));
   }
-  await assertPremium(who.account_id);
+  await assertPremium(who.account_id, who.actor_id);
   if (op === "status") {
-    const state = await getDailymotionConnection(who.account_id);
+    const state = await getDailymotionConnection(who.account_id, who.actor_id);
     const configured = state.configured && dailymotionConfig()?.origin === url.origin;
     return NextResponse.json({ ok: true, ...state, configured });
   }

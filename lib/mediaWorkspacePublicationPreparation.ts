@@ -396,7 +396,10 @@ async function prioritizeJobs(params: {
   if (!params.mediaIds.length) return;
   const result = await supabaseAdmin
     .from("media_processing_jobs")
-    .update({ priority: 10_000, available_at: new Date().toISOString() })
+    // The single video worker orders equal priorities by available_at. A
+    // repeated scan must neither move a queued video to the back nor bring
+    // forward a retry before its scheduled backoff has elapsed.
+    .update({ priority: 10_000 })
     .eq("account_id", params.accountId)
     .in("media_id", params.mediaIds)
     .in("status", ["queued", "retry_wait"]);

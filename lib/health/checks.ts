@@ -5,6 +5,7 @@ import { Redis } from "@upstash/redis";
 import { requireEnv, optionalEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { shouldBypassUpstashInCurrentEnv } from "@/lib/upstashMode";
+import { kvFailureCode } from "@/lib/observability/dependencyErrors";
 import { stripeGet } from "@/lib/stripeRest";
 import { buildMediaPipelineCertificationSnapshot } from "@/lib/mediaPipelineCertification";
 import { verifySmtpWithHandshakeRetry } from "@/lib/health/smtpRetryPolicy";
@@ -77,7 +78,7 @@ function getRedis() {
   const token = requireEnv("KV_REST_API_TOKEN");
   const g = globalThis as GlobalWithHealthRedis;
   if (!g.__inrcy_health_redis) {
-    g.__inrcy_health_redis = new Redis({ url, token });
+    g.__inrcy_health_redis = new Redis({ url, token, retry: { retries: 0 }, signal: () => AbortSignal.timeout(2500) });
   }
   return g.__inrcy_health_redis as Redis;
 }
@@ -100,6 +101,9 @@ async function checkSupabase() {
 
 async function checkKv(): Promise<HealthCheckResult> {
   if (shouldBypassUpstashInCurrentEnv()) {
+    if (process.env.VERCEL_ENV === "production") {
+      return { ok: false, ms: null, error: "kv_not_configured" };
+    }
     return {
       ok: true,
       ms: null,
@@ -109,8 +113,11 @@ async function checkKv(): Promise<HealthCheckResult> {
   }
 
   return timeCheck(async () => {
-    const redis = getRedis();
-    await redis.ping();
+    try {
+      if (await getRedis().ping() !== "PONG") throw new Error("invalid_ping_response");
+    } catch (error) {
+      throw new Error(kvFailureCode(error));
+    }
   });
 }
 
@@ -182,7 +189,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
 
     const nowIso = new Date().toISOString();
     const staleWorkspaceIso = new Date(Date.now() - 30 * 60_000).toISOString();
-    const [expiredJobs, stalePublishing, failedJobs] = await Promise.all([
+    const [expiredJobs, stalePublishing, failedJobs, delayedPreparations] = await Promise.all([
       supabaseAdmin
         .from("media_processing_jobs")
         .select("id", { count: "exact", head: true })
@@ -198,12 +205,22 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         .select("id", { count: "exact", head: true })
         .eq("status", "failed")
         .gte("updated_at", new Date(Date.now() - 24 * 60 * 60_000).toISOString()),
+      // Requeueing a failed thumbnail updates both the workspace and the
+      // worker. The original publish request is the stable start of the wait.
+      supabaseAdmin
+        .from("app_events")
+        .select("id", { count: "exact", head: true })
+        .eq("type", "publish_async_job")
+        .eq("payload->>stage", "media_preparation")
+        .in("payload->>status", ["queued", "preparing"])
+        .lt("created_at", staleWorkspaceIso),
     ]);
 
     for (const [label, result] of [
       ["expired_jobs", expiredJobs],
       ["stale_publishing", stalePublishing],
       ["failed_jobs_24h", failedJobs],
+      ["delayed_publication_preparations", delayedPreparations],
     ] as const) {
       if (result.error) throw new Error(`metric_${label}:${result.error.message}`);
     }
@@ -211,7 +228,11 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
     const expiredJobCount = expiredJobs.count || 0;
     const stalePublishingCount = stalePublishing.count || 0;
     const failedJobCount = failedJobs.count || 0;
+    const delayedCount = delayedPreparations.count || 0;
     const warningParts = [...snapshot.warnings];
+    if (delayedCount > 0) {
+      warningParts.push(`${delayedCount} publication(s) en préparation média depuis plus de 30 min`);
+    }
     if (expiredJobCount > 0) {
       warningParts.push(`${expiredJobCount} job(s) avec lease expirée`);
     }
@@ -233,6 +254,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         expired_processing_jobs: expiredJobCount,
         stale_publishing_workspaces: stalePublishingCount,
         failed_jobs_24h: failedJobCount,
+        delayed_publication_preparations: delayedCount,
       },
     };
   } catch (error) {

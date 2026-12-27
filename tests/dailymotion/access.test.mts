@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
-function harness(t: TestContext) {
+function harness(t: TestContext, primaryAdmin = false) {
   const priorSnap = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   t.after(() => {
@@ -16,7 +16,11 @@ function harness(t: TestContext) {
     else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = prior;
   });
   const calls = { account: 0, save: 0, stats: 0, premium: true };
+  const actor = { authUserId: "member", activeUserId: "account", errorResponse: null };
   const load = runtimeModules({
+    "@/lib/requireUser": { requireUser: async () => actor },
+    "@/lib/rateLimit": { enforceRateLimit: async () => null },
+    "@/lib/inrAgentAdminOptionsServer": { isInrAgentAdminAccount: async () => primaryAdmin },
     "@/lib/boosterCtaPreferences": {},
     "@/lib/inrAgentActions": {},
     "@/lib/inrAgentScheduledActions": {},
@@ -37,7 +41,7 @@ function harness(t: TestContext) {
         calls.account++;
         return {
           select() { return this; }, eq() { return this; }, abortSignal() { return this; },
-          maybeSingle() { return { data: { auth_user_id: "owner", account_id: "account", is_default: false } }; },
+          maybeSingle() { return { data: { auth_user_id: primaryAdmin ? "account" : "owner", account_id: "account", is_default: primaryAdmin } }; },
         };
       },
       rpc() { calls.save++; return { data: { outcome: "saved" } }; },
@@ -46,8 +50,28 @@ function harness(t: TestContext) {
       getApprovedAccountSubscription: () => ({ plan: calls.premium ? "Premium" : "Standard", status: "active" }),
     },
   });
-  return { calls, load };
+  return { calls, load, actor };
 }
+
+test("a delegated member cannot borrow the primary administrator's Dailymotion entitlement", async t => {
+  const { calls, load, actor } = harness(t, true);
+  calls.premium = false;
+  const { assertPremium, getDailymotionConnection } = load<typeof import("../../lib/dailymotion/connection.ts")>("lib/dailymotion/connection.ts");
+  const { dailymotionRoute } = load<typeof import("../../lib/dailymotion/routes.ts")>("lib/dailymotion/routes.ts");
+  const request = new Request("https://example.test/api/integrations/dailymotion/status?actor_id=account");
+  await assert.rejects(assertPremium("account", "account"), /premium_required/);
+  assert.equal((await dailymotionRoute(request, "status")).status, 403);
+  assert.equal(calls.account, 0, "the release gate still applies to the primary admin");
+  process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";
+  await assertPremium("account", "account");
+  await assert.rejects(assertPremium("account", actor.authUserId), /premium_required/);
+  assert.deepEqual(await getDailymotionConnection("account", actor.authUserId), { connected: false, configured: false });
+  for (const op of ["start", "status"] as const) {
+    assert.equal((await dailymotionRoute(request, op)).status, 403);
+  }
+  const callback = await dailymotionRoute(request, "callback");
+  assert.match(callback.headers.get("location")!, /error=premium_required/);
+});
 
 test("unreleased Dailymotion is rejected before billing lookup, an explicit release still requires Premium", async t => {
   const { calls, load } = harness(t);

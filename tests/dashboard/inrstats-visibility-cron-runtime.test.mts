@@ -121,6 +121,27 @@ test("a connected provider failure still prevents a fabricated snapshot and iden
   assert.deepEqual(warning.mock.calls[0].arguments[1], { reason: "visibility_provider_unavailable", channel: "facebook" });
 });
 
+test("TikTok fallback and partially fetched videos never count as a new visibility observation", async t => {
+  t.mock.method(console, "warn", () => undefined);
+  const { store, writes } = captureHarness();
+  const capture = (meta: Row, metrics: Row) => store.captureVisibilityIndex({
+    userId: "account-test", now: new Date("2026-12-27T12:00:00Z"), activity: {},
+    channelStates: { inr_search: { connected: false }, mails: { connected: false } },
+    bulk: { period: 30, overviews: {}, meta: { snapshotDate: "2026-12-26" }, blocks: { tiktok: {
+      connection: { statsConnected: true, requiresUpdate: false }, capturedLeads: { month: 0 }, snapshotDate: "2026-12-26",
+      overview: { meta, sources: { tiktok: { metrics } } },
+    } } },
+  });
+  assert.deepEqual(await capture({ preservedCube: "tiktok", preservedReason: "technical_refresh_failure" }, { totals: { views: 1 } }),
+    { recorded: false, reason: "visibility_provider_snapshot_stale", channel: "tiktok" });
+  assert.deepEqual(await capture({}, { totals: { views: 0 }, raw: { videoList: { error: "timeout" } } }),
+    { recorded: false, reason: "visibility_provider_unavailable", channel: "tiktok" });
+  assert.equal(writes(), 0);
+  assert.deepEqual(await capture({}, { totals: { views: 0 }, raw: { videoList: { error: null } } }),
+    { recorded: true, reason: "recorded" });
+  assert.equal(writes(), 1);
+});
+
 const gmbMetrics = (status: string) => ({
   location: "locations/current", error: "private provider message", needs_reconnect: false,
   verification_status: status, business_eligibility: status,

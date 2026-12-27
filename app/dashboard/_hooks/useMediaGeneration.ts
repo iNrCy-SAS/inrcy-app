@@ -1141,6 +1141,7 @@ export default function useMediaGeneration() {
       }
       return runAttempt(async () => {
         let publicResponse: Awaited<ReturnType<typeof readAiMediaGenerationResponse>>;
+        let billingAcknowledged = false;
         try {
         const providedNarrator = request.kind === "video" && request.withNarration && request.teamVideoSpeechMode !== "characters" && request.narrationVoiceMode === "provided";
         const response = await fetch("/api/media-generation/generate", {
@@ -1311,7 +1312,9 @@ export default function useMediaGeneration() {
             source: request.source,
           }),
         });
-        publicResponse = await readAiMediaGenerationResponse(response, () => {
+        publicResponse = await readAiMediaGenerationResponse(response, (source) => {
+          // Legacy JSON locks the UI at headers without a billing event.
+          billingAcknowledged = source === "billing_locked";
           activeGeneration.billingLocked = true;
           if (mountedRef.current && requestEpoch === accountEpochRef.current && generationAbortRef.current === activeGeneration) setCancellable(false);
         });
@@ -1320,15 +1323,20 @@ export default function useMediaGeneration() {
           publicResponse = await recoverExistingAttempt();
         }
         const finalPayload = publicResponse.payload && typeof publicResponse.payload === "object" ? publicResponse.payload as Record<string, unknown> : null;
+        const responseCode = readErrorCode(finalPayload);
+        // The limiter runs before reservation. A refusal of a new request has
+        // no job to poll, but cannot settle an earlier or already billed attempt.
+        const refusedBeforeReservation = publicResponse.status === 503 && responseCode === "rate_limiter_unavailable" &&
+          !billingAcknowledged && !activeGeneration.cancelRequested && previousAttempt?.requestId !== requestId;
         if ((publicResponse.ok && (finalPayload?.ok !== true || !finalPayload.item || typeof finalPayload.item !== "object")) ||
           // An error response can follow durable persistence or a lost ACK.
           // Only the scoped job status can confirm failure; this GET never
           // reserves credits or submits another provider generation.
-          (!activeGeneration.recovering && publicResponse.status >= 500 &&
-            !["AI_MEDIA_CREDITS_NOT_READY", "AI_MEDIA_STUDIO_DISABLED"].includes(readErrorCode(finalPayload))) ||
-          shouldKeepGenerationRequestId(publicResponse.status, readErrorCode(finalPayload))) {
+          (!activeGeneration.recovering && publicResponse.status >= 500 && !refusedBeforeReservation &&
+            !["AI_MEDIA_CREDITS_NOT_READY", "AI_MEDIA_STUDIO_DISABLED"].includes(responseCode)) ||
+          shouldKeepGenerationRequestId(publicResponse.status, responseCode)) {
           pendingRecoveryRef.current = { requestId, epoch: requestEpoch, run: recover, cancel: abandon };
-          const acceptedInBackground = publicResponse.status === 202 && readErrorCode(finalPayload) === "AI_MEDIA_FINALIZATION_PENDING";
+          const acceptedInBackground = publicResponse.status === 202 && responseCode === "AI_MEDIA_FINALIZATION_PENDING";
           if (acceptedInBackground) writeAiMediaGenerationRecovery(recoveryStorage(),originAccountId,{requestId,kind:request.kind,format:request.format,phase:"rendering"});
           publicResponse = await recoverExistingAttempt(acceptedInBackground ? "generation" : "recovery");
         }

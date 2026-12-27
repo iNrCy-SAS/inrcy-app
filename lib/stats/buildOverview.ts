@@ -58,6 +58,10 @@ import {
   OVERVIEW_CACHE_SOURCE,
   OVERVIEW_LAST_GOOD_SOURCE,
   OVERVIEW_LAST_GOOD_TTL_MS,
+  canReuseTikTokOverview,
+  overviewCacheTtlMs,
+  overviewRangePrefix,
+  overviewRangeSuffix,
 } from "@/lib/stats/overviewPreservation";
 import type {
   OverviewPayload,
@@ -255,17 +259,15 @@ export async function buildStatsOverview(args: {
     profession: decodedBusinessSector.profession,
     inrcyPublishedActivityStats,
   });
-  // Skip pre-fix LinkedIn error snapshots without invalidating other channels.
-  const linkedInDateRangeCacheVersion = includeAll || includeSet.has("linkedin") ? "|liDateRange=restli2" : "";
-  const providerRefusalCacheVersion = includeAll || includeSet.has("linkedin") || includeSet.has("threads") ? "|providerRefusal=2" : "";
-  const cachePrefix = `metaPilot=${metaPilotEnabled ? 1 : 0}|days=${days}|include=${includeRaw || "all"}|snapshot=${dateWindow.snapshotDate || "live"}|conn=`;
+  const cachePrefix = `${overviewRangePrefix(metaPilotEnabled, days, includeRaw)}${dateWindow.snapshotDate || "live"}|conn=`;
   const channelStates = await channelStatesPromise;
   const snapchatAccess = channelStates.snapchat?.premiumSocialAccess === true;
   const premiumSocialEnabled = Boolean(snapchatAccess || channelStates.dailymotion?.premiumSocialAccess);
   const socialSuffix = "|social=" + (["bluesky", "snapchat", "dailymotion"] as const)
     .map(key => key === "bluesky" || channelStates[key]?.premiumSocialAccess ? Number(Boolean(channelStates[key]?.connected)) : "x").join("");
-  const cacheSuffix = `${linkedInDateRangeCacheVersion}${providerRefusalCacheVersion}${socialSuffix}`;
+  const cacheSuffix = overviewRangeSuffix(includeRaw, socialSuffix);
   const rangeKey = `${cachePrefix}${connectionsKey}${cacheSuffix}`;
+  const cacheScope = { metaPilotEnabled, connectionsKey, socialSuffix };
 
   const {
     buildLinkedInMetricsCacheKey,
@@ -311,7 +313,7 @@ export async function buildStatsOverview(args: {
       const cached = asRecord(cacheHit)["payload"];
       const cachedOverview = asRecord(cached);
       const gmbMetrics = asRecord(asRecord(asRecord(cachedOverview.sources).gmb).metrics);
-      if (cached && (!(includeAll || includeSet.has("gmb")) ||
+      if (cached && canReuseTikTokOverview(cachedOverview) && (!(includeAll || includeSet.has("gmb")) ||
         canReuseGmbOverview(gmbMetrics, channelStates.gmb, asRecord(cachedOverview.meta).generatedAt))) {
         let payload = stripPinterestApiMetricsFromPayload(cachedOverview);
         // Rehydrate all live connection flags to avoid stale/missing keys in cached payloads.
@@ -332,6 +334,7 @@ export async function buildStatsOverview(args: {
         const stabilizedPayload = await stabilizeOverviewPayload({
           supabase,
           userId,
+          cacheScope,
           days,
           includeRaw,
           includeAll,
@@ -1526,12 +1529,13 @@ export async function buildStatsOverview(args: {
   try { await recordVisibilityRewardHistory(userId, { days, meta: { snapshotDate: dateWindow.snapshotDate }, sources: { ...sourcesStatus, linkedin: linkedInHistoryVerified ? sourcesStatus.linkedin : null, site_web: websiteHistory } }); }
   catch { log.warn("inrstats_reward_history_deferred", { user_id: userId }); }
 
-  const payload = await stabilizeOverviewPayload({
+  const currentOverview = {
     supabase,
     userId,
     days,
     includeRaw,
     includeAll,
+    cacheScope,
     payload: {
       days,
       selected: includeAll ? null : Array.from(includeSet),
@@ -1649,12 +1653,16 @@ export async function buildStatsOverview(args: {
         live: dateWindow.live,
       },
     },
-  });
+  };
+  // Keep the original result in the cache. A display fallback must never
+  // become a successful observation or extend the life of earlier data.
+  const { payload } = currentOverview;
+  const stabilizedPayload = await stabilizeOverviewPayload(currentOverview);
 
   // Cache write (best-effort). A healthy channel snapshot is also kept under
   // a separate source so a temporary provider outage cannot overwrite it.
   try {
-    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + overviewCacheTtlMs(payload)).toISOString();
     await supabase.from("stats_cache").upsert(
       {
         user_id: userId,
@@ -1683,5 +1691,5 @@ export async function buildStatsOverview(args: {
 
 
 
-  return withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess) as OverviewPayload;
+  return withoutThreadsData(stabilizedPayload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess) as OverviewPayload;
 }

@@ -164,6 +164,8 @@ export async function enforceRateLimit(config: RateLimitConfig): Promise<NextRes
     const limiter = getLimiter(config.name, config.limit, config.window);
     const res = await limiter.limit(config.identifier);
 
+    // The SDK marks timeouts as successful even when no quota was checked.
+    if (res.reason === "timeout") throw new Error("rate_limiter_timeout");
     if (res.success) return null;
 
     const retryAfterSec = Math.max(1, Math.ceil((res.reset - Date.now()) / 1000));

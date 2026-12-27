@@ -5,6 +5,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { Redis } from "@upstash/redis";
 
 import { optionalEnv } from "@/lib/env";
+import { calendarSyncErrorCode, kvFailureCode } from "@/lib/observability/dependencyErrors";
 import {
   createVisioGoogleCalendarWatch,
   getVisioPublicCalendarId,
@@ -74,13 +75,9 @@ export async function claimVisioCalendarWebhookSync() {
       })
     ) === "OK";
   } catch (error) {
-    // The minute cron remains the recovery path. A transient Redis incident
-    // must not make a valid Google notification disappear completely.
-    console.error(
-      "[google-calendar-webhook][coalesce-failed]",
-      error instanceof Error ? error.message : "redis_failed",
-    );
-    return true;
+    // Let Google retry. Starting a worker without a claim would hit the
+    // same unavailable store again when acquiring the reconciliation lock.
+    throw new Error(kvFailureCode(error));
   }
 }
 
@@ -152,12 +149,6 @@ function asWatchState(value: unknown): WatchState | null {
   };
 }
 
-function watchErrorCode(error: unknown) {
-  const message = error instanceof Error ? error.message : "unknown_error";
-  const status = message.match(/^visio_google_api_failed:(\d{3}):/)?.[1];
-  return status ? `google_${status}` : message.split(":")[0].slice(0, 100);
-}
-
 export async function ensureVisioCalendarWatches(): Promise<VisioCalendarWatchResult> {
   const origin = webhookOrigin();
   const redis = watchRedis();
@@ -171,9 +162,18 @@ export async function ensureVisioCalendarWatches(): Promise<VisioCalendarWatchRe
   };
   if (!result.configured || !redis) return result;
 
-  for (const calendarId of watchedCalendarIds()) {
+  const ids = watchedCalendarIds();
+  if (!ids.length) return result;
+  let states: unknown[];
+  try {
+    states = await redis.mget(...ids.map(stateKey));
+    if (!Array.isArray(states) || states.length !== ids.length) throw new Error("invalid_watch_snapshot");
+  } catch (error) {
+    return { ...result, ok: false, errors: [{ calendarId: "system", code: kvFailureCode(error) }] };
+  }
+  for (const [index, calendarId] of ids.entries()) {
     try {
-      const current = asWatchState(await redis.get(stateKey(calendarId)));
+      const current = asWatchState(states[index]);
       if (
         current &&
         current.expirationMs > Date.now() + WATCH_RENEWAL_WINDOW_MS
@@ -202,7 +202,7 @@ export async function ensureVisioCalendarWatches(): Promise<VisioCalendarWatchRe
       );
       result.created += 1;
     } catch (error) {
-      result.errors.push({ calendarId, code: watchErrorCode(error) });
+      result.errors.push({ calendarId, code: calendarSyncErrorCode(error) });
     }
   }
   result.ok = result.errors.length === 0;

@@ -386,7 +386,7 @@ export async function getChannelConnectionStates(
       if (!row.resource_id) return { ...empty, premiumSocialAccess: true };
       const info = channel === "bluesky"
         ? await (await import("@/lib/bluesky")).getBlueskyConnection(userId)
-        : channel === "dailymotion" ? await (await import("@/lib/dailymotion")).getDailymotionConnection(userId)
+        : channel === "dailymotion" ? await (await import("@/lib/dailymotion")).getDailymotionConnection(userId, options?.actorAuthUserId)
         : await (await import("@/lib/snapchat")).getSnapchatConnection(userId, options?.actorAuthUserId);
       const requiresUpdate = Boolean(info.needsReconnect ||
         getConnectionDisplayStatus(info.connected, `channel:${channel}`, asRecord(row.meta)) === "needs_update");

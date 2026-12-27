@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { tryDecryptToken } from "@/lib/oauthCrypto";
 import { refreshMicrosoftMailToken } from "@/lib/microsoftMailTokenRefresh";
+import { IntegrationTokenRefreshLockError } from "@/lib/integrationTokenRefreshLock";
 import { decryptSecret } from "@/lib/imapCrypto";
 import { withImap, type ImapConfig } from "@/lib/imapClient";
 import { parseDeliveryFeedback } from "@/lib/mailBounceParser";
@@ -24,6 +25,7 @@ type ScanResult = {
   feedback: number;
   updated: number;
   skipped: number;
+  refreshDeferred: number;
   errors: number;
 };
 
@@ -82,7 +84,16 @@ function mailboxScannerErrorCode(error: unknown) {
   return raw || "mailbox_scan_failed";
 }
 
+// Earlier scans counted a failed distributed lock as a mailbox failure.
+// Ignore only those stale penalties. Successful scans clear them normally.
+function hasRefreshLockPenalty(account: IntegrationRow) {
+  const code = asRecord(account.settings).mailbox_feedback_scan_last_error_code;
+  return account.provider === "microsoft" &&
+    (code === "refresh_guard_unavailable" || code === "refresh_in_progress" || code === "refresh_lock_lost");
+}
+
 function mailboxFeedbackScanIsPaused(account: IntegrationRow) {
+  if (hasRefreshLockPenalty(account)) return false;
   const settings = asRecord(account.settings);
   const pausedUntil = Date.parse(String(settings.mailbox_feedback_scan_paused_until || ""));
   return Number.isFinite(pausedUntil) && pausedUntil > Date.now();
@@ -113,7 +124,7 @@ async function clearMailboxScanFailure(account: IntegrationRow) {
 async function recordMailboxScanFailure(account: IntegrationRow, error: unknown) {
   const now = new Date();
   const settings = asRecord(account.settings);
-  const previousCount = Math.max(
+  const previousCount = hasRefreshLockPenalty(account) ? 0 : Math.max(
     0,
     Math.floor(Number(settings.mailbox_feedback_scan_failure_count || 0)),
   );
@@ -126,7 +137,7 @@ async function recordMailboxScanFailure(account: IntegrationRow, error: unknown)
     mailbox_feedback_scan_failure_count: failureCount,
     mailbox_feedback_scan_last_failed_at: now.toISOString(),
     mailbox_feedback_scan_last_error_code: mailboxScannerErrorCode(error),
-    ...(pausedUntil ? { mailbox_feedback_scan_paused_until: pausedUntil } : {}),
+    mailbox_feedback_scan_paused_until: pausedUntil,
   };
   const result = await supabaseAdmin
     .from("integrations")
@@ -406,7 +417,7 @@ export async function scanConnectedMailboxesForFeedback(opts?: { maxAccounts?: n
   const maxAccounts = Math.max(1, Math.min(100, Number(opts?.maxAccounts || 8)));
   const accounts = await loadConnectedMailboxes(maxAccounts);
 
-  const summary: ScanResult = { accounts: 0, scanned: 0, feedback: 0, updated: 0, skipped: 0, errors: 0 };
+  const summary: ScanResult = { accounts: 0, scanned: 0, feedback: 0, updated: 0, skipped: 0, refreshDeferred: 0, errors: 0 };
   for (const account of accounts) {
     summary.accounts += 1;
     if (mailboxFeedbackScanIsPaused(account)) {
@@ -430,6 +441,12 @@ export async function scanConnectedMailboxesForFeedback(opts?: { maxAccounts?: n
         });
       });
     } catch (error) {
+      if (account.provider === "microsoft" && error instanceof IntegrationTokenRefreshLockError) {
+        // Retry on the next scheduled pass, without changing credentials or the failure counter.
+        summary.skipped += 1;
+        summary.refreshDeferred += 1;
+        continue;
+      }
       summary.errors += 1;
       if (isMailboxAuthenticationFailure(error)) {
         await markMailboxReconnectRequired(account).catch((updateError) => {
@@ -468,6 +485,9 @@ export async function scanConnectedMailboxesForFeedback(opts?: { maxAccounts?: n
         }
       }
     }
+  }
+  if (summary.refreshDeferred) {
+    console.info("[mailBounceScanner] Microsoft scans deferred by refresh lock", { count: summary.refreshDeferred });
   }
   return summary;
 }

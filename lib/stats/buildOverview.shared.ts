@@ -4,9 +4,13 @@ import { hasMeasuredLinkedInMetric } from "@/lib/linkedinMetricEvidence";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   OVERVIEW_CACHE_SOURCE,
+  OVERVIEW_HISTORY_RETENTION_MS,
   OVERVIEW_LAST_GOOD_SOURCE,
+  hasTikTokMetricsFailure,
   hasUsableGmbMetrics,
   isRecentOverviewCandidate,
+  overviewRangePrefix,
+  overviewRangeSuffix,
 } from "@/lib/stats/overviewPreservation";
 
 export function asRecord(v: unknown): Record<string, unknown> {
@@ -894,6 +898,7 @@ export function cubeHasUsableData(
   payload: Record<string, unknown>,
   cube: OverviewCubeKey,
 ) {
+  if (asRecord(payload.meta).preservedReason) return false;
   if (!isCubeConnectedInPayload(payload, cube)) return false;
   if (cube === "site_web") {
     const totals = asRecord(payload["totals"]);
@@ -919,6 +924,7 @@ export function cubeHasUsableData(
   const metrics = asRecord(asRecord(payload["sources"])[cube])["metrics"];
   if (metrics === null || metrics === undefined) return false;
   const metricsRec = asRecord(metrics);
+  if (metricsRec.needs_reconnect === true || (cube === "tiktok" && hasTikTokMetricsFailure(metricsRec))) return false;
   if (cube === "linkedin") {
     // LinkedIn peut être partiellement indisponible côté stats détaillées,
     // mais un cache avec audience/followers reste exploitable pour le potentiel.
@@ -933,6 +939,9 @@ export function cubeNeedsPreservation(
   cube: OverviewCubeKey,
 ) {
   if (!isCubeConnectedInPayload(payload, cube)) return false;
+  const metrics = asRecord(asRecord(asRecord(payload.sources)[cube]).metrics);
+  // Never cover a reconnection prompt or a Google verification hold with older data.
+  if (metrics.needs_reconnect === true || (cube === "gmb" && metrics.business_eligibility)) return false;
   return !cubeHasUsableData(payload, cube);
 }
 
@@ -981,7 +990,8 @@ export function mergePreservedSources(
       !hasLinkedInOpportunityMetrics(currMetrics);
 
     if (
-      ((currMetrics === null || currMetrics === undefined || currMetricsError) &&
+      ((currMetrics === null || currMetrics === undefined || currMetricsError ||
+        (key === "tiktok" && hasTikTokMetricsFailure(asRecord(currMetrics)))) &&
         prevNode["metrics"] !== undefined) ||
       shouldPreserveLinkedInMetrics
     ) {
@@ -992,27 +1002,30 @@ export function mergePreservedSources(
   return out;
 }
 
+type OverviewCacheScope = { metaPilotEnabled: boolean; connectionsKey: string; socialSuffix: string };
+
 export async function loadPreviousOverviewCandidate(args: {
   supabase: SupabaseClient;
   userId: string;
+  cacheScope: OverviewCacheScope;
   days: number;
   includeRaw: string;
   cube: OverviewCubeKey;
   currentPayload: Record<string, unknown>;
 }) {
   const { supabase, userId, days, includeRaw, cube, currentPayload } = args;
-  const primaryPrefix = `days=${days}|include=${includeRaw || "all"}|`;
-  const prefixes = Array.from(new Set([
-    primaryPrefix,
-    `days=${days}|include=all|`,
-  ]));
+  const { metaPilotEnabled, connectionsKey, socialSuffix } = args.cacheScope;
+  const requestedDate = asRecord(currentPayload.meta).snapshotDate;
+  const now = Date.now();
 
   for (const source of [OVERVIEW_LAST_GOOD_SOURCE, OVERVIEW_CACHE_SOURCE]) {
-    for (const prefix of prefixes) {
+    for (const selection of new Set([includeRaw, ""])) {
+      const prefix = overviewRangePrefix(metaPilotEnabled, days, selection);
+      const suffix = overviewRangeSuffix(selection, socialSuffix);
       try {
         const { data: rows = [] } = await supabase
           .from("stats_cache")
-          .select("payload, expires_at")
+          .select("range_key, payload, expires_at")
           .eq("user_id", userId)
           .eq("source", source)
           .like("range_key", `${prefix}%`)
@@ -1023,7 +1036,12 @@ export async function loadPreviousOverviewCandidate(args: {
           const rowRecord = asRecord(row);
           if (!isRecentOverviewCandidate(rowRecord["expires_at"])) continue;
           const candidate = withoutRetiredSiteChannels(rowRecord["payload"]);
-          if (!candidate || Object.keys(candidate).length === 0) continue;
+          const meta = asRecord(candidate.meta);
+          const age = now - Date.parse(String(meta.generatedAt));
+          if (!Number.isFinite(age) || age < 0 || age > OVERVIEW_HISTORY_RETENTION_MS) continue;
+          if (typeof requestedDate === "string" && (typeof meta.snapshotDate !== "string" || meta.snapshotDate > requestedDate)) continue;
+          // A LIKE prefix alone does not isolate a reconnected provider or changed grants.
+          if (rowRecord.range_key !== `${prefix}${meta.snapshotDate || "live"}|conn=${connectionsKey}${suffix}`) continue;
           if (!identitiesCompatible(currentPayload, candidate, cube)) continue;
           if (!cubeHasUsableData(candidate, cube)) continue;
           return candidate;
@@ -1054,6 +1072,7 @@ export function withoutRetiredSiteChannels(value: unknown): Record<string, unkno
 export async function stabilizeOverviewPayload(args: {
   supabase: SupabaseClient;
   userId: string;
+  cacheScope: OverviewCacheScope;
   days: number;
   includeRaw: string;
   includeAll: boolean;
@@ -1068,6 +1087,7 @@ export async function stabilizeOverviewPayload(args: {
   const candidate = await loadPreviousOverviewCandidate({
     supabase,
     userId,
+    cacheScope: args.cacheScope,
     days,
     includeRaw,
     cube,
@@ -1098,9 +1118,9 @@ export async function stabilizeOverviewPayload(args: {
     meta: {
       ...candidateMeta,
       ...currentMeta,
-      generatedAt: currentMeta["generatedAt"] ?? new Date().toISOString(),
-      snapshotDate:
-        currentMeta["snapshotDate"] ?? candidateMeta["snapshotDate"] ?? null,
+      generatedAt: candidateMeta["generatedAt"],
+      snapshotDate: candidateMeta["snapshotDate"] ?? null,
+      live: false,
       preservedCube: cube,
       preservedFromGeneratedAt: candidateMeta["generatedAt"] ?? null,
       preservedFromSnapshotDate: candidateMeta["snapshotDate"] ?? null,

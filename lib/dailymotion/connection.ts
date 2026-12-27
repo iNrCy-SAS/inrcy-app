@@ -18,8 +18,8 @@ const identity = { provider: "dailymotion", source: "dailymotion", product: "dai
 export const OAUTH_TABLE = "dailymotion_oauth_sessions";
 export const unavailable = () => new DailymotionError("dailymotion_storage_unavailable", 503);
 
-export async function assertPremium(accountId: string) {
-  if (!accountId || !await hasPremiumSocialAccess(accountId, ["dailymotion"])) throw new DailymotionError("premium_required", 403);
+export async function assertPremium(accountId: string, actorAuthUserId?: string) {
+  if (!accountId || !await hasPremiumSocialAccess(accountId, ["dailymotion"], actorAuthUserId)) throw new DailymotionError("premium_required", 403);
   if (!await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "dailymotion"))
     throw new DailymotionError("bubble_access_disabled", 403);
 }
@@ -41,8 +41,8 @@ async function readRow(accountId: string) {
   return data;
 }
 
-export async function getDailymotionConnection(accountId: string): Promise<PremiumSocialConnection> {
-  if (!await hasPremiumSocialAccess(accountId, ["dailymotion"]) || !await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "dailymotion"))
+export async function getDailymotionConnection(accountId: string, actorAuthUserId?: string): Promise<PremiumSocialConnection> {
+  if (!await hasPremiumSocialAccess(accountId, ["dailymotion"], actorAuthUserId) || !await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "dailymotion"))
     return { connected: false, configured: false };
   const configured = Boolean(dailymotionConfig());
   const row = await readRow(accountId);

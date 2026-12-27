@@ -114,6 +114,38 @@ function actualCronGenerationLoop(options: {
   return { dispatch, queryCalls };
 }
 
+test("the draft lookup only excludes accounts after a complete, scoped read", async () => {
+  const source = readFileSync(new URL("../../app/api/cron/inr-agent-editorial-plan/route.ts", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("editorial-cron.ts", source, ts.ScriptTarget.Latest, true);
+  const helper = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "accountsWithEditorialDrafts");
+  assert.ok(helper);
+  const compiled = ts.transpileModule(helper.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const rows = accounts(3);
+  const result = { data: [{ user_id: "account-1" }], count: 1, error: null as null | Error };
+  const filters: Record<string, unknown> = {};
+  const query = {
+    select(fields: string, opts: unknown) { assert.equal(fields, "user_id"); assert.deepEqual(opts, { count: "exact" }); return this; },
+    in(key: string, values: string[]) { filters[key] = values; return this; },
+    eq(key: string, value: string) { filters[key] = value; return this; },
+    async limit(limit: number) { assert.equal(limit, 1000); return result; },
+  };
+  const lookup = new Function("supabaseAdmin", "console", `${compiled};return accountsWithEditorialDrafts;`)(
+    { from(table: string) { assert.equal(table, "inr_agent_actions"); return query; } }, { warn() {} },
+  );
+  const ids = rows.map(row => row.userId);
+  const drafts = await lookup(ids);
+  assert.deepEqual(filters, { user_id: ids, automation_key: "publish", status: "draft", "metadata->>editorialPlan": "true" });
+  assert.deepEqual([...drafts], ["account-1"]);
+  const fixture = actualCronGenerationLoop({ rows: rows.map(row => ({ ...row, hasEditorialDraft: drafts.has(row.userId) })),
+    history: [], now: new Date(), prepare: async ({ userId }) => ({ status: "prepared", actionId: userId }) });
+  assert.deepEqual((await fixture.dispatch()).map((entry: Account) => entry.userId), ["account-1"]);
+  result.count = 2;
+  assert.equal(await lookup(ids), null, "truncated pages keep the individual eligibility checks");
+  result.count = 1;
+  result.error = new Error("unavailable");
+  assert.equal(await lookup(ids), null);
+});
+
 test("the actual cron generation loop takes a fresh claim time after a slow prior generation", async () => {
   const start = Date.parse("2026-11-21T18:00:00Z");
   let clock = start;

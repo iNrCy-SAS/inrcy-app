@@ -622,6 +622,34 @@ test("explicit preflight refusals still fail immediately without looking for a n
   }
 });
 
+test("a limiter refusal before reservation clears the new Studio pointer without probing a missing job", async () => {
+  for (const streamed of [true, false]) {
+    const storage = memoryStorage(); const h = harness(storage); await h.refreshRemaining(100);
+    const task = h.status().generate(input()).catch((error: Error) => error); h.render();
+    const payload = { code: "rate_limiter_unavailable", error: "Le service est momentanément indisponible." };
+    if (streamed) {
+      const stream = h.startStream(0); stream.send({ type: "result", status: 503, payload }); stream.close();
+    } else h.attempts[0].resolve(Response.json(payload, { status: 503 }));
+    await h.flush();
+    assert.equal(h.recoveries.length, 0);
+    assert.ok(await task instanceof Error);
+    assert.equal(h.status().canRecover, false); assert.equal(storage.entries.size, 0);
+    assert.equal(h.attempts.length, 1); h.dispose();
+  }
+});
+
+test("a billing acknowledgement still requires reconciliation even if the last event claims a limiter refusal", async () => {
+  const h = harness(); const task = h.status().generate(input()); h.render();
+  const stream = h.startStream(0); stream.send({ type: "billing_locked" });
+  stream.send({ type: "result", status: 503, payload: { code: "rate_limiter_unavailable" } }); stream.close();
+  await h.flush();
+  assert.equal(h.recoveries.length, 1);
+  assert.equal(h.recoveries[0].requestId, h.attempts[0].body.requestId);
+  h.recoveries[0].resolve(Response.json({ ...successfulResult().payload, status: "completed" }));
+  assert.equal((await task).item.id, "draft-a");
+  assert.equal(h.attempts.length, 1); h.dispose();
+});
+
 test("a complete terminal result is delivered without waiting for the network connection to close", async () => {
   let cancelled = 0;
   const encoder = new TextEncoder();

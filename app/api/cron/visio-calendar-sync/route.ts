@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/cronAuth";
+import { calendarSyncErrorCode as syncErrorCode } from "@/lib/observability/dependencyErrors";
 import { syncVisioSharedCalendarToInrCalendar } from "@/lib/inrCalendarGoogleSync";
 import {
   reconcileVisioBookingConfirmationIntents,
@@ -14,12 +15,6 @@ import { processVisioBookingConfirmations } from "@/lib/visioBookingConfirmation
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
-
-function syncErrorCode(error: unknown) {
-  return error instanceof Error
-    ? error.message.split(":")[0].slice(0, 100)
-    : "unknown_sync_error";
-}
 
 export async function GET(request: Request) {
   const hasHeaderCredential =
@@ -98,9 +93,9 @@ export async function GET(request: Request) {
         bookingAlerts,
         bookingConfirmationIntents,
         bookingConfirmations,
-        teamCalendar: teamCalendar.errors,
-        inrCalendar: inrCalendar.errors,
-        watches: watches.errors,
+        teamCalendar: teamCalendar.errors.map(({ code }) => syncErrorCode(code)),
+        inrCalendar: inrCalendar.errors.map(syncErrorCode),
+        watches: watches.errors.map(({ code }) => syncErrorCode(code)),
       });
     }
     return NextResponse.json({ ok, bookingAlertIntents, bookingAlerts, bookingConfirmationIntents, bookingConfirmations, watches, teamCalendar, inrCalendar }, {
@@ -110,7 +105,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error(
       "[visio-calendar-sync][failed]",
-      error instanceof Error ? error.message : "sync_failed",
+      syncErrorCode(error),
     );
     return NextResponse.json(
       { ok: false, error: "visio_calendar_sync_failed" },

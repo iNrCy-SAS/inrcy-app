@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
 import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "../../lib/integrationTokenRefreshPersistence.ts";
 
 type Row = Record<string, unknown>;
@@ -15,14 +16,14 @@ function fixture(initial: Row, failure?: "database" | "transport") {
     update(value: Row) { patch = value; return this; },
     eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return this; },
     is(key: string, value: null) { filters.push({ kind: "is", key, value }); return this; },
-    select(columns: string) { assert.equal(columns, "id"); return this; },
-    async maybeSingle() {
+    async select(columns: string) {
+      assert.equal(columns, "id");
       if (failure === "transport") throw new Error("PRIVATE_DATABASE_DETAIL");
       if (failure === "database") return { data: null, error: { message: "PRIVATE_DATABASE_DETAIL" } };
-      if (!filters.every(({ key, value }) => (row[key] ?? null) === value)) return { data: null, error: null };
+      if (!filters.every(({ key, value }) => (row[key] ?? null) === value)) return { data: [], error: null };
       writes++;
       Object.assign(row, patch);
-      return { data: { id: row.id }, error: null };
+      return { data: [{ id: row.id }], error: null };
     },
   };
   const supabase = { from(table: string) { assert.equal(table, "integrations"); return query; } } as unknown as Client;
@@ -36,6 +37,30 @@ test("a token pair is saved only for the owning account and the exact credential
   assert.equal(db.writes, 1);
   assert.equal(db.row.refresh_token_enc, "encrypted-new-refresh");
   for (const key of ["id", "user_id", "access_token_enc", "refresh_token_enc", "status"]) assert.ok(db.filters.some((item) => item.key === key));
+});
+
+test("the installed client PATCH accepts an empty array without requesting a singular response and rejects unverified writes", async () => {
+  const previous = snapshot();
+  const row = { id: previous.id };
+  for (const data of [[], [row], [row, row], [{ id: "different-id" }], [null], [{}], row, null]) {
+    const requests: { method?: string; accept: string | null }[] = [];
+    const supabase = createClient("https://fixture.supabase.co", "fixture-key", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: async (_input, init) => {
+        requests.push({ method: init?.method, accept: new Headers(init?.headers).get("accept") });
+        return Response.json(data);
+      } },
+    });
+    const write = persistIntegrationTokenRefresh({ supabase, userId: previous.user_id, snapshot: previous, patch: { access_token_enc: "new" } });
+    if (Array.isArray(data) && data.length === 1 && data[0] === row) await write;
+    else {
+      const code = Array.isArray(data) && data.length === 0 ? "connection_changed" : "storage_unavailable";
+      await assert.rejects(write, (error: unknown) => error instanceof IntegrationTokenRefreshPersistenceError && error.code === code);
+    }
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "PATCH");
+    assert.doesNotMatch(requests[0].accept || "", /vnd\.pgrst\.object/);
+  }
 });
 
 for (const changed of ["access_token_enc", "refresh_token_enc", "status", "user_id", "id"] as const) {

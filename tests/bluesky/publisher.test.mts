@@ -81,6 +81,27 @@ test("a lost response and another scheduled attempt only create one record", asy
   assert.equal(records, 1);
 });
 
+test("a lost refresh guard before create is distinct from an unverified write", async () => {
+  const lockError = Object.assign(new Error("refresh lock lost"), { code: "refresh_lock_lost", retryable: true });
+  let blocked = true, creates = 0;
+  const context: PublishContext = {
+    async beforeWrite() { if (blocked) throw lockError; },
+    async getMedia() { throw new Error("No media expected"); },
+    session: { sub: did, async fetchHandler(path) {
+      if (path.includes("getRecord")) throw new Error("unavailable");
+      creates++;
+      throw lockError;
+    } },
+  };
+  await assert.rejects(publishRecord(base, context), { code: "refresh_lock_lost", retryable: true });
+  assert.equal(creates, 0);
+  blocked = false;
+  await assert.rejects(publishRecord(base, context), {
+    code: "bluesky_publication_unconfirmed", retryable: false, requestMayHaveSucceeded: true,
+  });
+  assert.equal(creates, 1);
+});
+
 test("four ordered photos with alt text, or a single MP4, are uploaded before the post", async () => {
   const jpeg = await sharp({ create: { width: 20, height: 10, channels: 3, background: "blue" } }).png().toBuffer();
   const mp4 = Buffer.from("000000186674797069736f6d0000000069736f6d69736f32", "hex");

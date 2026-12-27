@@ -549,10 +549,8 @@ async function prioritizeWorkspaceJobs(params: {
   if (!params.mediaIds.length) return;
   const result = await supabaseAdmin
     .from("media_processing_jobs")
-    .update({
-      priority: 10_000,
-      available_at: new Date().toISOString(),
-    })
+    // Keep the original queue position and the worker's retry deadline.
+    .update({ priority: 10_000 })
     .eq("account_id", params.accountId)
     .in("media_id", params.mediaIds)
     .in("status", ["queued", "retry_wait"]);

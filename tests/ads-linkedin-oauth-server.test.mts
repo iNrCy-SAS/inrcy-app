@@ -35,7 +35,7 @@ function runtime(options: { exchange?: Reply; introspection?: Reply | Reply[]; m
     maybeSingle: () => Promise<{ data: Integration | null; error: null }>;
     upsert: (row: Record<string, unknown>, options: { onConflict: string }) => Promise<{ error: null }>;
     update: (row: Record<string, unknown>) => Query;
-    then: (resolve: (value: { error: null }) => unknown) => Promise<unknown>;
+    then: (resolve: (value: { data: Array<{ id: unknown }>; error: null }) => unknown) => Promise<unknown>;
   };
   const query: Query = {
     select: () => query,
@@ -46,7 +46,7 @@ function runtime(options: { exchange?: Reply; introspection?: Reply | Reply[]; m
       writes.push({ kind: "upsert", row }); return { error: null };
     },
     update: (row) => { writes.push({ kind: "update", row }); return query; },
-    then: async (resolve) => resolve({ error: null }),
+    then: async (resolve) => resolve({ data: options.existing ? [{ id: options.existing.id }] : [], error: null }),
   };
   const modules: Record<string, unknown> = {
     "@/lib/integrationTokenRefreshPersistence": refreshPersistence,

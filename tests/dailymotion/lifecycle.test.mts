@@ -12,6 +12,7 @@ const owner = "x123abc";
 const ticket = "https://upload-test.dailymotion.com";
 const profileRef = "dailymotion:x123abc:xvideo";
 const config = {
+  NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED: "true",
   DAILYMOTION_CLIENT_ID: "fixture-client", DAILYMOTION_CLIENT_SECRET: "fixture-secret",
   DAILYMOTION_REDIRECT_URI: prefix + "callback", INRCY_CREDENTIALS_SECRET: Buffer.alloc(32, 3).toString("base64"),
 };
@@ -28,14 +29,14 @@ function database() {
     from(name: string) {
       const match: ((row: Row) => boolean)[] = [];
       let remove = false, change: Row | null = null;
-      const run = () => {
+      const run = (single = false) => {
         const table = rows(name);
         const selected = table.filter(row => match.every(check => check(row)));
         for (const row of selected) {
           if (change) Object.assign(row, change);
           if (remove) table.splice(table.indexOf(row), 1);
         }
-        return { data: selected[0] || null, error: null };
+        return { data: single ? selected[0] || null : selected, error: null };
       };
       const query = {
         eq(key: string, value: unknown) { match.push(row => row[key] === value); return query; },
@@ -52,7 +53,7 @@ function database() {
           else table.push({ id: String(table.length + 1), ...fields });
           return { error: null };
         },
-        async maybeSingle() { return run(); },
+        async maybeSingle() { return run(true); },
         then(done: (result: ReturnType<typeof run>) => void) { done(run()); },
       };
       return query;
@@ -73,13 +74,17 @@ function fixture(t: TestContext) {
     premium: true, enabled: true, loseAccess: false, lostReceipt: false, owner, uploadHost: ticket, unauthorized: false,
     status: "ready", lostProfile: false, badGrant: false, connectionChanged: false };
   const calls: string[] = [];
+  const checkedActors: Array<string | undefined> = [];
   const receipts = new Map<string, Row>();
   const load = runtimeModules({
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/requireUser": { requireUser: async () => actor },
     "@/lib/rateLimit": { enforceRateLimit: async () => null },
     "@/lib/statsCache": { clearAllToolCaches: async () => {} },
-    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async () => actor.premium },
+    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (_account: string, _channels: string[], actorId?: string) => {
+      checkedActors.push(actorId);
+      return actor.premium;
+    } },
     "@/lib/appBubbleAccessServer": { isAppBubbleEnabledForUser: async () => actor.enabled },
     "@/lib/integrationTokenRefreshLock": tokenRefreshLockFixture,
     "@/lib/executionIdempotency": {
@@ -172,8 +177,29 @@ function fixture(t: TestContext) {
   const authorize = async () => assert.match((await (await begin()).callback()).headers.get("location")!, /dailymotion=connected/);
   const post = { accountId: "account-a", text: "Bonjour", title: "İstanbul", mediaKind: "video" as const,
     dailymotionForKids: false, language: "tr", mediaUrls: ["https://media.example.test/video.mp4"], idempotencyKey: "post-a" };
-  return { actor, db, calls, route, begin, authorize, provider, crypto, post };
+  return { actor, db, calls, route, begin, authorize, provider, crypto, post, checkedActors };
 }
+
+test("OAuth checks the authenticated actor again after exchange and when reading status", async t => {
+  const { actor, route, authorize, checkedActors } = fixture(t);
+  await authorize();
+  assert.deepEqual(checkedActors, Array(3).fill(actor.authUserId));
+  assert.equal((await route("status")).status, 200);
+  assert.deepEqual(checkedActors, Array(5).fill(actor.authUserId));
+});
+
+test("an unreleased connection can only be removed by its primary owner", async t => {
+  const { actor, route, authorize, db, calls } = fixture(t);
+  await authorize();
+  delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  actor.premium = false;
+  assert.equal((await route("disconnect")).status, 403);
+  assert.equal(db.rows("integrations").length, 1);
+  assert.equal(calls.includes("GET /logout"), false);
+  actor.authUserId = actor.activeUserId;
+  assert.equal((await route("disconnect")).status, 200);
+  assert.equal(db.rows("integrations").length, 0);
+});
 
 test("Premium, bubble and credentials are enforced before authorization and publishing", async t => {
   const { actor, route, provider, calls, post } = fixture(t);

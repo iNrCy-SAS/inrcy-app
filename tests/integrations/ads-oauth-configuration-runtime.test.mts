@@ -30,7 +30,7 @@ type Query = {
   is(key: string, value: unknown): Query;
   update(patch: Dict): Query;
   maybeSingle(): Promise<QueryResult>;
-  then: Promise<QueryResult>["then"];
+  then: Promise<{ data: Row[]; error: null }>["then"];
 };
 const owner = "fixture-ads-owner";
 const key = Buffer.alloc(32, 7).toString("base64");
@@ -93,7 +93,7 @@ function runtime(provider: Provider, branch: Branch, options: { secret?: string;
       is: (name, value) => { filters.push([name, value]); return query; },
       update: (value) => { patch = value; return query; },
       maybeSingle: async () => result(),
-      then: (fulfilled, rejected) => Promise.resolve(result()).then(fulfilled, rejected),
+      then: (fulfilled, rejected) => Promise.resolve({ data: [result().data], error: null }).then(fulfilled, rejected),
     };
     return query;
   }

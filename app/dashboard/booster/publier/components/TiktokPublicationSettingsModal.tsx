@@ -4,6 +4,10 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useUnsavedExitGuard } from "../../../_hooks/useUnsavedExitGuard";
+import { useDashboardViewerAccess } from "../../../_components/DashboardViewerAccessProvider";
+import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
+import { subscribeToChannelConnectionUpdates } from "@/lib/channelConnectionUpdates";
+import { readTiktokCreatorInfo } from "../tiktokCreatorInfoClient";
 import {
   formatVideoDuration,
   validateVideoDurationForChannel,
@@ -57,6 +61,7 @@ type Props = {
   allowSessionReuse?: boolean;
   validateLabel?: string;
   onRetouchVideo?: () => void;
+  onCreatorInfo?: (creator: CreatorInfo) => void;
   onCancel: () => void;
   onValidate: (
     settings: TiktokPublicationSettings,
@@ -125,14 +130,6 @@ function trimText(input: unknown, max = 280) {
   return `${value.slice(0, max - 1).trim()}…`;
 }
 
-async function readJson(res: Response) {
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json?.ok) {
-    throw new Error("tiktok_creator_info_load_failed");
-  }
-  return json;
-}
-
 function TiktokSettingsLoader() {
   const i18nT = useTranslations("booster");
   return (
@@ -185,6 +182,7 @@ export default function TiktokPublicationSettingsModal({
   allowSessionReuse = false,
   validateLabel,
   onRetouchVideo,
+  onCreatorInfo,
   onCancel,
   onValidate,
   onExcludeAndContinue,
@@ -193,6 +191,8 @@ export default function TiktokPublicationSettingsModal({
   const i18nT = useTranslations("booster");
   const mediaT = useTranslations("media");
   const titleId = useId();
+  const { activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const [readRevision, setReadRevision] = useState(0);
   const [creatorInfo, setCreatorInfo] = useState<CreatorInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -224,7 +224,12 @@ export default function TiktokPublicationSettingsModal({
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
+    return subscribeToChannelConnectionUpdates(() => setReadRevision((previous) => previous + 1));
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
     setLoading(true);
     setError("");
     setCreatorInfo(null);
@@ -238,23 +243,25 @@ export default function TiktokPublicationSettingsModal({
     setMusicUsageConfirmed(false);
     setRememberForSession(allowSessionReuse);
 
-    fetch("/api/integrations/tiktok/creator-info", { credentials: "include" }).then(readJson)
-      .then((json) => {
-        if (!active) return;
-        setCreatorInfo(json.creatorInfo as CreatorInfo);
+    void readTiktokCreatorInfo({
+      actorId: actorUserId, accountId: activeAccountId, video: mediaType === "video", signal: controller.signal,
+      isCurrent: () => (getActiveBrowserUserId() || activeAccountId) === activeAccountId,
+    })
+      .then((creator) => {
+        if (controller.signal.aborted) return;
+        setCreatorInfo(creator);
+        onCreatorInfo?.(creator);
       })
       .catch(() => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(i18nT("tiktok_load_failed"));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
-  }, [allowSessionReuse, i18nT, open]);
+    return () => controller.abort();
+  }, [activeAccountId, actorUserId, allowSessionReuse, i18nT, mediaType, onCreatorInfo, open, readRevision]);
 
   const durationBlocker = useMemo(() => {
     if (!creatorInfo || mediaType !== "video") return "";
@@ -262,6 +269,7 @@ export default function TiktokPublicationSettingsModal({
       channel: "tiktok",
       durationSeconds: videoDurationSeconds,
       tiktokMaxDurationSeconds: creatorInfo.maxVideoDurationSeconds,
+      tiktokAccountLimitVerified: Number(creatorInfo.maxVideoDurationSeconds) > 0,
       enforceAccountCapabilities: true,
     });
     if (validation.ok) return "";
@@ -477,6 +485,10 @@ export default function TiktokPublicationSettingsModal({
             }}
           >
             {error}
+            <button type="button" className={styles.secondaryBtn} style={{ marginInlineStart: 12, minHeight: 44 }}
+              disabled={loading} onClick={() => setReadRevision((previous) => previous + 1)}>
+              {i18nT("reessayer_895d416b")}
+            </button>
           </div>
         ) : null}
 
@@ -764,7 +776,8 @@ export default function TiktokPublicationSettingsModal({
               opacity: !canValidate || loading ? 0.58 : 1,
             }}
             onClick={() => {
-              if (!canValidate || !commercialContent || !creatorInfo) return;
+              if (!canValidate || !commercialContent || !creatorInfo || loading ||
+                  (getActiveBrowserUserId() || activeAccountId) !== activeAccountId) return;
               const settings = {
                 privacyLevel,
                 allowComments: allowComments && !creatorInfo.commentDisabled,

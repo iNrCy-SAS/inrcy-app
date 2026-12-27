@@ -14,7 +14,8 @@ import { captureApiException } from "@/lib/observability/sentry";
 import { deleteUserAccountEverywhere } from "@/lib/deleteUserAccount";
 import { sendAdminTrialFollowupNotifications } from "@/lib/adminTrialFollowupNotifications";
 import { adminTrialFollowupOffset, calendarDaysUntil } from "@/lib/trialFollowup";
-import { createBillingMailFailureTracker } from "@/lib/billingMailFailures";
+import { createBillingMailFailureTracker, isRecipientDomainFailure } from "@/lib/billingMailFailures";
+import { billingRecipientBackoff } from "@/lib/billingRecipientBackoff";
 import { log } from "@/lib/observability/logger";
 
 export const runtime = "nodejs";
@@ -176,12 +177,20 @@ export async function GET(req: Request) {
   async function deliverReminderSafely(
     operation: "trial_reminder" | "annual_renewal_reminder",
     userId: string,
+    to: string,
+    marker: number,
     deliver: () => Promise<void>,
   ) {
+    const backoff = billingRecipientBackoff(userId, operation, marker, to);
+    if (await backoff.active()) {
+      mailFailures.deferRecipient();
+      return false;
+    }
     try {
       await deliver();
       return true;
     } catch (error) {
+      if (isRecipientDomainFailure(error)) await backoff.remember();
       mailFailures.record(error, { operation, userId });
       return false;
     }
@@ -316,6 +325,8 @@ export async function GET(req: Request) {
     const delivered = await deliverReminderSafely(
       "trial_reminder",
       s.user_id,
+      to,
+      reminderMarker,
       async () => {
         await sendTxMail({
           to,
@@ -523,6 +534,8 @@ export async function GET(req: Request) {
       const delivered = await deliverReminderSafely(
         "annual_renewal_reminder",
         s.user_id,
+        to,
+        reminderMarker,
         async () => {
           await sendTxMail({
             to,

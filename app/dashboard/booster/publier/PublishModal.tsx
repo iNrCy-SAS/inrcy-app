@@ -100,6 +100,7 @@ import PublishFinalReviewModal from "./components/PublishFinalReviewModal";
 import TiktokPublicationSettingsModal, {
   type TiktokPublicationSettings,
 } from "./components/TiktokPublicationSettingsModal";
+import { readTiktokCreatorInfo } from "./tiktokCreatorInfoClient";
 import PublishFooterActions from "./components/PublishFooterActions";
 import PublishScheduleModal, {
   type PublishScheduleSelection,
@@ -580,6 +581,7 @@ export default function PublishModal({
   const [tiktokPublicationSettings, setTiktokPublicationSettings] =
     useState<TiktokPublicationSettings | null>(null);
   const [tiktokReviewSignature, setTiktokReviewSignature] = useState<string | null>(null);
+  const [tiktokConnectionRevision, setTiktokConnectionRevision] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -1393,6 +1395,7 @@ export default function PublishModal({
       // A confirmed connection mutation invalidates publication permission
       // immediately, while its replacement snapshot is fetched.
       authoritativeChannelsRef.current = false;
+      setTiktokConnectionRevision((revision) => revision + 1);
       void refreshConnectedChannels();
     });
     window.addEventListener("focus", onFocus);
@@ -2082,50 +2085,8 @@ export default function PublishModal({
     maxImageCount: BOOSTER_MAX_IMAGE_COUNT,
   });
 
-  const [tiktokMaxVideoDurationSeconds, setTiktokMaxVideoDurationSeconds] =
-    useState<number | null>(null);
-  const [tiktokDurationLimitVerified, setTiktokDurationLimitVerified] =
-    useState(false);
   const [youtubeLongUploadsStatus, setYoutubeLongUploadsStatus] =
     useState<YoutubeLongUploadsStatus>("unknown");
-
-  useEffect(() => {
-    if (!connected.tiktok) {
-      setTiktokMaxVideoDurationSeconds(null);
-      setTiktokDurationLimitVerified(false);
-      return;
-    }
-    let active = true;
-    setTiktokDurationLimitVerified(false);
-    fetch("/api/integrations/tiktok/creator-info", {
-      credentials: "include",
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const json = await response.json().catch(() => ({}));
-        if (!response.ok || !json?.ok) {
-          throw new Error(String(json?.error || "Limite TikTok indisponible."));
-        }
-        return json;
-      })
-      .then((json) => {
-        if (!active) return;
-        const value = Number(json?.creatorInfo?.maxVideoDurationSeconds || 0);
-        setTiktokMaxVideoDurationSeconds(
-          Number.isFinite(value) && value > 0 ? value : null,
-        );
-        setTiktokDurationLimitVerified(Number.isFinite(value) && value > 0);
-      })
-      .catch(() => {
-        if (active) {
-          setTiktokMaxVideoDurationSeconds(null);
-          setTiktokDurationLimitVerified(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [connected.tiktok]);
 
   useEffect(() => {
     if (!connected.youtube_shorts) {
@@ -2284,6 +2245,37 @@ export default function PublishModal({
 
   const resolveChannelMediaMode = (channel: ChannelKey): ChannelMediaMode =>
     getEffectiveThreadsMediaMode(channel, threadsPublicationMode, resolveStoredChannelMediaMode(channel));
+
+  const tiktokCreatorScope = JSON.stringify([actorUserId, activeAccountId, connected.tiktok,
+    channelDetails.tiktok?.label, channelDetails.tiktok?.href, tiktokConnectionRevision]);
+  const [tiktokCreator, setTiktokCreator] = useState<{ scope: string; accountKey: string; limit: number | null } | null>(null);
+  useEffect(() => {
+    setTiktokCreator(null);
+    setTiktokReviewSignature(null);
+  }, [tiktokCreatorScope]);
+  const currentCreator = tiktokCreator?.scope === tiktokCreatorScope ? tiktokCreator : null;
+  const tiktokMaxVideoDurationSeconds = currentCreator?.limit ?? null;
+  const tiktokDurationLimitVerified = tiktokMaxVideoDurationSeconds !== null;
+  const rememberTiktokCreator = useCallback((creator: { accountKey: string; maxVideoDurationSeconds: number | null }) => {
+    const limit = creator.maxVideoDurationSeconds;
+    setTiktokCreator({ scope: tiktokCreatorScope, accountKey: creator.accountKey,
+      limit: typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : null });
+  }, [tiktokCreatorScope]);
+  const needsTiktokLimit = connected.tiktok && selectedChannels.includes("tiktok") && resolveChannelMediaMode("tiktok") === "video";
+  useEffect(() => {
+    if (!needsTiktokLimit || tiktokDurationLimitVerified || tiktokSettingsOpen || connectedChannelsLoadState !== "ready") return;
+    const controller = new AbortController();
+    void readTiktokCreatorInfo({
+      actorId: actorUserId, accountId: activeAccountId, video: true, signal: controller.signal,
+      isCurrent: () => (getActiveBrowserUserId() || activeAccountId) === activeAccountId,
+    }).then((creator) => {
+      if (!controller.signal.aborted) rememberTiktokCreator(creator);
+    }).catch(() => {
+      // The duration remains unverified. The consent dialog can re-read the capability.
+    });
+    return () => controller.abort();
+  }, [actorUserId, activeAccountId, connectedChannelsLoadState, needsTiktokLimit,
+    tiktokDurationLimitVerified, tiktokSettingsOpen, rememberTiktokCreator]);
 
   const changeInstagramPublicationPlacement = (placement: MetaPrimaryPublicationPlacement) => {
     instagramPlacementTouchedRef.current = true;
@@ -4171,6 +4163,8 @@ export default function PublishModal({
   })();
 
   const tiktokCurrentSignature = JSON.stringify({
+    scope: tiktokCreatorScope,
+    creator: currentCreator?.accountKey,
     account: getChannelDetailInfo("tiktok")?.mobileLabel,
     connected: connected.tiktok,
     post: buildPreparedPostsByChannel().tiktok,
@@ -5298,6 +5292,8 @@ export default function PublishModal({
       /> : null}
       {studio}
       <TiktokPublicationSettingsModal
+        key={tiktokCreatorScope}
+        onCreatorInfo={rememberTiktokCreator}
         showPreview={false}
         validateLabel={tiktokSettingsFlow === "review" ? i18nT("valider_be4220f7") : undefined}
         open={tiktokSettingsOpen}

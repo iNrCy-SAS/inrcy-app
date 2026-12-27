@@ -12252,13 +12252,38 @@
     ]
   },
   {
+    "id": "basic.media.tiktok-refresh-creator",
+    "label": "Réessayer la lecture des paramètres TikTok",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx"
+    ],
+    "sourceAnchor": "disabled={loading} onClick={() => setReadRevision((previous) => previous + 1)}",
+    "capabilityId": "publication.prepare",
+    "toolNames": [
+      "preparePublication",
+      "editPublication"
+    ],
+    "mode": "handoff",
+    "notes": "Le bouton recharge les capacités du compte TikTok actif. Il ne valide aucun réglage et ne lance aucun envoi.",
+    "testFiles": [
+      "tests/tiktok/creator-info-client.test.mts"
+    ],
+    "testAnchor": "stop after two transient failures and do not accept an unknown account limit",
+    "coverageStatus": "human_required",
+    "handoffReason": "La personne ouvre à nouveau les paramètres du compte connecté et confirme elle-même ses choix de publication.",
+    "controlIds": [
+      "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:dde47af8b4d66641:1"
+    ]
+  },
+  {
     "id": "basic.media.0522",
     "label": "Valider et publier sur TikTok",
     "domain": "publication",
     "sourceFiles": [
       "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx"
     ],
-    "sourceAnchor": "<button\n            type=\"button\"\n            className={styles.primaryBtn}\n            disabled={!canValidate || loading}\n            style={{\n              width: isMobile ? \"100%\" : undefined,\n              minHeight: 44,\n              paddingInline: 14,\n              opacity: !canValidate || loading ? 0.58 : 1,\n            }}\n            onClick={() => {\n              if (!canValidate || !commercialContent || !creatorInfo) return;\n              const settings = {\n                privacyLevel,\n                allowComments: allowComments && !creatorInfo.commentDisabled,\n                allowDuo:\n                  mediaType === \"video\"\n                    ? allowDuo && !creatorInfo.duetDisabled\n                    : false,\n                allowStitch:\n                  mediaType === \"video\"\n                    ? allowStitch && !creatorInfo.stitchDisabled\n                    : false,\n                commercialContent,\n                aiContent,\n                photoAutoMusic: mediaType === \"images\" ? photoAutoMusic : false,\n                musicUsageConfirmed,\n              } satisfies TiktokPublicationSettings;\n              onValidate(settings, {\n                rememberForSession: allowSessionReuse && rememberForSession,\n                creatorInfo,\n              });\n            }}\n          >",
+    "sourceAnchor": "<button\n            type=\"button\"\n            className={styles.primaryBtn}\n            disabled={!canValidate || loading}\n            style={{\n              width: isMobile ? \"100%\" : undefined,\n              minHeight: 44,\n              paddingInline: 14,\n              opacity: !canValidate || loading ? 0.58 : 1,\n            }}\n            onClick={() => {\n              if (!canValidate || !commercialContent || !creatorInfo || loading ||\n                  (getActiveBrowserUserId() || activeAccountId) !== activeAccountId) return;\n              const settings = {\n                privacyLevel,\n                allowComments: allowComments && !creatorInfo.commentDisabled,\n                allowDuo:\n                  mediaType === \"video\"\n                    ? allowDuo && !creatorInfo.duetDisabled\n                    : false,\n                allowStitch:\n                  mediaType === \"video\"\n                    ? allowStitch && !creatorInfo.stitchDisabled\n                    : false,\n                commercialContent,\n                aiContent,\n                photoAutoMusic: mediaType === \"images\" ? photoAutoMusic : false,\n                musicUsageConfirmed,\n              } satisfies TiktokPublicationSettings;\n              onValidate(settings, {\n                rememberForSession: allowSessionReuse && rememberForSession,\n                creatorInfo,\n              });\n            }}\n          >",
     "capabilityId": "studio.generate",
     "toolNames": [
       "generateMedia"
@@ -12272,7 +12297,7 @@
     "coverageStatus": "human_required",
     "handoffReason": "Déclaration personnelle de droits, identité, voix ou musique : le professionnel la confirme dans le contrôle natif ; l’assistant ne déduit jamais un consentement.",
     "controlIds": [
-      "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:b331948aaab6f98d:1"
+      "app/dashboard/booster/publier/components/TiktokPublicationSettingsModal.tsx#button:7f7e454254ca7652:1"
     ]
   },
   {

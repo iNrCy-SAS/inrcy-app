@@ -56,9 +56,15 @@ export async function persistIntegrationTokenRefresh({
       update = value === null ? update.is(column, null) : update.eq(column, value);
     }
     if (typeof snapshot.status === "string") update = update.eq("status", snapshot.status);
-    const { data, error } = await update.select("id").maybeSingle();
-    if (error) throw new IntegrationTokenRefreshPersistenceError("storage_unavailable");
-    if (!data) throw new IntegrationTokenRefreshPersistenceError("connection_changed");
+    // A competing reconnect can legitimately match zero rows. Request an
+    // array so PostgREST returns [] instead of a singular-resource 406.
+    const { data, error } = await update.select("id");
+    if (error || !Array.isArray(data)) throw new IntegrationTokenRefreshPersistenceError("storage_unavailable");
+    if (data.length === 0) throw new IntegrationTokenRefreshPersistenceError("connection_changed");
+    const savedId = data[0]?.id;
+    if (data.length !== 1 || typeof savedId !== "string" || !savedId.trim() || (id && savedId !== id)) {
+      throw new IntegrationTokenRefreshPersistenceError("storage_unavailable");
+    }
   } catch (error) {
     if (error instanceof IntegrationTokenRefreshPersistenceError) throw error;
     throw new IntegrationTokenRefreshPersistenceError("storage_unavailable");

@@ -11,9 +11,10 @@ export function resolveAiMediaEditorialReasoning(feature: string, model: string)
     return { effort: "high" as const };
   }
 
-  // Large 4 defaults to high effort. Reasoning shares the output limit with
-  // the JSON and can exhaust it before the first name or email is returned.
-  if ((feature === "templates.generate" || feature === "sites.domains.suggest") && model.trim() === "mistral/mistral-large-4") {
+  // Large 4 shares the output limit between reasoning and the final JSON.
+  // Image-based publication drafts can otherwise finish with reasoning alone.
+  if (["templates.generate", "sites.domains.suggest", "agent.publish"].includes(feature)
+    && model.trim() === "mistral/mistral-large-4") {
     return { effort: "low" as const };
   }
 
