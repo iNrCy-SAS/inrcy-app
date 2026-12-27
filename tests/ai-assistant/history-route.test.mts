@@ -13,6 +13,13 @@ const ACCOUNT = "10000000-0000-4000-8000-000000000001", OTHER_ACCOUNT = "1000000
 const ACTOR = "20000000-0000-4000-8000-000000000001", OTHER_ACTOR = "20000000-0000-4000-8000-000000000002";
 const CONVERSATION = "30000000-0000-4000-8000-000000000001", OLDER = "30000000-0000-4000-8000-000000000002";
 const TURN = "40000000-0000-4000-8000-000000000001";
+// Use the same timeline as memory.test.mts. Only the isolated route and
+// memory helper see this clock. Real retention filtering remains enabled.
+const NOW = Date.parse("2026-10-26T12:00:00Z");
+class HistoryDate extends Date {
+  constructor(value?: string | number) { super(value ?? NOW); }
+  static now() { return NOW; }
+}
 type Row = Record<string, unknown>;
 type Query = { table: string; select: string; filters: Array<[string, unknown]>; minimums: Array<[string, string]>; limit?: number };
 
@@ -22,7 +29,7 @@ function load<T>(path: string, dependencies: Record<string, unknown>): T {
   }).outputText;
   const moduleRecord = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${output}\n})`, {
-    Date, URL, setTimeout, clearTimeout, fetch() { assert.fail("History cannot call a provider or external URL"); },
+    Date: HistoryDate, URL, setTimeout, clearTimeout, fetch() { assert.fail("History cannot call a provider or external URL"); },
   })((id: string) => { assert.ok(Object.hasOwn(dependencies, id), `Unexpected dependency: ${id}`); return dependencies[id]; }, moduleRecord, moduleRecord.exports);
   return moduleRecord.exports as T;
 }
@@ -137,6 +144,19 @@ test("latest is the default and explicit UUID navigation retains the private con
   const absent = await bodyOf(await h.get(`conversationId=${OTHER_ACCOUNT}`));
   assert.equal(absent.available, true);
   assert.equal(absent.conversation, null, "Foreign and nonexistent IDs reveal no conversation existence");
+});
+
+test("the history route keeps the exact two-month boundary and excludes an older turn even after an edit", async () => {
+  const h = harness({ rows: [
+    stored({ turn_id: randomUUID(), created_at: "2026-08-26T11:59:59.999Z", assistant_text: "EXPIRED PRIVATE ANSWER" }),
+    stored({ created_at: "2026-08-26T12:00:00.000Z", assistant_text: "At the retention boundary" }),
+  ] });
+  const body = await bodyOf(await h.get(`conversationId=${CONVERSATION}`));
+  assert.equal(body.conversation.messages.length, 2);
+  assert.equal(body.conversation.messages[1].content, "At the retention boundary");
+  assert.doesNotMatch(JSON.stringify(body), /EXPIRED PRIVATE ANSWER/);
+  assert.ok(h.queries.some(query => query.minimums.some(([column, value]) =>
+    column === "created_at" && value === "2026-08-26T12:00:00.000Z")));
 });
 
 test("pending and failed final turns expose their real question and a manual-retry identity only", async () => {

@@ -102,6 +102,16 @@ function connectedChannelsCallback(dependencies: Dict): (next: Dict) => void {
   return new Function(...Object.keys(dependencies), `${compiled}\nreturn callback;`)(...Object.values(dependencies));
 }
 
+function tiktokRevisionState() {
+  let revision = 0;
+  return {
+    read: () => revision,
+    set: (update: number | ((previous: number) => number)) => {
+      revision = typeof update === "function" ? update(revision) : update;
+    },
+  };
+}
+
 function boosterEffect(options: {
   fetch: (url: string) => Promise<Dict>;
   browser?: ReturnType<typeof browser>;
@@ -111,6 +121,7 @@ function boosterEffect(options: {
   readSnapshot?: (actor: string, scope: string | null) => Dict | null;
 }) {
   const b = options.browser ?? browser();
+  const tiktokRevision = tiktokRevisionState();
   const applied: Dict[] = [];
   const writes: Dict[] = [];
   let details: Dict = options.details ?? {};
@@ -141,6 +152,7 @@ function boosterEffect(options: {
     mergeBoosterChannelDetails,
     setHasKnownChannelConnections: (next: boolean) => { hasKnown = next; },
     subscribeToChannelConnectionUpdates: b.subscribe,
+    setTiktokConnectionRevision: tiktokRevision.set,
     connectedChannelsScopeRef: { current: options.detailScope === undefined ? (options.details ? b.account() : undefined) : options.detailScope },
     authoritativeChannelsRef: { current: false },
     fetch: options.fetch,
@@ -157,6 +169,7 @@ function boosterEffect(options: {
   });
   return {
     browser: b, cleanup, applied, writes, details: () => details, loadState: () => loadState,
+    tiktokRevision: tiktokRevision.read,
     selection: () => selection,
     connected: () => connected,
     hasKnown: () => hasKnown,
@@ -221,6 +234,7 @@ test("connection updates: queued work is cancelled on unmount or account change"
 for (const consumer of ["Booster", "iNrAgent"] as const) {
   test(`${consumer}: confirmed disconnect immediately revalidates and a stale connected response cannot win`, async () => {
     const b = browser();
+    const tiktokRevision = tiktokRevisionState();
     const requests: Array<ReturnType<typeof deferred<Dict>>> = [];
     const applied: Dict[] = [];
     let details: Dict = {};
@@ -237,6 +251,7 @@ for (const consumer of ["Booster", "iNrAgent"] as const) {
       mergeBoosterChannelDetails,
       setHasKnownChannelConnections() {},
       subscribeToChannelConnectionUpdates: b.subscribe,
+      setTiktokConnectionRevision: tiktokRevision.set,
       connectedChannelsScopeRef: { current: undefined },
       authoritativeChannelsRef: { current: false },
       fetch: async () => { const next = deferred<Dict>(); requests.push(next); return next.promise; },
@@ -263,8 +278,10 @@ for (const consumer of ["Booster", "iNrAgent"] as const) {
       : runEffect("app/dashboard/agent/_hooks/useAgentRuntimeData.ts", "async function loadConnectedChannels", dependencies);
     assert.equal(requests.length, 1);
     const initialWrites = applied.length;
+    if (consumer === "Booster") assert.equal(tiktokRevision.read(), 0);
     b.confirm();
     await tick();
+    if (consumer === "Booster") assert.equal(tiktokRevision.read(), 1, "Invalidate TikTok approval before the replacement snapshot arrives");
     assert.equal(requests.length, 2, "Revalidation must not wait for focus or a polling interval");
     const data = (connected: boolean) => consumer === "Booster" ? { channels: { gmb: connected, pinterest: false, tiktok: false } } : { gmb: { connected } };
     requests[1].resolve({ ok: true, json: async () => data(false) });
@@ -517,11 +534,13 @@ test("Booster: a late Pinterest profile request cannot restore details after dis
   connected = false;
   harness.browser.confirm();
   await tick();
+  assert.equal(harness.tiktokRevision(), 1, "Invalidate TikTok approval on a confirmed connection change");
   assert.equal(harness.details().pinterest.label, "");
   const writesBefore = harness.writes.length;
   identity.resolve({ ok: true, json: async () => ({ ok: true, connected: true, username: "stale-account" }) });
   await tick();
   assert.equal(harness.writes.length, writesBefore);
+  assert.equal(harness.tiktokRevision(), 1, "A late identity response must not change the TikTok revision");
   assert.equal(harness.details().pinterest.label, "");
   harness.cleanup();
 });

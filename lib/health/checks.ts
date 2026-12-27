@@ -189,7 +189,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
 
     const nowIso = new Date().toISOString();
     const staleWorkspaceIso = new Date(Date.now() - 30 * 60_000).toISOString();
-    const [expiredJobs, stalePublishing, failedJobs] = await Promise.all([
+    const [expiredJobs, stalePublishing, failedJobs, delayedPreparations] = await Promise.all([
       supabaseAdmin
         .from("media_processing_jobs")
         .select("id", { count: "exact", head: true })
@@ -205,12 +205,22 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         .select("id", { count: "exact", head: true })
         .eq("status", "failed")
         .gte("updated_at", new Date(Date.now() - 24 * 60 * 60_000).toISOString()),
+      // Requeueing a failed thumbnail updates both the workspace and the
+      // worker. The original publish request is the stable start of the wait.
+      supabaseAdmin
+        .from("app_events")
+        .select("id", { count: "exact", head: true })
+        .eq("type", "publish_async_job")
+        .eq("payload->>stage", "media_preparation")
+        .in("payload->>status", ["queued", "preparing"])
+        .lt("created_at", staleWorkspaceIso),
     ]);
 
     for (const [label, result] of [
       ["expired_jobs", expiredJobs],
       ["stale_publishing", stalePublishing],
       ["failed_jobs_24h", failedJobs],
+      ["delayed_publication_preparations", delayedPreparations],
     ] as const) {
       if (result.error) throw new Error(`metric_${label}:${result.error.message}`);
     }
@@ -218,7 +228,11 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
     const expiredJobCount = expiredJobs.count || 0;
     const stalePublishingCount = stalePublishing.count || 0;
     const failedJobCount = failedJobs.count || 0;
+    const delayedCount = delayedPreparations.count || 0;
     const warningParts = [...snapshot.warnings];
+    if (delayedCount > 0) {
+      warningParts.push(`${delayedCount} publication(s) en préparation média depuis plus de 30 min`);
+    }
     if (expiredJobCount > 0) {
       warningParts.push(`${expiredJobCount} job(s) avec lease expirée`);
     }
@@ -240,6 +254,7 @@ async function checkMediaPipeline(): Promise<HealthCheckResult> {
         expired_processing_jobs: expiredJobCount,
         stale_publishing_workspaces: stalePublishingCount,
         failed_jobs_24h: failedJobCount,
+        delayed_publication_preparations: delayedCount,
       },
     };
   } catch (error) {

@@ -129,6 +129,14 @@ export const GET = withApi(async (req) => {
   }
 
   const report = await runDeepHealthChecks();
+  const delayed = Number(report.checks.media_pipeline?.details?.delayed_publication_preparations || 0);
+  if (delayed > 0) {
+    log.warn("cron_health_publication_preparation_delayed", {
+      route: "/api/cron/health",
+      delayed_publication_preparations: delayed,
+      threshold_minutes: 30,
+    });
+  }
   let alertStatus: AlertStatus = "not_needed";
 
   if (!report.ok) {

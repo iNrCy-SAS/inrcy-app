@@ -134,6 +134,57 @@ test("a Redis incident is reported even without monitoring email, deduplicated a
   }
 });
 
+test("the media check detects requeued publications by original creation time even when zero workers are failed", async () => {
+  const filters: unknown[] = [];
+  const previous = process.env.TX_SMTP_HOST;
+  delete process.env.TX_SMTP_HOST;
+  try {
+    const load = runtimeModules({
+      ...stubs,
+      "@/lib/upstashMode": { shouldBypassUpstashInCurrentEnv: () => true },
+      "@/lib/stripeRest": { stripeGet: async () => ({}) },
+      "@/lib/health/smtpRetryPolicy": {},
+      "@/lib/txSmtpCircuit": {},
+      "@/lib/txResend": {},
+      "@/lib/mediaPipelineCertification": { buildMediaPipelineCertificationSnapshot: () => ({
+        stage: "full_cutover", errors: [], warnings: [], fullCutoverEnabled: true,
+      }) },
+      "@/lib/supabaseAdmin": { supabaseAdmin: {
+        storage: { getBucket: async () => ({ data: { public: false } }) },
+        from(table: string) {
+          const query = {
+            count: table === "app_events" ? 2 : 0,
+            select() { return query; }, limit() { return query; }, gte() { return query; },
+            eq(...args: unknown[]) { if (table === "app_events") filters.push(args); return query; },
+            in(...args: unknown[]) { filters.push(args); return query; },
+            lt(key: string, value: string) {
+              if (table === "app_events") filters.push([key, Date.parse(value)]);
+              return query;
+            },
+          };
+          return query;
+        },
+      } },
+    });
+    const before = Date.now() - 1_800_000;
+    const { runDeepHealthChecks } = load<typeof import("../../lib/health/checks.ts")>("lib/health/checks.ts");
+    const result = (await runDeepHealthChecks()).checks.media_pipeline;
+    assert.equal(result.ok, true);
+    assert.equal(result.details?.failed_jobs_24h, 0);
+    assert.equal(result.details?.delayed_publication_preparations, 2);
+    assert.match(result.warning || "", /2 publication.*30 min/);
+    assert.deepEqual(filters.slice(0, 3), [
+      ["type", "publish_async_job"], ["payload->>stage", "media_preparation"],
+      ["payload->>status", ["queued", "preparing"]],
+    ]);
+    const [key, cutoff] = filters[3] as [string, number];
+    assert.equal(key, "created_at");
+    assert.ok(cutoff >= before && cutoff <= Date.now() - 1_800_000);
+  } finally {
+    if (previous !== undefined) process.env.TX_SMTP_HOST = previous;
+  }
+});
+
 test("domain rejects remain pending and are scoped by recipient, user, operation and reminder", async () => {
   let unavailable = false;
   const keys = new Map<string, unknown>();
