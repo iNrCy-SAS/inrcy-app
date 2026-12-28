@@ -174,7 +174,7 @@ for (const withReference of [false, true]) test(`guided Agent narration fits two
 
 test("guided narration does not remove a distinct location, account rule or quoted instruction under budget pressure", () => {
   const env = runtime(8, []);
-  const { fitAiMediaEditorialInput } = env.load<typeof import("../../lib/aiMediaFreeGenerationPrompt.ts")>("lib/aiMediaFreeGenerationPrompt.ts");
+  const { fitGuidedNarrationInput } = env.load<typeof import("../../lib/aiMediaNarration.ts")>("lib/aiMediaNarration.ts");
   const regle = "LOCALISATION ÉDITORIALE : conserver la zone commerciale du client";
   const input = {
     adn_de_l_entreprise: {
@@ -185,7 +185,7 @@ test("guided narration does not remove a distinct location, account rule or quot
     publications_recentes_a_ne_pas_reprendre: ["Contexte facultatif ".repeat(800)],
   };
   const before = structuredClone(input);
-  const fitted = JSON.parse(fitAiMediaEditorialInput({ system: "Instructions différentes", input, schema: {} }));
+  const fitted = JSON.parse(fitGuidedNarrationInput("Instructions différentes", input));
   assert.deepEqual(fitted, { ...before, publications_recentes_a_ne_pas_reprendre: [] });
   assert.deepEqual(input, before);
 });

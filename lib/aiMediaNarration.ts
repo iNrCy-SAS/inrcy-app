@@ -284,6 +284,46 @@ function invitationWithFact(fact: string, invitation: string) {
   return `${fact.replace(/[.!?]+$/u, "")} : ${ending.charAt(0).toLocaleLowerCase()}${ending.slice(1)}.`;
 }
 
+/** Guided narration already carries the complete account rules in the
+ * system message. Only remove verified duplicates, never a distinct fact. */
+function omitRepeatedGuidedRules(input: Record<string, unknown>, system: string) {
+  const dna = input.adn_de_l_entreprise;
+  if (!dna || typeof dna !== "object" || Array.isArray(dna)) return;
+  const copy = { ...dna } as Record<string, unknown>;
+  input.adn_de_l_entreprise = copy;
+  const location = copy.localisation_editoriale;
+  if (location && typeof location === "object" && "regle" in location) {
+    const { regle, ...facts } = location;
+    if (typeof regle === "string" && regle.startsWith("LOCALISATION ÉDITORIALE :") && system.includes(regle)) {
+      copy.localisation_editoriale = facts;
+      if (Array.isArray(input.scenes)) {
+        input.scenes = input.scenes.map(scene => {
+          const intention = scene?.intention;
+          if (typeof intention !== "string" || !intention.includes(" " + regle)) return scene;
+          return { ...scene, intention: intention.replace(" " + regle, "") };
+        });
+      }
+    }
+  }
+  const settings = copy.configuration_ia;
+  if (settings && typeof settings === "object" && !Array.isArray(settings)) {
+    const remaining = { ...settings } as Record<string, unknown>;
+    // The compact DNA contains only a short copy of these two instructions.
+    // The authoritative system fields retain each complete account rule.
+    for (const [key, label] of [["consignes_personnalisees", "INSTRUCTIONS"], ["interdictions_personnalisees", "PROHIBITIONS (highest priority)"]]) {
+      const rule = remaining[key];
+      if (typeof rule === "string" && rule && system.includes(`\n${label}:\n${rule}`)) delete remaining[key];
+    }
+    copy.configuration_ia = remaining;
+  }
+}
+
+export function fitGuidedNarrationInput(system: string, input: Record<string, unknown>) {
+  return fitAiMediaEditorialInput({
+    system, input, schema: NARRATION_SCHEMA.schema, compactGuidedInput: omitRepeatedGuidedRules,
+  });
+}
+
 function narrationDiagnostic(args: {
   request: AiMediaGenerationRequest;
   attempt: number;
@@ -602,7 +642,7 @@ export async function writeAiMediaNarration(args: {
         retries: 0,
         timeoutMs: 20_000,
       };
-      const input = fitAiMediaEditorialInput({ system: options.system, input: JSON.parse(options.input), schema: NARRATION_SCHEMA.schema });
+      const input = fitGuidedNarrationInput(options.system, JSON.parse(options.input));
       preparingInput = false;
       const generated = await aiGenerateJSON<{ script?: unknown }>({
         ...options,
