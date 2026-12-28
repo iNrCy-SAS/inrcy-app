@@ -4100,7 +4100,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         body: JSON.stringify({ actionId: scheduledEditSession ? undefined : action.id, editType: "publish_channel_selection", channels: nextChannels.map(boosterChannelKeyFromAgentChannel), expectedUpdatedAt: scheduledEditSession?.scheduledAction.updatedAt || action.updatedAt || null, confirmPending, ...(tiktokPublicationSettings ? { tiktokPublicationSettings } : {}) }),
       });
       const result = await response.json().catch(() => null) as { action?: AgentPreparedAction; scheduledActions?: AgentScheduledAction[]; error?: string } | null;
-      if (!response.ok || !result || (!result.action && !result.scheduledActions?.length)) throw new Error(getLocalizedErrorMessage(result, locale, i18nT("publication_channel_selection_failed")));
+      if (!response.ok || !result || (!result.action && !result.scheduledActions?.length)) throw publicationValidationError(result) ?? new Error(getLocalizedErrorMessage(result, locale, i18nT("publication_channel_selection_failed")));
       const saved = result.action;
       if (saved) setActions(current => current.map(item => item.id === saved.id ? saved : item));
       if (scheduledEditSession) {
@@ -4122,7 +4122,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         showNotice(i18nT(nextChannels.length ? "publication_channel_content_retained" : "publication_channel_selection_required"));
       }
     } catch (error) {
-      showNotice(getLocalizedErrorMessage(error, locale, i18nT("publication_channel_selection_failed")));
+      showNotice(PublicationScheduleValidationError.localizedMessage(error) ?? getLocalizedErrorMessage(error, locale, i18nT("publication_channel_selection_failed")));
       await refreshActions(true);
     } finally {
       publishChannelSelectionBusy.current = false;
@@ -4460,7 +4460,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     };
     if (!response.ok || !payload?.scheduledAction) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      throw Object.assign(new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed"))), { status: response.status, scheduleRejectedBeforeMutation: response.status === 400 && (payload as Record<string, unknown>)?.scheduleRejectedBeforeMutation === true });
+      throw Object.assign(publicationValidationError(payload) ?? new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed"))), { status: response.status, scheduleRejectedBeforeMutation: response.status === 400 && (payload as Record<string, unknown>)?.scheduleRejectedBeforeMutation === true });
     }
     return payload.scheduledAction;
   }
@@ -4568,8 +4568,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       if (!stillCurrent()) throw error;
       await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
       const progress = publicationScheduleBatchProgress(scheduledEditBatchOwnerRef.current);
-      if (progress.saved) throw new Error(i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total }));
-      throw error;
+      const validation = error instanceof PublicationScheduleValidationError ? error : publicationValidationError(asRecord(error)?.payload);
+      if (progress.saved) {
+        const summary = i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total });
+        throw new PublicationScheduleValidationError(validation ? summary + " " + validation.message : summary);
+      }
+      throw validation ?? error;
     }
   }
 
@@ -5028,6 +5032,36 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setValidationScheduleOpen(true);
   }
 
+  function publicationValidationError(input: unknown) {
+    if (!input || typeof input !== "object") return null;
+    const payload = input as { code?: string; channels?: unknown[]; issues?: { channel: string; field: string; length: number; limit: number }[] };
+    const advice: string[] = [];
+    if (Array.isArray(payload?.channels) && (payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ||
+      payload.code === "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE")) {
+      const channels = payload.channels
+        .filter((key): key is string => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
+        .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
+      if (channels) advice.push(i18nT(
+        payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
+        { channels },
+      ));
+    }
+    if ((advice.length || payload.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG") && Array.isArray(payload.issues)) {
+      const messages = payload.issues.slice(0, 3).map(issue => {
+        if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
+            issue.limit < 1 || issue.length <= issue.limit) return "";
+        const values = { count: issue.length, limit: issue.limit };
+        if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
+        if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
+        if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
+        return "";
+      }).filter(Boolean);
+      advice.push(...messages);
+    }
+    if (payload.code === "INR_AGENT_CHANNEL_REVIEW_REQUIRED") advice.push(i18nT("publication_scheduling_channel_review"));
+    return advice.length ? new PublicationScheduleValidationError(advice.join(" ")) : null;
+  }
+
   function publicationScheduleFailure(error: unknown) {
     return PublicationScheduleValidationError.localizedMessage(error)
       || getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"));
@@ -5061,28 +5095,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
     if (!response.ok) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      if (Array.isArray(payload?.channels) && (payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ||
-        payload.code === "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE")) {
-        const channels = payload.channels
-          .filter(key => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
-          .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
-        if (channels) throw new PublicationScheduleValidationError(i18nT(
-          payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
-          { channels },
-        ));
-      }
-      if (payload?.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG" && Array.isArray(payload.issues)) {
-        const messages = payload.issues.slice(0, 3).map(issue => {
-          if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
-              issue.limit < 1 || issue.length <= issue.limit) return "";
-          const values = { count: issue.length, limit: issue.limit };
-          if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
-          if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
-          if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
-          return "";
-        }).filter(Boolean);
-        if (messages.length) throw new PublicationScheduleValidationError(messages.join(" "));
-      }
+      const validation = publicationValidationError(payload);
+      if (validation) throw validation;
       throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
     }
 
@@ -5306,7 +5320,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       );
     } catch (error) {
       showNotice(
-        getLocalizedErrorMessage(error, locale, isPublication
+        PublicationScheduleValidationError.localizedMessage(error) ?? getLocalizedErrorMessage(error, locale, isPublication
           ? i18nT("scheduled_publication_update_failed")
           : i18nT("scheduled_campaign_update_failed"))
       );
@@ -6615,7 +6629,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                               className={styles.publishInlineMedia}
                               data-media-kind={publishMediaPreview.kind}
                             >
-                              <div className={styles.publishInlineMediaStage}>
+                              <div className={styles.publishInlineMediaStage}
+                                data-story-preview={Boolean(publishMediaPreview.associatedStory && publishIncludeStory && publishPlacement === "classic")}>
                                 {publishMediaPreview.kind === "video" ? (
                                   <MediaLibraryVideo
                                     key={publishMediaPreview.url}
@@ -6649,6 +6664,21 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                     <ImageMetaIcon />
                                   </span>
                                 )}
+                                {publishMediaPreview.associatedStory && publishIncludeStory && publishPlacement === "classic" ? (
+                                  <figure className={styles.publishStoryPreview}>
+                                    <AgentMediaImage
+                                      src={publishMediaPreview.associatedStory.url}
+                                      accountId={activeAccountId}
+                                      sourceKey={`${selectedPreparedAction?.id}:instagram:story:${publishMediaPreview.activeIndex}`}
+                                      recoverUrl={signal => recoverAgentMediaPreviewUrl({ accountId: activeAccountId, actionId: selectedPreparedAction?.id || "", channel: activePreviewChannel,
+                                        storyIndex: publishMediaPreview.activeIndex, record: publishMediaPreview.associatedStory?.record || {}, signal })}
+                                      alt={publishMediaPreview.associatedStory.name || i18nT("publication_media_alt")}
+                                      loading="eager"
+                                      decoding="sync"
+                                    />
+                                    <figcaption>{i18nT("publication_mode_story")}</figcaption>
+                                  </figure>
+                                ) : null}
                                 <button
                                   type="button"
                                   className={styles.publishInlineMediaOpen}

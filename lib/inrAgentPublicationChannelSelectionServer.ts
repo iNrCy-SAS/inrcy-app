@@ -5,7 +5,87 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import { inrAgentPublicationVideoPolicy } from "@/lib/inrAgentPublicationChannelSelection";
+import { scheduledPublicationPreflight } from "@/lib/inrAgentSchedulePreflight";
+import { asRecord } from "@/lib/tsSafe";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
+
+type Row = Record<string, unknown>;
+const ACTION_FIELDS = "id,status,payload,target_channels,updated_at";
+const SCHEDULE_FIELDS = "id,status,payload,channels,scheduled_at,updated_at";
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter(v => typeof v === "string") : [];
+
+// Match inrcy_set_agent_publication_channels. A channel omitted from the original
+// dates gets the earliest row's defaults and media, with its saved overrides.
+function newChannelPayload(template: Row, sourcePayload: Row) {
+  const saved = asRecord(template.payload);
+  const retained = { ...asRecord(saved.retainedPublicationPayload), ...sourcePayload };
+  const publish = { ...asRecord(saved.publishPayload) };
+  for (const key of ["postByChannel", "imagesByChannel", "mediaModeByChannel"]) {
+    publish[key] = {
+      ...asRecord(retained[key] ?? asRecord(retained.publishPayload)[key]),
+      ...asRecord(publish[key]),
+    };
+  }
+  return publish;
+}
+
+async function reactivatedChannelRefusal(accountId: string, stored: Row, fromSchedule: boolean, requested: string[], confirm: boolean) {
+  const payload = asRecord(stored.payload);
+  const linkedId = fromSchedule ? payload.sourceActionId ?? asRecord(payload.publishPayload).inrAgentActionId : stored.id;
+  const sourceId = typeof linkedId === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(linkedId) ? linkedId.toLowerCase() : null;
+  let source = stored;
+  let rows = [stored];
+  if (!fromSchedule && !["scheduled", "validated"].includes(String(stored.status)) &&
+      !strings(asRecord(payload.scheduledExecution).scheduledActionIds).length) return null;
+  if (sourceId) {
+    if (fromSchedule) {
+      const action = await supabaseAdmin.from("inr_agent_actions").select(ACTION_FIELDS)
+        .eq("user_id", accountId).eq("id", sourceId).maybeSingle();
+      if (action.error) throw action.error;
+      if (!action.data) return NextResponse.json({ error: "Publication introuvable." }, { status: 404 });
+      source = action.data;
+    }
+    const schedules = await supabaseAdmin.from("inr_agent_scheduled_actions").select(SCHEDULE_FIELDS, { count: "exact" })
+      .eq("user_id", accountId).or(`payload->>sourceActionId.eq.${sourceId},payload->publishPayload->>inrAgentActionId.eq.${sourceId}`)
+      .order("scheduled_at").order("id");
+    if (schedules.error || !schedules.data || (schedules.count != null && schedules.count !== schedules.data.length)) {
+      throw new Error("scheduled_selection_read_failed");
+    }
+    rows = schedules.data.filter(row => row.status !== "cancelled" || asRecord(row.payload).publicationChannelSelectionPaused === true);
+  }
+  if (!rows.length) return null;
+  const original = asRecord(source.payload);
+  const selection = asRecord(original.publicationChannelSelection);
+  const unvalidated = strings(selection.unvalidatedChannels);
+  const selected = requested.filter(channel => confirm || !unvalidated.includes(channel));
+  const covered = new Set<string>();
+  for (const row of rows) {
+    const saved = asRecord(row.payload);
+    // Older rows can still list a channel whose delivery was suspended by
+    // the saved selection. Confirming it makes the content live again.
+    const previous = asRecord(saved.publicationChannelSelection);
+    const inactive = previous.version === 1
+      ? [...strings(previous.excludedChannels), ...strings(previous.pendingChannels), ...strings(previous.unvalidatedChannels)]
+      : [];
+    const active = row.status === "scheduled" ? strings(row.channels).filter(channel => !inactive.includes(channel)) : [];
+    const scope = strings(Array.isArray(saved.publicationChannelSelectionRowChannels)
+      ? saved.publicationChannelSelectionRowChannels : row.channels);
+    scope.forEach(channel => covered.add(channel));
+    const reactivated = selected.filter(channel => scope.includes(channel) && !active.includes(channel));
+    if (!reactivated.length) continue;
+    const refusal = await scheduledPublicationPreflight(accountId, asRecord(saved.publishPayload), reactivated);
+    if (refusal) return NextResponse.json(refusal, { status: 400 });
+  }
+
+  const prepared = new Set([
+    ...strings(source.target_channels), ...strings(selection.availableChannels), ...strings(original.selectedChannels),
+    ...strings(original.channels), ...strings(original.boosterChannels), ...strings(asRecord(original.publishPayload).channels),
+  ]);
+  const added = selected.filter(channel => !covered.has(channel) && prepared.has(channel));
+  if (!added.length) return null;
+  const refusal = await scheduledPublicationPreflight(accountId, newChannelPayload(rows[0], original), added);
+  return refusal ? NextResponse.json(refusal, { status: 400 }) : null;
+}
 
 export async function saveAgentPublicationChannels(args: {
   userId: string; actorAuthUserId: string; actionId?: string | null; scheduledActionId?: string | null;
@@ -30,13 +110,26 @@ export async function saveAgentPublicationChannels(args: {
   if (id && args.channels.length) {
     // The RPC still checks expectedUpdatedAt under lock. Never trust a client
     // reconstruction of the preflight or a stale editorial plan.
-    const stored = await supabaseAdmin.from(args.scheduledActionId ? "inr_agent_scheduled_actions" : "inr_agent_actions")
-      .select("payload").eq("user_id", args.userId).eq("id", id).maybeSingle();
+    const stored = args.scheduledActionId
+      ? await supabaseAdmin.from("inr_agent_scheduled_actions").select(SCHEDULE_FIELDS)
+          .eq("user_id", args.userId).eq("id", id).maybeSingle()
+      : await supabaseAdmin.from("inr_agent_actions").select(ACTION_FIELDS)
+          .eq("user_id", args.userId).eq("id", id).maybeSingle();
     if (stored.error) return NextResponse.json({ error: "Enregistrement des canaux indisponible. Réessayez dans un instant." }, { status: 503 });
     if (!stored.data) return NextResponse.json({ error: "Publication introuvable." }, { status: 404 });
     const policy = inrAgentPublicationVideoPolicy(stored.data.payload);
     if (args.channels.some(policy.blocked)) {
       return NextResponse.json({ error: "Cette vidéo est indisponible ou incompatible avec un canal sélectionné.", code: "inr_agent_video_channel_incompatible" }, { status: 409 });
+    }
+    if (stored.data.updated_at && Date.parse(stored.data.updated_at) !== Date.parse(args.expectedUpdatedAt)) {
+      return NextResponse.json({ error: "La publication a changé. Actualisez puis réessayez.", code: "stale" }, { status: 409 });
+    }
+    try {
+      const refusal = await reactivatedChannelRefusal(args.userId, stored.data, Boolean(args.scheduledActionId), args.channels, args.confirmPending === true);
+      if (refusal) return refusal;
+    } catch {
+      console.error("[inr-agent] channel selection preflight unavailable");
+      return NextResponse.json({ error: "Enregistrement des canaux indisponible. Réessayez dans un instant.", code: "INR_AGENT_SCHEDULE_UNAVAILABLE" }, { status: 503 });
     }
   }
   const { data, error } = await supabaseAdmin.rpc("inrcy_set_agent_publication_channels", {

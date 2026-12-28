@@ -30,6 +30,7 @@ import { applySafePreferredCta, getPreferredWebsiteUrlForChannel, type BoosterCt
 import { buildBoosterMessage, buildBoosterHashtagLine, getBoosterInstagramCaptionState, type BoosterCtaContext } from "@/lib/boosterCta";
 import { INSTAGRAM_CAPTION_MAX_LENGTH, InstagramCaptionValidationError } from "./instagramCaptionLimits.ts";
 import { fitGeneratedInstagramPost } from "./instagramGeneratedCaption.ts";
+import { fitInrAgentGeneratedPost, limitInrAgentGeneratedFields } from "./inrAgentGeneratedPublicationText.ts";
 import { fitConfiguredGeneratedThreadsPost } from "./threadsGeneratedCaption.ts";
 import { sanitizeGmbGeneratedPost } from "@/lib/googleBusinessCompliance";
 import { getAiEngineTemperature, getAiLanguageLabel } from "@/lib/aiWritingProfile";
@@ -457,7 +458,7 @@ function cleanHashtags(channel: BoosterChannels, input: unknown) {
 
 // Réserve suffisante pour qu'un CTA structuré « Appeler » puisse encore ajouter
 // le numéro du pro sans transformer une génération X valide en brouillon bloqué.
-// Les URL restent interdites sur X ; le reste de l'espace profite au contenu.
+// Les liens HTTP(S) sont comptabilisés selon leur poids réel sur X.
 const X_GENERATED_POST_WEIGHTED_TARGET = X_POST_WEIGHTED_LENGTH_MAX - 28;
 
 function trimXGeneratedField(value: string, maxWeightedLength: number) {
@@ -585,10 +586,22 @@ function buildInstagramGenerationBudgetInstructions(defaults: BoosterCtaDefaults
   return `BUDGET INSTAGRAM : la légende complète ne dépasse jamais ${INSTAGRAM_CAPTION_MAX_LENGTH} caractères, titre, content, CTA, coordonnées, séparateurs et hashtags compris. Le CTA réellement configuré occupe ${state.length} caractères ; il reste au maximum ${available} caractères à répartir entre le titre, content et les hashtags, séparateurs compris. Le champ content reste dans la plage de longueur choisie et ne dépasse jamais 1 800 caractères. Prévois la place des hashtags effectivement retenus dès la rédaction. Ne coupe ni ne remplace les coordonnées du CTA pour faire tenir la légende.`;
 }
 
-function normalizePost(channel: BoosterChannels, raw: Partial<ChannelPost> | undefined): ChannelPost {
+function normalizePost(channel: BoosterChannels, raw: Partial<ChannelPost> | undefined, aiFeature?: AiGenerationFeature): ChannelPost {
   const generatedTitle = sanitizeAiGeneratedEditorialText(raw?.title);
   const generatedContent = sanitizeAiGeneratedEditorialText(raw?.content);
   const generatedCta = sanitizeAiGeneratedEditorialText(raw?.cta);
+
+  if (aiFeature === "agent.publish" && (channel === "x" || channel === "pinterest")) {
+    // Keep word boundaries in all languages and wait for the real CTA
+    // before allocating the final weighted caption budget.
+    const title = stripSiteTextFormatting(generatedTitle);
+    const content = stripSiteTextFormattingPreserveLayout(generatedContent);
+    return {
+      ...limitInrAgentGeneratedFields(channel, title, content),
+      cta: stripSiteTextFormatting(generatedCta).slice(0, 180),
+      hashtags: cleanHashtags(channel, raw?.hashtags),
+    };
+  }
 
   if (channel === "gmb") {
     const safe = sanitizeGmbGeneratedPost({
@@ -1448,7 +1461,7 @@ async function repairChannelsOnce(args: {
 
   const recovered: BoosterChannels[] = [];
   for (const channel of args.channels) {
-    const candidate = normalizePost(channel, extractGeneratedChannelVersion(out, channel));
+    const candidate = normalizePost(channel, extractGeneratedChannelVersion(out, channel), args.aiFeature);
     // Après une réparation ciblée, on ne conserve que les règles de sécurité réelles.
     // L'ancrage lexical exact est volontairement non bloquant : un moteur peut utiliser
     // des synonymes, reformuler un lieu/sujet ou choisir un angle éditorial naturel.
@@ -1900,7 +1913,29 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
 
   const safeVersions: Partial<Record<BoosterChannels, ChannelPost>> = {};
   for (const channel of channels) {
-    safeVersions[channel] = normalizePost(channel, rawVersions[channel]);
+    safeVersions[channel] = normalizePost(channel, rawVersions[channel], aiFeature);
+  }
+
+  // A grouped response can omit a requested version. Only adapt safe copy
+  // from this same generation, never a previous publication or the prompt.
+  if (aiFeature === "agent.publish" && !initialGenerationError) {
+    for (const channel of ["x", "pinterest"] as const) {
+      const raw = rawVersions[channel];
+      if (!channels.includes(channel) || raw?.content?.trim() || raw?.title?.trim()) continue;
+      for (const source of channels) {
+        const post = safeVersions[source];
+        if (!post || recoveredChannels.has(source) || !isGeneratedPostSafe({ channel: source, post, languageCode })) continue;
+        // A link in the source copy belongs to its own destination.
+        if (/https?:\/\//iu.test(post.title + " " + post.content)) continue;
+        const candidate = normalizePost(channel, {
+          title: post.title, content: post.content, hashtags: post.hashtags, cta: "",
+        }, aiFeature);
+        if (!isGeneratedPostSafe({ channel, post: candidate, languageCode })) continue;
+        safeVersions[channel] = candidate;
+        recoveredChannels.add(channel);
+        break;
+      }
+    }
   }
 
   // Validation locale gratuite. On distingue désormais :
@@ -1917,7 +1952,7 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
     emojiLevel: generationProfile.preferences.emojiLevel,
   });
   const repairChannels = channels.filter((channel) =>
-    (repairIssues.get(channel) || []).some((issue) => REPAIR_TRIGGER_ISSUES.has(issue)),
+    !recoveredChannels.has(channel) && (repairIssues.get(channel) || []).some((issue) => REPAIR_TRIGGER_ISSUES.has(issue)),
   );
   const advisoryChannels = channels.filter((channel) =>
     (repairIssues.get(channel) || []).some((issue) => !REPAIR_TRIGGER_ISSUES.has(issue)),
@@ -2107,7 +2142,16 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
 
   // Fit only generated copy, with the actual configured CTA and t.co-weighted
   // URL included. Manual edits remain subject to the publisher's strict limit.
-  if (safeVersions.x && args.ctaDefaults) {
+  if (aiFeature === "agent.publish") {
+    for (const channel of ["x", "pinterest"] as const) {
+      const post = safeVersions[channel];
+      if (!post) continue;
+      const configured = applySafePreferredCta({ channel, post, defaults: args.ctaDefaults, preserveExplicit: false });
+      safeVersions[channel] = fitInrAgentGeneratedPost(channel, configured, {
+        websiteUrl: getPreferredWebsiteUrlForChannel(channel, args.ctaDefaults), phone: args.ctaDefaults?.phone,
+      });
+    }
+  } else if (safeVersions.x && args.ctaDefaults) {
     const configured = applySafePreferredCta({
       channel: "x", post: safeVersions.x, defaults: args.ctaDefaults, preserveExplicit: false,
     });

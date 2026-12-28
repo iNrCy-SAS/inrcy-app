@@ -24,6 +24,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
   const revisions: Array<{ accountId: string; payload: unknown; channels: string[] }> = [];
   let discardedRevisions = 0;
   const snapshots: Row[] = [], discardedSnapshots: string[] = [];
+  const cta = { reads: 0, unavailable: false };
   const mediaCheck = {
     workspaces: [] as string[],
     sources: [snapshotSource("image")] as Row[],
@@ -34,6 +35,12 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     "./mediaPipelineLegacyCutoverPolicy.ts": { isLegacyMediaTransportCutoverEnabled: () => mediaCheck.strict },
     "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => ({ authUserId: "actor-distinct-from-account", activeUserId: accountId, errorResponse: null }) },
+    "@/lib/boosterCtaDefaultsServer": { async loadBoosterCtaDefaults({ userId }: { userId: string }) {
+      assert.equal(userId, accountId);
+      cta.reads++;
+      if (cta.unavailable) throw new Error("private diagnostic");
+      return { phone: "", siteWebUrl: "https://example.test", preferredWebsiteUrl: "https://example.test" };
+    } },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAuthUser: async (id: string) => { assert.equal(id, "actor-distinct-from-account"); return edition; }, premiumRequiredApiResponse: () => Response.json({ error: "premium_required" }, { status: 403 }) },
     "@/lib/inrAgentActions": { INR_AGENT_ACTION_TYPES: ["publication", "campaign", "custom"], INR_AGENT_TARGET_TOOLS: ["booster", "mails", "agent"] },
     "@/lib/inrAgentPublicationChannelSelectionServer": { saveAgentPublicationChannels: () => { throw new Error("agent_selection_must_remain_unreachable_in_basic"); } },
@@ -97,7 +104,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     } } },
   });
   return {
-    rows, queries, published, revisions, snapshots, discardedSnapshots, mediaCheck, get discardedRevisions() { return discardedRevisions; },
+    rows, queries, published, revisions, snapshots, discardedSnapshots, mediaCheck, cta, get discardedRevisions() { return discardedRevisions; },
     collection: load<typeof import("../../app/api/agent/scheduled-actions/route.ts")>("app/api/agent/scheduled-actions/route.ts"),
     detail: load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("app/api/agent/scheduled-actions/[id]/route.ts"),
     execution: load<typeof import("../../app/api/agent/scheduled-actions/[id]/execute/route.ts")>("app/api/agent/scheduled-actions/[id]/execute/route.ts"),
@@ -379,6 +386,123 @@ function workspaceSchedule(publish: Row, channels = ["facebook"]) {
     } },
   };
 }
+
+test("Agent schedule groups reject permanent images and final text together before a write or media revision", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  const body = workspaceSchedule({
+    postByChannel: {
+      x: { content: "界".repeat(141) },
+      pinterest: { title: "t".repeat(101), content: "p".repeat(800), hashtags: ["tag"] },
+    },
+    clientPreflightFailuresByChannel: {
+      instagram: { code: "agent_image_format_requires_generation", retryable: false, error: "private diagnostic" },
+      facebook: { code: "workspace_image_preparation_failed", retryable: true },
+    },
+  }, ["facebook", "instagram", "x", "pinterest"]);
+  const payload = { ...body.payload, scheduledMediaRevisionRequested: true };
+  const h = harness([manual({ id })], "premium");
+  const requests = [
+    () => h.detail.PATCH(request("PATCH", addBatchProof({ ...body, payload, expectedUpdatedAt: revision }, "PATCH", id)), context(id)),
+    () => h.collection.POST(request("POST", addBatchProof({ ...body, payload }, "POST", "88888888-8888-4888-8888-888888888888"))),
+  ];
+  for (const submit of requests) {
+    const response = await submit();
+    assert.equal(response.status, 400);
+    const result = await response.json();
+    assert.equal(result.scheduleRejectedBeforeMutation, true);
+    assert.equal(result.code, "INR_AGENT_SCHEDULE_IMAGE_FORMAT");
+    assert.deepEqual(result.channels, ["instagram"]);
+    assert.deepEqual(result.issues, [
+      { channel: "x", field: "post", length: 282, limit: 280 },
+      { channel: "pinterest", field: "title", length: 101, limit: 100 },
+      { channel: "pinterest", field: "description", length: 806, limit: 800 },
+    ]);
+    assert.doesNotMatch(JSON.stringify(result), /private diagnostic|界|tttt|pppp/);
+  }
+  assert.equal(h.cta.reads, 2);
+  assert.equal(h.queries.some(q => q.operation === "insert" || q.operation === "update"), false);
+  assert.deepEqual(h.rows, [manual({ id })]);
+  assert.deepEqual(h.revisions, []);
+  assert.deepEqual(h.snapshots, []);
+});
+
+test("date and channel edits check the effective saved post, preserve cancellation and ignore deselected channels", async () => {
+  const payload = { publishPayload: { channels: ["facebook", "x", "pinterest"], post: { content: "f".repeat(900) },
+    postByChannel: { x: { content: "" } }, clientPreflightFailuresByChannel: {
+      instagram: { code: "workspace_image_source_unavailable", retryable: false },
+      facebook: { code: "workspace_image_preparation_failed", retryable: true },
+    } } };
+  const h = harness([manual({ channels: ["x"], payload })], "premium");
+  for (const changes of [{ scheduledAt }, { channels: ["pinterest"] }, { channels: ["instagram"] }]) {
+    const response = await h.detail.PATCH(request("PATCH", changes), context());
+    assert.equal(response.status, 400);
+    const result = await response.json();
+    assert.equal(result.scheduleRejectedBeforeMutation, true);
+    if (changes.channels?.[0] === "instagram") {
+      assert.equal(result.code, "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE");
+      assert.deepEqual(result.channels, ["instagram"]);
+    } else {
+      assert.equal(result.code, "INR_AGENT_SCHEDULE_TEXT_TOO_LONG");
+      assert.deepEqual(result.issues, changes.channels
+        ? [{ channel: "pinterest", field: "description", length: 900, limit: 800 }]
+        : [{ channel: "x", field: "post", length: 900, limit: 280 }]);
+    }
+  }
+  assert.equal(h.queries.some(q => q.operation === "update"), false);
+  assert.equal((await h.detail.PATCH(request("PATCH", { status: "cancelled" }), context())).status, 200);
+  assert.equal(h.cta.reads, 2);
+  const selected = harness([manual({ payload })], "premium");
+  const accepted = await selected.detail.PATCH(request("PATCH", { channels: ["facebook", "x"], payload: {
+    ...payload, publicationChannelSelection: { version: 1, excludedChannels: ["x"] },
+  } }), context());
+  assert.equal(accepted.status, 200);
+  assert.equal(selected.cta.reads, 0);
+});
+
+test("CTA lookup failures are temporary and do not invalidate committed POST and PATCH receipts", async () => {
+  const payload = { publishPayload: { channels: ["x"], postByChannel: { x: { content: "界".repeat(140) } } } };
+  const h = harness([manual({ payload, channels: ["x"] })], "premium");
+  const post = () => h.collection.POST(request("POST", {
+    scheduleRequestId: "88888888-8888-4888-8888-888888888888", source: "manual", actionType: "publication",
+    targetTool: "booster", channels: [], payload, scheduledAt,
+  }));
+  const patch = () => h.detail.PATCH(request("PATCH", {
+    scheduleRequestId: "77777777-7777-4777-8777-777777777777", expectedUpdatedAt: revision, scheduledAt,
+  }), context());
+  h.cta.unavailable = true;
+  for (const submit of [post, patch]) {
+    const response = await submit();
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(await response.text(), /private diagnostic/);
+  }
+  assert.equal(h.queries.some(q => q.operation === "insert" || q.operation === "update"), false);
+  h.cta.unavailable = false;
+  for (const submit of [post, patch]) assert.equal((await submit()).status, 200);
+  h.cta.unavailable = true;
+  for (const submit of [post, patch]) assert.equal((await (await submit()).json()).idempotent, true);
+  assert.equal(h.cta.reads, 4);
+  assert.equal(h.queries.filter(q => q.operation === "insert" || q.operation === "update").length, 2);
+});
+
+test("empty, unsupported or entirely excluded publication groups cannot become scheduled jobs", async () => {
+  const h = harness([manual()], "premium");
+  for (const fields of [
+    { channels: [], payload: { publishPayload: { channels: [] } } },
+    { channels: ["unsupported"], payload: manual().payload },
+    { channels: ["x"], payload: { ...manual().payload as Row, publicationChannelSelection: { version: 1, excludedChannels: ["x"] } } },
+    { channels: ["facebook"], payload: {} },
+  ]) {
+    const body = { source: "manual", actionType: "publication", targetTool: "booster", scheduledAt, ...fields };
+    for (const response of [await h.collection.POST(request("POST", body)), await h.detail.PATCH(request("PATCH", body), context())]) {
+      assert.equal(response.status, 400);
+      const error = await response.json();
+      assert.equal(error.code, "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
+      assert.equal(error.scheduleRejectedBeforeMutation, true);
+    }
+  }
+  assert.equal(h.cta.reads, 0);
+  assert.deepEqual(h.rows, [manual()]);
+});
 
 test("Booster verifies the private copy before writing a batch receipt or single action, keeping the request retryable", async () => {
   for (const batch of [false, true]) {

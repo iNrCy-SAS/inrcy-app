@@ -513,6 +513,8 @@ Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possibl
       "lib/inrAgentPublicationMediaSelection.ts", "lib/inrAgentPublicationMediaAnalysis.ts",
       "app/api/agent/actions/prepare-publish/route.ts",
       "lib/inrAgentScheduleService.ts", "lib/inrAgentScheduleTextValidation.ts",
+      "lib/inrAgentSchedulePreflight.ts", "lib/inrAgentGeneratedPublicationText.ts",
+      "lib/inrAgentInstagramImagePreview.ts", "lib/inrAgentPublicationChannelSelectionServer.ts",
       "messages/fr-FR/agent.json",
     ],
   },

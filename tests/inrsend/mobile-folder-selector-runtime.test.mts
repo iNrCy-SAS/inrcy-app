@@ -86,10 +86,10 @@ test("iNrSend mobile keeps loading and failed counts distinct from zero and anno
   assert.equal(failed.select.props["aria-describedby"], "folder-count-error");
   const status = nodes(failed.tree).find(node => node.props.id === failed.select.props["aria-describedby"]);
   assert.equal(status?.props.role, "status");
-  assert.equal((status?.props.children as ReactNode[]).join("").replace(/\s*:\s*/, ": "), "ADS: Comptage indisponible");
+  assert.equal(status?.props.children, "ADS : Comptage indisponible");
 });
 
-for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "tr-TR", "zh-CN"]) {
   test(`${locale}: mobile folder names and the accessible selector label use their distinct catalog messages`, () => {
     const h = render({}, locale);
     const label = translate(locale, "dossiers_2a59919f");
@@ -103,5 +103,9 @@ for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-
     h.change("factures"); h.change("campagnes-ads");
     assert.deepEqual(h.selected, ["factures"]);
     assert.equal(h.adsSelected(), 1);
+    const failed = render({ adsTab: { active: true, count: null, countError: "Test", onSelect() {} } }, locale);
+    const status = nodes(failed.tree).find(node => node.props.id === failed.select.props["aria-describedby"]);
+    assert.equal(status?.props.role, "status");
+    assert.equal(status?.props.children, translate(locale, "ads_value_c083f645", { value0: "Test" }));
   });
 }

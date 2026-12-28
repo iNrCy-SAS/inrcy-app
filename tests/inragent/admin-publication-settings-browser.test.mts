@@ -151,7 +151,7 @@ function addSource(base: string): string {
   const local = relative(repo, file);
   assert.ok(!isAbsolute(local) && local !== ".." && !local.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`));
   const id = local.replaceAll("\\", "/"); if (sources[id]) return id;
-  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(DailyOption|PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals|WorkspaceHeader)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
+  assert.ok(id === "app/dashboard/mediatheque/MediaLibraryVideo.tsx" || id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(DailyOption|PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals|WorkspaceHeader)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
   sources[id] = id.endsWith(".css") ? `module.exports={__esModule:true,default:${JSON.stringify(scopedStylesheet(id))}};` : compile(readFileSync(file, "utf8")); links[id] = {};
   for (const match of sources[id].matchAll(/require\("([^"]+)"\)/g)) {
     const name = match[1]; if (mocks.has(name)) continue;

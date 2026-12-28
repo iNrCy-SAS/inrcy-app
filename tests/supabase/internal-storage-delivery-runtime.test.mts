@@ -175,6 +175,7 @@ function scheduledRoute(file: string) {
     "@/lib/publicationSoundtrackStart": publicationSoundtrackStart,
     "@/lib/inrAssistantActionPreview": actionPreview,
     "@/lib/publicationScheduleBatchServer": runtimeModules()("lib/publicationScheduleBatchServer.ts"),
+    "@/lib/inrAgentSchedulePreflight": runtimeModules()("lib/inrAgentSchedulePreflight.ts"),
     "@/lib/inrAgentScheduleMutationServer": runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } } })("lib/inrAgentScheduleMutationServer.ts"),
     "@/lib/inrAgentScheduledActions": { scheduledActionToDbRow: (args: AnyRecord) => ({ ...args, user_id: args.userId, action_type: "custom", target_tool: "agent" }), rowToInrAgentScheduledAction: (value: AnyRecord) => value },
     "@/lib/inrAgentSettings": { INR_AGENT_AUTOMATION_KEYS: [] },

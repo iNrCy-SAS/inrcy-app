@@ -113,6 +113,7 @@ function harness(options: Options = {}) {
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     const loaded = { exports: {} as Record<string, unknown> }; cache.set(name, loaded.exports);
     new Function("module", "exports", "require", "console", code)(loaded, loaded.exports, (id: string) => {
+      if (id === "@/lib/inrAgentSchedulePreflight") return loadCopy("lib/inrAgentSchedulePreflight.ts");
       if (id === "@/lib/inrAgentScheduleTextValidation") return loadCopy("lib/inrAgentScheduleTextValidation.ts");
       if (id in dependencies) return dependencies[id];
       if (["inrAgentScheduleService", "inrAgentSchedulePolicy", "inrAgentScheduledMediaSnapshot", "inrAgentActions", "inrAgentScheduledActions", "boosterCtaActions", "ctaPhoneNumbers"].some(name => id === `@/lib/${name}`)) return load(id.slice("@/lib/".length));

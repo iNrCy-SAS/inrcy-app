@@ -51,7 +51,7 @@ const readyAutomatic = { ...editorialDraft, status: "prepared", executionPolicy:
 test("manual scheduling renders only trusted local image and text advice in notices and the scheduling modal", async () => {
   const marker = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === "PublicationScheduleValidationError");
   assert.ok(marker);
-  const functions = [marker, declarations.get("persistScheduledPreparedAction")!, declarations.get("publicationScheduleFailure")!];
+  const functions = [marker, declarations.get("publicationValidationError")!, declarations.get("persistScheduledPreparedAction")!, declarations.get("publicationScheduleFailure")!];
   const code = ts.transpileModule(functions.map(node => node.getText(source)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -292,6 +292,9 @@ test("les refus de création et de programmation restent explicites dans les dix
     ["INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN", "publication_scheduling_permission_review"],
     ["INR_AGENT_CHANNEL_REVIEW_REQUIRED", "publication_scheduling_channel_review"],
     ["INR_AGENT_DAILYMOTION_SETTINGS_REQUIRED", "publication_scheduling_dailymotion_review"],
+    ["INR_AGENT_SCHEDULE_IMAGE_FORMAT", "publication_scheduling_format_review"],
+    ["INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE", "publication_scheduling_image_review"],
+    ["INR_AGENT_SCHEDULE_TEXT_TOO_LONG", "publication_scheduling_text_review"],
     ["INR_AGENT_SCHEDULE_MEDIA_REQUIRED", "publication_scheduling_media_required"],
     ["INR_AGENT_EDITORIAL_DATE_MISSING", "publication_scheduling_date_missing"],
     ["INR_AGENT_SCHEDULE_DUPLICATE", "publication_scheduling_duplicate"],
@@ -306,6 +309,9 @@ test("les refus de création et de programmation restent explicites dans les dix
   for (const [code, key] of schedule) {
     const failure = automaticScheduleFailure(422, code, 1, 0);
     assert.equal(failure.retryAt, null);
+    if (["INR_AGENT_SCHEDULE_IMAGE_FORMAT", "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE", "INR_AGENT_SCHEDULE_TEXT_TOO_LONG"].includes(code)) {
+      assert.deepEqual(publicationReviewStates({ ...readyAutomatic, lastError: failure.message }), ["pending"]);
+    }
     cases.push({ action: readyAutomatic, key, reasons: [code, failure.message] });
   }
   for (const status of [0, 503]) {

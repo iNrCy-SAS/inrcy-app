@@ -32,6 +32,7 @@ import { loadBoosterCtaDefaults } from "@/lib/boosterCtaDefaultsServer";
 import { applySafePreferredCta } from "@/lib/boosterCtaPreferences";
 import { generateSharedBoosterPosts } from "@/lib/boosterPublishGeneration";
 import { fitGeneratedInstagramPost } from "@/lib/instagramGeneratedCaption";
+import { fitInrAgentGeneratedPost } from "@/lib/inrAgentGeneratedPublicationText";
 import type { BoosterChannels, BoosterTheme } from "@/lib/boosterPrompt";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { requireUser } from "@/lib/requireUser";
@@ -413,6 +414,12 @@ export async function POST(request: Request) {
         );
         const editorialPost = {
           ...targetCurrentPost,
+          // A newly added channel has no saved CTA. Keep its generated
+          // structured destination along with the label, without importing
+          // any other fields or overriding an explicit choice.
+          ...(!preserveCurrentCta && (targetChannel === "x" || targetChannel === "pinterest") ? {
+            ctaMode: rawPost.ctaMode, ctaUrl: rawPost.ctaUrl, ctaPhone: rawPost.ctaPhone, ctaAction: rawPost.ctaAction,
+          } : {}),
           title: regeneratedPost.title,
           subject: regeneratedPost.subject,
           content: regeneratedPost.content,
@@ -434,7 +441,12 @@ export async function POST(request: Request) {
         });
         // This is newly requested AI copy. The preserved CTA can be longer
         // than today's default, so size the result after that choice is final.
-        if (targetChannel === "instagram") {
+        if (targetChannel === "x" || targetChannel === "pinterest") {
+          const fitted = fitInrAgentGeneratedPost(targetChannel, configuredPost, {
+            websiteUrl: ctaDefaults.preferredWebsiteUrl || ctaDefaults.siteWebUrl || "", phone: ctaDefaults.phone || "",
+          });
+          nextPostByChannel[targetChannel] = { ...fitted, subject: fitted.title, text: fitted.content, body: fitted.content, callToAction: fitted.cta };
+        } else if (targetChannel === "instagram") {
           const fitted = fitGeneratedInstagramPost(configuredPost, {
             websiteUrl: ctaDefaults.preferredWebsiteUrl || ctaDefaults.siteWebUrl || "", phone: ctaDefaults.phone || "",
           });
