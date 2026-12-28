@@ -102,7 +102,7 @@ const preparedChannels = ["siteWeb", "instagram", "facebook", "linkedin", "youtu
 const apiChannelToUi = {site_web:"siteWeb", youtube_shorts:"youtube"};
 const agentChannelLabel = key => ({siteWeb:"Site Web", instagram:"Instagram", facebook:"Facebook", linkedin:"LinkedIn", youtube:"YouTube"})[key];
 const activeAccountId = "account", selectedPreparedAction = {id:"publication"}, isPublishView = true;
-const canEditSelectedPublication = true, scheduledEditSession = null, manualPlanningOnly = false;
+const canEditSelectedPublication = true, scheduledEditSession = null, manualPlanningOnly = false, mediaRecovery = null;
 const isMobileHeader = matchMedia("(max-width: 768px)").matches, channelRequiresVideo = () => false;
 const publishMediaAdaptationPreview = {userEditable:true}, publishHasUsableMedia = true, publishRegeneration = null;
 const canGeneratePublishMedia = true, activeThreadsGhost = false, publishMediaGenerationLabel = i18nT("regenerate_media");

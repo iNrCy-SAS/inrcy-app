@@ -2709,7 +2709,7 @@
     "tests/inragent/agent-basic-planning-runtime.test.mts": "7337362628a9fc365872001a8fdc737faec9668a1b77ed4b3d727916298f033d",
     "tests/inragent/inragent-apply-media-choice-runtime.test.mts": "4f4ffe7f66b0f60d86fa9666635fa74792d6162aa06b73d405779f9f81fbb131",
     "tests/inragent/inragent-media-apply-browser.test.mts": "201af22e3fb0c1d1106fef68597d9a3a729cfa86a648b06eda77fe021358ced4",
-    "tests/inragent/inragent-media-modal-layout-browser.test.mts": "2394136c1fda3da8f1e89499ab94907f573b448df175ce5030cac535db345170",
+    "tests/inragent/inragent-media-modal-layout-browser.test.mts": "8422728ba6e9f2fce142eca5e7be3a8544d085b62afba5bc717c95dc162fbe6f",
     "tests/inragent/runtime-module-loader.mts": "327a90b0230ad8f145206c508470561d785da2d2f4a5deb7f83d743c3eb03099",
     "tests/inrsend/inrsend-history-readonly-agent-navigation.test.mts": "f225f03df406f5286f4e6d70ef4e1f91c833b34ddc4e0bdb88fc19840f83123e",
     "tests/inrsend/mailbox-controllers-runtime.test.mts": "fbb2e32d15a92476659c85ef7bc6c6d08e23375d1eb6c0c385e08378a55f6757",
