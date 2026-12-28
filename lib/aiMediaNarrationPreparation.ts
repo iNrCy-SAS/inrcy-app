@@ -148,11 +148,11 @@ export async function prepareAiMediaNarration(args: {
   } catch (error) {
     context.signal?.throwIfAborted();
     if (narrationRequest.withNarration) {
+      const reason = error instanceof Error && error.message === "ai_media_narration_unavailable"
+        ? "ai_media_narration_copy_unavailable"
+        : safeAiMediaErrorMessage(error, 400);
       throw new Error(
-        `ai_media_narration_unavailable:${safeAiMediaErrorMessage(
-          error,
-          400
-        )}`,
+        `ai_media_narration_unavailable:${reason}`,
         { cause: error }
       );
     }

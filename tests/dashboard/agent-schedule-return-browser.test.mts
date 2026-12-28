@@ -38,7 +38,7 @@ export default function Harness(){
  const locale=useLocale(),i18nT=useTranslations('agent'),agentSettings={timezone:'Europe/Paris'},actions=[];
  const[scheduleOpen,setScheduleOpen]=useState(true),[scheduledActions,setScheduledActions]=useState(window.fixtureActions),[scheduleOnlyEdit,setScheduleOnlyEdit]=useState(null),[scheduleOnlyEditError,setScheduleOnlyEditError]=useState(null),[scheduleMutationState,setScheduleMutationState]=useState('idle');
  const[automationScheduleEdit,setAutomationScheduleEdit]=useState(null),[,setAutomationScheduleEditError]=useState(null);
- const workspace='publications',manualPlanningOnly=false,upcomingScheduleItems=window.fixtureItems,scheduledEditSession=null;
+ const workspace='publications',manualPlanningOnly=false,upcomingScheduleItems=window.fixtureItems,scheduledEditSession=null,regenerationInFlight={current:null};
  const showNotice=message=>window.calls.notices.push(message),refreshActions=async()=>{},refreshScheduledActions=async()=>{},setActions=()=>{};
  const patchScheduledAction=async(id,patch)=>{window.calls.patches.push({id,patch});return{...scheduledActions.find(action=>action.id===id),...patch}};
  const exitScheduledEditSession=()=>true,handleScheduleRowOpenContent=()=>{},handleScheduleRowDelete=()=>{};

@@ -39,6 +39,7 @@ import { requireUser } from "@/lib/requireUser";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import { generateInrAgentMedia } from "@/lib/inrAgentMediaGeneration";
+import { createInrAgentMediaRecovery, readInrAgentMediaRecovery } from "@/lib/inrAgentMediaRecoveryServer";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants } from "@/lib/inrAgentMediaFormats";
 import { loadInrAgentStudioMediaPreferences } from "@/lib/inrAgentMediaPreferencesServer";
 import { INR_AGENT_IMAGES_PER_PUBLICATION } from "@/lib/inrAgentEditorialPlanning";
@@ -262,7 +263,9 @@ export async function POST(request: Request) {
   const prepareMissingChannel = body?.prepareMissingChannel === true && kind === "content" && body?.scope !== "publication";
   const requestedScope =
     body?.scope === "publication" ? "publication" : "channel";
-  if (!actionId || !channel || !["content", "media"].includes(kind)) {
+  const recovering = kind === "recover_media";
+  if (!actionId || !channel || !["content", "media", "recover_media"].includes(kind)
+      || (recovering ? !body?.expectedUpdatedAt || !body.recoveryToken : body?.recoveryToken !== undefined)) {
     return NextResponse.json({ error: "Demande de régénération invalide." }, { status: 400 });
   }
 
@@ -328,7 +331,7 @@ export async function POST(request: Request) {
     }
   }
   const nested = asRecord(payload.publishPayload) || {};
-  if (kind === "media" && channel === "threads" && readInrAgentThreadsPublicationSettings(payload).mode === "ghost") return NextResponse.json({ error: "Les Ghost Posts Threads acceptent uniquement du texte.", code: "threads_ghost_media_unsupported" }, { status: 409 });
+  if (kind !== "content" && channel === "threads" && readInrAgentThreadsPublicationSettings(payload).mode === "ghost") return NextResponse.json({ error: "Les Ghost Posts Threads acceptent uniquement du texte.", code: "threads_ghost_media_unsupported" }, { status: 409 });
   const postByChannel = { ...(asRecord(payload.postByChannel) || asRecord(nested.postByChannel) || {}) };
   const currentPost = readPublishPost(postByChannel, channel);
   const theme = normalizeAgentTheme(payload.theme || action.targetThemes[0] || "conseils");
@@ -581,7 +584,7 @@ export async function POST(request: Request) {
   const mediaScopeKey = requestedScope === "publication" ? "global" : channel;
 
   try {
-    const [isAdmin, studioPreferences] = await Promise.all([
+    const [isAdmin, studioPreferences] = recovering ? [false, null] as const : await Promise.all([
       isAdminUserForAi(supabase, authUserId || activeUserId),
       loadInrAgentStudioMediaPreferences({ supabase: supabaseAdmin, accountId: activeUserId }),
     ]);
@@ -593,7 +596,25 @@ export async function POST(request: Request) {
       channels: mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion"), payload });
     const results: Array<Awaited<ReturnType<typeof generateInrAgentMedia>>> = [];
     const generatedByFormat: Partial<Record<typeof formatPlan.defaultFormat, NonNullable<ReturnType<typeof cleanPublishMedia>>[]>> = {};
-    const formatAttempts = await Promise.allSettled(formatPlan.formats.map(async (outputFormat) => {
+    const recoveryScope = {
+      accountId: activeUserId, actorUserId: authUserId || activeUserId, actionId, channel, requestedScope,
+      mediaKind, expectedCount, formatPlan, fallbackImagePlan, videoDurationSeconds,
+    } as const;
+    if (recovering) {
+      const restored = ["prepared", "pending_validation", "pending", "draft"].includes(action.status)
+        && (action.executionPolicy === "manual_validation" || action.executionPolicy === "draft_only")
+        && await readInrAgentMediaRecovery(recoveryScope, body?.recoveryToken);
+      if (!restored) {
+        return NextResponse.json({ code: "media_revision_conflict",
+          error: "Reprise indisponible. Retrouvez les médias créés dans la médiathèque." }, { status: 409 });
+      }
+      for (const format of [...new Set([...formatPlan.formats, ...fallbackImagePlan.formats])]) {
+        const rows = restored[format];
+        if (rows) generatedByFormat[format] = rows.map(generatedItemToAgentMedia).filter(item => item !== null);
+      }
+    }
+    // A recovery request must never enter either generation path, even if a file was removed.
+    const formatAttempts = recovering ? [] : await Promise.allSettled(formatPlan.formats.map(async (outputFormat) => {
       const formatMedia: NonNullable<ReturnType<typeof cleanPublishMedia>>[] = [];
       let generatedFormat = outputFormat;
       for (let index = 0; index < expectedCount; index += 1) {
@@ -645,7 +666,7 @@ export async function POST(request: Request) {
       formatPlan = fallbackImagePlan;
       // A still has its own native destination canvases. A 9:16 video frame
       // cannot stand in for a 4:5 feed image without a forbidden crop/pad.
-      for (const outputFormat of formatPlan.formats.filter(format => generatedByFormat[format]?.length !== expectedCount)) {
+      for (const outputFormat of recovering ? [] : formatPlan.formats.filter(format => generatedByFormat[format]?.length !== expectedCount)) {
         const formatMedia: NonNullable<ReturnType<typeof cleanPublishMedia>>[] = [];
         for (let index = 0; index < expectedCount; index += 1) {
           const result = await generateInrAgentMedia({
@@ -810,13 +831,15 @@ export async function POST(request: Request) {
       // The media have already been saved. A second generation could charge
       // for them again, and a forced write could overwrite a concurrent edit.
       console.warn("[inr-agent] media_revision_conflict", {
-        actionId, scope: requestedScope, mediaCount: generatedMedia.length,
+        actionId, scope: requestedScope, mediaCount: Object.values(generatedByFormat).flat().length,
       });
       return null;
     });
     if (!nextAction) {
+      const recoveryToken = recovering ? null : createInrAgentMediaRecovery(recoveryScope, generatedByFormat);
       return NextResponse.json({
         code: "media_revision_conflict",
+        ...(recoveryToken ? { recoveryToken } : {}),
         error: "La publication a changé. Retrouvez les médias créés dans la médiathèque sans les régénérer.",
       }, { status: 409 });
     }

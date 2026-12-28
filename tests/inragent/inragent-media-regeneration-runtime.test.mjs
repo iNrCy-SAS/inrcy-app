@@ -14,7 +14,8 @@ assert.equal(names.filter((name) => helpers.includes(`function ${name}(`)).lengt
 const body = source.slice(source.indexOf("  const mediaTargetChannels"), source.lastIndexOf("}"));
 const compiled = ts.transpileModule(`
 ${helpers}
-return async function run(action, requestedScope = "publication", selectedChannel = "facebook", channels = ["facebook", "instagram"]) {
+return async function run(action, requestedScope = "publication", selectedChannel = "facebook", channels = ["facebook", "instagram"], recoveryToken) {
+  const recovering = recoveryToken !== undefined, body = { recoveryToken };
   const payload = action.payload, nested = asRecord(payload.publishPayload) || {};
   const postByChannel = payload.postByChannel || nested.postByChannel || {};
   const channel = selectedChannel, actionChannels = channels;
@@ -32,9 +33,16 @@ function action(images = [image("old-1"), image("old-2"), image("old-3")]) {
       scheduledFor: "2026-10-08T09:00:00Z" } };
 }
 
-function harness({ failAt = 0, saveStatus = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null, imageFallback = false, missingFallbackMarker = false, contentRejected = false } = {}) {
+function harness({ failAt = 0, saveStatus = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null, imageFallback = false, missingFallbackMarker = false, contentRejected = false, recovered = null } = {}) {
   const calls = [], writes = [];
   const dependencies = {
+    createInrAgentMediaRecovery: (scope, byFormat) => {
+      assert.equal(scope.accountId, "active-account");
+      assert.equal(scope.actorUserId, "signed-in-user");
+      assert.ok(Object.values(byFormat).flat().length);
+      return "recovery-receipt";
+    },
+    readInrAgentMediaRecovery: async (scope, token) => scope.actionId === "action-1" && token === "recovery-receipt" ? recovered : null,
     buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants,
     createHash,
     asRecord: (value) => value && typeof value === "object" && !Array.isArray(value) ? value : null,
@@ -104,9 +112,39 @@ test("un conflit après génération conserve les médias sans réécriture ni n
     const result = await h.run(original);
     assert.equal(result.status, saveStatus === 409 ? 409 : 503);
     assert.equal(result.body.code, saveStatus === 409 ? "media_revision_conflict" : undefined);
+    assert.equal(result.body.recoveryToken, saveStatus === 409 ? "recovery-receipt" : undefined);
     assert.equal(h.calls.length, 3);
     assert.equal(h.writes.length, 1);
     assert.deepEqual(original, snapshot);
+  }
+});
+
+test("la reprise restaure fil et Story sans génération ni écrasement du texte modifié", async () => {
+  const original = Object.assign(videoAction(), { status: "pending_validation", executionPolicy: "manual_validation" });
+  original.payload.postByChannel.facebook.content = "Texte révisé";
+  const channels = ["facebook", "instagram", "tiktok", "youtube_shorts"];
+  const row = (id, width, height) => ({ id, width, height, bucket_name: "media", storage_path: "saved/" + id, media_type: "image" });
+  const recovered = { portrait: [row("portrait", 480, 600)], story: [row("story", 360, 640)] };
+  const h = harness({ recovered });
+  const result = await h.run(original, "publication", "facebook", channels, "recovery-receipt");
+  assert.equal(result.status, 200);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.writes.length, 1);
+  const saved = h.writes[0].payload;
+  assert.equal(saved.postByChannel.facebook.content, "Texte révisé");
+  assert.equal(saved.imagesByChannel.instagram[0].id, "portrait");
+  assert.equal(saved.imagesByChannel.tiktok[0].id, "story");
+  assert.equal(saved.videoByChannel.youtube_shorts.id, "old-video");
+  for (const [status, token, items] of [
+    ["scheduled", "recovery-receipt", recovered], ["validated", "recovery-receipt", recovered],
+    ["pending_validation", "expired", recovered], ["pending_validation", "recovery-receipt", null],
+    ["pending_validation", "recovery-receipt", { portrait: recovered.portrait }],
+  ]) {
+    const invalid = harness({ recovered: items });
+    const rejected = await invalid.run({ ...original, status }, "publication", "facebook", channels, token);
+    assert.notEqual(rejected.status, 200);
+    assert.deepEqual(invalid.calls, []);
+    assert.deepEqual(invalid.writes, []);
   }
 });
 

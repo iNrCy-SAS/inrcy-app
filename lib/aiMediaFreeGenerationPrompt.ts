@@ -421,6 +421,40 @@ export function buildAiMediaFreeBusinessContext(args: AiMediaPromptBuilderArgs):
   return { ...fitPromptPayloadToJsonBudget(base, budget), ...facts };
 }
 
+/** Guided narration already carries the complete account rules in the
+ * system message. Only remove verified duplicates, never a distinct fact. */
+function omitRepeatedGuidedRules(input: Record<string, unknown>, system: string) {
+  const dna = input.adn_de_l_entreprise;
+  if (!dna || typeof dna !== "object" || Array.isArray(dna)) return;
+  const copy = { ...dna } as Record<string, unknown>;
+  input.adn_de_l_entreprise = copy;
+  const location = copy.localisation_editoriale;
+  if (location && typeof location === "object" && "regle" in location) {
+    const { regle, ...facts } = location;
+    if (typeof regle === "string" && regle.startsWith("LOCALISATION ÉDITORIALE :") && system.includes(regle)) {
+      copy.localisation_editoriale = facts;
+      if (Array.isArray(input.scenes)) {
+        input.scenes = input.scenes.map(scene => {
+          const intention = scene?.intention;
+          if (typeof intention !== "string" || !intention.includes(" " + regle)) return scene;
+          return { ...scene, intention: intention.replace(" " + regle, "") };
+        });
+      }
+    }
+  }
+  const settings = copy.configuration_ia;
+  if (settings && typeof settings === "object" && !Array.isArray(settings)) {
+    const remaining = { ...settings } as Record<string, unknown>;
+    // The compact DNA contains only a short copy of these two instructions.
+    // The authoritative system fields retain each complete account rule.
+    for (const [key, label] of [["consignes_personnalisees", "INSTRUCTIONS"], ["interdictions_personnalisees", "PROHIBITIONS (highest priority)"]]) {
+      const rule = remaining[key];
+      if (typeof rule === "string" && rule && system.includes(`\n${label}:\n${rule}`)) delete remaining[key];
+    }
+    copy.configuration_ia = remaining;
+  }
+}
+
 /** Fit optional company background to the complete Gateway request, including
  * the JSON-only fallback's schema. The brief, rules, exact facts and repair
  * feedback are authoritative and must never be shortened to fit a transport. */
@@ -434,6 +468,10 @@ export function fitAiMediaEditorialInput(args: {
   const inputBudget = getAiFeaturePolicy("media.video").maxInputChars - Math.max(args.system.length, fallbackSystem.length);
   const input = { ...args.input };
   let full = JSON.stringify(input);
+  if (full.length > inputBudget && input.adn_de_l_entreprise) {
+    omitRepeatedGuidedRules(input, args.system);
+    full = JSON.stringify(input);
+  }
   // The local repetition validator still checks the complete history. Remove
   // only the oldest optional examples from the prompt, as complete records.
   if (Array.isArray(input.publications_recentes_a_ne_pas_reprendre)) {

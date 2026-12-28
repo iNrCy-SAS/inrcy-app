@@ -287,7 +287,7 @@ function invitationWithFact(fact: string, invitation: string) {
 function narrationDiagnostic(args: {
   request: AiMediaGenerationRequest;
   attempt: number;
-  stage: "draft_rejected" | "generation_error" | "safe_fallback";
+  stage: "draft_rejected" | "input_rejected" | "generation_error" | "safe_fallback";
   reasons: string[];
   candidate?: string;
   error?: unknown;
@@ -525,6 +525,7 @@ export async function writeAiMediaNarration(args: {
   // peu coûteuses ont lieu AVANT l'appel vidéo : un brouillon refusé n'est
   // jamais envoyé au moteur ni exposé à l'utilisateur.
   for (let qualityAttempt = 0; qualityAttempt < 3 && !script; qualityAttempt += 1) {
+    let preparingInput = true;
     try {
       const options: AiGenerateJsonOptions = {
         feature: "media.video",
@@ -601,9 +602,14 @@ export async function writeAiMediaNarration(args: {
         retries: 0,
         timeoutMs: 20_000,
       };
-      const generated = await aiGenerateJSON<{ script?: unknown }>({ ...options,
-        feature: "media.video", accountId: args.accountId, model: options.model || String(process.env.AI_MEDIA_COPY_MODEL || getAiEngineOption("openai").model).trim(),
-        input: fitAiMediaEditorialInput({ system: options.system, input: JSON.parse(options.input), schema: NARRATION_SCHEMA.schema }),
+      const input = fitAiMediaEditorialInput({ system: options.system, input: JSON.parse(options.input), schema: NARRATION_SCHEMA.schema });
+      preparingInput = false;
+      const generated = await aiGenerateJSON<{ script?: unknown }>({
+        ...options,
+        feature: "media.video",
+        accountId: args.accountId,
+        model: options.model || String(process.env.AI_MEDIA_COPY_MODEL || getAiEngineOption("openai").model).trim(),
+        input,
       });
       // Le modèle est normalement borné par le schéma ; ce contrôle protège
       // aussi les réponses malformées sans jamais couper leur dernier mot.
@@ -637,6 +643,12 @@ export async function writeAiMediaNarration(args: {
         rejectedReasons = rejectionReasons;
       }
     } catch (error) {
+      if (preparingInput && error instanceof Error && "code" in error && error.code === "invalid_ai_media_request") {
+        narrationDiagnostic({ request: args.request, attempt: qualityAttempt + 1, stage: "input_rejected", reasons: ["invalid_ai_media_request"] });
+        // A permanent input error cannot improve on an identical pass. Keep
+        // the cause and the existing pre-video editorial fallback contract.
+        throw new Error("ai_media_narration_copy_unavailable", { cause: error });
+      }
       if (blocksAiMediaEditorialRetry(error)) throw error;
       narrationDiagnostic({ request: args.request, attempt: qualityAttempt + 1, stage: "generation_error", reasons: ["generation_failed"], error });
       // Une passe rédactionnelle indisponible ne déclenche jamais une vidéo

@@ -9,7 +9,17 @@ type Row=Record<string,any>;
 const ACCOUNT="11111111-1111-4111-8111-111111111111",ACTOR="22222222-2222-4222-8222-222222222222",JOB="33333333-3333-4333-8333-333333333333";
 const channels=["facebook","instagram","gmb"], selections=channels.map((channel,index)=>({channel,scheduledAt:`2099-12-0${index+2}T08:00:00.000Z`}));
 const ast=ts.createSourceFile("AgentClient.tsx",readFileSync("app/dashboard/agent/AgentClient.tsx","utf8"),ts.ScriptTarget.ES2022,true,ts.ScriptKind.TSX);
-let actual="";function visit(node:ts.Node){if(ts.isFunctionDeclaration(node)&&node.name?.text==="saveScheduledEditPublication")actual=node.getText(ast);ts.forEachChild(node,visit);}visit(ast);assert.ok(actual);
+const dependencies = new Map<string, string>();
+function visit(node: ts.Node) {
+  if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name &&
+      ["PublicationScheduleValidationError", "publicationValidationError", "saveScheduledEditPublication"].includes(node.name.text)) {
+    dependencies.set(node.name.text, node.getText(ast));
+  }
+  ts.forEachChild(node, visit);
+}
+visit(ast);
+assert.equal(dependencies.size, 3);
+const actual = [...dependencies.values()].join("\n");
 const code=ts.transpileModule(actual,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 async function fixture(){
  const records=new Map<string,string>(),oldWindow=Object.getOwnPropertyDescriptor(globalThis,"window");
