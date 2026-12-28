@@ -14,7 +14,7 @@ const assets=actual<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>(
 type Row={id:string;user_id:string;type:string;payload:Record<string,unknown>};
 
 function series(audioLoader = assets){
- const rows=new Map<string,Row>(),renders:Array<{publicationId:string;soundtrackId?:string;loadedSoundtrack?:LoadedAiMediaSoundtrack}>=[],native:number[]=[],loads:Array<{soundtrackId?:string;selectionKey?:string}>=[];
+ const rows=new Map<string,Row>(),renders:Array<{publicationId:string;soundtrackId?:string;loadedSoundtrack?:LoadedAiMediaSoundtrack;storyAudioPosition?:{index:number;count:number};durationSeconds?:number}>=[],native:number[]=[],loads:Array<{soundtrackId?:string;selectionKey?:string}>=[];
  let databaseCalls=0,leaseCalls=0,failAt=-1;
  const database={from(table:string){
   databaseCalls++;assert.equal(table,"app_events");let action="read",value:Record<string,unknown>={};const filters=new Map<string,unknown>();
@@ -38,7 +38,7 @@ function series(audioLoader = assets){
  });
  const api=load<typeof import("../../lib/metaStorySequenceStorage.ts")>("lib/metaStorySequenceStorage.ts");
  const args={accountId:account,publicationId:publication,channel:"instagram" as const,remoteAccountId:"12345",accessToken:"synthetic-token",soundtrackPrompt:"Une ambiance nature et détente",photos:Array.from({length:5},(_,index)=>({url:`https://storage.fixture.invalid/${index}.jpg`,storagePath:`${account}/photo-${index}.jpg`,sourceIdentity:`jpeg-sha256:${String(index+1).repeat(64)}`}))};
- return {rows,renders,native,loads,args,fail(index:number){failAt=index},run(overrides:Partial<Omit<typeof args,"channel">>&{channel?:"facebook"|"instagram";soundtrackId?:string|null;soundtrackStartMs?:number;resumeRef?:unknown}={}){return api.publishPersistedMetaStorySequence({...args,...overrides})},get databaseCalls(){return databaseCalls},get leaseCalls(){return leaseCalls}};
+ return {rows,renders,native,loads,args,fail(index:number){failAt=index},run(overrides:Partial<Parameters<typeof api.publishPersistedMetaStorySequence>[0]>={}){return api.publishPersistedMetaStorySequence({...args,...overrides})},get databaseCalls(){return databaseCalls},get leaseCalls(){return leaseCalls}};
 }
 
 test("the public catalogue contains 30 current bundled tracks and accepts current or saved legacy IDs, Auto and explicit silence",()=>{
@@ -170,6 +170,56 @@ test("resuming a Story preserves the selected passage even when a new offset is 
   assert.deepEqual(h.native, [0, 1, 2, 2, 3, 4]);
   assert.ok(h.renders.every(render => render.loadedSoundtrack?.startMs === 1321));
   assert.deepEqual(h.renders.map(render => (render as { storyAudioPosition?: { index: number } }).storyAudioPosition?.index), h.native);
+});
+
+test("manual local music at zero continues across both Meta Story series and a retry with a different choice", async () => {
+  for (const channel of ["facebook", "instagram"] as const) {
+    const h = series();
+    h.fail(2);
+    const first = await h.run({ channel, soundtrackId: manualId, explicitLocalSoundtrack: true,
+      ...(channel === "facebook" ? { soundtrackStartMs: 0 } : {}) });
+    assert.equal(first.published_image_count, 2);
+    const ref = String(first.story_sequence_resume_ref);
+    const row = h.rows.get(ref)!;
+    assert.equal(row.payload.continuousLocalSoundtrack, true);
+    assert.equal(row.payload.soundtrackStartMs, undefined);
+    h.fail(-1);
+    const complete = await h.run({ channel, publicationId: nextPublication, resumeRef: ref, soundtrackId: "none" });
+    assert.equal(complete.ok, true);
+    assert.equal(complete.soundtrack_id, manualId);
+    assert.equal(row.payload.continuousLocalSoundtrack, true);
+    assert.deepEqual(h.native, [0, 1, 2, 2, 3, 4]);
+    assert.deepEqual(h.renders.map(render => render.storyAudioPosition), h.native.map(index => ({ index, count: 5 })));
+    assert.ok(h.renders.every(render => render.durationSeconds === 4 && render.loadedSoundtrack?.id === manualId));
+  }
+});
+
+test("resolved Auto and older zero-offset checkpoints retain the original repeated intro even after a manual retry", async () => {
+  const h = series();
+  h.fail(1);
+  const first = await h.run({ soundtrackId: manualId });
+  const ref = String(first.story_sequence_resume_ref);
+  h.fail(-1);
+  const resumed = await h.run({ publicationId: nextPublication, resumeRef: ref, soundtrackId: manualId, explicitLocalSoundtrack: true });
+  assert.equal(resumed.ok, true);
+  assert.deepEqual(h.native, [0, 1, 1, 2, 3, 4]);
+  assert.ok(h.renders.every(render => !render.storyAudioPosition));
+  assert.equal(h.rows.get(ref)!.payload.continuousLocalSoundtrack, undefined);
+
+  const single = series();
+  assert.equal((await single.run({ soundtrackId: manualId, explicitLocalSoundtrack: true, photos: single.args.photos.slice(0, 1) })).ok, true);
+  assert.equal(single.renders[0].storyAudioPosition, undefined);
+});
+
+test("an invalid continuity marker cannot change a partial Story series", async () => {
+  const h = series();
+  h.fail(1);
+  const first = await h.run({ soundtrackId: manualId, explicitLocalSoundtrack: true });
+  const ref = String(first.story_sequence_resume_ref);
+  h.rows.get(ref)!.payload.continuousLocalSoundtrack = "true";
+  h.fail(-1);
+  assert.equal((await h.run({ publicationId: nextPublication, resumeRef: ref })).ok, false);
+  assert.deepEqual(h.native, [0, 1]);
 });
 
 test("one manual choice loads one actual track and injects the identical asset into all five Story clips",async()=>{

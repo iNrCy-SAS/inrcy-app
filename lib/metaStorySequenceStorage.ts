@@ -6,6 +6,7 @@ import { runMetaStorySequence, type MetaStorySequenceState } from "@/lib/metaSto
 import { publishMetaVideoStory } from "@/lib/metaPhotoStoryPublisher";
 import { createInstagramImageMotionVideo } from "@/lib/instagramImageMotionVideo";
 import { loadAiMediaSoundtrack, type LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
+import { findAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import type { InstagramAuthMode } from "@/lib/instagramAuthMode";
 import { MEDIA_SOUNDTRACK_NONE } from "@/lib/mediaSoundtrackSelection";
 import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
@@ -19,6 +20,10 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 function validStoredSoundtrack(payload: Record<string, unknown>) {
   if (Object.hasOwn(payload, "soundtrackStartMs") && (!validSoundtrackStartMs(payload.soundtrackStartMs)
     || (payload.soundtrackStartMs > 0 && (payload.soundtrackId === MEDIA_SOUNDTRACK_NONE || payload.soundtrackAssetDurationSeconds !== 24)))) return false;
+  if (Object.hasOwn(payload, "continuousLocalSoundtrack") && (payload.continuousLocalSoundtrack !== true
+    || !findAiMediaSoundtrack(payload.soundtrackId) || (payload.soundtrackStartMs ?? 0) !== 0
+    || !Array.isArray(payload.sources) || payload.sources.length < 2
+    || payload.clipDurationSeconds !== 4 || payload.soundtrackAssetDurationSeconds !== 24)) return false;
   // Silence has no backing WAV. An explicit null distinguishes it from a
   // missing checksum on an incomplete or corrupted musical checkpoint.
   if (payload.soundtrackId === MEDIA_SOUNDTRACK_NONE) return payload.soundtrackSha256 === null;
@@ -45,7 +50,7 @@ export async function publishPersistedMetaStorySequence(args: {
   tokenCandidates?: readonly { source?: string; accessToken: string }[];
   photos: readonly { url: string; storagePath: string; sourceIdentity: string }[];
   soundtrackPrompt: string; soundtrackId?: string | null; resumeRef?: unknown; deadlineAt?: number; signal?: AbortSignal;
-  soundtrackStartMs?: number;
+  soundtrackStartMs?: number; explicitLocalSoundtrack?: boolean;
 }): Promise<Record<string, unknown>> {
   const hasResume = args.resumeRef !== undefined && args.resumeRef !== null;
   const ref = hasResume ? String(args.resumeRef) : sequenceId(args.accountId, args.publicationId, args.channel);
@@ -108,7 +113,13 @@ export async function publishPersistedMetaStorySequence(args: {
             soundtrackId: requestedSoundtrackId || undefined, accountId: args.accountId, projectId: `booster:${args.publicationId}`,
             ...(requestedStartMs ? { startMs: requestedStartMs } : {}),
           });
+          // A zero offset used to repeat the intro on each Story. Pin the new
+          // behavior only on creation, never from a later retry's selection.
+          const continuousLocalSoundtrack = args.explicitLocalSoundtrack === true && identities.length > 1
+            && !requestedStartMs && !soundtrack.startMs && soundtrack.id === requestedSoundtrackId
+            && Boolean(findAiMediaSoundtrack(soundtrack.id));
           storedMetadata = { ...metadata, soundtrackId: soundtrack.id, soundtrackSha256: soundtrack.sha256,
+            ...(continuousLocalSoundtrack ? { continuousLocalSoundtrack: true } : {}),
             ...(soundtrack.startMs ? { soundtrackStartMs: soundtrack.startMs } : {}),
             ...(soundtrack.attribution ? { soundtrackAttribution: soundtrack.attribution } : {}) };
           return null;
@@ -121,6 +132,7 @@ export async function publishPersistedMetaStorySequence(args: {
         clipDurationSeconds = timing.clipDurationSeconds; soundtrackAssetDurationSeconds = timing.soundtrackAssetDurationSeconds;
         nativePreparations = payload.nativePreparations.map(raw => ({ preparedId: object(raw).preparedId as string | null, publishStarted: object(raw).publishStarted as boolean }));
         exists = true; revision = Number(payload.revision); storedMetadata = { ...metadata, ...timing, publicationId: payload.publicationId, soundtrackId: payload.soundtrackId, soundtrackSha256: payload.soundtrackSha256,
+          ...(payload.continuousLocalSoundtrack === true ? { continuousLocalSoundtrack: true } : {}),
           ...(payload.soundtrackStartMs ? { soundtrackStartMs: payload.soundtrackStartMs } : {}),
           ...(typeof payload.soundtrackAttribution === "string" ? { soundtrackAttribution: payload.soundtrackAttribution } : {}) }; currentState = payload.state;
         const state = object(currentState);
@@ -154,7 +166,7 @@ export async function publishPersistedMetaStorySequence(args: {
           if ((soundtrack?.sha256 ?? null) !== storedMetadata.soundtrackSha256 || (soundtrack?.startMs ?? 0) !== (storedMetadata.soundtrackStartMs ?? 0)) return { ok: false, certainty: "not_published", retryable: false, error: "La piste de cette séquence ne peut plus être vérifiée. Les Stories restantes n’ont pas été publiées." };
           video = await createInstagramImageMotionVideo({ accountId: args.accountId, publicationId: `${ref}-${index}`, imageStoragePaths: [args.photos[index].storagePath], placement: "story", durationSeconds: clipDurationSeconds, preserveComposition: true, soundtrackPrompt: "", soundtrackId, loadedSoundtrack: soundtrack ?? undefined,
             ...(soundtrack?.startMs ? { soundtrackStartMs: soundtrack.startMs } : {}),
-            ...(soundtrack?.license === "epidemic-sound-scale" || soundtrack?.startMs ? { storyAudioPosition: { index, count: args.photos.length } } : {}),
+            ...(soundtrack?.license === "epidemic-sound-scale" || soundtrack?.startMs || storedMetadata.continuousLocalSoundtrack === true ? { storyAudioPosition: { index, count: args.photos.length } } : {}),
             signal: args.signal });
         } catch { return { ok: false, certainty: "not_published", retryable: true, error: "La courte vidéo de cette Story n’a pas pu être préparée. La séquence peut être reprise." }; }
         return publishMetaVideoStory({ channel: args.channel, remoteAccountId: args.remoteAccountId, accessToken: args.accessToken, authMode: args.authMode, tokenCandidates: args.tokenCandidates, videoUrl: video.publicUrl, preparedId: nativePreparations[index].preparedId || undefined, deadlineAt, signal: args.signal,

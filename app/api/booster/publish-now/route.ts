@@ -51,7 +51,7 @@ import { createInstagramImageMotionVideo, prepareMetaImageStoryPhotos } from "@/
 import { createFacebookImageMotionVideo } from "@/lib/facebookImageMotionVideo";
 import { publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
-import { selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
+import { findAiMediaSoundtrack, selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import { normalizeSoundtrackStarts, selectedSoundtrackStarts, type SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
 import {
   linkedinPublishImage,
@@ -2538,6 +2538,12 @@ async function publishNowHandler(req: Request) {
     const automaticPublicationSoundtrackId = selectAiMediaSoundtrack(idea, { selectionKey: `${userId}:${publicationId}:publication-music` }).id;
     const publicationSoundtrackId = requestedSoundtrackId ?? automaticPublicationSoundtrackId;
     const publicationSoundtrackByChannel = resolveBoosterSoundtrackByChannel(requestedSoundtrackByChannel, requestedSoundtrackId, automaticPublicationSoundtrackId);
+    // Auto also reaches the channel worker as a concrete track. Only a new
+    // dispatch carrying the original manual selection can opt into continuity.
+    function hasExplicitLocalStorySoundtrack(channel: "facebook" | "instagram") {
+      const id = Object.hasOwn(requestedSoundtrackByChannel, channel) ? requestedSoundtrackByChannel[channel] : requestedSoundtrackId;
+      return Boolean(findAiMediaSoundtrack(id)) && (!internalAsyncDispatch || body._asyncExplicitStorySoundtrackId === id);
+    }
     let asyncChannelLockId: string | null = null;
     let guardedDispatch: Awaited<ReturnType<typeof claimRefreshGuardedChannel>> = null;
 
@@ -3274,6 +3280,9 @@ async function publishNowHandler(req: Request) {
             ...(channel === "dailymotion" ? { dailymotionForKids } : {}),
             ...((channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") && socialLanguage ? { socialLanguage } : {}),
             ...(target.placement === "story" && Object.hasOwn(storyResumeByChannel, channel) ? { storySequenceResumeByChannel: { [channel]: storyResumeByChannel[channel] } } : {}),
+            ...(target.placement === "story" && channelMediaMode === "images" && (channel === "facebook" || channel === "instagram")
+              && !soundtrackStartMsByChannel[channel] && hasExplicitLocalStorySoundtrack(channel)
+              ? { _asyncExplicitStorySoundtrackId: publicationSoundtrackByChannel[channel] } : {}),
             ...(channel === "facebook" || channel === "instagram" ? {
               soundtrackId: publicationSoundtrackByChannel[channel],
               soundtrackByChannel: { [channel]: publicationSoundtrackByChannel[channel] },
@@ -3686,7 +3695,9 @@ async function publishNowHandler(req: Request) {
       if (!sourcePaths.length || sourcePaths.length > 5 || expected > 0 && sourcePaths.length !== expected) return { ok: false, code: "meta_story_incomplete_sources", retryable: true, error: "Toutes les photos choisies doivent être préparées avant de commencer la séquence de Stories.", image_count: 0, expected_image_count: expected };
       try {
         const photos = await prepareMetaImageStoryPhotos({ accountId: userId, publicationId, imageStoragePaths: sourcePaths, preserveComposition: requestedOriginSource.startsWith("inr_agent") });
-        return await publishPersistedMetaStorySequence({ accountId: userId, publicationId, channel, remoteAccountId, accessToken, authMode, tokenCandidates, photos, soundtrackPrompt: idea, soundtrackId: publicationSoundtrackByChannel[channel], soundtrackStartMs: soundtrackStartMsByChannel[channel], resumeRef: storyResumeByChannel[channel], deadlineAt: storyWorkerDeadlineAt, signal: req.signal });
+        return await publishPersistedMetaStorySequence({ accountId: userId, publicationId, channel, remoteAccountId, accessToken, authMode, tokenCandidates, photos, soundtrackPrompt: idea, soundtrackId: publicationSoundtrackByChannel[channel], soundtrackStartMs: soundtrackStartMsByChannel[channel],
+          explicitLocalSoundtrack: hasExplicitLocalStorySoundtrack(channel),
+          resumeRef: storyResumeByChannel[channel], deadlineAt: storyWorkerDeadlineAt, signal: req.signal });
       } catch (error) {
         console.error("[Booster] photo Story sequence preparation failed", { userId, publicationId, channel, error: error instanceof Error ? error.message : String(error) });
         return { ok: false, code: "meta_story_photo_preparation_failed", retryable: true, error: "Les photos de la séquence de Stories n’ont pas pu être préparées. Aucune Story supplémentaire n’a été publiée par cette tentative.", ...(storyResumeByChannel[channel] ? { story_sequence_resume_ref: storyResumeByChannel[channel] } : {}) };

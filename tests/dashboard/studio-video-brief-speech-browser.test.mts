@@ -786,7 +786,9 @@ test("Studio matches the chosen passage to 8 and 30 second videos without moving
     const library = page.locator("[data-studio-music-library]");
     const passage = library.locator("[data-passage]");
     const slider = passage.getByRole("slider", { name: "Début du passage" });
+    const startTime = passage.locator('label[data-edge="start"] input');
     const checkPassage = async (seconds: number, end: string, trackId = scaleTrackId) => {
+      assert.equal(await passage.getByRole("slider", { name: "Fin du passage" }).getAttribute("aria-valuetext"), end);
       await passage.locator("svg rect:nth-child(6)").waitFor();
       assert.equal(await slider.inputValue(), "1000");
       assert.equal(await slider.getAttribute("aria-valuetext"), "00:01.0 → " + end);
@@ -798,7 +800,8 @@ test("Studio matches the chosen passage to 8 and 30 second videos without moving
     };
     await open.click();
     await library.getByRole("button", { name: "Choisir Silver Sky" }).click();
-    await passage.getByRole("button", { name: "Avancer d’une seconde" }).click();
+    await startTime.fill("1");
+    await startTime.press("Enter");
     await checkPassage(8, "00:09.0");
     for (const [seconds, end] of [[30, "00:31.0"], [8, "00:09.0"], [30, "00:31.0"]] as const) {
       await page.keyboard.press("Escape");
@@ -811,7 +814,8 @@ test("Studio matches the chosen passage to 8 and 30 second videos without moving
     await library.getByRole("tab", { name: "Sons iNrCy" }).click();
     await library.getByRole("button", { name: "Choisir piano-serein" }).click();
     assert.equal(await slider.inputValue(), "0", "Selecting a different title resets its start");
-    await passage.getByRole("button", { name: "Avancer d’une seconde" }).click();
+    await startTime.fill("1");
+    await startTime.press("Enter");
     await checkPassage(30, "00:07.0", "piano-serein");
     assert.match(await passage.innerText(), /En boucle/, "A 24 second track loops to cover the full 30 second video");
     const audio = library.locator("audio");

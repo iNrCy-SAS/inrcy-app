@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { applyReferenceImageOrder, moveImageKeyToTarget, setImageKeysForChannel } from "../../app/dashboard/booster/publier/imageChannelAssignment.ts";
 import { getActionablePublicationWarningCodes, getPublicationMediaPoolDefaults } from "../../app/dashboard/booster/publier/publicationMediaPool.ts";
+import { getMetaMusicPreviewDuration } from "../../lib/metaImageMotionTiming.ts";
 
 const parse = (path: string) => ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
 const modal = parse("app/dashboard/booster/publier/PublishModal.tsx");
@@ -24,6 +25,63 @@ function callback(source: ts.SourceFile, name: string, scope: Record<string, unk
   const output = ts.transpileModule(`const value = (${expression.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   return new Function(...Object.keys(scope), `${output}\nreturn value;`)(...Object.values(scope));
 }
+
+test("the music preview follows each channel's selected photos as Reel and Story selections change", () => {
+  const board = parse("app/dashboard/booster/publier/components/PublishValidationBoard.tsx");
+  const h = assignment();
+  h.pool.push("d", "e");
+  const selection = {
+    facebookPublicationPlacement: "reel", facebookStoryEnabled: true,
+    instagramPublicationPlacement: "story", instagramStoryEnabled: false,
+    resolveChannelMediaMode: (channel: string) => h.state.modes[channel],
+  };
+  const durations = (channel: "facebook" | "instagram", settings = selection) => {
+    const scope = {
+      ...settings, getMetaMusicPreviewDuration,
+      getPublishImageKeysForChannel: callback(controller, "getPublishImageKeysForChannel", {
+        channelImageEditors: h.state.editors, channelSupportsImages: () => true, getBoosterMaxImageCountForChannel: () => 5,
+      }),
+      channelUsesGeneratedSoundtrack: callback(modal, "channelUsesGeneratedSoundtrack", settings),
+    };
+    const props = {
+      musicChannel: channel,
+      soundtrackDurationSeconds: callback(modal, "soundtrackDurationSeconds", scope, true),
+      soundtrackReelDurationSeconds: callback(modal, "soundtrackReelDurationSeconds", scope, true),
+    };
+    return ["durationSeconds", "reelDurationSeconds"].map(name => callback(board, name, props, true, "MediaSoundtrackSelector"));
+  };
+  h.board("onAddImage")("instagram", "a");
+  assert.deepEqual(durations("facebook"), [8, 6]);
+  assert.deepEqual(durations("instagram"), [12, undefined]);
+  assert.deepEqual(durations("instagram", { ...selection, instagramPublicationPlacement: "reel", instagramStoryEnabled: true }), [12, 9]);
+  assert.deepEqual(durations("facebook", { ...selection, facebookStoryEnabled: false }), [6, undefined]);
+  assert.deepEqual(durations("facebook", { ...selection, facebookPublicationPlacement: "classic" }), [8, undefined]);
+  assert.deepEqual(durations("facebook", { ...selection, resolveChannelMediaMode: () => "video" }), [undefined, undefined]);
+
+  h.board("onToggleImage")("facebook", "a");
+  assert.deepEqual(durations("facebook"), [4, 3]);
+  h.board("onToggleImage")("facebook", "b");
+  assert.deepEqual(durations("facebook"), [undefined, undefined]);
+  assert.deepEqual(durations("instagram"), [12, undefined]);
+
+  selection.facebookStoryEnabled = false;
+  for (const [index, key] of h.pool.entries()) {
+    h.board("onAddImage")("facebook", key);
+    assert.deepEqual(durations("facebook"), [3 * (index + 1), undefined]);
+  }
+  h.board("onToggleImage")("facebook", "b");
+  assert.deepEqual(durations("facebook"), [12, undefined]);
+  selection.facebookStoryEnabled = true;
+  assert.deepEqual(durations("facebook"), [16, 12]);
+  h.board("onAddImage")("facebook", "b");
+  assert.deepEqual(durations("facebook"), [20, 15]);
+
+  h.board("onToggleImage")("instagram", "c");
+  assert.deepEqual(durations("instagram"), [8, undefined]);
+  h.board("onAddImage")("instagram", "e");
+  assert.deepEqual(durations("instagram"), [12, undefined]);
+  assert.deepEqual(durations("facebook"), [20, 15]);
+});
 
 test("pool defaults choose the video for YouTube, ordered images elsewhere, and respect each channel limit", () => {
   const channels = ["site_web", "facebook", "x", "youtube_shorts"] as const;

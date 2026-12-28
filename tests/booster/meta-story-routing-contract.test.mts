@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { classifyBoosterPublicationResult } from "../../lib/boosterPublicationOutcome.ts";
 import { isBoosterPublishFailureRetryable } from "../../lib/boosterPublicationPolicy.ts";
-import { selectAiMediaSoundtrack } from "../../lib/aiMediaSoundtrackCatalog.ts";
+import { findAiMediaSoundtrack, selectAiMediaSoundtrack } from "../../lib/aiMediaSoundtrackCatalog.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { normalizeMetaPublicationRestrictionResult } from "../../lib/metaGraphErrorClassification.ts";
 
@@ -89,12 +89,46 @@ test("retrying a failed primary beside an incomplete Story preserves both target
   }
 });
 
+test("only an explicit local selection at zero opts a photo Story worker into continuity", () => {
+  const ast = ts.createSourceFile(routePath, read(routePath), ts.ScriptTarget.Latest, true);
+  let marker = "";
+  function visit(node: ts.Node) {
+    if (ts.isSpreadAssignment(node) && node.expression.getText(ast).includes("_asyncExplicitStorySoundtrackId:")) marker = node.expression.getText(ast);
+    ts.forEachChild(node, visit);
+  }
+  visit(ast); assert.ok(marker);
+  const local = "horizon-clair";
+  const selection = (requestedSoundtrackByChannel: Record<string, string | null>, body?: Record<string, unknown>) =>
+    callable<(channel: string) => boolean>(routePath, "hasExplicitLocalStorySoundtrack", {
+      requestedSoundtrackId: local, requestedSoundtrackByChannel, internalAsyncDispatch: body !== undefined, body, findAiMediaSoundtrack,
+    });
+  const requested = selection({ facebook: null, instagram: local });
+  const dispatch = (channel: string, placement = "story", channelMediaMode = "images", offset = 0) =>
+    execute<Record<string, unknown>>(`return (${marker});`, {
+      channel, target: { placement }, channelMediaMode, soundtrackStartMsByChannel: { [channel]: offset },
+      publicationSoundtrackByChannel: { [channel]: local }, hasExplicitLocalStorySoundtrack: requested,
+    });
+  const manual = dispatch("instagram");
+  assert.deepEqual(manual, { _asyncExplicitStorySoundtrackId: local });
+  assert.deepEqual(dispatch("facebook"), {}, "Explicit Auto overrides the former global manual choice");
+  assert.deepEqual(dispatch("instagram", "reel"), {});
+  assert.deepEqual(dispatch("instagram", "story", "video"), {});
+  assert.deepEqual(dispatch("instagram", "story", "images", 500), {});
+  assert.equal(selection({ instagram: local }, manual)("instagram"), true);
+  assert.equal(selection({ instagram: local }, {})("instagram"), false, "An old worker or resolved Auto has no marker");
+  assert.equal(selection({ instagram: "atelier-vivant" }, manual)("instagram"), false);
+  const otherChoices = selection({ facebook: "none", instagram: "es-4162" });
+  assert.equal(otherChoices("facebook"), false);
+  assert.equal(otherChoices("instagram"), false);
+});
+
 test("the real Story dispatch stages all five photos then delegates durable video sequencing with worker deadline and token fallback", async () => {
   const calls: Array<{ kind: string; input: Record<string, unknown> }> = [];
   const paths = [0, 1, 2, 3, 4].map(index => `account/${index}.jpg`);
   let expected = 5;
   const signal = new AbortController().signal;
   const run = callable<(...args: unknown[]) => Promise<Record<string, unknown>>>(routePath, "publishImageStorySequence", {
+    hasExplicitLocalStorySoundtrack: (channel: string) => channel === "instagram",
     soundtrackStartMsByChannel: { facebook: 750, instagram: 3421 },
     getChannelImageSet: () => ({ socialFeedStoragePaths: paths, publishableStoragePaths: paths, storagePaths: paths }), getExpectedChannelImageCount: () => expected,
     prepareMetaImageStoryPhotos: async (input: Record<string, unknown>) => { calls.push({ kind: "photos", input }); return paths.map(storagePath => ({ storagePath, url: `https://storage.example/${storagePath}`, sourceIdentity: "fixture" })); },
@@ -107,10 +141,12 @@ test("the real Story dispatch stages all five photos then delegates durable vide
   assert.equal(calls[1].input.soundtrackPrompt, "Notre atelier");
   assert.equal(calls[1].input.soundtrackId, "atelier-vivant");
   assert.equal(calls[1].input.soundtrackStartMs, 3421);
+  assert.equal(calls[1].input.explicitLocalSoundtrack, true);
   calls.length = 0;
   assert.equal((await run("facebook", "page", "token")).ok, true);
   assert.equal(calls[1].input.soundtrackId, "horizon-clair", "Each Story series uses its own channel selection");
   assert.equal(calls[1].input.soundtrackStartMs, 750);
+  assert.equal(calls[1].input.explicitLocalSoundtrack, false);
   expected = 6; calls.length = 0;
   assert.equal((await run("facebook", "page", "token")).ok, false); assert.equal(calls.length, 0, "A missing photo blocks the entire first Story batch");
   const source = read(routePath);

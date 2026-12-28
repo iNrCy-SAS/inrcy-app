@@ -29,11 +29,72 @@ function saveFunction() {
   visit(source); assert.ok(result); return result.getText(source).replace('savePublishSoundtrack(', 'actualSavePublishSoundtrack(');
 }
 
-function agentExpression(name: string) {
-  const source = agentSource(); let result: ts.Expression | undefined;
+function agentExpression(name: string, source = agentSource()) {
+  let result: ts.Expression | undefined;
   const visit = (node: ts.Node) => { if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) result = node.initializer; ts.forEachChild(node, visit); };
   visit(source); assert.ok(result, `${name} must come from the actual Agent component`); return result.getText(source);
 }
+
+test("the Agent music selector counts the active channel's photos after scheduled additions and removals", () => {
+  const load = runtimeModules();
+  const { extractPublishMediaPreview } = load<typeof import("../../app/dashboard/agent/_lib/agent.publish-preview.ts")>("app/dashboard/agent/_lib/agent.publish-preview.ts");
+  const { updateScheduledEditPublishMedia } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
+  const { applyInrAgentPublicationPlacement, readInrAgentPublicationSelection } = load<typeof import("../../lib/inrAgentPublicationPlacement.ts")>("lib/inrAgentPublicationPlacement.ts");
+  const { canConfigureInrAgentPublicationSoundtrack } = load<typeof import("../../lib/inrAgentPublicationSoundtrack.ts")>("lib/inrAgentPublicationSoundtrack.ts");
+  const { getMetaMusicPreviewDuration } = load<typeof import("../../lib/metaImageMotionTiming.ts")>("lib/metaImageMotionTiming.ts");
+  const source = agentSource();
+  const props = new Map<string, string>();
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === "MediaSoundtrackSelector") {
+      for (const attr of node.attributes.properties) {
+        if (ts.isJsxAttribute(attr) && attr.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression)
+          props.set(attr.name.getText(source), attr.initializer.expression.getText(source));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(props.has("durationSeconds") && props.has("reelDurationSeconds"));
+  const scope = { extractPublishMediaPreview, readInrAgentPublicationSelection, canConfigureInrAgentPublicationSoundtrack, getMetaMusicPreviewDuration };
+  const expressions = ["publishMediaPreview", "publishImageCount", "publishPlacementSelection", "publishPlacement", "publishIncludeStory", "publishSoundtrackEligible"];
+  const durations = new Function(...Object.keys(scope), compileText(`return (selectedPreparedAction, activePreviewChannel, publishMediaActiveIndex = 0) => {
+    const activeMetaPublicationChannel = activePreviewChannel, isPublishView = true;
+    ${expressions.map(name => `const ${name} = ${agentExpression(name, source)};`).join("\n")}
+    return [${props.get("durationSeconds")}, ${props.get("reelDurationSeconds")}];
+  };`))(...Object.values(scope));
+
+  const images = [1, 2, 3, 4, 5].map(index => ({ id: `image-${index}`, kind: "image", mediaType: "image", url: `https://media.test/${index}.jpg` }));
+  let action: Parameters<typeof updateScheduledEditPublishMedia>[0] = {
+    id: "publication", automationKey: "publish", actionType: "publication", targetTool: "booster",
+    title: "Publication", summary: "Sujet", previewText: "Sujet", targetChannels: ["facebook", "instagram"],
+    targetThemes: [], recipients: [], imageAssets: images, validationRequired: true, executionPolicy: "manual_validation",
+    status: "pending_validation", scheduledFor: "2030-11-11T17:00:00.000Z", preparedAt: null, createdAt: null,
+    payload: { imagesByChannel: { facebook: images.slice(0, 2), instagram: images.slice(0, 3) },
+      mediaModeByChannel: { facebook: "images", instagram: "images" } },
+  };
+  const placement = (channel: "facebook" | "instagram", format: "classic" | "reel" | "story", includeStory = false) => {
+    action = { ...action, payload: applyInrAgentPublicationPlacement(action.payload, channel, format, includeStory) };
+  };
+  placement("facebook", "reel");
+  placement("instagram", "story");
+  assert.deepEqual(durations(action, "facebook"), [6, undefined]);
+  assert.deepEqual(durations(action, "instagram", 2), [12, undefined]);
+  action = updateScheduledEditPublishMedia(action, "facebook", null, 0, "remove");
+  assert.deepEqual(durations(action, "facebook"), [3, undefined]);
+  action = updateScheduledEditPublishMedia(action, "instagram", images[3], 0, "append");
+  assert.deepEqual(durations(action, "instagram"), [16, undefined]);
+  action = updateScheduledEditPublishMedia(action, "instagram", null, 1, "remove");
+  assert.deepEqual(durations(action, "instagram"), [12, undefined]);
+  placement("facebook", "classic");
+  action = updateScheduledEditPublishMedia(action, "facebook", images[4], 0, "append");
+  placement("facebook", "reel", true);
+  assert.deepEqual(durations(action, "facebook"), [8, 6]);
+  action = updateScheduledEditPublishMedia(action, "facebook", null, 1, "remove");
+  assert.deepEqual(durations(action, "facebook"), [4, 3]);
+  action = updateScheduledEditPublishMedia(action, "facebook", null, 0, "remove");
+  assert.deepEqual(durations(action, "facebook"), [undefined, undefined]);
+  assert.deepEqual(durations(action, "instagram"), [12, undefined]);
+});
 
 function fixture() {
   const sources = {
