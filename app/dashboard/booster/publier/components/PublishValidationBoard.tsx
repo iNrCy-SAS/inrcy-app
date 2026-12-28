@@ -27,6 +27,7 @@ type Props = {
   soundtrackByChannel?: MediaSoundtrackByChannel;
   soundtrackStartMsByChannel?: SoundtrackStartMsByChannel;
   soundtrackDurationSeconds?: (channel: MediaSoundtrackChannel) => number | undefined;
+  soundtrackReelDurationSeconds?: (channel: MediaSoundtrackChannel) => number | undefined;
   soundtrackScopeKey?: string;
   canSelectSoundtrack?: (channel: ChannelKey) => boolean;
   onSoundtrackChange?: (channel: MediaSoundtrackChannel, id: string | null, startMs?: number) => void;
@@ -53,7 +54,7 @@ function ReviewStatus({ tone, label, warningLabel, messages, id, open, onToggle 
   return tone === "warning" ? <span className={css.readyWithWarning}><span className={css.state} data-tone="ready">{label}</span>{notice}</span> : notice;
 }
 
-export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview, disabled, soundtrackByChannel, soundtrackStartMsByChannel, soundtrackDurationSeconds, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
+export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview, disabled, soundtrackByChannel, soundtrackStartMsByChannel, soundtrackDurationSeconds, soundtrackReelDurationSeconds, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
   const t = useTranslations("booster");
   const [modal, setModal] = useState<"preview" | null>(null);
   const [previewDevice, setPreviewDevice] = useState<PublicationPreviewDevice>("desktop");
@@ -174,6 +175,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
                   channelStyle={{ "--channel-color": identity.color, "--channel-rgb": identity.rgb, "--channel-gradient": identity.gradient } as CSSProperties}
                   soundtrackStartMs={soundtrackStartMsByChannel?.[musicChannel] ?? 0}
                   durationSeconds={soundtrackDurationSeconds?.(musicChannel)}
+                  reelDurationSeconds={soundtrackReelDurationSeconds?.(musicChannel)}
                   onChange={(id, startMs) => onSoundtrackChange(musicChannel, id, startMs)}
                   unavailableHint={canSelectSoundtrack?.(musicChannel) ? undefined : t("publication_music_reserved_hint")}
                   scopeKey={`${soundtrackScopeKey || ""}:${musicChannel}`} disabled={disabled} selectionLocked={isSoundtrackLocked?.(musicChannel)} />

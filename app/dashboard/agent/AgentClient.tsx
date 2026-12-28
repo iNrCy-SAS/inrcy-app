@@ -6550,6 +6550,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                   soundtrackId={publishSoundtrackId}
                                   soundtrackStartMs={publishSoundtrackStartMs}
                                   durationSeconds={publishSoundtrackEligible ? getMetaMusicPreviewDuration(publishImageCount, publishPlacement === "story" || publishIncludeStory) : undefined}
+                                  reelDurationSeconds={publishSoundtrackEligible && publishPlacement === "reel" && publishIncludeStory
+                                    ? getMetaMusicPreviewDuration(publishImageCount, false) : undefined}
                                   onChange={savePublishSoundtrack}
                                   scopeKey={`${selectedPreparedAction?.id || "empty"}:${activeMetaPublicationChannel}`}
                                   disabled={!selectedPreparedAction || !canEditPublicationSoundtrack || actionMutationState === "saving"}

@@ -6,7 +6,7 @@ const invariantLabels = new Set([
   "Threads", "Snapchat", "Bluesky", "Dailymotion", "Spotlight", "Epidemic Sound",
   "Google Analytics 4", "iNrCy", "iN", "iNr’Studio", "iNr’Badge", "iNr’Assistant",
   "iNr’ADS", "iNr’Annuaire", "iNrCalendar", "Agent", "Inter", "Arial", "Georgia", "Verdana",
-  "Tx", "Aa", "−1 s", "+1 s", ".pdf · .docx · .xlsx · .csv · .txt",
+  "Tx", "Aa", ".pdf · .docx · .xlsx · .csv · .txt",
 ]);
 
 const property = node => ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : "";

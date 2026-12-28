@@ -164,6 +164,7 @@ type Props = {
   selected?: Metadata;
   startMs?: number;
   durationSeconds?: number;
+  reelDurationSeconds?: number;
   playingId: string | null;
   disabled: boolean;
   onAccept: () => void;
@@ -195,32 +196,105 @@ function clock(ms: number, precision = true) {
   return pad(Math.floor(tenths / 600)) + ":" + pad(Math.floor(tenths / 10) % 60) + (precision ? "." + tenths % 10 : "");
 }
 
-function Passage({ track, sourceMs, startMs, durationSeconds, playingId, disabled, onSelect, onPreview, onStop }:
-  Pick<Props, "playingId" | "disabled" | "onSelect" | "onPreview" | "onStop"> &
+function parseClock(value: string) {
+  const match = /^(?:(\d{1,4}):([0-5]?\d)|(\d{1,5}))(?:[.,](\d))?$/.exec(value.trim());
+  if (!match) return null;
+  const seconds = Number(match[1] || 0) * 60 + Number(match[2] ?? match[3]);
+  return seconds * 1000 + Number(match[4] || 0) * 100;
+}
+
+function PassageTime({ label, value, disabled, onCommit, hint, edge }: {
+  label: string; value: number; disabled: boolean; onCommit: (ms: number) => void; hint: string; edge: "start" | "end";
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <label className={styles.timeField} data-edge={edge}>
+    <span>{label}</span>
+    <input type="text" inputMode="decimal" dir="ltr" autoComplete="off" spellCheck={false} aria-describedby={hint}
+      disabled={disabled} value={draft ?? clock(value)} maxLength={9}
+      onFocus={event => event.currentTarget.select()}
+      onChange={event => setDraft(event.currentTarget.value)}
+      onBlur={() => {
+        if (draft === null) return;
+        const ms = parseClock(draft);
+        setDraft(null);
+        if (ms !== null && ms !== value) onCommit(ms);
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape" && draft !== null) {
+          event.preventDefault();
+          event.stopPropagation();
+          setDraft(null);
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }} />
+  </label>;
+}
+
+function Passage({ track, sourceMs, startMs, durationSeconds, reelDurationSeconds, playingId, disabled, onSelect, onPreview, onStop }:
+  Pick<Props, "reelDurationSeconds" | "playingId" | "disabled" | "onSelect" | "onPreview" | "onStop"> &
   { track: Track; sourceMs: number; startMs: number; durationSeconds: number }) {
   const t = useTranslations("booster");
   const [peaks, setPeaks] = useState<number[]>([]);
   const [drag, setDrag] = useState<number | null>(null);
-  const anchor = useRef<{ pointer: number; shift: number } | null>(null);
+  const anchor = useRef<{ pointer: number; x: number; start: number; msPerPixel: number } | null>(null);
+  const startSlider = useRef<HTMLInputElement>(null);
+  const endSlider = useRef<HTMLInputElement>(null);
   const hint = useId();
   const playing = track.id === playingId;
+  // Only the offset is persisted. Each handle moves the same media-sized window.
   const clip = Math.round(durationSeconds * 1000);
   const max = Math.max(0, Math.ceil(sourceMs / 100) * 100 - 100);
   const position = drag ?? Math.min(startMs, max);
   const end = position + clip;
   const wraps = end > sourceMs;
-  const range = clock(position) + " → " + clock(wraps ? end % sourceMs : end);
-  const percent = (ms: number) => (100 * ms / sourceMs) + "%";
+  const endOnTrack = wraps ? end % sourceMs : end;
+  const range = clock(position) + " → " + clock(endOnTrack);
+  const locked = disabled || max === 0;
+  // Extend the ruler into a new loop instead of placing the end to the left of the start.
+  const span = clip >= sourceMs ? clip + max : Math.max(sourceMs, end);
+  const percent = (ms: number) => (100 * ms / span) + "%";
   const constrain = (ms: number) => Math.min(max, Math.max(0, Math.round(ms / 100) * 100));
+  const cancelDrag = () => { anchor.current = null; setDrag(null); };
   const commit = (ms: number) => {
-    anchor.current = null;
-    setDrag(null);
+    cancelDrag();
     const next = constrain(ms);
-    if (!disabled && next !== startMs) onSelect(track.id, track, next);
+    if (!locked && next !== startMs) {
+      if (playingId) onStop();
+      onSelect(track.id, track, next);
+    }
   };
-  const timeAt = (input: HTMLInputElement, x: number) => {
-    const rect = input.getBoundingClientRect();
-    return (x - rect.left) * sourceMs / rect.width;
+  const moveEnd = (ms: number) => {
+    const target = Math.min(sourceMs, ms) - clip;
+    commit((target % sourceMs + sourceMs) % sourceMs);
+  };
+  const pointerStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (locked || !event.isPrimary || event.button !== 0 || anchor.current) return;
+    event.preventDefault();
+    const rail = event.currentTarget;
+    const rect = rail.getBoundingClientRect();
+    const scale = span / rect.width;
+    const target = (event.clientX - rect.left) * scale;
+    const distanceStart = Math.abs(target - position);
+    const distanceEnd = Math.abs(target - end);
+    const nearHandle = Math.min(distanceStart, distanceEnd) <= 12 * scale;
+    const onSelection = nearHandle || (target >= position && target <= end);
+    const grabEnd = nearHandle && (Math.max(distanceStart, distanceEnd) <= 12 * scale
+      ? event.clientY > rect.top + rect.height / 2 : distanceEnd < distanceStart);
+    (grabEnd ? endSlider : startSlider).current?.focus({ preventScroll: true });
+    rail.setPointerCapture(event.pointerId);
+    if (playingId) onStop();
+    const start = onSelection ? position : constrain(target);
+    anchor.current = { pointer: event.pointerId, x: event.clientX, start, msPerPixel: scale };
+    setDrag(start);
+  };
+  const movePointer = (event: React.PointerEvent<HTMLDivElement>, done: boolean) => {
+    const point = anchor.current;
+    if (point?.pointer !== event.pointerId) return;
+    const next = constrain(point.start + (event.clientX - point.x) * point.msPerPixel);
+    if (done) commit(next);
+    else setDrag(next);
   };
   useEffect(() => {
     const controller = new AbortController();
@@ -248,49 +322,43 @@ function Passage({ track, sourceMs, startMs, durationSeconds, playingId, disable
         <small>{track.description}{remoteId(track.id) ? " · Epidemic Sound" : ""}</small>
       </div>
       <div className={styles.timing}>
-        <small>{t("music_passage")} · {durationSeconds} s{wraps ? " · " + t("music_passage_loop") : ""}</small>
-        <strong>{range}</strong><small> / {clock(sourceMs, false)}</small>
+        <small className={styles.duration}>{reelDurationSeconds && reelDurationSeconds < durationSeconds
+          ? t("music_passage_both", { reel: reelDurationSeconds, story: durationSeconds })
+          : <>{t("music_passage")} · {durationSeconds} s</>}{wraps ? " · " + t("music_passage_loop") : ""}</small>
+        <div className={styles.bounds} dir="ltr">
+          <PassageTime edge="start" label={t("debut_f0955314")} value={position} disabled={locked} onCommit={commit} hint={hint} />
+          <span aria-hidden="true">→</span>
+          <PassageTime edge="end" label={t("fin_4251065f")} value={endOnTrack} disabled={locked} onCommit={moveEnd} hint={hint} />
+          <small> / {clock(sourceMs, false)}</small>
+        </div>
       </div>
     </div>
     <div className={styles.wave} dir="ltr" title={t("music_passage_hint")}>
-      {peaks.length ? <svg viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
-        {peaks.map((height, i) => <rect key={i} x={i * 800 / peaks.length} y={50 - height / 2}
-          width={560 / peaks.length} height={height} rx="1.4" />)}
-      </svg> : null}
-      {wraps ? <span className={styles.wrap} style={{ width: percent(Math.min(position, end - sourceMs)) }} /> : null}
-      <span className={styles.window} style={{ left: percent(position), width: percent(Math.min(clip, sourceMs - position)) }} />
-      <input type="range" min={0} max={max} step={100} value={position} disabled={disabled || max === 0}
-        aria-label={t("music_passage_start")} aria-valuetext={range} aria-describedby={hint}
-        onChange={event => { if (!anchor.current) commit(event.currentTarget.valueAsNumber); }}
-        onPointerDown={event => {
-          if (disabled || !event.isPrimary || event.button !== 0) return;
-          event.preventDefault();
-          const el = event.currentTarget;
-          el.focus({ preventScroll: true });
-          el.setPointerCapture(event.pointerId);
-          if (playingId) onStop();
-          const time = timeAt(el, event.clientX);
-          const shift = time >= position && time <= end && clip < sourceMs ? time - position : 0;
-          anchor.current = { pointer: event.pointerId, shift };
-          setDrag(constrain(time - shift));
-        }}
-        onPointerMove={event => {
-          if (anchor.current?.pointer === event.pointerId) setDrag(constrain(timeAt(event.currentTarget, event.clientX) - anchor.current.shift));
-        }}
-        onPointerUp={event => {
-          if (anchor.current?.pointer === event.pointerId) commit(timeAt(event.currentTarget, event.clientX) - anchor.current.shift);
-        }}
-        onLostPointerCapture={() => { anchor.current = null; setDrag(null); }} />
-    </div>
-    <div className={styles.adjust}>
+      <div className={styles.rail}
+        onPointerDown={pointerStart} onPointerMove={event => movePointer(event, false)}
+        onPointerUp={event => movePointer(event, true)} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
+        {peaks.length ? <svg viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true"
+          style={{ width: percent(sourceMs) }}>
+          {peaks.map((height, i) => <rect key={i} x={i * 800 / peaks.length} y={50 - height / 2}
+            width={560 / peaks.length} height={height} rx="1.4" />)}
+        </svg> : null}
+        {span > sourceMs ? <span className={styles.wrap} style={{ left: percent(sourceMs) }} /> : null}
+        <span className={styles.window} style={{ left: percent(position), width: percent(clip) }} />
+        <input ref={startSlider} type="range" min={0} max={max} step={100} value={position} disabled={locked}
+          aria-label={t("music_passage_start")} aria-valuetext={range} aria-describedby={hint}
+          onChange={event => commit(event.currentTarget.valueAsNumber)} />
+        <span className={styles.marker} data-edge="start" style={{ left: percent(position) }} />
+        <input ref={endSlider} type="range" min={clip} max={max + clip} step={100} value={end} disabled={locked}
+          aria-label={t("music_passage_end")} aria-valuetext={clock(endOnTrack)} aria-describedby={hint}
+          onChange={event => commit(event.currentTarget.valueAsNumber - clip)} />
+        <span className={styles.marker} data-edge="end" style={{ left: percent(end) }} />
+      </div>
       <small id={hint} hidden>{t("music_passage_hint")}</small>
-      <button type="button" disabled={disabled || !position} aria-label={t("music_passage_back")} onClick={() => commit(position - 1000)}>−1 s</button>
-      <button type="button" disabled={disabled || position >= max} aria-label={t("music_passage_next")} onClick={() => commit(position + 1000)}>+1 s</button>
     </div>
   </div>;
 }
 
-export default function SoundtrackExplorer({ access, localTracks, selection, selected, startMs = 0, durationSeconds, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
+export default function SoundtrackExplorer({ access, localTracks, selection, selected, startMs = 0, durationSeconds, reelDurationSeconds, playingId, disabled, onAccept, onSelect, onPreview, onStop }: Props) {
   const t = useTranslations("booster"), commonT = useTranslations("common");
   const locked = access.mode === "locked";
   // The account determines the opening tab. Browsing never changes a saved choice.
@@ -579,8 +647,8 @@ export default function SoundtrackExplorer({ access, localTracks, selection, sel
       {!needsConsent ? licenseLinks : null}
     </div> : null}
     </div>
-    {active && seconds ? <Passage key={active.id} track={active} sourceMs={Math.round(seconds * 1000)} startMs={startMs}
-      durationSeconds={passageDuration(durationSeconds, active)}
+    {active && seconds ? <Passage key={[active.id, seconds, durationSeconds].join(":")} track={active} sourceMs={Math.round(seconds * 1000)} startMs={startMs}
+      durationSeconds={passageDuration(durationSeconds, active)} reelDurationSeconds={reelDurationSeconds}
       disabled={disabled} playingId={playingId} onPreview={onPreview} onStop={onStop} onSelect={onSelect} />
     : selection && selection !== MEDIA_SOUNDTRACK_NONE ? <div className={styles.current} role="status">
       <strong>✓ {selected?.label || t("publication_music_previous")}</strong>

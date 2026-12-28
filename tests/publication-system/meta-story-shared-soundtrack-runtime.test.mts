@@ -136,16 +136,30 @@ test("five Stories and a Reel preserve shared music, explicit silence and distin
     const samples = async (input: string, start: string) => (await execute(ffmpeg, [
       "-v", "error", "-i", input, "-ss", start, "-t", "1", "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1",
     ], { encoding: "buffer", windowsHide: true, timeout: 30_000 })).stdout;
-    // At 1 s into clip two, the original must be at 2.333 + 4 + 1 s, even after AAC encoding.
-    const encoded = await samples(shiftedPath, "1"), expected = await samples(shifted.absolutePath, "7.333");
-    assert.equal(encoded.length, 96_000);
-    let dot = 0, aa = 0, bb = 0;
-    for (let i = 0; i < encoded.length; i += 2) {
-      const a = encoded.readInt16LE(i), b = expected.readInt16LE(i);
-      dot += a * b; aa += a * a; bb += b * b;
-    }
-    assert.ok(dot / Math.sqrt(aa * bb) > 0.9, "The selected passage must continue across Story boundaries");
+    // At 1 s into clip two, the original must be at start + 4 + 1 s, even after AAC encoding.
+    const assertPassage = async (video: string, original: string, position: string) => {
+      const encoded = await samples(video, "1"), expected = await samples(original, position);
+      assert.equal(encoded.length, 96_000);
+      let dot = 0, aa = 0, bb = 0;
+      for (let i = 0; i < encoded.length; i += 2) {
+        const a = encoded.readInt16LE(i), b = expected.readInt16LE(i);
+        dot += a * b; aa += a * a; bb += b * b;
+      }
+      assert.ok(dot / Math.sqrt(aa * bb) > 0.9, "The selected passage must continue across Story boundaries");
+    };
+    await assertPassage(shiftedPath, shifted.absolutePath, "7.333");
     assert.equal(uploads, 10, "A new offset produces one reusable clip");
+
+    const fromZero = { ...shiftedArgs, loadedSoundtrack: soundtrack };
+    const second = await createInstagramImageMotionVideo(fromZero);
+    assert.ok(second.storagePath);
+    assert.notEqual(second.storagePath, storagePaths[0], "Continuous zero must not reuse a historical repeated clip");
+    assert.notEqual(second.storagePath, shiftedStory.storagePath);
+    const secondPath = path.join(directory, "from-zero.mp4");
+    await writeFile(secondPath, media.get(second.storagePath)!.bytes);
+    await assertPassage(secondPath, soundtrack.absolutePath, "5");
+    assert.equal((await createInstagramImageMotionVideo(fromZero)).storagePath, second.storagePath);
+    assert.equal(uploads, 11);
   } finally {
     const resolved = path.resolve(directory);
     assert.ok(resolved.startsWith(path.resolve(tmpdir()) + path.sep) && path.basename(resolved).startsWith("inrcy-story-music-proof-"));

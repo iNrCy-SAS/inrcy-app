@@ -5756,6 +5756,14 @@ export default function PublishModal({
                 getPublishImageKeysForChannel(channel).length,
                 channel === "facebook" ? facebookPublicationPlacement === "story" || facebookStoryEnabled : instagramPublicationPlacement === "story" || instagramStoryEnabled,
               ) : undefined}
+              soundtrackReelDurationSeconds={channel => {
+                const reelAndStory = channel === "facebook"
+                  ? facebookPublicationPlacement === "reel" && facebookStoryEnabled
+                  : instagramPublicationPlacement === "reel" && instagramStoryEnabled;
+                return reelAndStory && channelUsesGeneratedSoundtrack(channel)
+                  ? getMetaMusicPreviewDuration(getPublishImageKeysForChannel(channel).length, false)
+                  : undefined;
+              }}
               canSelectSoundtrack={canConfigureChannelSoundtrack}
               onSoundtrackChange={(channel, id, startMs) => {
                 setSoundtrackByChannel(current => ({ ...current, [channel]: id }));

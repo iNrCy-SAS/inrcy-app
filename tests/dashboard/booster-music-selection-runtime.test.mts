@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { chromium, type Locator, type Page } from "@playwright/test";
+import { chromium, webkit, type Locator, type Page } from "@playwright/test";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import { normalizeMediaSoundtrackByChannel, readPublicationSoundtrackId } from "../../lib/mediaSoundtrackSelection.ts";
@@ -352,6 +352,48 @@ test("the compact selector keeps iNrCy on all plans and unlocks Epidemic Sound o
  } finally { await browser.close(); }
 });
 
+const passageFixture=(durationSeconds:number)=>mockEpidemic("scale")
+    .replace("accepted:mode==='trial'","accepted:true")
+    .replace("window.consents.length>1 ?","true ?")
+    .replace("durationSeconds:24","durationSeconds:24,sourceSeconds:180")+
+    `const baseFetch=window.fetch;
+    window.fetch=(url,options)=>url.endsWith('&peaks=1')?Promise.resolve(Response.json({ok:true,peaks:[8,40,120,23]})):baseFetch(url,options);
+    Object.defineProperty(HTMLMediaElement.prototype,"currentTime",{configurable:true,writable:true,value:0});
+    window.configure({durationSeconds:${durationSeconds}});`;
+
+test("touching the waveform in WebKit keeps both markers linked as photos change",async()=>{
+ const browser=await webkit.launch();
+ try {
+  const page=await browser.newPage({hasTouch:true,viewport:{width:1024,height:820}});
+  await page.route("**/*",route=>route.abort());
+  await page.setContent(html);
+  await page.addScriptTag({content:fixture+passageFixture(6)});
+  await page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]').tap();
+  const dialog=page.getByRole("dialog"),passage=dialog.locator("[data-passage]");
+  await dialog.locator('[data-track="'+epidemicTrack+'"]').getByRole("button",{name:/Choisir/}).tap();
+  const start=passage.getByRole("slider",{name:"Début du passage"});
+  const end=passage.getByRole("slider",{name:"Fin du passage"});
+  for(const width of [1024,390]){
+   await page.setViewportSize({width,height:820});
+   await start.press("Home");
+   await passage.scrollIntoViewIfNeeded();
+   // Touch the actual peak. WebKit cancels the gesture if the SVG receives capture first.
+   const peak=(await passage.locator(".wave rect").nth(2).boundingBox())!;
+   await page.touchscreen.tap(peak.x+peak.width/2,peak.y+peak.height/2);
+   await page.waitForFunction(()=>Number(document.querySelector<HTMLInputElement>("[data-passage] input[type=range]")?.value)>90000);
+   const offset=Number(await start.inputValue());
+   assert.ok(Math.abs(offset-105750)<1500);
+   for(const seconds of [3,6,15,6]){
+    await page.evaluate(durationSeconds=>(window as unknown as MusicWindow).configure({durationSeconds}),seconds);
+    await passage.getByText("Passage musical · "+seconds+" s").waitFor();
+    assert.equal(Number(await start.inputValue()),offset);
+    assert.equal(Number(await end.inputValue()),offset+seconds*1000);
+    assert.ok(await passage.evaluate(el=>el.clientWidth+1>=el.scrollWidth));
+   }
+  }
+ } finally {await browser.close();}
+});
+
 test("music passage selection follows the clip from the waveform to playback",async()=>{
  const browser=await chromium.launch();
  try {
@@ -361,14 +403,7 @@ test("music passage selection follows the clip from the waveform to playback",as
   page.on("pageerror",error=>errors.push(error.message));
   await page.route("**/*",route=>route.abort());
   await page.setContent(html);
-  await page.addScriptTag({content:fixture+mockEpidemic("scale")
-    .replace("accepted:mode==='trial'","accepted:true")
-    .replace("window.consents.length>1 ?","true ?")
-    .replace("durationSeconds:24","durationSeconds:24,sourceSeconds:180")+
-    `const baseFetch=window.fetch;
-    window.fetch=(url,options)=>url.endsWith('&peaks=1')?Promise.resolve(Response.json({ok:true,peaks:[8,40,120,23]})):baseFetch(url,options);
-    Object.defineProperty(HTMLMediaElement.prototype,"currentTime",{configurable:true,writable:true,value:0});
-    window.configure({durationSeconds:8});`});
+  await page.addScriptTag({content:fixture+passageFixture(8)});
   const trigger=page.locator('[data-selected-soundtrack][aria-haspopup="dialog"]');
   await trigger.click();
   const dialog=page.getByRole("dialog"),slider=dialog.getByRole("slider",{name:"Début du passage"});
@@ -389,7 +424,15 @@ test("music passage selection follows the clip from the waveform to playback",as
   assert.deepEqual(await page.evaluate(()=>(window as unknown as MusicWindow).selectionEvents),[epidemicTrack,epidemicTrack]);
   const before=Number(await slider.inputValue());
   await slider.press("ArrowRight");
-  await dialog.getByRole("button",{name:/Avancer d/}).click();
+  const finish=dialog.getByRole("slider",{name:"Fin du passage"});
+  const startTime=dialog.locator('label[data-edge="start"] input'),endTime=dialog.locator('label[data-edge="end"] input');
+  assert.equal(await dialog.getByRole("slider").count(),2);
+  assert.equal(await dialog.getByRole("button",{name:/Avancer d|Reculer d/}).count(),0);
+  assert.equal(Number(await finish.inputValue()),before+8100);
+  await finish.press("ArrowRight");
+  assert.equal(Number(await slider.inputValue()),before+200);
+  await endTime.fill(String((before+9100)/1000).replace(".",","));
+  await endTime.press("Enter");
   const ms=before+1100;
   assert.equal(Number(await slider.inputValue()),ms);
   assert.equal(await page.evaluate(()=>(window as unknown as MusicWindow).previewRequests),0);
@@ -404,7 +447,51 @@ test("music passage selection follows the clip from the waveform to playback",as
   await trigger.click();
   assert.equal(Number(await slider.inputValue()),ms);
   await page.setViewportSize({width:360,height:740});
-  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:45}));
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:6}));
+  await dialog.getByText("Passage musical · 6 s").waitFor();
+  await endTime.fill("00:30.0");
+  await endTime.press("Enter");
+  assert.equal(await startTime.inputValue(),"00:24.0");
+  assert.equal(await finish.inputValue(),"30000");
+  await startTime.fill("00:67");
+  await startTime.press("Enter");
+  assert.equal(await slider.inputValue(),"24000");
+  await endTime.fill("48");
+  await endTime.press("Escape");
+  assert.equal(await endTime.inputValue(),"00:30.0");
+  const marker=(edge:string)=>dialog.locator('.wave [data-edge="'+edge+'"]');
+  const orange=(await marker("end").boundingBox())!;
+  const mobileRail=(await slider.boundingBox())!;
+  await page.mouse.move(orange.x,orange.y+orange.height-4);
+  await page.mouse.down();
+  await page.mouse.move(orange.x+mobileRail.width/6,orange.y+orange.height-4);
+  await page.mouse.up();
+  assert.ok(Math.abs(Number(await slider.inputValue())-54000)<1000);
+  assert.equal(Number(await finish.inputValue())-Number(await slider.inputValue()),6000);
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:3}));
+  await dialog.getByText("Passage musical · 3 s").waitFor();
+  await finish.press("Home");
+  assert.equal(await startTime.inputValue(),"00:00.0");
+  assert.equal(await endTime.inputValue(),"00:03.0");
+  const blue=(await marker("start").boundingBox())!,right=(await marker("end").boundingBox())!;
+  assert.ok(blue.height>=40 && right.height>=40 && blue.x+blue.width<right.x);
+  assert.equal(await marker("start").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(98, 194, 255)");
+  assert.equal(await marker("end").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 175, 89)");
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:8,reelDurationSeconds:6}));
+  await dialog.getByText("Reel · 6 s / Story · 8 s").waitFor();
+  assert.equal(await endTime.inputValue(),"00:08.0");
+  await endTime.fill("2");
+  await endTime.press("Enter");
+  assert.equal(await startTime.inputValue(),"02:54.0");
+  assert.equal(await endTime.inputValue(),"00:02.0");
+  await dialog.getByText(/En boucle/).waitFor();
+  await endTime.fill("2.5");
+  await endTime.press("Enter");
+  assert.equal(await startTime.inputValue(),"02:54.5");
+  assert.equal(await endTime.inputValue(),"00:02.5");
+  await startTime.fill(String(ms/1000));
+  await startTime.press("Enter");
+  await page.evaluate(()=>(window as unknown as MusicWindow).configure({durationSeconds:45,reelDurationSeconds:undefined}));
   await dialog.getByText(/Passage musical · 30 s/).waitFor();
   assert.equal(Number(await slider.inputValue()),ms,"Capping the duration never caps the start in a long track");
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
