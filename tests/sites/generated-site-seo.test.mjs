@@ -453,6 +453,25 @@ test('draft summary and editor reuse the same measured audit but a changed proje
  assert.equal(api.generatedSiteSeoSummary(p).score,null,'insufficient evidence is never averaged as a confirmed site grade');
 });
 
+test('a browser without Intl.Segmenter can suggest a complete sentence from a long section',()=>{
+ const descriptor=Object.getOwnPropertyDescriptor(Intl,'Segmenter');
+ Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});
+ try {
+  const {suggestGeneratedSeoListing:suggest}=load('lib/sites/generatedSeoCorrections.ts');
+  const p=legacy({count:3}),page=p.pages[0];
+  page.title='Repair and maintenance for wooden furniture';
+  const sentence='Our workshop repairs and maintains your wooden chairs and tables with carefully selected replacement parts for each piece.';
+  page.sections[0].body=sentence+' We also advise you on the most suitable finishes for your antique furniture.';
+  const source=api.withGeneratedPageSeo(p,'home',{description:'Furniture'});
+  const proposal=suggest(source,'home','description','description');
+  assert.equal(proposal?.value,sentence);
+  assert.ok(proposal.after>proposal.before);
+ } finally {
+  if(descriptor)Object.defineProperty(Intl,'Segmenter',descriptor);
+  else Reflect.deleteProperty(Intl,'Segmenter');
+ }
+});
+
 test('free suggestions reuse actual site text, show only measured gains and never save or change other pages',()=>{
  const {suggestGeneratedSeoListing:suggest}=load('lib/sites/generatedSeoCorrections.ts');
  const p=legacy({count:3}),page=p.pages[0];

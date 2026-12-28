@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 import {
   normalizeBoosterGenerationRequestId,
@@ -45,6 +46,40 @@ test("un résultat n'est récupéré que pour son reçu exact", () => {
     readBoosterGenerationRecoveryPayload(generatedContent, `${requestId}_old`),
     null,
   );
+});
+
+test("publier ou générer sans identifiant invalide le reçu précédent du même espace", async () => {
+  let content: Record<string, unknown> = {};
+  const load = runtimeModules({
+    "@/lib/mediaPipelineUnifiedConsumptionPolicy": { isUnifiedMediaConsumptionEnabled: () => true },
+    "@/lib/supabaseAdmin": { supabaseAdmin: { from(table: string) {
+      assert.equal(table, "publication_workspaces");
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: { generated_content: content }, error: null }; },
+        update(patch: { generated_content: typeof content }) {
+          content = patch.generated_content;
+          return this;
+        },
+      };
+    } } },
+  });
+  const { syncPublicationWorkspaceContext } = load<typeof import("../../lib/mediaWorkspaceConsumption.ts")>("lib/mediaWorkspaceConsumption.ts");
+  const scope = { accountId: "account-a", workspaceId: "workspace-a" };
+  for (const operation of ["publish", "generate", "schedule"] as const) {
+    const postByChannel = { x: { title: "Test", content: "Original" } };
+    await syncPublicationWorkspaceContext({ ...scope, operation: "generate", generatedContent: {
+      postByChannel, boosterGenerationReceipt: { requestId, status: "ready" },
+    } });
+    await syncPublicationWorkspaceContext({ ...scope, operation: "schedule", generatedContent: { other: true } });
+    assert.deepEqual(readBoosterGenerationRecoveryPayload(content, requestId)?.versions, postByChannel);
+    await syncPublicationWorkspaceContext({ ...scope, operation, generatedContent: {
+      postByChannel: { x: { title: "Test", content: "Nouvelle version" } },
+    } });
+    assert.equal(readBoosterGenerationRecoveryPayload(content, requestId), null);
+    assert.equal(content.other, true);
+  }
 });
 
 test("un reçu incomplet, ancien ou invalide n'est jamais injecté dans l'éditeur", () => {

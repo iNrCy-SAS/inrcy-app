@@ -756,6 +756,9 @@ export default function PublishExecutionResultModal({
   const entryDiagnostics = (entry: PublishExecutionEntry) => {
     const label = channelLabel(entry.channel, entry.label, entry.placement, entry.threads_publication_mode);
     const status = getPublicationDestinationStatus(entry);
+    if (entry.channel === "youtube_shorts" && status === "skipped" && entry.code === "youtube_video_required") {
+      return { error: "", warning: "", blockers: [i18nT("requirement_youtube_video_required")] };
+    }
     const errorFallback = i18nT("execution_result_failed_message", { channel: label });
     const errorInput = status !== "pending" ? entry.error || (status === "failed" ? "publication_failed" : "") : "";
     const ruleMessage = metaVideoRuleMessage(entry, label);

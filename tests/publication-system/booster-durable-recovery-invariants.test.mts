@@ -137,7 +137,7 @@ test("the winning finalizer reports only terminal failures and never publishes m
   assert.match(JSON.stringify(logs), /story/);
 });
 
-test("a failed charge cannot schedule a successful mobile generation receipt", () => {
+test("the quota commit is awaited before scheduling a mobile generation receipt", () => {
   const source = read("app/api/booster/generate/route.ts");
   const commit = source.indexOf("await commitAiCredits(quotaReservation)");
   const receipt = source.indexOf("after(async () =>", source.indexOf("const generatedAt ="));

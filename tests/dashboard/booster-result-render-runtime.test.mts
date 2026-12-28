@@ -71,6 +71,26 @@ const renderCompactActions = (summary: Record<string, unknown> | null, publicati
   summary, publicationDestinations, compact: true, onRetryFailed() {}, onOpenInrSend() {},
 }));
 
+test("a skipped YouTube destination explains the missing video without inviting a retry", () => {
+  const youtube = {
+    channel: "youtube_shorts", label: "YouTube", status: "skipped", code: "youtube_video_required",
+    ok: false, retryable: false, error: "PRIVATE", blockers: ["PRIVATE"],
+  };
+  const summary = { entries: [{ channel: "facebook", label: "Facebook", status: "published", ok: true }, youtube] };
+  for (const locale of Object.keys(catalogs)) {
+    activeLocale = locale;
+    try {
+      const reason = catalogs[locale].requirement_youtube_video_required;
+      const full = render(summary);
+      const embedded = render(summary, { embedded: true });
+      assert.equal(full.split(reason).length - 1, 1, locale);
+      assert.ok(embedded.includes(`<p>${reason}</p>`), locale);
+      assert.doesNotMatch(full + embedded, /PRIVATE|Merci de réessayer/);
+      assert.ok(!render({ entries: [{ ...youtube, status: "failed" }] }).includes(reason));
+    } finally { activeLocale = "fr-FR"; }
+  }
+});
+
 test("Snapchat shows localized rejection details and reserves the moderation notice for confirmed uploads", () => {
   const snap = { channel: "snapchat", label: "Snapchat" };
   for (const locale of Object.keys(catalogs)) {

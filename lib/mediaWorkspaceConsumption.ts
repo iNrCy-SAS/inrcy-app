@@ -1589,10 +1589,17 @@ export async function syncPublicationWorkspaceContext(params: {
     ).slice(0, 30);
   }
   if (params.generatedContent) {
-    patch.generated_content = {
+    const incoming = asObject(params.generatedContent);
+    const merged = {
       ...asObject(current.generated_content),
-      ...asObject(params.generatedContent),
+      ...incoming,
     };
+    // The receipt belongs to one generation. A subsequent publish or legacy
+    // generation can replace the posts without supplying a new receipt.
+    if (Object.hasOwn(incoming, "postByChannel") && !Object.hasOwn(incoming, "boosterGenerationReceipt")) {
+      delete merged.boosterGenerationReceipt;
+    }
+    patch.generated_content = merged;
   }
   if (params.generationOptions) {
     patch.generation_options = {

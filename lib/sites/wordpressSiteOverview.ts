@@ -1,3 +1,5 @@
+import { textWordSegments } from "../textSegmentation";
+
 /** Computed only from the public snapshots already available to the dashboard. */
 export type WordPressSiteOverviewRow = {
   id: number;
@@ -22,8 +24,7 @@ const clean = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[’‘]
 function words(value: string) {
   const text = clean(value);
   if (/[\p{Script=Thai}\p{Script=Han}]/u.test(text)) {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
-    return Array.from(segmenter.segment(text)).filter(segment => segment.isWordLike).map(segment => segment.segment);
+    return Array.from(textWordSegments(text)).filter(segment => segment.isWordLike).map(segment => segment.segment);
   }
   return text.normalize("NFD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
 }

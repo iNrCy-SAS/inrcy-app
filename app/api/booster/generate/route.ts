@@ -1226,7 +1226,7 @@ const handler = async (req: Request) => {
     ) as typeof generatedVersions;
 
     // A mobile client may recover this result even if the response is lost.
-    // Never schedule a ready receipt for a charge that could still fail.
+    // Finish the quota commit attempt before scheduling a ready receipt.
     await commitAiCredits(quotaReservation);
     if (mediaWorkspaceId) {
       const generatedAt = new Date().toISOString();

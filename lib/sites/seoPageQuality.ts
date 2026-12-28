@@ -1,3 +1,5 @@
+import { textWordSegments } from "../textSegmentation";
+
 export type SeoQualityLevel = "good" | "warning" | "poor" | "blocked" | "unknown";
 export type SeoQualityStatus = "pass" | "warning" | "fail" | "unknown";
 export type SeoQualityCategory = "technical" | "content" | "information";
@@ -49,10 +51,11 @@ export function assessSeoPageQuality(signals: readonly SeoQualitySignal[]): SeoP
 const stopWords = new Set(("avec dans pour nous vous notre votre cette cet ces les des une aux sur par qui que quoi est sont avoir etre être sans comme plus tout tous accueil bienvenue contact home about services service the and for with from this that these those your our have has are was were can will more all into not und die der das ein eine von mit für fur auf les del los las una con por para como que un y il la le gli dello della per che dei uma dos das com het een van voor onze deze dit niet een ook ile bir ve için icin gibi est ce se ses son sa au du ou ici afin chez vos leurs leur about website page" ).split(/\s+/u));
 export const foldSeoText = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().replace(/\s+/gu, " ").trim();
 export function seoWords(value: string, language?: string | null): string[] {
-  let segmenter: Intl.Segmenter;
-  try { segmenter = new Intl.Segmenter(language || undefined, { granularity: "word" }); }
-  catch { segmenter = new Intl.Segmenter(undefined, { granularity: "word" }); }
-  return [...segmenter.segment(value.slice(0, 150_000))].filter(part => part.isWordLike).map(part => foldSeoText(part.segment));
+  const text = value.slice(0, 150_000);
+  let words: ReturnType<typeof textWordSegments>;
+  try { words = textWordSegments(text, language || undefined); }
+  catch { words = textWordSegments(text); }
+  return [...words].filter(part => part.isWordLike).map(part => foldSeoText(part.segment));
 }
 const usefulWords = (value: string, language?: string | null) => seoWords(value, language).filter(word => !stopWords.has(word) && (word.length >= 3 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u.test(word)));
 
