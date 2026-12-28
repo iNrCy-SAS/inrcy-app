@@ -6,6 +6,7 @@ import {
   unvalidatedInrAgentPublicationChannels,
 } from "./inrAgentPublicationChannelSelection.ts";
 import { normalizeBoosterPublishChannel } from "./inrAgentPublishChannels.ts";
+import { inrAgentPublicationFailureMessageKey } from "./inrAgentPublicationFailureMessage.ts";
 
 export type PublicationReviewState = "validated" | "pending" | "creating" | "failed" | "refused";
 
@@ -39,6 +40,13 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
   if (approved && ["executing", "failed"].includes(action.status)) return ["validated"];
 
   const automatic = action.executionPolicy === "automatic_after_settings" || action.validationRequired === false;
+  // When no channel could be scheduled, the worker preserves the draft and
+  // its consent settings. Do not label it as successfully validated.
+  if (!approved && automatic && action.status === "prepared" && action.lastError) {
+    const reason = inrAgentPublicationFailureMessageKey(action.lastError);
+    if (reason === "publication_scheduling_format_review" || reason === "publication_scheduling_image_review" ||
+        reason === "publication_scheduling_text_review") return ["pending"];
+  }
   const base: PublicationReviewState = approved || automatic ? "validated" : "pending";
   const preparing = pendingInrAgentPublicationChannels(action.payload, snapchatAccess);
   const held = unvalidatedInrAgentPublicationChannels(action.payload, snapchatAccess);

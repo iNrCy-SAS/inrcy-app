@@ -7,7 +7,7 @@ import * as sensitive from "../../lib/aiMediaSensitiveText.ts";
 
 type Row = Record<string, unknown>;
 type Preparation = typeof import("../../lib/aiMediaNarrationPreparation.ts");
-function harness(options: { rewrites?: number; free?: boolean; copyFailure?: boolean; required?: boolean; cancelAfterCopy?: boolean; prepared?: boolean } = {}) {
+function harness(options: { rewrites?: number; free?: boolean; copyFailure?: boolean; copyError?: Error; required?: boolean; cancelAfterCopy?: boolean; prepared?: boolean } = {}) {
   const stages: string[] = [], copies: Row[] = [], voices: Row[] = [], audioChecks: Row[] = [];
   const caller = new AbortController(), narration = new AbortController();
   const cancellation = new Error("cancelled-before-audio");
@@ -17,6 +17,7 @@ function harness(options: { rewrites?: number; free?: boolean; copyFailure?: boo
     copies.push(args);
     if (options.cancelAfterCopy) caller.abort(cancellation);
     if (options.copyFailure) throw new Error("copy-unavailable");
+    if (options.copyError) throw options.copyError;
     return { ...prepared, wordCount: Number(args.maximumSpeechUnits || 20) };
   };
   const dependencies = new Map<string, unknown>([
@@ -80,6 +81,16 @@ test("caller cancellation after copy preserves its reason and prevents synthesis
 test("required editorial failure is terminal before synthesis", async () => {
   const h = harness({ free: true, copyFailure: true });
   await assert.rejects(h.run(), /ai_media_narration_unavailable:copy-unavailable/); assert.equal(h.voices.length, 0);
+});
+
+test("guided narration preserves its pre-video fallback code without repeating the unavailable marker", async () => {
+  for (const reason of ["ai_media_narration_unavailable", "ai_media_narration_copy_unavailable"]) {
+    const error = new Error(reason);
+    const unavailable = harness({ free: false, copyError: error });
+    await assert.rejects(unavailable.run(), { message: "ai_media_narration_unavailable:ai_media_narration_copy_unavailable", cause: error });
+    assert.equal(unavailable.copies.length, 1);
+    assert.equal(unavailable.voices.length, 0);
+  }
 });
 
 test("optional editorial failure retains the existing empty result and warning", async () => {

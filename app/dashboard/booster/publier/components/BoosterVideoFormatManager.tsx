@@ -1,4 +1,5 @@
 import { useLocale, useTranslations } from "next-intl";
+import MediaLibraryVideo from "../../../mediatheque/MediaLibraryVideo";
 import {
   buildVideoTransformSignature,
   getVideoPublicationProfileForChannel,
@@ -179,6 +180,7 @@ export default function BoosterVideoFormatManager({
 }) {
   const locale = useLocale();
   const i18nT = useTranslations("booster") as unknown as BoosterTranslator;
+  const mediaT = useTranslations("media");
   const resolvedRemoveFromChannelLabel =
     removeFromChannelLabel || i18nT("retirer_de_ce_canal_76fbf864");
   const resolvedDeleteVideoLabel =
@@ -352,8 +354,9 @@ export default function BoosterVideoFormatManager({
             >
               {isApplied ? i18nT("format_applique_43fe4a7e") : i18nT("apercu_du_format_babb12e0")}
             </div>
-            <video
+            <MediaLibraryVideo
               src={displayUrl}
+              unavailableLabel={mediaT("apercu_indisponible_d0ce704a")}
               controls
               playsInline
               preload="metadata"

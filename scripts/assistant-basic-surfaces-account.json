@@ -5333,14 +5333,14 @@
   },
   {
     "id": "account-d10f7e1cf377828f",
-    "label": "SiteActusWidgetCode — button (ligne 374)",
+    "label": "SiteActusWidgetCode — button (ligne 382)",
     "domain": "channels",
     "sourceFiles": [
       "app/dashboard/_components/SiteActusWidgetCode.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={styles.actionBtn} disabled={!codeReady} style={!codeReady ? { opacity: 0.5, cursor: \"not-allowed\" } : undefined} onClick={async () => {\n          if (!codeReady || !generatedConfig) return;\n          try {\n            const { src } = buildEmbedDefinition(generatedConfig);\n            if (!isActusWidgetEmbedUrl(src)) throw new Error(\"Invalid embed URL\");\n            await copyText(snippet);\n            setCopyNotice(i18nT(\"code_copie_cdc31064\"));\n          } catch {\n            setCopyNotice(null);\n            setGenerateNotice(i18nT(\"enregistrement_impossible_pour_le_moment_b9a11825\"));\n          }\n        }}>\n          {i18nT(\"copier_le_code_ffdfce13\")}{\" \"}</button>",
+    "sourceAnchor": "<button type=\"button\" className={styles.actionBtn} disabled={!codeReady} style={!codeReady ? { opacity: 0.5, cursor: \"not-allowed\" } : undefined} onClick={async () => {\n          if (!codeReady || !generatedConfig) return;\n          try {\n            const { src } = buildEmbedDefinition(generatedConfig);\n            if (!isActusWidgetEmbedUrl(src)) throw new Error(\"Invalid embed URL\");\n            await copyText(snippet, i18nT(\"widget_copy_failed\"));\n            setCopyNotice(i18nT(\"code_copie_cdc31064\"));\n          } catch {\n            setCopyNotice(null);\n            setGenerateNotice(i18nT(\"widget_copy_failed\"));\n          }\n        }}>\n          {i18nT(\"copier_le_code_ffdfce13\")}{\" \"}</button>",
     "controlIds": [
-      "app/dashboard/_components/SiteActusWidgetCode.tsx#button:08265d20b6d240fc:1"
+      "app/dashboard/_components/SiteActusWidgetCode.tsx#button:2ed0738076667bcd:1"
     ],
     "capabilityId": "channels.website-widget",
     "toolNames": [

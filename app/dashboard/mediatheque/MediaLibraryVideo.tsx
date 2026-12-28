@@ -4,26 +4,36 @@ import { useRef, useState, type VideoHTMLAttributes } from "react";
 
 type Props = Omit<VideoHTMLAttributes<HTMLVideoElement>, "src"> & { src?: string; unavailableLabel: string };
 
+// Renew only the application's private playback routes. Never rewrite a
+// provider URL, a Storage signature, or a request that records an export.
+function renewedPlaybackUrl(src?: string) {
+  if (!src || typeof window === "undefined") return null;
+  try {
+    const url = new URL(src, window.location.origin);
+    if (url.origin !== window.location.origin || url.username || url.password ||
+        url.searchParams.has("download") || url.searchParams.has("playbackRetry") ||
+        url.searchParams.has("previewRetry")) return null;
+    const route = /^\/api\/(media-library\/items|media-generation\/drafts)\/[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}\/content$/.exec(url.pathname);
+    if (!route) return null;
+    const draft = route[1] === "media-generation/drafts";
+    if (!draft && !url.searchParams.get("token")) return null;
+    url.searchParams.set(draft ? "previewRetry" : "playbackRetry", "1");
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch { return null; }
+}
+
 function Playback({ src, unavailableLabel, onError, onStalled, onLoadedMetadata, onPlay, onPause, ...props }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const retryCount = useRef(0);
   const playback = useRef({ time: 0, playing: false });
-  let renewed: string | null = null;
-  if (src && typeof window !== "undefined") {
-    try {
-      const url = new URL(src, window.location.origin);
-      if (url.origin === window.location.origin && /^\/api\/media-library\/items\/[a-f0-9-]{36}\/content$/.test(url.pathname)) {
-        url.searchParams.set("playbackRetry", "1");
-        renewed = `${url.pathname}${url.search}`;
-      }
-    } catch { /* Provider and malformed URLs cannot be renewed here. */ }
-  }
+  const renewed = renewedPlaybackUrl(src);
   const renewPlayback = (video: HTMLVideoElement, playing: boolean) => {
-    if (!renewed || retryCount.current !== 0) return false;
+    const code = video.error?.code;
+    if (!renewed || retryCount.current !== 0 || (code && code !== 2 && code !== 4)) return false;
     playback.current = {
       time: Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0,
-      playing,
+      playing: playing && !video.ended,
     };
     retryCount.current = 1;
     setAttempt(1);
@@ -66,8 +76,7 @@ function Playback({ src, unavailableLabel, onError, onStalled, onLoadedMetadata,
       // Ignore a second event from the old element while React mounts its replacement.
       if (attempt !== retryCount.current) return;
       const video = event.currentTarget;
-      const recoverable = !video.error?.code || video.error.code === 2 || video.error.code === 4;
-      if (!recoverable || !renewPlayback(video, playback.current.playing || (!video.paused && !video.ended))) setFailed(true);
+      if (!renewPlayback(video, playback.current.playing || !video.paused)) setFailed(true);
       onError?.(event);
     }} />;
 }

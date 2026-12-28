@@ -216,6 +216,8 @@ export type AgentPublishMediaPreview = {
   posterUrl?: string;
   note: string;
   items: AgentPublishMediaItem[];
+  /** Alternate placement, never a second item in the primary carousel. */
+  associatedStory?: AgentPublishMediaItem;
   count: number;
   activeIndex: number;
 };

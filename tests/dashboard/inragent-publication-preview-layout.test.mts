@@ -65,7 +65,7 @@ function Publication(props) {
  const { publishPreparationState, publishFailureMessage, notice, scheduledEditSession, selectedPreparedAction,
    preparedChannelPreview, publishParagraphs, publishMediaPreview, activePublicationChannelEmpty, publishMediaOnly,
    activePreviewChannel = "site_web", pinterestBoardsError, noMatchingPublications = false, isInstantPublicationPreview = false } = props;
- const isPublishView = true, scheduledEditDirty = false;
+ const isPublishView = true, scheduledEditDirty = false, selectedPublicationRegenerating = false;
  const publishPreparationInProgress = publishPreparationState === "generating";
  const workspace = "publications", loadState = props.loadState || "ready", agentWorking = publishPreparationInProgress;
  const testNowKey = props.testNowKey, instantPublicationPreparing = isInstantPublicationPreview, hasCachedSettings = Boolean(props.hasCachedSettings);

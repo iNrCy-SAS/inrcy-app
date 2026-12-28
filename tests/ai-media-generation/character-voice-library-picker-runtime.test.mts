@@ -80,7 +80,9 @@ function harness(options: { items?: unknown[]; response?: Response; pending?: bo
     new Function("module", "exports", "require", "fetch", "window", "document", "HTMLElement", output)(record, record.exports, require, fetch, browser, document, FakeElement);
     return record.exports.default;
   };
-  const library = load("app/dashboard/_components/MediaLibraryPickerModal.tsx");
+  const library = load("app/dashboard/_components/MediaLibraryPickerModal.tsx", {
+    "../mediatheque/MediaLibraryVideo": { __esModule: true, default: load("app/dashboard/mediatheque/MediaLibraryVideo.tsx") },
+  });
   const wrapper = load("app/dashboard/_components/MediaCharacterVoiceLibraryPicker.tsx", { "./MediaLibraryPickerModal": { __esModule: true, default: library } });
   const close = () => { dismissals++; };
   const wrapperTree = wrapper({ onClose: close, onSelect: (id: string) => selections.push(id) });

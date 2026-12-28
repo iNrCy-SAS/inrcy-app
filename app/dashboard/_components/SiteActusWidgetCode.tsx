@@ -204,7 +204,7 @@ export default function InrcyActus() {
 const buildSnippet = (config: GeneratedActusWidgetConfig, target: WidgetInstallTarget) =>
   target === "react_next" ? buildReactNextSnippet(config) : buildHtmlSnippet(config);
 
-const copyText = async (value: string) => {
+const copyText = async (value: string, failure: string) => {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(value);
     return;
@@ -216,10 +216,12 @@ const copyText = async (value: string) => {
   textarea.style.position = "fixed";
   textarea.style.opacity = "0";
   document.body.appendChild(textarea);
-  textarea.select();
-  const copied = document.execCommand("copy");
-  textarea.remove();
-  if (!copied) throw new Error("Clipboard unavailable");
+  try {
+    textarea.select();
+    if (!document.execCommand("copy")) throw new Error(failure);
+  } finally {
+    textarea.remove();
+  }
 };
 
 export default function SiteActusWidgetCode({
@@ -327,7 +329,7 @@ export default function SiteActusWidgetCode({
       if (!codeReady || !generatedConfig) return false;
       if (command.command === "show_website_widget_code") { setInstallTarget(target); if (!showCode) onToggle(); return true; }
       const { src } = buildEmbedDefinition(generatedConfig); if (!isActusWidgetEmbedUrl(src) || !canApply()) return false;
-      await copyText(buildSnippet(generatedConfig, target)); if (!canApply()) return false;
+      await copyText(buildSnippet(generatedConfig, target), i18nT("widget_copy_failed")); if (!canApply()) return false;
       setInstallTarget(target); setCopyNotice(i18nT("code_copie_cdc31064")); return true;
     },
     isApplied: command => codeReady && (command.format === null || command.format === installTarget) && (command.command !== "show_website_widget_code" || showCode),
@@ -382,11 +384,11 @@ export default function SiteActusWidgetCode({
           try {
             const { src } = buildEmbedDefinition(generatedConfig);
             if (!isActusWidgetEmbedUrl(src)) throw new Error("Invalid embed URL");
-            await copyText(snippet);
+            await copyText(snippet, i18nT("widget_copy_failed"));
             setCopyNotice(i18nT("code_copie_cdc31064"));
           } catch {
             setCopyNotice(null);
-            setGenerateNotice(i18nT("enregistrement_impossible_pour_le_moment_b9a11825"));
+            setGenerateNotice(i18nT("widget_copy_failed"));
           }
         }}>
           {i18nT("copier_le_code_ffdfce13")}{" "}</button>

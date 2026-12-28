@@ -14,12 +14,13 @@ function identity(record: Record<string, unknown>) {
 }
 
 /** Read a new URL for the same persisted media without replacing local text or selections. */
-export async function recoverAgentMediaPreviewUrl({ accountId, actionId, channel, record, signal }: {
+export async function recoverAgentMediaPreviewUrl({ accountId, actionId, channel, record, signal, storyIndex }: {
   accountId?: string | null;
   actionId: string;
   channel: ChannelKey | null;
   record: Record<string, unknown>;
   signal: AbortSignal;
+  storyIndex?: number;
 }) {
   const mediaIdentity = identity(record);
   if (!accountId || !actionId || !mediaIdentity || signal.aborted || getActiveBrowserUserId() !== accountId) return null;
@@ -39,6 +40,9 @@ export async function recoverAgentMediaPreviewUrl({ accountId, actionId, channel
   if (signal.aborted || getActiveBrowserUserId() !== accountId) return null;
   const action = actions.find(candidate => candidate.id === actionId);
   if (!action) return null;
-  const media = extractPublishMediaPreview(action, channel).items.find(item => identity(item.record) === mediaIdentity);
+  const preview = extractPublishMediaPreview(action, channel, storyIndex);
+  const media = storyIndex === undefined ? preview.items.find(item => identity(item.record) === mediaIdentity)
+    : preview.activeIndex === storyIndex && preview.associatedStory && identity(preview.associatedStory.record) === mediaIdentity
+      ? preview.associatedStory : null;
   return media?.kind === "image" ? media.url : null;
 }

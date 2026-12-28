@@ -111,7 +111,7 @@ function ui() {
   const jsx = (type: unknown, props: Row): Element => ({ type, props: props || {} });
   const t = catalogTranslator("media");
   const modules = new Map<string, unknown>([
-    ["react", { useId: () => "speech-review", useState: (value: unknown) => [value, () => {}], useCallback: (value: unknown) => value }],
+    ["react", { createElement: jsx, useId: () => "speech-review", useState: (value: unknown) => [value, () => {}], useRef: (current: unknown) => ({ current }), useCallback: (value: unknown) => value }],
     ["react/jsx-runtime", { jsx, jsxs: jsx }], ["next/image", { __esModule: true, default: "image" }],
     ["next-intl", { useTranslations: () => t }], ["@/lib/aiMediaGenerationContracts", contracts], ["@/lib/aiMediaModelCatalog", models],
     ["../_hooks/usePaidMediaAction", { __esModule: true, default: () => ({ paidActionsLocked: false, subscriptionLabel: "Mon abonnement", openSubscription() { assert.fail("Subscribed fixture must not open subscription"); } }) }],
@@ -121,14 +121,17 @@ function ui() {
     ["./MediaEngineCreditControls", { MediaGenerationActions: "actions" }],
     ["./DashboardMobileSelect", { __esModule: true, default: "mobile-select" }], ["./MediaResultViewer", { __esModule: true, default: "result-viewer" }],
   ]);
-  const file = "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx";
-  const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  const record = { exports: {} as Row };
-  new Function("module", "exports", "require", output)(record, record.exports, (name: string) => {
-    if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) };
-    assert.ok(modules.has(name), `Expected UI dependency ${name}`); return modules.get(name);
-  });
-  return record.exports.default as (props: Row) => unknown;
+  function load(file: string) {
+    const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    const record = { exports: {} as Row };
+    new Function("module", "exports", "require", output)(record, record.exports, (name: string) => {
+      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) };
+      assert.ok(modules.has(name), `Expected UI dependency ${name}`); return modules.get(name);
+    });
+    return record.exports;
+  }
+  modules.set("../mediatheque/MediaLibraryVideo", load("app/dashboard/mediatheque/MediaLibraryVideo.tsx"));
+  return load("app/dashboard/_components/MediaGenerationCreationWorkspace.tsx").default as (props: Row) => unknown;
 }
 function elements(tree: unknown): Element[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);

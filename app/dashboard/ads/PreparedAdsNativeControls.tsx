@@ -109,7 +109,7 @@ export default function PreparedAdsNativeControls(props: Props) {
     setThumbnailState({ url: videoUrl, loading: true, error: "" });
     void prepareOwnedTikTokThumbnail(videoUrl, abort.signal).then(async (frame) => {
       if (abort.signal.aborted) return null;
-      const uploaded = await uploadFileToMediaLibrary(frame.file, { source: "ads_campaign", title: "Miniature publicitaire TikTok", width: frame.width, height: frame.height,
+      const uploaded = await uploadFileToMediaLibrary(frame.file, { source: "ads_campaign", title: i18nT("ads_tiktok_thumbnail_title"), width: frame.width, height: frame.height,
         tags: ["inrads", "tiktok", "thumbnail"], metadata: { source_video_media_id: frame.videoMediaId, campaign_media_source: "video_frame" } });
       if (!uploaded?.ok || typeof uploaded.id !== "string" || !/^[a-f0-9-]{36}$/i.test(uploaded.id)) throw new Error("La miniature n’a pas été enregistrée dans la médiathèque.");
       thumbnailCache.current.set(videoUrl, uploaded.id);
@@ -122,7 +122,7 @@ export default function PreparedAdsNativeControls(props: Props) {
       setThumbnailState({ url: videoUrl, loading: false, error: "" });
     }).catch((error) => { if (!abort.signal.aborted) setThumbnailState({ url: videoUrl, loading: false, error: errorMessage(error, "shell.ads_error_ff089c1f01") }); });
     return () => abort.abort();
-  }, [active, connected, provider, selectedAccountId, videoUrl, thumbnailMediaId, hasTikTokNativeSelections, revision, errorMessage]);
+  }, [active, connected, provider, selectedAccountId, videoUrl, thumbnailMediaId, hasTikTokNativeSelections, revision, errorMessage, i18nT]);
   useEffect(() => {
     const state = { draftKey, check: null, error: "" };
     setCheckState(state); callbacks.current.onReadiness(state);

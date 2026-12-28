@@ -1,5 +1,6 @@
-import BasicResetPage from "@/app/auth/_components/BasicResetPage";
-export { metadata } from "@/app/auth/_components/BasicResetPage";
+import BasicResetPage, { basicResetMetadata } from "@/app/auth/_components/BasicResetPage";
+
+export const metadata = basicResetMetadata("/reset-basique-th");
 
 export default function Page() {
   return <BasicResetPage path="/reset-basique-th" />;

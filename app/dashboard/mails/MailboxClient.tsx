@@ -1386,12 +1386,12 @@ export default function MailboxClient({
         const member = publicationForChannel(detailsItem, key, normalizeChannelKey);
         if (!member) return [];
         const payload = filterMetaPilotPayload(member.raw?.payload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
-        const entry = extractChannelPublications(payload).find(candidate => candidate.key === key);
-        return [entry ?? { key, label: formatChannelLabel(key), parts: extractPublicationParts(payload) }];
+        const entry = extractChannelPublications(payload, i18nT).find(candidate => candidate.key === key);
+        return [entry ?? { key, label: formatChannelLabel(key, i18nT), parts: extractPublicationParts(payload) }];
       });
     }
     const payload = detailsRowPayload;
-    const channelPublications = extractChannelPublications(payload).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
+    const channelPublications = extractChannelPublications(payload, i18nT).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     if (channelPublications.length) return channelPublications;
     const defaultParts = extractPublicationParts(payload);
     return orderChannelKeys(
@@ -1404,10 +1404,10 @@ export default function MailboxClient({
         .filter(channel => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)),
     ).map((channel) => ({
       key: channel,
-      label: formatChannelLabel(channel),
+      label: formatChannelLabel(channel, i18nT),
       parts: defaultParts,
     }));
-  }, [detailsItem, detailsRowPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
+  }, [detailsItem, detailsRowPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, i18nT]);
 
   const activeDetailsChannelEntry = useMemo(() => {
     if (!detailsChannelEntries.length) return null;
@@ -3514,7 +3514,7 @@ export default function MailboxClient({
       }
       setDetailsActionSuccess(
         i18nT("publication_value_modifiee_acf7a96f", {
-          value0: formatChannelLabel(channel),
+          value0: formatChannelLabel(channel, i18nT),
         }),
       );
       setDetailsEditMode(false);
@@ -3544,7 +3544,7 @@ export default function MailboxClient({
       return null;
     }
     const label =
-      activeDetailsChannelEntry?.label || formatChannelLabel(channel);
+      activeDetailsChannelEntry?.label || formatChannelLabel(channel, i18nT);
     const ok = await confirmInrcy({
       title: i18nT("supprimer_la_publication_1006f8f4"),
       message: i18nT("cette_action_supprimera_la_publication_value_ea883f23", { value0: label }),

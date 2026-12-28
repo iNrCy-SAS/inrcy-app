@@ -614,6 +614,10 @@ export function extractPublishMediaPreview(
   const readinessReason = channelReadinessReason(readiness);
 
   if (selected) {
+    const placements = channelKey === "instagram" && selected.kind === "image"
+      ? asRecord(asRecord(publishPayloadValue(action, "imagesByPlacement"))?.instagram) : null;
+    const story = Array.isArray(placements?.story) && placements.story.length === items.length
+      ? publishMediaItemFromRecord(publishMediaRecord(placements.story[activeIndex])) : null;
     const invalidVideo = needsVideo && selected.kind !== "video";
     const countLabel =
       items.length > 1 && selected.kind === "image"
@@ -630,6 +634,7 @@ export function extractPublishMediaPreview(
       statusTone: invalidVideo || readinessBlocks ? "blocked" : "ready",
       url: selected.url,
       kind: selected.kind,
+      ...(story?.kind === "image" && story.url !== selected.url ? { associatedStory: story } : {}),
       posterUrl: selected.posterUrl,
       note: invalidVideo
         ? "Ce canal exige une vidéo. Remplacez le média avant validation."

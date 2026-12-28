@@ -838,8 +838,7 @@ export async function POST(request: Request) {
       ...(imageFallbackUsed ? { fallbackFromVideo: true as const } : {}),
       defaultFormat: generationFormatPlan.defaultFormat, byFormat: generatedAssetsByFormat }, channels,
   }) : (mediaChoice === "imageBank" || mediaChoice === "librarySingle") && media ? bindInrAgentMediaFormatVariants<ImageBankAsset>({
-    // Both placements use the licensed original. Server image preparation
-    // fits it into each channel's canvas without generating a second asset.
+    // Keep the selected original on every other channel.
     variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait: images, story: images } }, channels,
   }) : null;
   const channelSelectedMedia = (channel: string) => channel === "threads" && threadsPublicationSettings?.mode === "ghost" ? null
@@ -932,6 +931,10 @@ export async function POST(request: Request) {
       adminAutomaticPublish = null;
       effectiveValidationMode = "notify_before_validation";
     }
+    const previewBindings = requiresManualValidation(effectiveValidationMode) && channels.includes("instagram") &&
+      !generationFormatPlan && images.length === 1 && mediaKind === "image" && existingMediaAssets[0] === images[0]
+      ? await (await import("@/lib/inrAgentInstagramImagePreview")).prepareInstagramImagePreview(userId, images[0], mediaFormatBindings)
+      : mediaFormatBindings;
     const payload = {
       ...(adminAutomaticPublish ? { adminAutomaticPublish } : {}),
       version: 1,
@@ -961,7 +964,7 @@ export async function POST(request: Request) {
       mediaAsset: media,
       mediaAssets,
       ...(mediaChoice ? { mediaChoice } : {}),
-      ...(mediaFormatBindings || {}),
+      ...(previewBindings || {}),
       mediaSelectionTrace,
       ...(mediaSnapshot.enginePolicyVersion === 2 ? { mediaEnginePolicyVersion: 2 } : {}),
       mediaType: media ? mediaKind : "none",

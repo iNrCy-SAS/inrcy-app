@@ -368,8 +368,9 @@ test("la revue vidéo reste entière dans l'aperçu et en plein écran mobile", 
     generatorStyles,
     /\.previewFrame video\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;[\s\S]*?min-width:\s*0;[\s\S]*?min-height:\s*0;[\s\S]*?object-fit:\s*contain\s*!important;[\s\S]*?object-position:\s*50% 50%;/
   );
-  assert.match(creationWorkspace, /<video[\s\S]*?objectFit:\s*"contain"/);
-  assert.doesNotMatch(creationWorkspace, /<video[\s\S]*?objectFit:\s*"cover"/);
+  assert.match(creationWorkspace, /<MediaLibraryVideo[^>]*objectFit:\s*"contain"/);
+  assert.doesNotMatch(creationWorkspace, /<(?:video|MediaLibraryVideo)[^>]*objectFit:\s*"cover"/);
+  assert.match(read("app/dashboard/mediatheque/MediaLibraryVideo.tsx"), /<video \{\.\.\.props\}/);
   assert.match(
     generatorStyles,
     /\.previewFrame video:fullscreen,\s*\.previewFrame video:-webkit-full-screen,\s*\.previewFrame:fullscreen video,\s*\.previewFrame:-webkit-full-screen video\s*\{[\s\S]*?width:\s*100vw\s*!important;[\s\S]*?height:\s*100vh\s*!important;[\s\S]*?min-width:\s*0\s*!important;[\s\S]*?min-height:\s*0\s*!important;[\s\S]*?object-fit:\s*contain\s*!important;[\s\S]*?object-position:\s*50% 50%\s*!important;[\s\S]*?background:\s*#000\s*!important;/

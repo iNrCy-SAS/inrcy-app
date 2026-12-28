@@ -88,9 +88,13 @@ const packages = {
   react: packageSource("react", "react.production.js"), "react/jsx-runtime": packageSource("react", "react-jsx-runtime.production.js"),
   "react-dom": packageSource("react-dom", "react-dom.production.js"), "react-dom/client": packageSource("react-dom", "react-dom-client.production.js"),
   scheduler: packageSource("scheduler", "scheduler.production.js"),
+  MediaLibraryVideo: ts.transpileModule(read("app/dashboard/mediatheque/MediaLibraryVideo.tsx"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText,
 };
 const fixture = ts.transpileModule(`
 const React = require("react"), styles = new Proxy({}, {get: (_, key) => String(key)});
+const MediaLibraryVideo = require("MediaLibraryVideo").default;
 const translate = messages => (key, values = {}) => (messages[key] || key).replace(/\\{(\\w+)\\}/g, (_, name) => values[name]);
 const i18nT = translate(${read("messages/fr-FR/agent.json")}), mediaT = translate(${read("messages/fr-FR/media.json")});
 const locale = "fr-FR", runtimeT = i18nT, activePreviewChannel = "siteWeb", activePreviewChannelLabel = "Site Web";
@@ -98,7 +102,7 @@ const preparedChannels = ["siteWeb", "instagram", "facebook", "linkedin", "youtu
 const apiChannelToUi = {site_web:"siteWeb", youtube_shorts:"youtube"};
 const agentChannelLabel = key => ({siteWeb:"Site Web", instagram:"Instagram", facebook:"Facebook", linkedin:"LinkedIn", youtube:"YouTube"})[key];
 const activeAccountId = "account", selectedPreparedAction = {id:"publication"}, isPublishView = true;
-const canEditSelectedPublication = true, scheduledEditSession = null, manualPlanningOnly = false;
+const canEditSelectedPublication = true, scheduledEditSession = null, manualPlanningOnly = false, mediaRecovery = null;
 const isMobileHeader = matchMedia("(max-width: 768px)").matches, channelRequiresVideo = () => false;
 const publishMediaAdaptationPreview = {userEditable:true}, publishHasUsableMedia = true, publishRegeneration = null;
 const canGeneratePublishMedia = true, activeThreadsGhost = false, publishMediaGenerationLabel = i18nT("regenerate_media");
@@ -182,10 +186,22 @@ test("the full iNrAgent media dialog fits desktop before and after a partial suc
       page.setDefaultTimeout(5000);
       page.on("pageerror", error => errors.push(error.message));
       await page.route("**/*", route => { errors.push(route.request().url()); return route.abort(); });
+      const privateVideo = "/api/media-library/items/09d5eae9-afbd-44bb-b37a-1e92f1a32310/content?token=test-token";
+      const playbackRequests: string[] = [];
+      if (viewport.width === 390) {
+        await page.route("https://fixture.invalid/", route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+        await page.goto("https://fixture.invalid/");
+        await page.route("https://fixture.invalid/api/media-library/items/**", route => {
+          const url = new URL(route.request().url());
+          playbackRequests.push(url.pathname + url.search);
+          if (!url.searchParams.has("playbackRetry")) return route.fulfill({ status: 400, contentType: "application/json", body: '{"error":"InvalidJWT"}' });
+          return route.fulfill({ contentType: "video/webm", body: Buffer.from(videoUrl.split(",")[1], "base64") });
+        });
+      }
       for (const example of ["gallery", "landscape", "video", "single"]) {
         await page.setContent('<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>');
         await page.addStyleTag({ content: css });
-        const url = example === "video" ? videoUrl : example === "landscape" ? landscape : photo;
+        const url = example === "video" ? (viewport.width === 390 ? privateVideo : videoUrl) : example === "landscape" ? landscape : photo;
         await page.addScriptTag({ content: `(() => {
           const packages=${JSON.stringify(packages)}, loaded={};
           function require(name) {
@@ -200,6 +216,11 @@ test("the full iNrAgent media dialog fits desktop before and after a partial suc
         })();` });
         if (example === "video") {
           const video = page.locator(".publishMediaVisual video[controls]");
+          if (viewport.width === 390) {
+            await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= HTMLMediaElement.HAVE_METADATA);
+            assert.deepEqual(playbackRequests, [privateVideo, privateVideo + "&playbackRetry=1"]);
+            assert.equal(await video.evaluate((element: HTMLVideoElement) => element.paused), true);
+          }
           await video.evaluate((element: HTMLVideoElement) => element.play());
           await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) > 0.4);
           await video.evaluate((element: HTMLVideoElement) => element.pause());

@@ -426,6 +426,7 @@ export function buildAiMediaFreeBusinessContext(args: AiMediaPromptBuilderArgs):
  * feedback are authoritative and must never be shortened to fit a transport. */
 export function fitAiMediaEditorialInput(args: {
   system: string;
+  compactGuidedInput?: (input: Record<string, unknown>, system: string) => void;
   input: Record<string, unknown>;
   schema: Record<string, unknown>;
 }) {
@@ -434,6 +435,10 @@ export function fitAiMediaEditorialInput(args: {
   const inputBudget = getAiFeaturePolicy("media.video").maxInputChars - Math.max(args.system.length, fallbackSystem.length);
   const input = { ...args.input };
   let full = JSON.stringify(input);
+  if (full.length > inputBudget && args.compactGuidedInput) {
+    args.compactGuidedInput(input, args.system);
+    full = JSON.stringify(input);
+  }
   // The local repetition validator still checks the complete history. Remove
   // only the oldest optional examples from the prompt, as complete records.
   if (Array.isArray(input.publications_recentes_a_ne_pas_reprendre)) {

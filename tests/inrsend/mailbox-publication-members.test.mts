@@ -32,6 +32,7 @@ assert.ok(start > 0 && end > start);
 const code = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 function select(item: OutboxItem, channel: string | null, fullAccess = true, detailsId = item.id) {
   const context = {
+    i18nT: (key: string) => key,
     detailsItem: item, detailsId, detailsRowPayload: item.raw.payload, detailsChannelKey: channel,
     metaPilotEnabled: fullAccess, premiumSocialAccess: fullAccess, xChannelAccess: fullAccess, snapchatAccess: false,
     filterMetaPilotPayload, isMetaPilotChannelVisible, publicationForChannel,

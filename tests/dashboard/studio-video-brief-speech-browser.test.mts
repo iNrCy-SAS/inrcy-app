@@ -32,7 +32,8 @@ function add(file: string) {
     const base = name.startsWith("@/") ? name.slice(2) : name.startsWith(".") ? path.posix.join(path.posix.dirname(file), name) : null;
     assert.ok(base, `Unexpected browser dependency ${name}`);
     const resolved = /\.tsx?$/.test(base) ? base : existsSync(path.join(repo, `${base}.ts`)) ? `${base}.ts` : `${base}.tsx`;
-    assert.ok(resolved.startsWith("lib/") || resolved.startsWith("app/dashboard/_components/"), resolved);
+    assert.ok(resolved.startsWith("lib/") || resolved.startsWith("app/dashboard/_components/") ||
+      resolved === "app/dashboard/mediatheque/MediaLibraryVideo.tsx", resolved);
     add(resolved);
     return `require(${JSON.stringify(resolved)})`;
   });

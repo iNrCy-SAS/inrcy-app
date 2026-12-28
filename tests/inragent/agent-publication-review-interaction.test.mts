@@ -6,6 +6,7 @@ import * as validation from "../../app/dashboard/agent/_lib/agent.publication-va
 import * as visibility from "../../app/dashboard/agent/_lib/agent.publication-visibility.ts";
 import * as carousel from "../../app/dashboard/agent/_lib/agent.publication-carousel.ts";
 import * as selection from "../../lib/inrAgentPublicationChannelSelection.ts";
+import { canReviseInrAgentPublication } from "../../lib/inrAgentPublicationRevision.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 
 const source = ts.createSourceFile("AgentClient.tsx", readFileSync(new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -18,7 +19,8 @@ function visit(node: ts.Node) {
     const cls = node.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.getText(source) === "className");
     if (cls && ts.isJsxAttribute(cls) && cls.initializer && ts.isJsxExpression(cls.initializer)) {
       const name = cls.initializer.expression?.getText(source);
-      if (name === "styles.validateButton" || name === "styles.refuseButton" || name === "styles.publishFooterStatus") controls.set(name, node);
+      if (name === "styles.publishPlacementSelect" && node.getText(source).includes("savePublishPlacement(")) controls.set(name, node);
+      if (name && ["styles.validateButton", "styles.refuseButton", "styles.publishFooterStatus", "styles.publishInlineMediaOpen"].includes(name)) controls.set(name, node);
     }
   }
   ts.forEachChild(node, visit);
@@ -45,6 +47,8 @@ const baseContext = {
   ...load<Record<string, unknown>>("app/dashboard/agent/_lib/agent.campaign-preview.ts"),
   snapchatAccess: false, isPublishView: true, selectedKey: "publish", selected: { key: "publish" },
   scheduledEditSession: null, publishPlacementSaveState: "idle", publishChannelSelectionSaving: false,
+  publishRegeneration: null, actionMutationState: "idle", canReviseInrAgentPublication,
+  firstSafeString: (...values: unknown[]) => values.find(value => typeof value === "string" && value.trim()) || "",
   savingDailymotionAudience: false, savingSnapchatMode: false, agentPublishScheduleItems: [],
   selectedChannelByAutomation: {}, tiktokSessionCheckState: "idle", publicationRestoreState: "idle",
   tiktokSessionCheckInFlightRef: { current: false }, selectedAvailableChannels: ["siteWeb", "instagram", "tiktok"],
@@ -56,7 +60,8 @@ const baseContext = {
 };
 const names = [
   "isAgentActionAwaitingValidation", "isRobotPlannedPublication", "publicationStatusCounts", "publicationCarouselActions", "isInstantPublicationPreview",
-  "selectedPreparedActionFromActions", "selectedPreparedAction", "hasPreparedAction", "canReviewSelectedAction", "publicationViewerActions",
+  "selectedPreparedActionFromActions", "selectedPreparedAction", "selectedPublicationActionId", "selectedPublicationRegenerating",
+  "hasPreparedAction", "canReviewSelectedAction", "canEditSelectedPublication", "publicationViewerActions",
   "preparedChannels", "pendingPublicationChannels", "unvalidatedPublicationChannels", "selectedPublishChannels", "publicationPreviewChannels",
   "canEditPublicationChannels", "selectablePreviewChannels", "displayChannels", "previewNavigationChannels", "placeholderPreviewChannels", "selectedAutomationChannel",
   "activePreviewChannel", "activePublicationReviewState", "automaticTiktokReview", "canConfirmAdditionalChannels", "publishValidationLabel",
@@ -70,6 +75,8 @@ const js = ts.transpileModule(`function inspect(ctx) {
   return { id: selectedPreparedAction?.id, ids: publicationViewerActions.map(item => item.id),
     counts: publicationStatusCounts, channels: publicationPreviewChannels, active: activePreviewChannel,
     footer: ${attribute("publishFooterStatus", "data-validation-state")}, label: publishValidationLabel,
+    edit: canEditSelectedPublication, channelsEditable: canEditPublicationChannels,
+    placementDisabled: ${attribute("publishPlacementSelect", "disabled")}, mediaDisabled: ${attribute("publishInlineMediaOpen", "disabled")},
     validateDisabled: ${attribute("validateButton", "disabled")}, refuseDisabled: ${attribute("refuseButton", "disabled")},
     validate: ${attribute("validateButton", "onClick")}, movePublication, movePreviewChannel };
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -154,6 +161,115 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   assert.equal(screen.active, null);
   assert.equal(screen.footer, "creating");
   assert.ok(screen.validateDisabled && screen.refuseDisabled);
+});
+
+test("la régénération verrouille l’action source jusqu’à l’échec, y compris les canaux et le placement", async () => {
+  const action = actions[1];
+  const regenerationInFlight = { current: null as string | null };
+  let publishRegeneration: unknown = null;
+  const view = (id = action.id, scheduledEditSession: unknown = null) => inspect({
+    ...baseContext, actions, allPublicationCarouselActions: actions, publicationVisibilityNow: clock,
+    publicationStatusFilters: { validated: false, pending: true, creating: false, failed: false, refused: false },
+    selectedPreparedActionId: id, selectedChannelByAction: {}, instantPublishPreparationInProgress: false,
+    publishRegeneration, scheduledEditSession,
+  });
+  let requests = 0;
+  const pending = Promise.withResolvers<Response>();
+  const context = {
+    selectedPreparedAction: action, selectedPublicationActionId: action.id, regenerationInFlight,
+    publishRegeneration, canRegenerateSelectedPublication: true, actionMutationState: "idle", scheduledEditSession: null,
+    activeMetaPublicationChannel: "instagram", publishPlacementSaveState: "idle",
+    activeAccountId: "account", actorUserId: "actor", scheduledEditorScopeRef: { current: { activeAccountId: "account", actorUserId: "actor" } },
+    setNotice() {}, showNotice() {}, setPublishRegeneration(value: unknown) { publishRegeneration = value; },
+    flushPublishSoundtrackSaves: async () => action, boosterChannelKeyFromAgentChannel: (key: string) => key,
+    fetch(url: string) { assert.equal(url, "/api/agent/actions/regenerate-channel"); requests++; return pending.promise; },
+    locale: "fr-FR", getLocalizedErrorMessage: () => "indisponible", i18nT: (key: string) => key,
+  };
+  const code = ts.transpileModule([binding("performPublishChannelRegeneration"), binding("savePublishPlacement")].join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const handlers = new Function(...Object.keys(context), code + ";return {performPublishChannelRegeneration, savePublishPlacement};")(...Object.values(context));
+  assert.equal(view().placementDisabled, false);
+  const running = handlers.performPublishChannelRegeneration("media", "instagram", "publication");
+  await handlers.performPublishChannelRegeneration("media", "instagram", "publication");
+  await handlers.savePublishPlacement("classic", true);
+  assert.equal(requests, 1);
+  for (const screen of [view(), view(action.id, { action: { ...action, id: "scheduled", payload: { sourceActionId: action.id } } })]) {
+    assert.ok(!screen.edit && !screen.channelsEditable && screen.placementDisabled && screen.mediaDisabled);
+    assert.ok(screen.validateDisabled && screen.refuseDisabled);
+  }
+  assert.equal(view("mixte").validateDisabled, false, "une autre publication reste disponible");
+  pending.resolve(new Response("{}", { status: 503 }));
+  await running;
+  assert.equal(regenerationInFlight.current, null);
+  assert.equal(publishRegeneration, null);
+  const unlocked = view();
+  assert.ok(unlocked.edit && unlocked.channelsEditable && !unlocked.placementDisabled && !unlocked.mediaDisabled);
+  assert.ok(!unlocked.validateDisabled && !unlocked.refuseDisabled);
+  assert.equal(requests, 1);
+});
+
+test("une réussite tardive laisse intactes une autre sélection et une édition quittée volontairement", async () => {
+  const action = actions[1];
+  const code = ts.transpileModule(binding("performPublishChannelRegeneration"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  for (const scheduledEditSession of [null, { action }]) {
+    const calls: string[] = [];
+    const context = {
+      selectedPreparedAction: action, selectedPublicationActionId: action.id, regenerationInFlight: { current: null },
+      visiblePublicationId: { current: scheduledEditSession ? action.id : "mixte" },
+      publishRegeneration: null, canRegenerateSelectedPublication: true, actionMutationState: "idle", scheduledEditSession,
+      activeAccountId: "account", actorUserId: "actor", scheduledEditorScopeRef: { current: { activeAccountId: "account", actorUserId: "actor", session: null } },
+      setNotice() {}, showNotice() {}, setPublishRegeneration() {}, setMediaRecovery() {}, i18nT: (key: string) => key,
+      flushPublishSoundtrackSaves: async () => action, boosterChannelKeyFromAgentChannel: (key: string) => key,
+      fetch: async () => Response.json({ action }), setActions: () => calls.push("actions"), refreshScheduledActions: () => calls.push("planning"),
+      setSelectedPreparedActionId: () => calls.push("selection"), setScheduledEditSession: () => calls.push("session"),
+      setPublishMediaActiveIndex: () => calls.push("index"),
+    };
+    const run = new Function(...Object.keys(context), code + ";return performPublishChannelRegeneration;")(...Object.values(context));
+    await run("media", "instagram", "publication");
+    assert.deepEqual(calls, ["actions", "planning"]);
+    assert.equal(context.regenerationInFlight.current, null);
+  }
+});
+
+test("après un conflit le client attend la confirmation et utilise uniquement la reprise sur la révision affichée", async () => {
+  const code = ts.transpileModule(binding("performPublishChannelRegeneration"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const action = { id: "publication", updatedAt: "first" };
+  const requests: Record<string, unknown>[] = [];
+  const notices: string[] = [];
+  const recoveries: Array<{ token: string }> = [];
+  const scope = { activeAccountId: "account", actorUserId: "actor", session: null };
+  const context = {
+    ...scope, selectedPreparedAction: action, selectedPublicationActionId: action.id, regenerationInFlight: { current: null },
+    publishRegeneration: null, canRegenerateSelectedPublication: true, actionMutationState: "idle", scheduledEditSession: null,
+    scheduledEditorScopeRef: { current: scope }, visiblePublicationId: { current: action.id },
+    setNotice() {}, showNotice: (notice: string) => notices.push(notice), setPublishRegeneration() {}, i18nT: (key: string) => key,
+    setMediaRecovery(value: { token: string }) { if (typeof value !== "function") recoveries.push(value); },
+    flushPublishSoundtrackSaves: async () => action, boosterChannelKeyFromAgentChannel: (key: string) => key,
+    async fetch(_url: string, init: { body: string }) {
+      requests.push(JSON.parse(init.body));
+      return requests.length === 1
+        ? Response.json({ code: "media_revision_conflict", recoveryToken: "receipt" }, { status: 409 })
+        : Response.json({ action });
+    },
+    refreshActions: async () => { action.updatedAt = "refreshed"; },
+    refreshScheduledActions() {}, setSelectedPreparedActionId() {}, setActions() {}, setPublishMediaActiveIndex() {},
+  };
+  const run = new Function(...Object.keys(context), code + ";return performPublishChannelRegeneration;")(...Object.values(context));
+  await run("media", "instagram", "publication");
+  assert.equal(requests.length, 1);
+  assert.equal(recoveries.length, 1);
+  assert.equal(recoveries[0].token, "receipt");
+  await run("media", "instagram", "publication", recoveries[0].token);
+  assert.deepEqual(requests.map(r => [r.kind, r.expectedUpdatedAt, r.recoveryToken]), [
+    ["media", "first", undefined], ["recover_media", "refreshed", "receipt"],
+  ]);
+  assert.deepEqual(notices, ["media_recovery_available", "media_recovery_done"]);
+  scope.activeAccountId = "changed";
+  await run("media", "instagram", "publication", "receipt");
+  assert.equal(requests.length, 2);
 });
 
 test("le raccourci Bloquée sélectionne son filtre puis rétablit les cinq statuts", () => {

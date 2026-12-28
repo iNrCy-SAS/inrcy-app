@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createScheduledPublicationMediaRevision, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
 import { missingScheduledBoosterMedia } from "@/lib/scheduledBoosterMediaGuard";
+import { scheduledPublicationWriteRefusal } from "@/lib/inrAgentSchedulePreflight";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { normalizeSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import {
@@ -353,6 +354,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED", scheduleRejectedBeforeMutation: true }, { status: 400 });
   }
   if (row.action_type === "publication" && row.target_tool === "booster") {
+    const refusal = await scheduledPublicationWriteRefusal(activeUserId, authUserId, row);
+    if (refusal) return refusal;
     const duplicate = await findSimilarScheduledPublication({
       supabase: supabaseAdmin,
       userId: activeUserId,

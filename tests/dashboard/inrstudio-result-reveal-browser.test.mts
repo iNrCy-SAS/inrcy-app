@@ -25,6 +25,7 @@ const modules = {
   "react-dom": packageSource("react-dom", "react-dom.production.js"), "react-dom/client": packageSource("react-dom", "react-dom-client.production.js"), scheduler: packageSource("scheduler", "scheduler.production.js"),
   workspace: compile(read("app/dashboard/_components/MediaGenerationCreationWorkspace.tsx")),
   "./MediaResultViewer": compile(read("app/dashboard/_components/MediaResultViewer.tsx")),
+  "../mediatheque/MediaLibraryVideo": compile(read("app/dashboard/mediatheque/MediaLibraryVideo.tsx")),
   "@/lib/aiMediaModelCatalog": compile(read("lib/aiMediaModelCatalog.ts")),
   "@/lib/aiMediaImageLogoPolicy": compile(read("lib/aiMediaImageLogoPolicy.ts")),
   "@/lib/aiMediaHeygenRoute": compile(read("lib/aiMediaHeygenRoute.ts")),

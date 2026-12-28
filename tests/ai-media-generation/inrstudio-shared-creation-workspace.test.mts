@@ -18,17 +18,17 @@ type Props = Record<string, unknown>;
 
 type HookStore = Map<unknown, Map<string, unknown[]>>;
 let hookStore: HookStore = new Map();
-let hookFrame: { values: unknown[]; cursor: number } | null = null;
+let hookFrame: { values: unknown[]; cursor: number; scope: string } | null = null;
 
 function element(type: unknown, props: Record<string, unknown> | null, key?: string): Element {
   if (typeof type !== "function") return { type, props: props || {} };
   let instances = hookStore.get(type);
   if (!instances) { instances = new Map(); hookStore.set(type, instances); }
-  const instanceKey = key ?? "default";
+  const instanceKey = `${hookFrame?.scope ?? ""}/${key ?? "default"}`;
   let values = instances.get(instanceKey);
   if (!values) { values = []; instances.set(instanceKey, values); }
   const previous = hookFrame;
-  hookFrame = { values, cursor: 0 };
+  hookFrame = { values, cursor: 0, scope: instanceKey };
   try { return type(props || {}); } finally { hookFrame = previous; }
 }
 
@@ -115,15 +115,16 @@ function loadControls(file: string): Record<string, unknown> {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
   const record = { exports: {} as Record<string, unknown> };
-  new Function("module", "exports", "require", output)(record, record.exports, (specifier: string) => {
+  new Function("module", "exports", "require", "window", output)(record, record.exports, (specifier: string) => {
     if (specifier === "./MediaGenerationWarning") return loadControls("app/dashboard/_components/MediaGenerationWarning.tsx");
     if (specifier === "./CompatiblePopover") return loadControls("app/dashboard/_components/CompatiblePopover.tsx");
     if (specifier.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) };
     assert.ok(modules.has(specifier), `Unexpected controls dependency: ${specifier}`); return modules.get(specifier);
-  });
+  }, { location: { origin: "https://fixture.invalid" } });
   return record.exports;
 }
 modules.set("./MediaEngineCreditControls", loadControls("app/dashboard/_components/MediaEngineCreditControls.tsx"));
+modules.set("../mediatheque/MediaLibraryVideo", loadControls("app/dashboard/mediatheque/MediaLibraryVideo.tsx"));
 const source = read(componentPath);
 const output = ts.transpileModule(source, {
   fileName: componentPath,
@@ -149,8 +150,12 @@ function render(overrides: Props = {}, mountedState: HookStore = new Map()) {
 }
 
 test("an image or video preview retries its authenticated draft URL once without generating again", () => {
+  const draft = "/api/media-generation/drafts/09d5eae9-afbd-44bb-b37a-1e92f1a32310/content";
+  const fail = (node: Element) => (node.props.onError as (event: unknown) => void)({
+    currentTarget: { currentTime: 8, paused: true, error: { code: 2 } },
+  });
   for (const kind of ["image", "video"] as const) {
-    for (const source of ["/api/media-generation/drafts/draft-test/content", "/api/media-generation/drafts/draft-test/content?variant=source"]) {
+    for (const source of [draft, draft + "?variant=source"]) {
       const mountedState: HookStore = new Map();
       const result = mediaResult(kind);
       result.item.signed_url = source;
@@ -159,14 +164,20 @@ test("an image or video preview retries its authenticated draft URL once without
       const preview = () => find(render(props, mountedState), (node) => node.type === (kind === "video" ? "video" : "img"));
       let node = preview();
       assert.equal(node.props.src, source);
-      (node.props.onError as () => void)();
+      fail(node);
       node = preview();
       const retryUrl = `${source}${source.includes("?") ? "&" : "?"}previewRetry=1`;
       assert.equal(node.props.src, retryUrl);
       for (let attempt = 0; attempt < 3; attempt++) {
-        (node.props.onError as () => void)();
-        node = preview();
-        assert.equal(node.props.src, retryUrl, "Subsequent failures must not create a reload loop");
+        fail(node);
+        if (kind === "video") {
+          const tree = render(props, mountedState);
+          assert.ok(!elements(tree).some(item => item.type === "video"), "A second failure stops playback requests");
+          assert.ok(elements(tree).some(item => item.props.role === "status" && text(item) === "apercu_indisponible_d0ce704a"));
+        } else {
+          node = preview();
+          assert.equal(node.props.src, retryUrl, "Subsequent failures must not create a reload loop");
+        }
       }
       assert.deepEqual(actions, []);
       result.item.id = "another-draft";
@@ -176,10 +187,13 @@ test("an image or video preview retries its authenticated draft URL once without
       const mountedState: HookStore = new Map();
       const result = mediaResult(kind); result.item.signed_url = source;
       const props = { generationResult: result, handleGenerate: () => assert.fail("No generation from onError") };
+      const node = find(render(props, mountedState), (item) => item.type === (kind === "video" ? "video" : "img"));
+      assert.equal(node.props.src, source);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const node = find(render(props, mountedState), (item) => item.type === (kind === "video" ? "video" : "img"));
-        assert.equal(node.props.src, source);
-        (node.props.onError as () => void)();
+        fail(node);
+        const tree = render(props, mountedState);
+        if (kind === "video") assert.ok(!elements(tree).some(item => item.type === "video"));
+        else assert.equal(find(tree, item => item.type === "img").props.src, source);
       }
     }
   }

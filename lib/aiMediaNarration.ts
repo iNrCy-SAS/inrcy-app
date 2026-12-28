@@ -284,10 +284,50 @@ function invitationWithFact(fact: string, invitation: string) {
   return `${fact.replace(/[.!?]+$/u, "")} : ${ending.charAt(0).toLocaleLowerCase()}${ending.slice(1)}.`;
 }
 
+/** Guided narration already carries the complete account rules in the
+ * system message. Only remove verified duplicates, never a distinct fact. */
+function omitRepeatedGuidedRules(input: Record<string, unknown>, system: string) {
+  const dna = input.adn_de_l_entreprise;
+  if (!dna || typeof dna !== "object" || Array.isArray(dna)) return;
+  const copy = { ...dna } as Record<string, unknown>;
+  input.adn_de_l_entreprise = copy;
+  const location = copy.localisation_editoriale;
+  if (location && typeof location === "object" && "regle" in location) {
+    const { regle, ...facts } = location;
+    if (typeof regle === "string" && regle.startsWith("LOCALISATION ÉDITORIALE :") && system.includes(regle)) {
+      copy.localisation_editoriale = facts;
+      if (Array.isArray(input.scenes)) {
+        input.scenes = input.scenes.map(scene => {
+          const intention = scene?.intention;
+          if (typeof intention !== "string" || !intention.includes(" " + regle)) return scene;
+          return { ...scene, intention: intention.replace(" " + regle, "") };
+        });
+      }
+    }
+  }
+  const settings = copy.configuration_ia;
+  if (settings && typeof settings === "object" && !Array.isArray(settings)) {
+    const remaining = { ...settings } as Record<string, unknown>;
+    // The compact DNA contains only a short copy of these two instructions.
+    // The authoritative system fields retain each complete account rule.
+    for (const [key, label] of [["consignes_personnalisees", "INSTRUCTIONS"], ["interdictions_personnalisees", "PROHIBITIONS (highest priority)"]]) {
+      const rule = remaining[key];
+      if (typeof rule === "string" && rule && system.includes(`\n${label}:\n${rule}`)) delete remaining[key];
+    }
+    copy.configuration_ia = remaining;
+  }
+}
+
+export function fitGuidedNarrationInput(system: string, input: Record<string, unknown>) {
+  return fitAiMediaEditorialInput({
+    system, input, schema: NARRATION_SCHEMA.schema, compactGuidedInput: omitRepeatedGuidedRules,
+  });
+}
+
 function narrationDiagnostic(args: {
   request: AiMediaGenerationRequest;
   attempt: number;
-  stage: "draft_rejected" | "generation_error" | "safe_fallback";
+  stage: "draft_rejected" | "input_rejected" | "generation_error" | "safe_fallback";
   reasons: string[];
   candidate?: string;
   error?: unknown;
@@ -525,6 +565,7 @@ export async function writeAiMediaNarration(args: {
   // peu coûteuses ont lieu AVANT l'appel vidéo : un brouillon refusé n'est
   // jamais envoyé au moteur ni exposé à l'utilisateur.
   for (let qualityAttempt = 0; qualityAttempt < 3 && !script; qualityAttempt += 1) {
+    let preparingInput = true;
     try {
       const options: AiGenerateJsonOptions = {
         feature: "media.video",
@@ -601,9 +642,14 @@ export async function writeAiMediaNarration(args: {
         retries: 0,
         timeoutMs: 20_000,
       };
-      const generated = await aiGenerateJSON<{ script?: unknown }>({ ...options,
-        feature: "media.video", accountId: args.accountId, model: options.model || String(process.env.AI_MEDIA_COPY_MODEL || getAiEngineOption("openai").model).trim(),
-        input: fitAiMediaEditorialInput({ system: options.system, input: JSON.parse(options.input), schema: NARRATION_SCHEMA.schema }),
+      const input = fitGuidedNarrationInput(options.system, JSON.parse(options.input));
+      preparingInput = false;
+      const generated = await aiGenerateJSON<{ script?: unknown }>({
+        ...options,
+        feature: "media.video",
+        accountId: args.accountId,
+        model: options.model || String(process.env.AI_MEDIA_COPY_MODEL || getAiEngineOption("openai").model).trim(),
+        input,
       });
       // Le modèle est normalement borné par le schéma ; ce contrôle protège
       // aussi les réponses malformées sans jamais couper leur dernier mot.
@@ -637,6 +683,12 @@ export async function writeAiMediaNarration(args: {
         rejectedReasons = rejectionReasons;
       }
     } catch (error) {
+      if (preparingInput && error instanceof Error && "code" in error && error.code === "invalid_ai_media_request") {
+        narrationDiagnostic({ request: args.request, attempt: qualityAttempt + 1, stage: "input_rejected", reasons: ["invalid_ai_media_request"] });
+        // A permanent input error cannot improve on an identical pass. Keep
+        // the cause and the existing pre-video editorial fallback contract.
+        throw new Error("ai_media_narration_copy_unavailable", { cause: error });
+      }
       if (blocksAiMediaEditorialRetry(error)) throw error;
       narrationDiagnostic({ request: args.request, attempt: qualityAttempt + 1, stage: "generation_error", reasons: ["generation_failed"], error });
       // Une passe rédactionnelle indisponible ne déclenche jamais une vidéo

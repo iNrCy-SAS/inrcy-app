@@ -1,3 +1,7 @@
+// Canonical subject for the French server receipt, shared by first publish
+// and subsequent edits. UI labels come from the locale's channel catalog.
+export const WEBSITE_RECEIPT_SUBJECT = "Le site web";
+
 export const PARTIAL_IMAGES_WARNING_CODE =
   "published_with_partial_images" as const;
 export const NO_IMAGE_WARNING_CODE = "published_without_image" as const;

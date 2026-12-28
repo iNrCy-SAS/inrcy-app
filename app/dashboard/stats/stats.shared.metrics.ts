@@ -8,21 +8,15 @@ function formatPercent(value: number, locale: string, digits = 0) {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(safe)} %`;
 }
 
-function formatSecondsToLabel(value: number) {
-  const totalSeconds = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
-  if (totalSeconds <= 0) return "0 s";
-  if (totalSeconds < 60) return `${totalSeconds} s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return seconds > 0 ? `${minutes} min ${seconds}s` : `${minutes} min`;
-}
-
-function formatMinutesToLabel(value: number) {
-  const totalMinutes = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
-  if (totalMinutes < 60) return `${totalMinutes} min`;
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return minutes > 0 ? `${hours} h ${minutes} min` : `${hours} h`;
+function formatDuration(value: number, locale: string, unit: "second" | "minute") {
+  const total = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+  const main = Math.floor(total / 60);
+  const rest = total % 60;
+  const format = (count: number, scale: "second" | "minute" | "hour") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: scale, unitDisplay: "short" }).format(count);
+  if (!main) return format(rest, unit);
+  const head = format(main, unit === "minute" ? "hour" : "minute");
+  return rest ? [head, format(rest, unit)].join(" ") : head;
 }
 
 function metricKeyExists(metrics: any, keys: string[]) {
@@ -327,12 +321,12 @@ export function buildVisibilityStats(cubeKey: CubeKey, ov: Overview, locale: str
     pushMetric(t("metric_watch_time"), safeNum(m?.totals?.estimatedMinutesWatched), {
       available: youtubeReportHasMetric(m, "estimatedMinutesWatched"),
       keepZero: true,
-      formatter: formatMinutesToLabel,
+      formatter: (value) => formatDuration(value, locale, "minute"),
     });
     pushMetric(t("metric_average_duration"), safeNum(m?.totals?.averageViewDuration), {
       available: youtubeReportHasMetric(m, "averageViewDuration"),
       keepZero: true,
-      formatter: formatSecondsToLabel,
+      formatter: (value) => formatDuration(value, locale, "second"),
     });
     return firstSix(items);
   }
@@ -558,6 +552,6 @@ export function buildActionStats(cubeKey: CubeKey, ov: Overview, locale: string,
   pushMetric(t("metric_contact_pages"), contactViews, { available: ga4Connected });
   pushMetric(t("metric_intent_queries"), intentQueryCount, { available: gscConnected });
   pushMetric(t("engagement_4b1f1c7b"), safeNum(totals.engagementRate) * 100, { available: ga4Connected, formatter: (value) => formatPercent(value, locale) });
-  pushMetric(t("metric_average_duration"), safeNum(totals.avgSessionDuration), { available: ga4Connected, formatter: (value) => formatSecondsToLabel(value) });
+  pushMetric(t("metric_average_duration"), safeNum(totals.avgSessionDuration), { available: ga4Connected, formatter: (value) => formatDuration(value, locale, "second") });
   return firstFour(items);
 }

@@ -309,7 +309,7 @@ export function normalizeCtaPhone(value: unknown) {
 
 export function getPreferredWebsiteUrlForChannel(
   channel: BoosterChannelKey,
-  defaults: BoosterCtaDefaults | null | undefined,
+  defaults: Pick<BoosterCtaDefaults, "siteWebUrl" | "preferredWebsiteUrl"> | null | undefined,
 ) {
   if (!defaults) return "";
   const siteWebUrl = normalizeCtaWebsiteUrl(defaults.siteWebUrl);

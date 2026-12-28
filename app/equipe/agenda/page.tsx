@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { getVisioTeamActor } from "@/lib/visioTeamAccess";
@@ -17,27 +17,14 @@ export default async function TeamAgendaPage() {
 
   const actor = await getVisioTeamActor();
   if (!actor) {
-    const locale = await getLocale();
-    const copy = locale === "tr-TR"
-      ? {
-          lang: "tr",
-          title: "Ekip erişimi gerekiyor",
-          detail: "Bu arayüzü yalnızca Jimmy, Océane ve Apolline kullanabilir.",
-          back: "Kontrol paneline dön",
-        }
-      : {
-          lang: "fr",
-          title: "Accès équipe requis",
-          detail: "Cette interface est réservée à Jimmy, Océane et Apolline.",
-          back: "Retour au tableau de bord",
-        };
+    const [locale, t] = await Promise.all([getLocale(), getTranslations("agenda")]);
     return (
-      <main className={styles.deniedPage} lang={copy.lang}>
+      <main className={styles.deniedPage} lang={locale}>
         <section className={styles.deniedCard}>
           <span>🔒</span>
-          <h1>{copy.title}</h1>
-          <p>{copy.detail}</p>
-          <a href="/dashboard">{copy.back}</a>
+          <h1>{t("team_denied")}</h1>
+          <p>{t("team_access")}</p>
+          <a href="/dashboard">{t("team_dashboard")}</a>
         </section>
       </main>
     );

@@ -192,10 +192,10 @@ test("late recovery is ignored after selecting another media, and simultaneous p
   } finally { await browser.close(); }
 });
 
-test("all four Agent content image surfaces use the recovery component with an account and action identity", () => {
+test("all five Agent content image surfaces use the recovery component with an account and action identity", () => {
   const source = ts.createSourceFile('AgentClient.tsx', read('app/dashboard/agent/AgentClient.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const surfaces: ts.JsxSelfClosingElement[] = [];
   const visit = (node: ts.Node) => { if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'AgentMediaImage') surfaces.push(node); ts.forEachChild(node, visit); };
-  visit(source); assert.equal(surfaces.length, 4);
+  visit(source); assert.equal(surfaces.length, 5);
   for (const node of surfaces) for (const name of ['accountId', 'sourceKey', 'recoverUrl', 'alt']) assert.ok(node.attributes.properties.some(prop => ts.isJsxAttribute(prop) && prop.name.getText(source) === name));
 });

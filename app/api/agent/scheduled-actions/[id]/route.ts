@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { hasLinkedAgentPublicationSource, patchScheduledPublicationAtomically } from "@/lib/inrAgentScheduleMutationServer";
 import { saveAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelectionServer";
+import { scheduledPublicationWriteRefusal } from "@/lib/inrAgentSchedulePreflight";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -311,6 +312,15 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       }
       basicRevisionRow = currentRow;
     }
+  }
+
+  if (!cancelling && (updates.action_type ?? mutationRevisionRow.action_type) === "publication"
+      && (updates.target_tool ?? mutationRevisionRow.target_tool) === "booster") {
+    const refusal = await scheduledPublicationWriteRefusal(activeUserId, authUserId, {
+      channels: updates.channels ?? mutationRevisionRow.channels,
+      payload: updates.payload ?? mutationRevisionRow.payload,
+    });
+    if (refusal) return refusal;
   }
 
   let soundtrackRevisionRow: Record<string, unknown> | null = null;

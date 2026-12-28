@@ -13,6 +13,7 @@ import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicatio
 import { type JsonRecord, type BoosterChannel, type NormalizedScheduleSelection, type ScheduledPublicationSnapshotRow, type InrAgentScheduleContext, type InrAgentScheduleResult } from "@/lib/inrAgentScheduleTypes";
 import { ACTION_SELECT, SCHEDULED_ACTION_SELECT, EDITORIAL_VALIDATION_EXPIRED_MESSAGE, InrAgentScheduleValidationError, asRecord, cleanText, publicationPayloadForChannels, isMissingTableError, isMissingEditorialConfirmationRpc } from "@/lib/inrAgentSchedulePolicy";
 import { cleanupScheduledPublicationSnapshotWorkspaces, snapshotAgentScheduledPublicationRows, cancelScheduledPublicationRowsAfterSnapshotFailure } from "@/lib/inrAgentScheduledMediaSnapshot";
+import { scheduledPublicationPreflight } from "@/lib/inrAgentSchedulePreflight";
 import { buildScheduledPayload } from "@/lib/inrAgentSchedulePayloadBuilder";
 
 function scheduleResult(body: unknown, init: { status?: number } = {}): InrAgentScheduleResult {
@@ -150,12 +151,13 @@ export async function scheduleValidatedInrAgentAction(args: {
       timezone,
     };
 
+    let pendingSelection: JsonRecord | undefined;
     const rows: ReturnType<typeof scheduledActionToDbRow>[] = [];
     const normalizedScheduleSelections: NormalizedScheduleSelection[] = [];
 
     if (scheduledPayload.actionType === "publication") {
       const allowedChannels = new Set(scheduledPayload.channels);
-      const requestedSelections = scheduleSelections.length
+      let requestedSelections = scheduleSelections.length
         ? scheduleSelections.filter((selection) => allowedChannels.has(selection.channel))
         : (scheduledAt
             ? scheduledPayload.channels.map((channel) => ({ channel, scheduledAt }))
@@ -175,38 +177,22 @@ export async function scheduleValidatedInrAgentAction(args: {
       const scheduledPublishPayload = asRecord(
         scheduledPayload.payload.publishPayload,
       ) || {};
-      // Only a new manual decision can be corrected interactively. Keep the
-      // existing channel isolation for automatic dispatch and transient failures.
-      if (!automaticExecution) {
-        const failures = asRecord(scheduledPublishPayload.clientPreflightFailuresByChannel);
-        const selected = [...new Set(requestedSelections.map(({ channel }) => channel))];
-        const channels = selected
-          .filter(channel => asRecord(failures?.[channel])?.retryable === false);
-        if (channels.length) {
-          const format = channels.some(channel => asRecord(failures?.[channel])?.code === "agent_image_format_requires_generation");
-          return scheduleResult({
-            code: format ? "INR_AGENT_SCHEDULE_IMAGE_FORMAT" : "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE",
-            channels,
-            error: format
-              ? "Choisissez une image adaptée à chaque emplacement (4:5 pour le fil, 9:16 pour une Story ou un Reel) ou décochez les canaux concernés."
-              : "Remplacez les images indisponibles ou décochez les canaux concernés avant de programmer la publication.",
-          }, { status: 400 });
-        }
-        const textChannels = selected.filter(channel => channel === "x" || channel === "pinterest");
-        if (textChannels.length) {
-          const { scheduledPublicationTextIssues } = await import("@/lib/inrAgentScheduleTextValidation");
-          const issues = await scheduledPublicationTextIssues(activeUserId, scheduledPublishPayload, textChannels);
-          if (issues.length) {
-            return scheduleResult({
-              code: "INR_AGENT_SCHEDULE_TEXT_TOO_LONG",
-              issues,
-              error: issues.map(({ channel, field, length, limit }) => {
-                const label = channel === "x" ? "le texte X" : field === "title" ? "le titre Pinterest" : "la description Pinterest";
-                return `Raccourcissez ${label} (${length}/${limit}) ou décochez ce canal avant de programmer.`;
-              }).join(" "),
-            }, { status: 400 });
-          }
-        }
+      const selected = [...new Set(requestedSelections.map(({ channel }) => channel))];
+      const refusal = await scheduledPublicationPreflight(activeUserId, scheduledPublishPayload, selected);
+      if (refusal) {
+        if (!automaticExecution) return scheduleResult(refusal, { status: 400 });
+        // Only isolate permanent defects. Leave the other channels on their
+        // original schedule and keep the affected variants for explicit review.
+        const blocked = new Set([...refusal.channels, ...refusal.issues.map(issue => issue.channel)]);
+        requestedSelections = requestedSelections.filter(({ channel }) => !blocked.has(channel));
+        if (!requestedSelections.length) return scheduleResult(refusal, { status: 400 });
+        const prior = asRecord(trustedPayload.publicationChannelSelection) || {};
+        const pending = Array.isArray(prior.unvalidatedChannels) ? prior.unvalidatedChannels : [];
+        pendingSelection = {
+          availableChannels: selected, excludedChannels: [], ...prior, version: 1,
+          unvalidatedChannels: [...new Set([...pending, ...blocked])],
+        };
+        trustedPayload.publicationChannelSelection = pendingSelection;
       }
       const scheduledTiktokSettings = normalizeTiktokPublicationSettings(
         scheduledPublishPayload.tiktokPublicationSettings,
@@ -690,6 +676,7 @@ export async function scheduleValidatedInrAgentAction(args: {
         last_error: null,
         payload: {
           ...(action.payload || {}),
+          ...(pendingSelection ? { publicationChannelSelection: pendingSelection } : {}),
           ...(inrAgentPublicationNeedsRevisionReview(action.payload) ? { publicationRevisionReview: { ...revisionReview, required: false, validatedAt: now } } : {}),
           scheduledExecution: {
             scheduledActionIds: createdScheduledRows.map((row) => row.id),

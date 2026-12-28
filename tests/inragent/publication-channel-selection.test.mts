@@ -112,6 +112,114 @@ test("the channel confirmation endpoint checks the stored, account-scoped video 
   assert.equal(saves, 1);
 });
 
+test("re-enabling a scheduled channel checks the account's actual rows and the RPC's retained template before saving", async () => {
+  const actionId = "11111111-1111-4111-8111-111111111111";
+  const revision = "2099-01-01T10:00:00Z";
+  const first = { id: "first", status: "scheduled", channels: ["facebook"], updated_at: revision, payload: {
+    sourceActionId: actionId, retainedPublicationPayload: { postByChannel: { x: { content: "short" } } },
+    publishPayload: { postByChannel: { facebook: { content: "ok" } } as Record<string, unknown> },
+  } };
+  const paused = { id: "paused", status: "cancelled", channels: [], updated_at: revision, payload: {
+    sourceActionId: actionId, publicationChannelSelectionPaused: true, publicationChannelSelectionRowChannels: ["instagram", "pinterest"],
+    publishPayload: { postByChannel: { pinterest: { content: "p".repeat(801) } },
+      clientPreflightFailuresByChannel: { instagram: { retryable: false, code: "agent_image_format_requires_generation" } } },
+  } };
+  const source = { id: actionId, status: "scheduled", updated_at: revision,
+    target_channels: ["facebook", "x", "pinterest", "instagram"], payload: {
+      postByChannel: { x: { content: "界".repeat(141) }, pinterest: { content: "short" } },
+      publicationChannelSelection: { version: 1, unvalidatedChannels: ["x"] },
+    } };
+  let saves = 0, ctaReads = 0, groupReads = 0, incomplete = false;
+  const load = runtimeModules({
+    "next/server": { NextResponse: Response },
+    "@/lib/xChannelAccess": { hasXChannelAccess: async () => true },
+    "@/lib/boosterCtaDefaultsServer": { async loadBoosterCtaDefaults({ userId }: { userId: string }) {
+      assert.equal(userId, "account"); ctaReads++; return { phone: "", siteWebUrl: "", preferredWebsiteUrl: "" };
+    } },
+    "@/lib/supabaseAdmin": { supabaseAdmin: {
+      from(table: string) {
+        const predicates: Record<string, unknown> = {};
+        const sort: string[] = [];
+        return {
+          select() { return this; },
+          eq(key: string, value: unknown) { predicates[key] = value; return this; },
+          or(value: string) { predicates.or = value; return this; },
+          order(key: string) { sort.push(key); return this; },
+          maybeSingle() {
+            assert.equal(predicates.user_id, "account");
+            if (table === "inr_agent_actions") { assert.equal(predicates.id, actionId); return { data: source }; }
+            assert.equal(table, "inr_agent_scheduled_actions");
+            assert.equal(predicates.id, "first");
+            return { data: first };
+          },
+          then(resolve: (result: unknown) => void) {
+            assert.equal(table, "inr_agent_scheduled_actions");
+            assert.deepEqual(predicates, { user_id: "account", or: `payload->>sourceActionId.eq.${actionId},payload->publishPayload->>inrAgentActionId.eq.${actionId}` });
+            assert.deepEqual(sort, ["scheduled_at", "id"]);
+            groupReads++;
+            resolve({ data: [first, paused], count: incomplete ? 3 : 2 });
+          },
+        };
+      },
+      rpc: () => { saves++; return { data: { outcome: "saved" } }; },
+    } },
+  });
+  const { saveAgentPublicationChannels } = load<typeof import("../../lib/inrAgentPublicationChannelSelectionServer.ts")>("lib/inrAgentPublicationChannelSelectionServer.ts");
+  const save = (channels: string[], confirmPending = false, fromSchedule = false) => saveAgentPublicationChannels({
+    userId: "account", actorAuthUserId: "actor", expectedUpdatedAt: revision, confirmPending, channels,
+    ...(fromSchedule ? { scheduledActionId: "first" } : { actionId }),
+  });
+  const denied = await save(["facebook", "instagram", "pinterest"], false, true);
+  assert.equal(denied.status, 400);
+  const result = await denied.json();
+  assert.deepEqual(result.channels, ["instagram"]);
+  assert.deepEqual(result.issues, [{ channel: "pinterest", field: "description", length: 801, limit: 800 }]);
+  const extra = await save(["facebook", "x"], true);
+  assert.equal(extra.status, 400);
+  assert.deepEqual((await extra.json()).issues, [{ channel: "x", field: "post", length: 282, limit: 280 }]);
+  assert.equal(saves, 0);
+  assert.equal((await save(["facebook", "x"])).status, 200);
+  assert.equal((await save([])).status, 200);
+  assert.equal(ctaReads, 2);
+  first.payload.publishPayload.postByChannel.x = { content: "template override" };
+  assert.equal((await save(["facebook", "x"], true, true)).status, 200);
+  assert.equal(ctaReads, 3);
+  incomplete = true;
+  assert.equal((await save(["pinterest"])).status, 503);
+  assert.equal(saves, 3);
+  const before = groupReads;
+  source.status = "draft";
+  assert.equal((await save(["pinterest", "x"], true)).status, 200);
+  assert.equal(groupReads, before);
+  assert.equal(ctaReads, 3);
+});
+
+test("a legacy row verifies restored content without blocking the removal of another destination", async () => {
+  const updatedAt = "2099-01-01T10:00:00Z";
+  const selection = { version: 1, excludedChannels: ["pinterest"], unvalidatedChannels: ["pinterest"] };
+  const row = { id: "legacy", status: "scheduled", updated_at: updatedAt, channels: ["facebook", "pinterest"],
+    payload: { publicationChannelSelection: selection, publishPayload: { post: { content: "p".repeat(900) } } } };
+  let saves = 0;
+  const load = runtimeModules({
+    "next/server": { NextResponse: Response },
+    "@/lib/boosterCtaDefaultsServer": { loadBoosterCtaDefaults: async () => ({}) },
+    "@/lib/supabaseAdmin": { supabaseAdmin: {
+      from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: () => ({ data: row }) }),
+      rpc: () => { saves++; return { data: { outcome: "saved" } }; },
+    } },
+  });
+  const { saveAgentPublicationChannels } = load<typeof import("../../lib/inrAgentPublicationChannelSelectionServer.ts")>("lib/inrAgentPublicationChannelSelectionServer.ts");
+  const select = (expectedUpdatedAt = updatedAt) => saveAgentPublicationChannels({ userId: "account", actorAuthUserId: "actor",
+    scheduledActionId: row.id, expectedUpdatedAt, channels: ["pinterest"], confirmPending: true });
+  assert.equal((await select("2098-01-01T10:00:00Z")).status, 409);
+  assert.equal((await select()).status, 400);
+  assert.equal(saves, 0);
+  selection.excludedChannels = [];
+  selection.unvalidatedChannels = [];
+  assert.equal((await select()).status, 200);
+  assert.equal(saves, 1);
+});
+
 test("unchecking and rechecking retain every prepared text and media", () => {
   const original = { selectedChannels: ["site_web", "instagram"], channels: ["site_web", "instagram"], postByChannel: { instagram: { content: "Keep this caption" } }, imagesByChannel: { instagram: [{ id: "original-image" }] }, videoByChannel: { instagram: { id: "original-video" } } };
   const unchecked = withInrAgentPublicationChannelSelection(original, original.channels, ["site_web"]);

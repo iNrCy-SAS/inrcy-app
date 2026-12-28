@@ -33,6 +33,7 @@ function harness(options: { race?: boolean; status?: string } = {}) {
   })<typeof import("../../lib/inrAgentAdminPublishServer.ts")>("lib/inrAgentAdminPublishServer.ts");
   const patchRoute = load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("../../app/api/agent/scheduled-actions/[id]/route.ts", {
     ...common,
+    "@/lib/inrAgentSchedulePreflight": runtimeModules()<typeof import("../../lib/inrAgentSchedulePreflight.ts")>("lib/inrAgentSchedulePreflight.ts"),
     "@/lib/inrAgentPublicationChannelSelectionServer": { saveAgentPublicationChannels: noProvider },
     "@/lib/inrAgentScheduledPayload": { compactInrAgentScheduledPayload: (value: unknown) => value, hasUnauthorizedScheduledStorageReference: () => false },
     "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: noProvider },

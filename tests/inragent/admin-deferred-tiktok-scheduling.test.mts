@@ -76,6 +76,11 @@ function harness(db: ReturnType<typeof fixture>, backendFailure?: Error) {
   const load = runtimeModules({
     "next/server": { NextResponse: { json: (value: unknown, init?: ResponseInit) => Response.json(value, init) }, after() {} },
     "@/lib/supabaseAdmin": { supabaseAdmin: db.client }, "@/lib/supabaseServer": {},
+    "@/lib/boosterCtaDefaultsServer": { loadBoosterCtaDefaults: async () => ({}) },
+    "@/lib/xChannelAccess": { hasXChannelAccess: async (accountId: string) => {
+      assert.equal(accountId, ACCOUNT);
+      return true;
+    } },
     "@/lib/inrAgentRequest": { resolveInrAgentActionRequest: async () => ({ userId: ACCOUNT, authUserId: ACCOUNT, isCron, body }) },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => "premium" },
     "@/lib/metaChannelRolloutServer": {},
@@ -189,6 +194,51 @@ test("the automatic claim cannot schedule a stale payload after a simultaneous e
   assert.equal(db.action().payload.postByChannel.facebook.content, "Revised before claim");
   assert.equal(db.action().status, "prepared");
   assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+});
+
+test("the automatic worker keeps a valid destination while holding incompatible images and long copy alongside TikTok", async () => {
+  const db = fixture();
+  const initial = db.action();
+  const channels = ["facebook", "tiktok", "instagram", "x", "pinterest"];
+  initial.target_channels = initial.payload.selectedChannels = initial.payload.channels = channels;
+  initial.payload.clientPreflightFailuresByChannel = {
+    instagram: { code: "agent_image_format_requires_generation", retryable: false },
+  };
+  initial.payload.postByChannel.instagram = { content: "Instagram" };
+  initial.payload.postByChannel.pinterest = { title: "Pin", content: "p".repeat(801) };
+  initial.payload.postByChannel.x = { content: "界".repeat(141) };
+  const original = structuredClone(initial.payload.postByChannel);
+  const h = harness(db);
+  const outcome = await worker(db, h, async () => {
+    const response = await h.schedule();
+    assert.equal(response.status, 200, (await response.clone().json()).code);
+    return response;
+  });
+  assert.equal(outcome.result[0]?.status, "scheduled", outcome.result[0]?.errorCode);
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 1);
+  const [delivery] = db.tables.inr_agent_scheduled_actions;
+  assert.deepEqual(delivery.channels, ["facebook"]);
+  assert.deepEqual(delivery.payload.publishPayload.channels, ["facebook"]);
+  assert.deepEqual(Object.keys(delivery.payload.publishPayload.postByChannel), ["facebook"]);
+  for (const payload of [delivery.payload, db.action().payload]) {
+    assert.deepEqual(unvalidatedInrAgentPublicationChannels(payload).sort(), ["instagram", "pinterest", "tiktok", "x"]);
+    assert.deepEqual(filterInrAgentPublicationChannels(payload, channels), ["facebook"]);
+  }
+  assert.deepEqual(db.action().payload.postByChannel, original);
+  assert.equal((await worker(db, h)).calls, 0);
+});
+
+test("a permanent image refusal alone cannot create a schedule or an automatic retry loop", async () => {
+  const db = fixture(), h = harness(db);
+  db.action().payload.clientPreflightFailuresByChannel = {
+    facebook: { code: "agent_image_format_requires_generation", retryable: false },
+  };
+  const outcome = await worker(db, h);
+  assert.equal(outcome.result[0]?.status, "manual_review");
+  assert.equal(outcome.result[0]?.errorCode, "INR_AGENT_SCHEDULE_IMAGE_FORMAT");
+  assert.equal(db.action().status, "prepared");
+  assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
+  assert.equal((await worker(db, h)).calls, 0);
 });
 
 test("the automatic worker backs off, stops after five attempts and resumes exactly once on a settings edit", async () => {

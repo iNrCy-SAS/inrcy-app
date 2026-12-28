@@ -49,6 +49,16 @@ function toDateObj(d: Date): DateObj {
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
 
+const GMB_METRICS_BUDGET_MS = 8_000;
+
+function metricsRetryDelayMs(response: Response) {
+  const value = response.headers.get("Retry-After")?.trim();
+  const backoff = 400 + Math.floor(Math.random() * 300);
+  if (!value) return backoff;
+  const delay = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(value) - Date.now();
+  return Number.isNaN(delay) ? backoff : Math.max(backoff, delay);
+}
+
 /**
  * Fetch multi daily metrics time series for a given location resource name:
  * locationName example: "locations/12345678901234567890"
@@ -79,17 +89,35 @@ export async function gmbFetchDailyMetrics(accessToken: string, locationName: st
   endpointUrl.searchParams.set("dailyRange.end_date.day", String(endDate.day));
 
   const endpoint = endpointUrl.toString();
-
-  const r = await fetch(endpoint, {
-    method: "GET",
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  const raw = await r.text().catch(() => "");
+  // Both attempts share one deadline, including the body and any Retry-After.
+  const deadline = Date.now() + GMB_METRICS_BUDGET_MS;
+  const signal = AbortSignal.timeout(GMB_METRICS_BUDGET_MS);
+  const read = async () => {
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal,
+    });
+    // A failed download must never be normalized into a successful zero report.
+    const raw = response.ok ? await response.text() : await response.text().catch(() => "");
+    return { response, raw };
+  };
+  let result = await read();
+  if ([502, 503, 504].includes(result.response.status)) {
+    const delay = metricsRetryDelayMs(result.response);
+    // Keep the original error if Google asks us to wait too long for this refresh.
+    if (delay <= 2_000 && Date.now() + delay + 1_000 <= deadline) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      if (!signal.aborted && Date.now() < deadline) result = await read();
+    }
+  }
+  const { response: r, raw } = result;
   let j: any = {};
   try {
-    j = raw ? JSON.parse(raw) : {};
+    j = JSON.parse(raw);
   } catch {
+    if (r.ok) throw new Error("Business Profile Performance API returned invalid JSON.");
     j = {};
   }
 

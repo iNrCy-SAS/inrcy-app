@@ -1198,7 +1198,7 @@ export const CHANNEL_TEXT_GUIDELINES: Record<
   snapchat: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.snapchat, content: 250, cta: 0, hashtags: 0, totalLabel: "Snapchat", totalMax: 250, totalValue: post => Array.from(post.content || "").length },
   bluesky: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.bluesky, content: 300, cta: 120, totalLabel: "Bluesky", totalMax: 300, totalValue: (post, context) => getBoosterPublicationTextPreview("bluesky", post, context).count },
   dailymotion: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.dailymotion, content: 3000, cta: 180, hashtags: 8, totalLabel: "Dailymotion", totalMax: 3000, totalValue: (post, context) => getBoosterPublicationTextPreview("dailymotion", post, context).count },
-  threads: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.threads, content: 500, cta: 120, totalLabel: "Post Threads final", totalMax: 500, totalValue: (post, context) => getBoosterPublicationTextPreview("threads", post, context).count },
+  threads: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.threads, content: 500, cta: 120, totalLabel: "Texte Threads final", totalMax: 500, totalValue: (post, context) => getBoosterPublicationTextPreview("threads", post, context).count },
   linkedin: {
     title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.linkedin,
     content: 3000,

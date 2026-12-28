@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { directConditionalUiLiteral, localizedDictionaryLiterals } from "./ui-text-boundaries.mjs";
+import { isPresentationToken, nativeErrorSources } from "./presentation-tokens.mjs";
 
 import { STANDARD_I18N_TARGETS } from "./standard-scope.mjs";
 import { APPLICATION_I18N_TARGETS } from "./application-scope.mjs";
@@ -408,6 +409,7 @@ function migrateFile(file, namespace, catalog, registeredSources) {
   );
   const localized = localizedDictionaryLiterals(source, languages);
   const candidates = collectCandidates(source)
+    .filter(candidate => listHardcoded || !isPresentationToken(candidate))
     .filter(candidate => listHardcoded || !localized.has(candidate.node))
     .filter(candidate => !uiOnly || candidate.kind.startsWith("jsx-") || candidate.kind.startsWith("attr:"));
   if (!listRemaining) {
@@ -477,6 +479,11 @@ for (const [namespace, targets] of Object.entries(modules)) {
     ? JSON.parse(fs.readFileSync(destination, "utf8"))
     : {};
   const registeredSources = new Set(Object.values(catalog).map(normalizeText));
+  if (namespace === "mails" && listRemaining) {
+    const nativeFile = path.join(root, "lib", "userFacingErrors.ts");
+    const source = ts.createSourceFile(nativeFile, fs.readFileSync(nativeFile, "utf8"), ts.ScriptTarget.Latest, true);
+    for (const message of nativeErrorSources(source, languages)) registeredSources.add(normalizeText(message));
+  }
   const files = [...new Set(targets.flatMap((target) => walkFiles(path.join(root, target))))].filter(file => {
     const relative = path.relative(root, file).replaceAll("\\", "/");
     return !onlyTarget || relative === onlyTarget || relative.startsWith(`${onlyTarget}/`);

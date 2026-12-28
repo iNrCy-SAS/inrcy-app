@@ -47,6 +47,58 @@ test("scheduled duplicate failures remain actionable without exposing raw diagno
   for (const output of outputs) assert.doesNotMatch(output, /PRIVATE|secret|invalid|Generic failed|scheduled_publication_duplicate/);
 });
 
+test("iNr’Send API errors keep their guidance through translation and a second client pass", async () => {
+  const cases = [
+    { code: "accounting_access_required", status: 403, fr: "Accès aux devis et factures requis." },
+    { code: "publication_edit_guard_unavailable", status: 409, fr: "La publication n’a pas pu être vérifiée avant modification. Vérifiez son état avant toute nouvelle tentative." },
+    { code: "provider_status_unknown", status: 409, fr: "Vérifiez la vidéo sur Dailymotion avant de réessayer." },
+    { code: "provider_status_unknown", status: 409, fr: "Vérifiez la publication sur Snapchat avant de réessayer." },
+    { code: "publication_edit_result_unknown", status: 409, fr: "Une modification de cette version a déjà été engagée. Vérifiez son résultat dans iNr’Send et sur le canal ; aucune relance automatique n’est autorisée." },
+    { code: "publication_edit_precondition_required", status: 428, fr: "Rouvrez le détail de la publication avant de l’enregistrer : sa version doit être vérifiée." },
+    { code: "publication_edit_scope_changed", status: 409, fr: "La session ou l’établissement actif a changé." },
+    { code: "publication_edit_source_changed", status: 409, fr: "La publication ou la session a changé. Rouvrez son détail avant de modifier ce canal." },
+    { code: "publication_edit_lock_unconfirmed", status: 503, fr: "La protection contre les doublons n’a pas pu être confirmée. Aucune modification du canal n’a été lancée." },
+  ];
+  for (const { code, fr, status } of cases) {
+    assert.equal(french(fr), fr);
+    const outputs = new Set<string>();
+    for (const locale of [...locales, "tr-TR"]) {
+      const translated = message(fr, locale, "fallback", { allowUnknownMessage: false });
+      assert.notEqual(translated, "fallback");
+      if (locale === "fr-FR") assert.equal(translated, fr);
+      assert.equal(message({ code, error: fr, status }, locale), translated);
+      assert.equal(await apiError(Response.json({ code, error: fr }, { status }), locale), translated);
+      assert.equal(message(new Error(translated), locale, "fallback"), translated);
+      if (code !== "provider_status_unknown") {
+        assert.equal(message(code, locale), translated);
+        assert.equal(message({ error: { code, message: "PRIVATE token=secret" } }, locale), translated);
+      }
+      outputs.add(translated);
+    }
+    assert.equal(outputs.size, 10, fr);
+  }
+});
+
+test("shared provider codes keep each network and saved edit receipts distinct", () => {
+  const code = "provider_status_unknown";
+  const receipt = message("publication_edit_result_unknown", "fr-FR");
+  for (const locale of [...locales, "tr-TR"]) {
+    const dailymotion = message({ code, channel: "dailymotion" }, locale);
+    const snapchat = message({ error: { code, channel: "snapchat" } }, locale);
+    assert.match(dailymotion, /Dailymotion/);
+    assert.match(snapchat, /Snapchat/);
+    assert.equal(dailymotion, message("Vérifiez la vidéo sur Dailymotion avant de réessayer.", locale));
+    assert.equal(snapchat, message("Vérifiez la publication sur Snapchat avant de réessayer.", locale));
+    for (const channel of [undefined, "x", "bluesky"]) {
+      assert.doesNotMatch(message({ code, channel, status: 409 }, locale), /Dailymotion|Snapchat/);
+    }
+    const warning = message("publication_edit_result_unknown", locale);
+    assert.equal(message({ code, error: receipt, status: 409 }, locale), warning);
+    assert.equal(message("publication_edit_version_already_attempted", locale), warning);
+    assert.match(warning, /iNr’Send/);
+  }
+});
+
 test("credit balance and period limits never suggest a rate-limit retry", () => {
   for (const locale of locales) {
     const credit = message({ code: "AI_MEDIA_QUOTA_REACHED" }, locale);

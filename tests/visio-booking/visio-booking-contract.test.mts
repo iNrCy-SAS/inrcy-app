@@ -606,6 +606,7 @@ test("l’attribution équipe est privée, auditée et silencieuse pour le profe
   const route = read("app/api/internal/visio-booking/appointments/route.ts");
   const resendRoute = read("app/api/internal/visio-booking/appointments/resend-link/route.ts");
   const page = read("app/equipe/agenda/TeamAgendaClient.tsx");
+  const agenda = JSON.parse(read("messages/fr-FR/agenda.json"));
   const adminHome = read("app/dashboard/admin/page.tsx");
 
   assert.match(access, /getVisioTeamAllowedEmails/);
@@ -667,18 +668,24 @@ test("l’attribution équipe est privée, auditée et silencieuse pour le profe
   assert.match(backend, /type:\s*"appointment_link_resent"/);
   assert.match(backend, /hasAutomaticGoogleCalendarReminders/);
   assert.match(page, /Jimmy|member\.name/);
-  assert.match(page, /Une invitation unique est envoyée/);
-  assert.match(page, /Renvoyer le lien/);
+  assert.match(page, /privacy: t\("team_privacy"\)/);
+  assert.match(agenda.team_privacy, /Une invitation unique est envoyée/);
+  assert.match(page, /resend: t\("team_resend"\)/);
+  assert.match(agenda.team_resend, /Renvoyer le lien/);
   assert.match(page, /confirmInrcy/);
-  assert.match(page, /aucun rappel automatique/i);
-  assert.match(page, /Aujourd’hui et les 14 prochains jours/);
+  assert.match(page, /resendPrompt: t\("team_resend_prompt"\)/);
+  assert.match(agenda.team_resend_prompt, /aucun rappel automatique/i);
+  assert.match(page, /period: t\("team_period"\)/);
+  assert.match(agenda.team_period, /Aujourd’hui et les 14 prochains jours/);
   assert.match(page, /appointments\?refresh=1/);
   assert.doesNotMatch(page, /currentMemberId:\s*target\.id/);
   assert.match(page, /appointmentIdentity: appointment\.identity/);
   assert.match(page, /appointmentStart: appointment\.start/);
   assert.match(page, /type="datetime-local"/);
-  assert.match(page, /Modifier date \/ heure/);
-  assert.match(page, /Durée conservée/);
+  assert.match(page, /changeDate: t\("team_change_date"\)/);
+  assert.match(agenda.team_change_date, /Modifier date \/ heure/);
+  assert.match(page, /duration: t\("team_duration"\)/);
+  assert.match(agenda.team_duration, /Durée conservée/);
   assert.doesNotMatch(page, /window\.confirm/);
   assert.match(adminHome, /href:\s*"\/equipe\/agenda"/);
   assert.match(adminHome, /Attribution des rendez-vous/);

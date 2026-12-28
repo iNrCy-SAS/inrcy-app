@@ -1,7 +1,8 @@
-type ErrorCopy = { unavailable: string; memory: string; limit: string; session: string; input: string; conflict: string; timeout: string };
+type ErrorCopy = { unavailable: string; memory: string; limit: string; monthlyLimit: string; session: string; input: string; conflict: string; timeout: string };
 
 const COPY: Record<string, ErrorCopy> = {
   fr: {
+    monthlyLimit: "Votre compte a atteint sa limite mensuelle iNrAssist. L’assistance IA reprendra au début du mois prochain. La navigation et l’utilisation directe des outils restent disponibles.",
     unavailable: "Je n’ai pas réussi à terminer ma réponse cette fois. Votre demande est conservée : vous pouvez réessayer dans un instant.",
     memory: "Je n’arrive pas à retrouver notre échange pour le moment. Votre demande est conservée ; réessayez dans un instant.",
     limit: "Vous avez atteint la limite d’utilisation de votre compte pour le moment. Vous pouvez consulter votre abonnement pour connaître vos possibilités.",
@@ -11,6 +12,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "Ma réponse a pris trop de temps. Votre demande est conservée : réessayez pour vérifier ou reprendre le même travail.",
   },
   en: {
+    monthlyLimit: "Your account has reached its monthly iNrAssist limit. AI assistance resumes at the start of next month. Navigation and direct use of your tools remain available.",
     unavailable: "I couldn’t finish my reply this time. Your request is saved; you can try again in a moment.",
     memory: "I can’t retrieve our conversation right now. Your request is saved; please try again shortly.",
     limit: "Your account has reached its usage limit for now. Check your subscription to see your options.",
@@ -20,6 +22,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "My reply took too long. Your request is saved; retry to check or resume the same work.",
   },
   es: {
+    monthlyLimit: "Tu cuenta ha alcanzado el límite mensual de iNrAssist. La asistencia con IA volverá a estar disponible a principios del próximo mes. Puedes seguir navegando y usar las herramientas directamente.",
     unavailable: "No he podido terminar mi respuesta. Tu solicitud está guardada; puedes reintentarlo en un momento.",
     memory: "Ahora no puedo recuperar nuestra conversación. Tu solicitud está guardada; inténtalo de nuevo en un momento.",
     limit: "Tu cuenta ha alcanzado su límite de uso por ahora. Consulta tu suscripción para ver tus opciones.",
@@ -29,6 +32,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "Mi respuesta ha tardado demasiado. Tu solicitud está guardada; reintenta para comprobar o retomar el mismo trabajo.",
   },
   it: {
+    monthlyLimit: "Il tuo account ha raggiunto il limite mensile di iNrAssist. L’assistenza IA riprenderà all’inizio del prossimo mese. Puoi continuare a navigare e a usare direttamente gli strumenti.",
     unavailable: "Non sono riuscito a completare la risposta. La richiesta è conservata; puoi riprovare tra poco.",
     memory: "Non riesco a recuperare la conversazione. La richiesta è conservata; riprova tra poco.",
     limit: "Il tuo account ha raggiunto il limite di utilizzo. Consulta l’abbonamento per conoscere le opzioni.",
@@ -38,6 +42,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "La risposta ha richiesto troppo tempo. La richiesta è conservata; riprova per verificare o riprendere lo stesso lavoro.",
   },
   de: {
+    monthlyLimit: "Dein Konto hat das monatliche iNrAssist-Limit erreicht. Die KI-Unterstützung ist ab Anfang nächsten Monats wieder verfügbar. Du kannst weiterhin in der App navigieren und die Werkzeuge direkt nutzen.",
     unavailable: "Ich konnte meine Antwort diesmal nicht fertigstellen. Deine Anfrage bleibt erhalten; versuche es gleich erneut.",
     memory: "Ich kann unser Gespräch gerade nicht abrufen. Deine Anfrage bleibt erhalten; versuche es gleich erneut.",
     limit: "Dein Konto hat vorerst sein Nutzungslimit erreicht. In deinem Abonnement findest du deine Möglichkeiten.",
@@ -47,6 +52,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "Meine Antwort hat zu lange gedauert. Deine Anfrage bleibt erhalten; versuche es erneut, um dieselbe Arbeit zu prüfen oder fortzusetzen.",
   },
   nl: {
+    monthlyLimit: "Je account heeft de maandlimiet voor iNrAssist bereikt. De AI-assistentie is vanaf begin volgende maand weer beschikbaar. Je kunt blijven navigeren en de tools rechtstreeks gebruiken.",
     unavailable: "Ik kon mijn antwoord niet afronden. Je verzoek blijft bewaard; probeer het zo opnieuw.",
     memory: "Ik kan ons gesprek nu niet ophalen. Je verzoek blijft bewaard; probeer het zo opnieuw.",
     limit: "Je account heeft voorlopig de gebruikslimiet bereikt. Bekijk je abonnement voor je mogelijkheden.",
@@ -56,6 +62,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "Mijn antwoord duurde te lang. Je verzoek blijft bewaard; probeer opnieuw om hetzelfde werk te controleren of te hervatten.",
   },
   pt: {
+    monthlyLimit: "A sua conta atingiu o limite mensal do iNrAssist. A assistência por IA estará novamente disponível no início do próximo mês. Pode continuar a navegar e a utilizar as ferramentas diretamente.",
     unavailable: "Não consegui terminar a resposta desta vez. O seu pedido está guardado; pode tentar novamente dentro de momentos.",
     memory: "Não consigo recuperar a nossa conversa agora. O seu pedido está guardado; tente novamente dentro de momentos.",
     limit: "A sua conta atingiu o limite de utilização por agora. Consulte a sua subscrição para conhecer as opções.",
@@ -65,6 +72,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "A minha resposta demorou demasiado. O pedido está guardado; tente novamente para verificar ou retomar o mesmo trabalho.",
   },
   th: {
+    monthlyLimit: "บัญชีของคุณใช้ iNrAssist ครบขีดจำกัดรายเดือนแล้ว ระบบช่วยเหลือด้วย AI จะกลับมาให้บริการอีกครั้งในช่วงต้นเดือนหน้า คุณยังคงใช้งานแอปและเครื่องมือต่าง ๆ ได้โดยตรง",
     unavailable: "ฉันตอบไม่สำเร็จในครั้งนี้ คำขอของคุณยังอยู่ ลองอีกครั้งในอีกสักครู่ได้",
     memory: "ฉันยังเรียกดูบทสนทนาของเราไม่ได้ คำขอของคุณยังอยู่ โปรดลองอีกครั้งในอีกสักครู่",
     limit: "บัญชีของคุณถึงขีดจำกัดการใช้งานแล้วในขณะนี้ ดูตัวเลือกได้ในการสมัครสมาชิก",
@@ -74,6 +82,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "ฉันใช้เวลาตอบนานเกินไป คำขอของคุณยังอยู่ ลองอีกครั้งเพื่อตรวจสอบหรือทำงานเดิมต่อ",
   },
   tr: {
+    monthlyLimit: "Hesabınız aylık iNrAssist sınırına ulaştı. Yapay zekâ desteği gelecek ayın başında yeniden başlayacak. Uygulamada gezinebilir ve araçlarınızı doğrudan kullanmaya devam edebilirsiniz.",
     unavailable: "Bu kez yanıtımı tamamlayamadım. İsteğiniz kaydedildi. Biraz sonra tekrar deneyebilirsiniz.",
     memory: "Şu anda sohbetimize erişemiyorum. İsteğiniz kaydedildi. Lütfen biraz sonra tekrar deneyin.",
     limit: "Hesabınız şu an için kullanım sınırına ulaştı. Seçeneklerinizi görmek için aboneliğinizi kontrol edin.",
@@ -83,6 +92,7 @@ const COPY: Record<string, ErrorCopy> = {
     timeout: "Yanıtım çok uzun sürdü. İsteğiniz kaydedildi. Aynı işlemi kontrol etmek veya sürdürmek için tekrar deneyin."
   },
   zh: {
+    monthlyLimit: "你的账户已达到 iNrAssist 每月使用上限。AI 助手将在下月初恢复服务。你仍可浏览应用并直接使用各项工具。",
     unavailable: "这次我没能完成回复。你的请求已保留，可以稍后重试。",
     memory: "我暂时无法读取我们的对话。你的请求已保留，请稍后重试。",
     limit: "你的账户目前已达到使用限额。可在订阅中查看可用选项。",
@@ -96,8 +106,7 @@ const COPY: Record<string, ErrorCopy> = {
 /** Never render an arbitrary API/provider message or diagnostic identifier. */
 export function dashboardAssistantErrorCopy(locale: string, code?: unknown, status?: number): string {
   const copy = COPY[locale.toLowerCase().split(/[-_]/u)[0]] || COPY.fr;
-  if (code === "assistant_monthly_budget_reached" && /^tr(?:[-_]|$)/i.test(locale)) return "Hesabınız aylık iNrAssist sınırına ulaştı. Yapay zekâ desteği gelecek ayın başında yeniden başlayacak. Uygulamada gezinebilir ve araçlarınızı doğrudan kullanmaya devam edebilirsiniz.";
-  if (code === "assistant_monthly_budget_reached") return locale.toLowerCase().startsWith("fr") ? "Votre compte a atteint sa limite mensuelle iNrAssist. L’assistance IA reprendra au début du mois prochain. La navigation et l’utilisation directe des outils restent disponibles." : "Your account has reached its monthly iNrAssist limit. AI assistance resumes at the start of next month. Navigation and direct use of your tools remain available.";
+  if (code === "assistant_monthly_budget_reached") return copy.monthlyLimit;
   if (code === "assistant_memory_unavailable") return copy.memory;
   if (code === "ai_gateway_account_limit_reached" || code === "quota_exceeded") return copy.limit;
   if (code === "auth_required" || status === 401) return copy.session;

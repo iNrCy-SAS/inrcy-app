@@ -254,6 +254,7 @@ test("scheduled edit and durable dispatch retain both tracks, including Auto ove
 
 function scheduledHarness({ attemptCount = 0, status = "scheduled", sourceLinked = false, race = false } = {}) {
   const row: Row = { id: "job", user_id: accountId, action_type: "publication", target_tool: "booster", status,
+    channels: ["facebook", "instagram"],
     scheduled_at: "2100-01-01T12:00:00.000Z", executed_at: null, attempt_count: attemptCount, updated_at: updatedAt,
     payload: { ...publicationPayload(), ...(sourceLinked ? { sourceActionId: actionId } : {}) } };
   const writes: Row[] = [], reads: Row[] = [];

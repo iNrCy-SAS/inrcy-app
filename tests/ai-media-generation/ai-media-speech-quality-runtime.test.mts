@@ -116,6 +116,101 @@ test("a rich narration history fits the real input budget by omitting oldest who
   assert.equal(recent.length, 12, "local repetition validation retains the complete original history");
 });
 
+for (const withReference of [false, true]) test(`guided Agent narration fits two complete account rules and the real 8s visual plan (reference instruction: ${withReference})`, async () => {
+  const env = runtime(8, [{ script: scripts[8] }]);
+  const { profile } = env.args;
+  const fill = (text: string, length: number) => text.repeat(Math.ceil(length / text.length)).slice(0, length);
+  const list = (n: number, length: number) => Array.from({ length: n }, (_, index) => index + fill("Jardin fleuri ", Math.ceil(length / n)));
+  profile.preferences.customInstructions = "I".repeat(1_190) + " fin règle";
+  profile.preferences.forbiddenInstructions = "P".repeat(1_190) + " fin refus";
+  profile.preferences.likedExample = fill("Exemple un ", 347);
+  profile.preferences.likedExample2 = fill("Exemple deux ", 329);
+  profile.preferences.premiumEnabled = true;
+  profile.business.services = ["Plantation des rosiers", ...list(12, 1_800)];
+  profile.business.interventionZones = ["Jardin"];
+  Object.assign(profile.memory, {
+    detailedDescription: fill("Jardinage floral ", 4_382), mission: fill("Plantations ", 397),
+    specialties: list(9, 831), differentiators: list(6, 615), offersAndArguments: fill("Offre et promesse ", 4_407),
+    recentNewsItems: list(3, 1_743), forbiddenVocabulary: list(10, 536), preferredVocabulary: list(9, 368),
+    objectionResponses: fill("Objection ", 1_787), contentLocation: { useHeadquarters: false, primaryArea: "Jardin" },
+  });
+  const { normalizeAiMediaGenerationRequest } = env.load<typeof import("../../lib/aiMediaGenerationContracts.ts")>("lib/aiMediaGenerationContracts.ts");
+  const request = normalizeAiMediaGenerationRequest({
+    requestId: "agent-8s-regeneration", kind: "video", durationSeconds: 8, sceneMode: "single", source: "booster",
+    withNarration: true, withText: false, textMode: "none", subjectSource: "publication", inputMode: "essential",
+    idea: fill("Un robot plante un rosier dans le jardin. ", 1_500) + "\n\nRÉGÉNÉRATION GLOBALE DU MÉDIA DEMANDÉE POUR TOUTE LA PUBLICATION.\n\nCrée un média vraiment différent, fidèle aux informations vérifiées de l’entreprise et utilisable comme source commune sur tous les canaux. Le texte, la date et les contenus éditoriaux existants ne doivent pas être modifiés.",
+    aiInstruction: withReference ? fill("Conserver les personnes et les produits dans la scène. ", 310) : null,
+  });
+  const visual = env.load<typeof import("../../lib/inrAgentVisualBrief.ts")>("lib/inrAgentVisualBrief.ts")
+    .projectInrAgentVisualRequest(request, { index: 0, count: 1, regenerate: true });
+  const plan = env.load<typeof import("../../lib/aiMediaCreativePlan.ts")>("lib/aiMediaCreativePlan.ts")
+    .buildAiMediaCreativePlan({ request: visual, profile });
+  const before = structuredClone({ profile, request, plan });
+  const recentPublications = Array.from({ length: 12 }, () => ({ content: "Message ancien ".repeat(20) }));
+  const result = await env.load<typeof import("../../lib/aiMediaNarration.ts")>("lib/aiMediaNarration.ts")
+    .writeAiMediaNarration({ accountId: "fixture", profile, request, plan, recentPublications });
+  assert.equal(result?.source, "ai");
+  assert.equal(env.calls.length, 1);
+  assert.deepEqual(env.diagnostics, []);
+  const call = env.calls[0] as typeof env.calls[number] & { responseSchema: { schema: Record<string, unknown> } };
+  const effective = [appendPromptOnlyJsonContract(call.system),
+    `SCHÉMA JSON OBLIGATOIRE (respecte exactement cette structure) :\n${JSON.stringify(call.responseSchema.schema)}`].join("\n\n");
+  assert.ok(effective.length + call.input.length <= getAiFeaturePolicy("media.video").maxInputChars);
+  const input = JSON.parse(call.input);
+  const dna = input.adn_de_l_entreprise;
+  assert.equal(input.idee_du_professionnel, request.idea);
+  assert.equal(input.consigne_ponctuelle, request.aiInstruction || null);
+  assert.equal(dna.activite_et_prestations.entreprise, "Atelier Horizon");
+  assert.equal(dna.activite_et_prestations.prestation_principale, "Plantation des rosiers");
+  assert.equal(dna.localisation_editoriale.zone_principale_contenus, "Jardin");
+  assert.ok(call.system.includes(profile.preferences.customInstructions));
+  assert.ok(call.system.includes(profile.preferences.forbiddenInstructions));
+  const location = env.load<typeof import("../../lib/aiContentLocation.ts")>("lib/aiContentLocation.ts").buildAiContentLocationInstruction(profile);
+  assert.ok(call.system.includes(location));
+  assert.ok(!call.input.includes(location));
+  assert.equal(input.scenes[0].intention, plan.scenes[0]!.visualBrief.replace(" " + location, ""));
+  assert.deepEqual({ profile, request, plan }, before);
+});
+
+test("guided narration does not remove a distinct location, account rule or quoted instruction under budget pressure", () => {
+  const env = runtime(8, []);
+  const { fitGuidedNarrationInput } = env.load<typeof import("../../lib/aiMediaNarration.ts")>("lib/aiMediaNarration.ts");
+  const regle = "LOCALISATION ÉDITORIALE : conserver la zone commerciale du client";
+  const input = {
+    adn_de_l_entreprise: {
+      localisation_editoriale: { regle, zone_principale_contenus: "Jardin" },
+      configuration_ia: { consignes_personnalisees: "Règle propre au client" },
+    },
+    scenes: [{ intention: "Conserver les références. " + regle }],
+    publications_recentes_a_ne_pas_reprendre: ["Contexte facultatif ".repeat(800)],
+  };
+  const before = structuredClone(input);
+  const fitted = JSON.parse(fitGuidedNarrationInput("Instructions différentes", input));
+  assert.deepEqual(fitted, { ...before, publications_recentes_a_ne_pas_reprendre: [] });
+  assert.deepEqual(input, before);
+});
+
+test("an impossible mandatory narration request is rejected once before the gateway, without logging its contents", async () => {
+  const env = runtime(8, []);
+  env.args.profile.preferences.customInstructions = "private-rule";
+  env.args.request.idea = "private-topic ".repeat(1_000);
+  await assert.rejects(env.load<typeof import("../../lib/aiMediaNarration.ts")>("lib/aiMediaNarration.ts")
+    .writeAiMediaNarration(env.args), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "ai_media_narration_copy_unavailable");
+      assert.ok(error.cause instanceof Error && "code" in error.cause);
+      assert.equal(error.cause.code, "invalid_ai_media_request");
+      return true;
+    });
+  assert.equal(env.calls.length, 0);
+  assert.equal(env.diagnostics.length, 1);
+  const diagnostic = JSON.parse(String(env.diagnostics[0]![1]));
+  assert.equal(diagnostic.stage, "input_rejected");
+  assert.deepEqual(diagnostic.reasons, ["invalid_ai_media_request"]);
+  assert.equal(diagnostic.attempt, 1);
+  assert.doesNotMatch(JSON.stringify(env.diagnostics), /private-topic|private-rule|speech-8|test-account|generation_failed/);
+});
+
 for (const duration of [8, 16, 24] as const) {
   test(`la voix off ${duration} s garde sa phrase entière et son budget réel`, async () => {
     const env = runtime(duration, [{ script: scripts[duration] }]);

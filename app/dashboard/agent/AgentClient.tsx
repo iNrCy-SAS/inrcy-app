@@ -1,5 +1,6 @@
 "use client";
 import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
+import MediaLibraryVideo from "../mediatheque/MediaLibraryVideo";
 import { isChannelKey as isBoosterChannelKey } from "../booster/publier/publishModal.foundations";
 import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { preparePublicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch, completePublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
@@ -823,8 +824,16 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [publishChannelSelectionSaving, setPublishChannelSelectionSaving] = useState(false);
   const [publicationChannelPreparing, setPublicationChannelPreparing] = useState<ChannelKey | null>(null);
   const publishChannelSelectionBusy = useRef(false);
-  const regenerationInFlight = useRef(false);
+  const regenerationInFlight = useRef<string | null>(null);
+  const [mediaRecovery, setMediaRecovery] = useState<{
+    actionId: string;
+    channel: ChannelKey;
+    scope: "channel" | "publication";
+    token: string;
+    expiresAt: number;
+  } | null>(null);
   const [publishRegeneration, setPublishRegeneration] = useState<{
+    actionId: string;
     kind: "content" | "media";
     channel: ChannelKey;
     scope: "channel" | "publication";
@@ -1144,22 +1153,33 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const selectedPublicationValidationState = publicationValidationState(
     selectedPreparedAction
   );
+  // Regeneration replaces one revision of the whole publication, even for
+  // a single channel. Keep the lock on that source when browsing other posts.
+  const selectedPublicationActionId = scheduledEditSession
+    ? firstSafeString(selectedPreparedAction?.payload.sourceActionId,
+        asRecord(selectedPreparedAction?.payload.publishPayload)?.inrAgentActionId)
+    : selectedPreparedAction?.id;
+  const selectedPublicationRegenerating = Boolean(publishRegeneration && publishRegeneration.actionId === selectedPublicationActionId);
+  const visiblePublicationId = useRef(selectedPublicationActionId);
+  useLayoutEffect(() => { visiblePublicationId.current = selectedPublicationActionId; }, [selectedPublicationActionId]);
   const canEditPublicationSoundtrack = isAgentActionAwaitingValidation(
     selectedPreparedAction
   ) && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving
     && publishSaveState !== "saving" && publishMediaUploadState !== "saving"
-    && campaignDraftSaveState !== "saving" && validationScheduleState !== "saving" && !publishRegeneration;
+    && campaignDraftSaveState !== "saving" && validationScheduleState !== "saving" && !selectedPublicationRegenerating;
   const canReviewSelectedAction = isAgentActionAwaitingValidation(selectedPreparedAction)
-    && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
+    && !selectedPublicationRegenerating && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
   const canEditSelectedPublication = canReviseInrAgentPublication(selectedPreparedAction)
-    && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
+    && !selectedPublicationRegenerating && publishPlacementSaveState !== "saving" && !publishChannelSelectionSaving;
   const canRestoreEditorialPreparation = !manualPlanningOnly && !scheduledEditSession
     && canReviewCorrectedEditorialPreparation(selectedPreparedAction, publicationVisibilityNow);
   const canRegenerateSelectedPublication = !manualPlanningOnly && canEditSelectedPublication && !scheduledEditDirty
     && publishSaveState !== "saving" && publishMediaUploadState !== "saving"
     && validationScheduleState !== "saving" && !publicationChannelPreparing
-    && (!scheduledEditSession || Boolean(firstSafeString(selectedPreparedAction?.payload.sourceActionId,
-      asRecord(selectedPreparedAction?.payload.publishPayload)?.inrAgentActionId)));
+    && Boolean(selectedPublicationActionId) && tiktokSessionCheckState !== "checking"
+    && !savingDailymotionAudience && !savingSnapchatMode && threadsModeSaveState !== "saving"
+    && pinterestBoardSaveState !== "saving" && campaignDraftSaveState !== "saving"
+    && scheduleMutationState !== "saving" && publicationRestoreState !== "saving";
   const publicationViewerActions = buildPublicationViewerItems(
     publicationCarouselActions,
     selectedKey === "publish" ? selectedPreparedAction : null,
@@ -1560,7 +1580,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       return Boolean(state && publicationStatusFilters[state] && selectedPublishChannels.includes(channel));
     });
   }, [isPublishView, scheduledEditSession, preparedChannels, pendingPublicationChannels, selectedAvailableChannels, selectedPublishChannels, selectedPreparedAction, publicationStatusFilters, publicationVisibilityNow, snapchatAccess]);
-  const canEditPublicationChannels = Boolean(selectedPreparedAction && !publishChannelSelectionSaving && ["prepared", "pending_validation", "pending", "draft", "validated", "scheduled"].includes(selectedPreparedAction.status));
+  const canEditPublicationChannels = Boolean(selectedPreparedAction && !selectedPublicationRegenerating && !publishChannelSelectionSaving && ["prepared", "pending_validation", "pending", "draft", "validated", "scheduled"].includes(selectedPreparedAction.status));
   const selectablePreviewChannels = isInstantPublicationPreview
     ? []
     : hasPreparedAction
@@ -2854,6 +2874,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     const targetChannel = options.channel || activePreviewChannel;
     if (
       !targetActionId ||
+      regenerationInFlight.current === targetActionId ||
       !targetChannel ||
       (options.requireExactTarget && (!explicitActionId || !options.channel))
     ) {
@@ -2944,6 +2965,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   ) {
     if (
       !selectedPreparedAction ||
+      regenerationInFlight.current === selectedPublicationActionId ||
       !activeMetaPublicationChannel ||
       publishPlacementSaveState === "saving"
     ) {
@@ -3593,6 +3615,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     options: { applyToAllChannels?: boolean } = {}
   ) {
     if (!selectedPreparedAction || publishSaveState === "saving") return;
+    if (!scheduledEditSession && regenerationInFlight.current === selectedPreparedAction.id) return;
     const channel = publishTextDraft.channel;
     const body = publishTextDraft.body.trim();
     if (draftReview?.invalid) {
@@ -4099,7 +4122,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         body: JSON.stringify({ actionId: scheduledEditSession ? undefined : action.id, editType: "publish_channel_selection", channels: nextChannels.map(boosterChannelKeyFromAgentChannel), expectedUpdatedAt: scheduledEditSession?.scheduledAction.updatedAt || action.updatedAt || null, confirmPending, ...(tiktokPublicationSettings ? { tiktokPublicationSettings } : {}) }),
       });
       const result = await response.json().catch(() => null) as { action?: AgentPreparedAction; scheduledActions?: AgentScheduledAction[]; error?: string } | null;
-      if (!response.ok || !result || (!result.action && !result.scheduledActions?.length)) throw new Error(getLocalizedErrorMessage(result, locale, i18nT("publication_channel_selection_failed")));
+      if (!response.ok || !result || (!result.action && !result.scheduledActions?.length)) throw publicationValidationError(result) ?? new Error(getLocalizedErrorMessage(result, locale, i18nT("publication_channel_selection_failed")));
       const saved = result.action;
       if (saved) setActions(current => current.map(item => item.id === saved.id ? saved : item));
       if (scheduledEditSession) {
@@ -4121,7 +4144,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         showNotice(i18nT(nextChannels.length ? "publication_channel_content_retained" : "publication_channel_selection_required"));
       }
     } catch (error) {
-      showNotice(getLocalizedErrorMessage(error, locale, i18nT("publication_channel_selection_failed")));
+      showNotice(PublicationScheduleValidationError.localizedMessage(error) ?? getLocalizedErrorMessage(error, locale, i18nT("publication_channel_selection_failed")));
       await refreshActions(true);
     } finally {
       publishChannelSelectionBusy.current = false;
@@ -4459,7 +4482,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     };
     if (!response.ok || !payload?.scheduledAction) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      throw Object.assign(new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed"))), { status: response.status, scheduleRejectedBeforeMutation: response.status === 400 && (payload as Record<string, unknown>)?.scheduleRejectedBeforeMutation === true });
+      throw Object.assign(publicationValidationError(payload) ?? new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed"))), { status: response.status, scheduleRejectedBeforeMutation: response.status === 400 && (payload as Record<string, unknown>)?.scheduleRejectedBeforeMutation === true });
     }
     return payload.scheduledAction;
   }
@@ -4567,8 +4590,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       if (!stillCurrent()) throw error;
       await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
       const progress = publicationScheduleBatchProgress(scheduledEditBatchOwnerRef.current);
-      if (progress.saved) throw new Error(i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total }));
-      throw error;
+      const validation = error instanceof PublicationScheduleValidationError ? error : publicationValidationError(asRecord(error)?.payload);
+      if (progress.saved) {
+        const summary = i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total });
+        throw new PublicationScheduleValidationError(validation ? summary + " " + validation.message : summary);
+      }
+      throw validation ?? error;
     }
   }
 
@@ -4917,6 +4944,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   function handleScheduleRowReschedule(item: ScheduleListItem) {
+    if (item.preparedActionId && item.preparedActionId === regenerationInFlight.current) {
+      showNotice(i18nT("saving_in_progress"));
+      return;
+    }
     if (item.source === "editorial") {
       const actionId = item.preparedActionId;
       const scheduledAtIso = item.scheduledAtIso;
@@ -4993,6 +5024,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   async function handleScheduleRowDelete(item: ScheduleListItem) {
+    if (item.preparedActionId && item.preparedActionId === regenerationInFlight.current) {
+      showNotice(i18nT("saving_in_progress"));
+      return;
+    }
     if (item.source === "editorial") {
       await cancelPreparedAction(item.preparedActionId);
       return;
@@ -5027,6 +5062,36 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setValidationScheduleOpen(true);
   }
 
+  function publicationValidationError(input: unknown) {
+    if (!input || typeof input !== "object") return null;
+    const payload = input as { code?: string; channels?: unknown[]; issues?: { channel: string; field: string; length: number; limit: number }[] };
+    const advice: string[] = [];
+    if (Array.isArray(payload?.channels) && (payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ||
+      payload.code === "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE")) {
+      const channels = payload.channels
+        .filter((key): key is string => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
+        .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
+      if (channels) advice.push(i18nT(
+        payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
+        { channels },
+      ));
+    }
+    if ((advice.length || payload.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG") && Array.isArray(payload.issues)) {
+      const messages = payload.issues.slice(0, 3).map(issue => {
+        if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
+            issue.limit < 1 || issue.length <= issue.limit) return "";
+        const values = { count: issue.length, limit: issue.limit };
+        if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
+        if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
+        if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
+        return "";
+      }).filter(Boolean);
+      advice.push(...messages);
+    }
+    if (payload.code === "INR_AGENT_CHANNEL_REVIEW_REQUIRED") advice.push(i18nT("publication_scheduling_channel_review"));
+    return advice.length ? new PublicationScheduleValidationError(advice.join(" ")) : null;
+  }
+
   function publicationScheduleFailure(error: unknown) {
     return PublicationScheduleValidationError.localizedMessage(error)
       || getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"));
@@ -5038,6 +5103,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     options: { closeSchedule?: boolean; showSuccessNotice?: boolean } = {}
   ) {
     const soundtrackActionId = typeof body.actionId === "string" ? body.actionId : null;
+    if (soundtrackActionId && regenerationInFlight.current === soundtrackActionId) throw new Error(i18nT("saving_in_progress"));
     if (soundtrackActionId) await publishSoundtrackQueuesRef.current.get(soundtrackActionId)?.flush();
     const response = await fetch("/api/agent/actions/schedule", {
       method: "POST",
@@ -5060,28 +5126,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
     if (!response.ok) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      if (Array.isArray(payload?.channels) && (payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ||
-        payload.code === "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE")) {
-        const channels = payload.channels
-          .filter(key => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
-          .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
-        if (channels) throw new PublicationScheduleValidationError(i18nT(
-          payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
-          { channels },
-        ));
-      }
-      if (payload?.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG" && Array.isArray(payload.issues)) {
-        const messages = payload.issues.slice(0, 3).map(issue => {
-          if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
-              issue.limit < 1 || issue.length <= issue.limit) return "";
-          const values = { count: issue.length, limit: issue.limit };
-          if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
-          if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
-          if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
-          return "";
-        }).filter(Boolean);
-        if (messages.length) throw new PublicationScheduleValidationError(messages.join(" "));
-      }
+      const validation = publicationValidationError(payload);
+      if (validation) throw validation;
       throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
     }
 
@@ -5305,7 +5351,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       );
     } catch (error) {
       showNotice(
-        getLocalizedErrorMessage(error, locale, isPublication
+        PublicationScheduleValidationError.localizedMessage(error) ?? getLocalizedErrorMessage(error, locale, isPublication
           ? i18nT("scheduled_publication_update_failed")
           : i18nT("scheduled_campaign_update_failed"))
       );
@@ -5479,6 +5525,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   });
 
   async function requestImmediateAgentPublication() {
+    if (regenerationInFlight.current === selectedPublicationActionId) return;
     if (selectedPublicationUsesTiktok) {
       if (tiktokSessionCheckInFlightRef.current) return;
       setValidationChoiceOpen(false);
@@ -5579,10 +5626,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   async function performPublishChannelRegeneration(
     kind: "content" | "media",
     channel: ChannelKey,
-    scope: "channel" | "publication" = "channel"
+    scope: "channel" | "publication" = "channel",
+    recoveryToken?: string
   ) {
     if (
       !selectedPreparedAction ||
+      !selectedPublicationActionId ||
       !canRegenerateSelectedPublication ||
       regenerationInFlight.current ||
       publishRegeneration ||
@@ -5591,13 +5640,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       return;
     }
 
-    regenerationInFlight.current = true;
+    const sourceActionId = selectedPublicationActionId;
+    if (recoveryToken !== undefined && (!recoveryToken || scheduledEditSession ||
+        scheduledEditorScopeRef.current.activeAccountId !== activeAccountId ||
+        scheduledEditorScopeRef.current.actorUserId !== actorUserId)) return;
+    regenerationInFlight.current = sourceActionId;
     setNotice(null);
-    setPublishRegeneration({ kind, channel, scope });
-    const sourceActionId = scheduledEditSession
-      ? firstSafeString(selectedPreparedAction.payload.sourceActionId,
-          asRecord(selectedPreparedAction.payload.publishPayload)?.inrAgentActionId)
-      : selectedPreparedAction.id;
+    setPublishRegeneration({ actionId: sourceActionId, kind, channel, scope });
     try {
       const latestAction = await flushPublishSoundtrackSaves(selectedPreparedAction);
       const response = await fetch("/api/agent/actions/regenerate-channel", {
@@ -5606,15 +5655,17 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         body: JSON.stringify({
           actionId: sourceActionId,
           channel: boosterChannelKeyFromAgentChannel(channel),
-          kind,
+          kind: recoveryToken === undefined ? kind : "recover_media",
+          recoveryToken,
           scope,
-          ...(!scheduledEditSession ? { expectedUpdatedAt: latestAction.updatedAt } : {}),
+          ...(!scheduledEditSession ? { expectedUpdatedAt: recoveryToken ? selectedPreparedAction.updatedAt : latestAction.updatedAt } : {}),
         }),
       });
       const payload = (await response.json().catch(() => null)) as {
         action?: AgentPreparedAction;
         error?: string;
         code?: string;
+        recoveryToken?: string;
       } | null;
       const currentScope = scheduledEditorScopeRef.current;
       if (currentScope.activeAccountId !== activeAccountId || currentScope.actorUserId !== actorUserId) return;
@@ -5627,7 +5678,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           setScheduledEditSession(null);
         }
         if (payload?.code === "media_revision_conflict") {
-          showNotice(i18nT("media_revision_conflict"));
+          setMediaRecovery(!recoveryToken && kind === "media" && payload.recoveryToken
+            ? { actionId: sourceActionId, channel, scope, token: payload.recoveryToken, expiresAt: Date.now() + 15 * 60_000 }
+            : null);
+          showNotice(i18nT(payload.recoveryToken ? "media_recovery_available" : "media_revision_conflict"));
           return;
         }
       }
@@ -5639,12 +5693,18 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       setActions(current => current.some(action => action.id === updatedAction.id)
         ? current.map(action => action.id === updatedAction.id ? updatedAction : action)
         : [updatedAction, ...current]);
-      if (scheduledEditSession) setScheduledEditSession(null);
-      setSelectedPreparedActionId(updatedAction.id);
+      // An earlier result must not close a newer editor or move it to another post.
+      if (visiblePublicationId.current === sourceActionId && currentScope.session === scheduledEditSession) {
+        if (scheduledEditSession) setScheduledEditSession(null);
+        setSelectedPreparedActionId(updatedAction.id);
+        if (kind === "media") setPublishMediaActiveIndex(0);
+      }
+      if (kind === "media") {
+        setMediaRecovery(current => current?.actionId === sourceActionId ? null : current);
+      }
       await refreshScheduledActions(true);
-      if (kind === "media") setPublishMediaActiveIndex(0);
       showNotice(
-        kind === "content"
+        recoveryToken ? i18nT("media_recovery_done") : kind === "content"
           ? scope === "publication"
             ? i18nT("regenerate_content_all_success")
             : i18nT("regenerate_content_success", {
@@ -5657,7 +5717,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         getLocalizedErrorMessage(error, locale, i18nT("regenerate_failed"))
       );
     } finally {
-      regenerationInFlight.current = false;
+      regenerationInFlight.current = null;
       setPublishRegeneration(null);
     }
   }
@@ -6614,11 +6674,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                               className={styles.publishInlineMedia}
                               data-media-kind={publishMediaPreview.kind}
                             >
-                              <div className={styles.publishInlineMediaStage}>
+                              <div className={styles.publishInlineMediaStage}
+                                data-story-preview={Boolean(publishMediaPreview.associatedStory && publishIncludeStory && publishPlacement === "classic")}>
                                 {publishMediaPreview.kind === "video" ? (
-                                  <video
+                                  <MediaLibraryVideo
                                     key={publishMediaPreview.url}
                                     src={publishMediaPreview.url}
+                                    unavailableLabel={mediaT("apercu_indisponible_d0ce704a")}
                                     poster={
                                       publishMediaPreview.posterUrl || undefined
                                     }
@@ -6647,9 +6709,25 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                     <ImageMetaIcon />
                                   </span>
                                 )}
+                                {publishMediaPreview.associatedStory && publishIncludeStory && publishPlacement === "classic" ? (
+                                  <figure className={styles.publishStoryPreview}>
+                                    <AgentMediaImage
+                                      src={publishMediaPreview.associatedStory.url}
+                                      accountId={activeAccountId}
+                                      sourceKey={`${selectedPreparedAction?.id}:instagram:story:${publishMediaPreview.activeIndex}`}
+                                      recoverUrl={signal => recoverAgentMediaPreviewUrl({ accountId: activeAccountId, actionId: selectedPreparedAction?.id || "", channel: activePreviewChannel,
+                                        storyIndex: publishMediaPreview.activeIndex, record: publishMediaPreview.associatedStory?.record || {}, signal })}
+                                      alt={publishMediaPreview.associatedStory.name || i18nT("publication_media_alt")}
+                                      loading="eager"
+                                      decoding="sync"
+                                    />
+                                    <figcaption>{i18nT("publication_mode_story")}</figcaption>
+                                  </figure>
+                                ) : null}
                                 <button
                                   type="button"
                                   className={styles.publishInlineMediaOpen}
+                                  disabled={selectedPublicationRegenerating}
                                   onClick={() => {
                                     setPublishMediaApplyFeedback(null);
                                     setPublishMediaPreviewOpen(true);
@@ -7159,7 +7237,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                       type="button"
                       className={`${styles.metaIcon} ${styles.dateEditButton}`}
                       onClick={() => handleScheduleRowReschedule(displayedPublicationScheduleItem)}
-                      disabled={scheduleMutationState === "saving"}
+                      disabled={selectedPublicationRegenerating || scheduleMutationState === "saving"}
                       aria-label={i18nT("modifier_la_programmation_2bdd7cdc")}
                       title={i18nT("modifier_la_programmation_2bdd7cdc")}
                     >
@@ -7180,7 +7258,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                       className={`${styles.dateEditButton} ${styles.scheduleDateEditButton}`}
                       data-schedule-action="edit-date"
                       onClick={() => handleScheduleRowReschedule(displayedPublicationScheduleItem)}
-                      disabled={scheduleMutationState === "saving"}
+                      disabled={selectedPublicationRegenerating || scheduleMutationState === "saving"}
                       aria-label={i18nT("modifier_la_programmation_2bdd7cdc")}
                       title={i18nT("modifier_la_programmation_2bdd7cdc")}
                     >
@@ -7321,7 +7399,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "center", minWidth: 0 }}>
                           <TiktokReviewCheckbox
                             checked={tiktokReviewCurrent}
-                            disabled={!hasPreparedAction || actionMutationState === "saving"
+                            disabled={!hasPreparedAction || selectedPublicationRegenerating || actionMutationState === "saving"
                               || validationScheduleState === "saving" || tiktokSessionCheckState === "checking"}
                             onReview={reviewAgentTiktokSettings}
                           />
@@ -8006,9 +8084,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               <div className={styles.publishMediaVisual}>
                 {publishMediaPreview?.url ? (
                   publishMediaPreview.kind === "video" ? (
-                    <video
+                    <MediaLibraryVideo
                       key={publishMediaPreview.url}
                       src={publishMediaPreview.url}
+                      unavailableLabel={mediaT("apercu_indisponible_d0ce704a")}
                       poster={publishMediaPreview.posterUrl || undefined}
                       controls
                       playsInline
@@ -8131,6 +8210,26 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 {scheduledEditSession && (!manualStudioCredits.generateAllowed || publishMediaPreview?.kind === "image" && !manualStudioCredits.modifyAllowed)
                   ? <p role="status">{manualStudioCreditHelp}</p> : null}
 
+                {!scheduledEditSession && mediaRecovery &&
+                  mediaRecovery.expiresAt > publicationVisibilityNow && selectedPreparedAction?.id === mediaRecovery.actionId &&
+                  ["prepared", "pending_validation", "pending", "draft"].includes(selectedPreparedAction.status) &&
+                  ["manual_validation", "draft_only"].includes(selectedPreparedAction.executionPolicy) && (
+                    <button type="button" className={styles.publishMediaRegenerateButton}
+                      disabled={!canRegenerateSelectedPublication || Boolean(publishRegeneration) || actionMutationState === "saving"}
+                      onClick={() => {
+                        setPublishMediaPreviewOpen(false);
+                        openAgentConfirmDialog({
+                          title: i18nT("media_recovery_title"),
+                          message: i18nT("media_recovery_message", { target: mediaRecovery.scope === "publication"
+                            ? i18nT("regenerate_all_channels") : agentChannelLabel(mediaRecovery.channel, runtimeT) }),
+                          confirmLabel: i18nT("media_recovery_confirm"),
+                          tone: "warning",
+                          onConfirm: () => performPublishChannelRegeneration("media", mediaRecovery.channel, mediaRecovery.scope, mediaRecovery.token),
+                        });
+                      }}>
+                      {i18nT("media_recovery_title")}
+                    </button>
+                  )}
             <div className={styles.publishMediaSourcePanel}>
               <input
                 id="agent-publish-media-image"

@@ -49,7 +49,9 @@ test("ten deterministic flat aliases fit the current single-star whitelist and k
     assert.deepEqual(emailLinks.readAuthEmailLinkParams(mailUrl.searchParams), { tokenHash: "abcdefghijklmnopqrstuvwxyz012345", language: "", recoveredMalformedQuery: false });
     assert.equal(mailUrl.searchParams.get("type"), "recovery");
     const wrapper = readFileSync(`app${path}/page.tsx`, "utf8");
-    assert.match(wrapper, /import BasicResetPage from/); assert.ok(wrapper.includes(`path="${path}"`));
+    assert.match(wrapper, /import BasicResetPage, \{ basicResetMetadata \} from "@\/app\/auth\/_components\/BasicResetPage"/);
+    assert.ok(wrapper.includes(`metadata = basicResetMetadata("${path}")`));
+    assert.ok(wrapper.includes(`path="${path}"`));
   }
   assert.equal(navigation.basicResetPresentationLanguage("/reset-basique-unknown"), null);
   assert.equal(navigation.basicResetPresentationLanguage("/auth/finish-reset/fr"), null);

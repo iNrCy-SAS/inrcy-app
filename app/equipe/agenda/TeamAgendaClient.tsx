@@ -8,7 +8,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import {
-  VISIO_APPOINTMENT_STATUS_LABELS,
   visioAppointmentManualTransitions,
   type VisioAppointmentOrigin,
   type VisioAppointmentStatus,
@@ -49,128 +48,82 @@ type AppointmentsPayload = {
 
 const PARIS_TIME_ZONE = "Europe/Paris";
 
-const french = {
-  locale: "fr-FR",
-  statuses: VISIO_APPOINTMENT_STATUS_LABELS,
-  internal: "OUTIL INTERNE",
-  title: "Attribution des rendez-vous",
-  period: "Aujourd’hui et les 14 prochains jours",
-  privacy: "Une invitation unique est envoyée lors de la réservation sur le site. Les changements restent silencieux et le lien ne peut ensuite être renvoyé que manuellement.",
-  privateAssignment: "✓ Attribution privée",
-  connected: "Connecté",
-  refresh: "Actualiser",
-  refreshing: "Actualisation…",
-  close: "Fermer",
-  loading: "Chargement des rendez-vous…",
-  empty: "Aucun rendez-vous positionné sur cette période.",
-  allDay: "Toute la journée",
-  currentDuration: "durée actuelle",
-  duration: "Durée conservée :",
-  sourceBooking: "Réservation site",
-  sourceCalendar: "Agenda",
-  changeStatus: "Changer le statut",
-  updating: "Mise à jour…",
-  legacyHint: "Ancien format : confirmez-le seulement s’il s’agit bien d’un rendez-vous déjà positionné.",
-  pendingHint: "Pour le passer en bleu clair, positionnez sa date et son heure.",
-  restoring: "Reprise…",
-  confirmBooking: "Confirmer ce RDV",
-  openMeet: "Ouvrir Google Meet",
-  showCalendar: "Voir dans Google Agenda",
-  sending: "Envoi…",
-  resend: "Renvoyer le lien",
-  changeDate: "Modifier date / heure",
-  newDate: "Nouvelle date et heure",
-  dateNote: "La date sera mise à jour sans e-mail automatique au professionnel.",
-  cancel: "Annuler",
-  saving: "Enregistrement…",
-  save: "Enregistrer",
-  assignee: "Responsable actuel :",
-  unassigned: "Non attribué",
-  external: "ENVOI EXTERNE",
-  resendTitle: "Renvoyer le lien Google Meet",
-  resendPrompt: "Renvoyer maintenant le lien au professionnel ? Cet envoi est manuel et n’activera aucun rappel automatique.",
-  resendSuccess: "Le lien Google Meet a été renvoyé manuellement au professionnel.",
-  restore: "REPRISE ANCIEN RENDEZ-VOUS",
-  restoreTitle: "Confirmer ce rendez-vous à son horaire actuel",
-  restorePrompt: "Il passera en bleu clair, conservera sa date et sera rattaché au nouveau système. Aucun e-mail ne sera envoyé au professionnel. Vous pourrez ensuite renvoyer manuellement le lien Google Meet si nécessaire.",
-  restoreConfirm: "Confirmer le rendez-vous",
-  loadError: "Impossible de charger les rendez-vous.",
-  assignError: "La réattribution a échoué.",
-  assignUnconfirmed: "Google Agenda n’a pas confirmé la nouvelle attribution. Actualisez la liste avant de réessayer.",
-  dateError: "Le changement de date a échoué.",
-  resendError: "Le lien n’a pas pu être renvoyé.",
-  statusError: "Le changement de statut a échoué.",
-  assign: (title: string) => `Attribuer ${title}`,
-  assigned: (title: string, name: string) => `${title} est maintenant attribué à ${name} dans Google Agenda.`,
-  moved: (title: string, day: string, time: string) => `${title} a été déplacé au ${day} à ${time}.`,
-  restored: (title: string) => `${title} est repris dans le nouveau système, sans nouvel e-mail. Vous pouvez maintenant renvoyer son lien Meet si nécessaire.`,
-  statusChanged: (title: string, status: string) => `${title} : ${status.toLocaleLowerCase("fr-FR")}.`,
-};
+function useTeamAgendaCopy() {
+  const t = useTranslations("agenda");
+  const locale = useLocale();
+  return useMemo(() => ({
+    locale,
+    t,
+    statuses: {
+      signup_pending: t("team_signup_pending"),
+      appointment_scheduled_from_signup: t("team_appointment_scheduled_from_signup"),
+      appointment_scheduled_direct: t("team_appointment_scheduled_direct"),
+      signup_cancelled: t("team_signup_cancelled"),
+      appointment_cancelled: t("team_appointment_cancelled"),
+      appointment_signed: t("team_appointment_signed"),
+    } satisfies Record<VisioAppointmentStatus, string>,
+    internal: t("team_internal"),
+    title: t("team_title"),
+    period: t("team_period"),
+    privacy: t("team_privacy"),
+    privateAssignment: t("team_private_assignment"),
+    connected: t("team_connected"),
+    refresh: t("team_refresh"),
+    refreshing: t("team_refreshing"),
+    close: t("team_close"),
+    loading: t("team_loading"),
+    empty: t("team_empty"),
+    allDay: t("team_all_day"),
+    currentDuration: t("team_current_duration"),
+    duration: t("team_duration"),
+    sourceBooking: t("team_source_booking"),
+    sourceCalendar: t("team_source_calendar"),
+    changeStatus: t("team_change_status"),
+    updating: t("team_updating"),
+    legacyHint: t("team_legacy_hint"),
+    pendingHint: t("team_pending_hint"),
+    restoring: t("team_restoring"),
+    confirmBooking: t("team_confirm_booking"),
+    openMeet: t("team_open_meet"),
+    showCalendar: t("team_show_calendar"),
+    sending: t("team_sending"),
+    resend: t("team_resend"),
+    changeDate: t("team_change_date"),
+    newDate: t("team_new_date"),
+    dateNote: t("team_date_note"),
+    cancel: t("team_cancel"),
+    saving: t("team_saving"),
+    save: t("team_save"),
+    assignee: t("team_assignee"),
+    unassigned: t("team_unassigned"),
+    external: t("team_external"),
+    resendTitle: t("team_resend_title"),
+    resendPrompt: t("team_resend_prompt"),
+    resendSuccess: t("team_resend_success"),
+    restore: t("team_restore"),
+    restoreTitle: t("team_restore_title"),
+    restorePrompt: t("team_restore_prompt"),
+    restoreConfirm: t("team_restore_confirm"),
+    loadError: t("team_load_error"),
+    assignError: t("team_assign_error"),
+    assignUnconfirmed: t("team_assign_unconfirmed"),
+    dateError: t("team_date_error"),
+    resendError: t("team_resend_error"),
+    statusError: t("team_status_error"),
+    assign: (title: string) => t("team_assign", { title }),
+    assigned: (title: string, name: string) => t("team_assigned", { title, name }),
+    moved: (title: string, day: string, time: string) => t("team_moved", { title, day, time }),
+    restored: (title: string) => t("team_restored", { title }),
+    statusChanged: (title: string, status: string) => t("team_status_changed", {
+      title, status: locale === "fr-FR" || locale === "tr-TR" ? status.toLocaleLowerCase(locale) : status,
+    }),
+    minutes: (minutes: number) => t("team_minutes", { minutes }),
+    hours: (hours: number) => t("team_hours", { hours }),
+    hoursMinutes: (hours: number, minutes: number) => t("team_hours_minutes", { hours, minutes }),
+  }), [locale, t]);
+}
 
-const turkish: typeof french = {
-  locale: "tr-TR",
-  statuses: {
-    signup_pending: "Randevusuz kayıt",
-    appointment_scheduled_from_signup: "Randevu planlandı",
-    appointment_scheduled_direct: "Randevulu kayıt",
-    signup_cancelled: "Kayıt iptal edildi",
-    appointment_cancelled: "Randevu iptal edildi",
-    appointment_signed: "Randevu gerçekleşti ve imza alındı",
-  },
-  internal: "EKİP ARACI",
-  title: "Randevu atamaları",
-  period: "Bugün ve önümüzdeki 14 gün",
-  privacy: "Siteden randevu alındığında tek bir davet gönderilir. Değişiklikler için bildirim gönderilmez. Bağlantı daha sonra yalnızca elle yeniden gönderilebilir.",
-  privateAssignment: "✓ Ekibe özel atama",
-  connected: "Oturum açık",
-  refresh: "Yenile",
-  refreshing: "Yenileniyor…",
-  close: "Kapat",
-  loading: "Randevular yükleniyor…",
-  empty: "Bu dönem için planlanmış randevu yok.",
-  allDay: "Tüm gün",
-  currentDuration: "mevcut süre",
-  duration: "Süre korunur:",
-  sourceBooking: "Siteden randevu",
-  sourceCalendar: "Takvim",
-  changeStatus: "Durumu değiştir",
-  updating: "Güncelleniyor…",
-  legacyHint: "Eski kayıt. Yalnızca tarihi ve saati önceden belirlenmişse onaylayın.",
-  pendingHint: "Açık maviye çevirmek için tarih ve saat belirleyin.",
-  restoring: "Aktarılıyor…",
-  confirmBooking: "Randevuyu onayla",
-  openMeet: "Google Meet’i aç",
-  showCalendar: "Google Takvim’de görüntüle",
-  sending: "Gönderiliyor…",
-  resend: "Bağlantıyı yeniden gönder",
-  changeDate: "Tarih ve saati değiştir",
-  newDate: "Yeni tarih ve saat",
-  dateNote: "Tarih güncellenecek. İşletme sahibine otomatik e-posta gönderilmeyecek.",
-  cancel: "İptal",
-  saving: "Kaydediliyor…",
-  save: "Kaydet",
-  assignee: "Mevcut sorumlu:",
-  unassigned: "Atanmadı",
-  external: "HARİCÎ GÖNDERİM",
-  resendTitle: "Google Meet bağlantısını yeniden gönder",
-  resendPrompt: "Bağlantı şimdi işletme sahibine yeniden gönderilsin mi? Bu işlem elle yapılır ve otomatik hatırlatmaları etkinleştirmez.",
-  resendSuccess: "Google Meet bağlantısı işletme sahibine elle yeniden gönderildi.",
-  restore: "ESKİ RANDEVUYU AKTAR",
-  restoreTitle: "Randevuyu mevcut saatinde onayla",
-  restorePrompt: "Randevunun rengi açık maviye dönecek. Tarih ve saati korunarak yeni sisteme aktarılacak. İşletme sahibine e-posta gönderilmeyecek. Gerekirse Google Meet bağlantısını daha sonra elle yeniden gönderebilirsiniz.",
-  restoreConfirm: "Randevuyu onayla",
-  loadError: "Randevular yüklenemedi.",
-  assignError: "Randevu başka bir kişiye atanamadı.",
-  assignUnconfirmed: "Google Takvim yeni atamayı doğrulamadı. Tekrar denemeden önce listeyi yenileyin.",
-  dateError: "Randevu tarihi değiştirilemedi.",
-  resendError: "Bağlantı yeniden gönderilemedi.",
-  statusError: "Randevu durumu değiştirilemedi.",
-  assign: (title: string) => `Randevuyu ata: ${title}`,
-  assigned: (title: string, name: string) => `Google Takvim’de “${title}” randevusunun yeni sorumlusu: ${name}.`,
-  moved: (title: string, day: string, time: string) => `“${title}” randevusunun yeni tarih ve saati: ${day}, ${time}.`,
-  restored: (title: string) => `“${title}” randevusu yeni sisteme aktarıldı. Yeni e-posta gönderilmedi. Gerekirse Meet bağlantısını şimdi yeniden gönderebilirsiniz.`,
-  statusChanged: (title: string, status: string) => `${title}: ${status.toLocaleLowerCase("tr-TR")}.`,
-};
+type TeamAgendaCopy = ReturnType<typeof useTeamAgendaCopy>;
 
 function dayKey(value: string) {
   const date = new Date(value);
@@ -192,7 +145,7 @@ function formatDay(value: string, locale: string) {
   }).format(new Date(value));
 }
 
-function formatTime(value: string, allDay: boolean, copy: typeof french) {
+function formatTime(value: string, allDay: boolean, copy: TeamAgendaCopy) {
   if (allDay) return copy.allDay;
   const time = new Intl.DateTimeFormat(copy.locale, {
     timeZone: PARIS_TIME_ZONE,
@@ -217,16 +170,15 @@ function toParisDateTimeLocal(value: string) {
   return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
 }
 
-function formatDuration(startValue: string, endValue: string, copy: typeof french) {
+function formatDuration(startValue: string, endValue: string, copy: TeamAgendaCopy) {
   const minutes = Math.round(
     (new Date(endValue).getTime() - new Date(startValue).getTime()) / 60_000,
   );
   if (!Number.isFinite(minutes) || minutes <= 0) return copy.currentDuration;
-  if (minutes < 60) return `${minutes} ${copy.locale === "tr-TR" ? "dk" : "min"}`;
+  if (minutes < 60) return copy.minutes(minutes);
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  if (copy.locale === "tr-TR") return remainder ? `${hours} sa ${remainder} dk` : `${hours} sa`;
-  return remainder ? `${hours} h ${remainder}` : `${hours} h`;
+  return remainder ? copy.hoursMinutes(hours, remainder) : copy.hours(hours);
 }
 
 export default function TeamAgendaClient({
@@ -234,9 +186,8 @@ export default function TeamAgendaClient({
 }: {
   initialViewer: TeamViewer;
 }) {
-  const t = useTranslations("agenda");
-  const locale = useLocale();
-  const copy = locale === "tr-TR" ? turkish : french;
+  const copy = useTeamAgendaCopy();
+  const { t, locale } = copy;
   const [appointments, setAppointments] = useState<TeamAppointment[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
