@@ -207,6 +207,8 @@
   cursor: grab;
 }
 .rail:active { cursor: grabbing; }
+/* Keep touch capture on the rail when a marker moves under a finger in WebKit. */
+.rail > * { pointer-events: none; }
 .wave svg { position: absolute; inset: 5px 0; height: calc(100% - 10px); fill: #738ab0; }
 .wave .window, .wave .wrap { position: absolute; inset-block: 0; }
 .wave .window {
@@ -225,7 +227,6 @@
   height: 100%;
   margin: 0;
   opacity: 0;
-  pointer-events: none;
 }
 .marker {
   position: absolute;
@@ -233,7 +234,6 @@
   width: 3px;
   background: var(--edge);
   box-shadow: 0 0 0 1px #0e1929a6;
-  pointer-events: none;
 }
 .marker[data-edge="start"] { transform: translateX(-100%); }
 .marker::after {
