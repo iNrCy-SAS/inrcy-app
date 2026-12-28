@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "4ba399ffcb7f8c25268635b962efe9dfeb691a1259616326da5aa9f3e7354567",
+  "fragmentsDigest": "9bddd4ad001077bfd40f13aa2d61464f058b91e0c39be8be51615d51a1ff1d16",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -6300,7 +6300,14 @@
             "app/dashboard/agent/AgentClient.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#TiktokReviewCheckbox:b6d1157973577c3f:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:1dc9c24b18c6ffc8:1": {
+          "reason": "La reprise exige un conflit après une génération iNrAgent sur une proposition en attente. Le planning manuel Basique ne peut pas lancer cette génération. Le contrôle de reprise est également absent en édition de programmation.",
+          "gateAnchor": "const canRegenerateSelectedPublication = !manualPlanningOnly && canEditSelectedPublication",
+          "gateFiles": [
+            "app/dashboard/agent/AgentClient.tsx"
+          ]
+        },
+        "app/dashboard/agent/AgentClient.tsx#TiktokReviewCheckbox:d2a85458ab51c131:1": {
           "reason": "Validation/refus/restauration des propositions Agent hors session d’édition manuelle : aucune proposition Agent native dans le planning Basic.",
           "gateAnchor": "if (edition === \"basic\" && workspace !== \"publications\")",
           "gateFiles": [

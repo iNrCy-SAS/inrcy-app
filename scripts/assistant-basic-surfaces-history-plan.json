@@ -478,7 +478,7 @@
     ],
     "testAnchor": "the actual scheduled editor hook keeps channel options media navigation and owned selection within the active session",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:2e9d0493ec65c059:1"
+      "app/dashboard/agent/AgentClient.tsx#button:cb1032bbc32ca622:1"
     ],
     "notes": "UI locale Basic uniquement sous scheduledEditSession et droits natifs. Ouvrir/fermer le média natif, choisir un index existant/précédent/suivant, ou apply_to_all explicitement demandé ; le readback du payload local vérifie les modifications exactes. Compte/acteur/source/canal/révision et rendu contrôlés ; ne publie ni ne persiste un Agent. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
@@ -595,8 +595,8 @@
     ],
     "testAnchor": "rescheduling and cancellation change only native scheduling fields after exact approval and recover without duplication",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:596960f0ab69418d:1",
-      "app/dashboard/agent/AgentClient.tsx#button:95687cc511e647b5:1"
+      "app/dashboard/agent/AgentClient.tsx#button:920c69bd2b644e1c:1",
+      "app/dashboard/agent/AgentClient.tsx#button:dbefcda122e011fd:1"
     ],
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. Le déplacement d’une programmation manuelle exige ID/snapshot inchangés et confirmation signée ; ouvrir son calendrier reste un effet UI distinct. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées. L’icône calendrier et le crayon à droite de la date ouvrent le même éditeur avec le même garde d’enregistrement ; ouvrir l’éditeur ne déplace pas la programmation. Les confirmations serveur restent inchangées."
   },
