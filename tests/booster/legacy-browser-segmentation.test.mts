@@ -35,6 +35,43 @@ test("publication helpers load and keep Unicode limits without Intl.Segmenter", 
   }
 });
 
+test("video speech, SEO analysis and the WordPress overview still render without Intl.Segmenter", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Intl, "Segmenter");
+  Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });
+  try {
+    const load = runtimeModules();
+    const speech = load<typeof import("../../lib/aiMediaVideoSpeechBudget.ts")>("lib/aiMediaVideoSpeechBudget.ts");
+    const { splitAiMediaSpokenScript } = load<typeof import("../../lib/aiMediaSpokenScript.ts")>("lib/aiMediaSpokenScript.ts");
+    const { seoWords } = load<typeof import("../../lib/sites/seoPageQuality.ts")>("lib/sites/seoPageQuality.ts");
+    const { buildWordPressSiteOverview } = load<typeof import("../../lib/sites/wordpressSiteOverview.ts")>("lib/sites/wordpressSiteOverview.ts");
+    for (const spokenScript of [undefined, "", "Bonjour.\nL’atelier est ouvert !", "你好，世界。", "ยินดีต้อนรับ", "🇫🇷 👩‍👩‍👧‍👦"]) {
+      const state = speech.getAiMediaVideoSpeechState({ kind: "video", durationSeconds: 8, withNarration: true, spokenScript });
+      assert.equal(state.script, spokenScript || "");
+      assert.equal(splitAiMediaSpokenScript(state.script, [8, 8]).join(""), state.script);
+    }
+    assert.deepEqual(seoWords("École et métiers", "fr-FR"), ["ecole", "et", "metiers"]);
+    for (const title of ["我们安装报警系统", "ยินดีต้อนรับ"]) {
+      assert.ok(seoWords(title).length);
+      const overview = buildWordPressSiteOverview([{ id: 1, title, text: title, kind: "pages", url: "https://example.test/", score: 85 }], true);
+      assert.equal(overview.mean, 85);
+    }
+    assert.equal(Intl.Segmenter, undefined);
+  } finally {
+    if (descriptor) Object.defineProperty(Intl, "Segmenter", descriptor);
+    else Reflect.deleteProperty(Intl, "Segmenter");
+  }
+});
+
+test("SEO keeps native word boundaries and falls back to the default locale for invalid tags", () => {
+  const { seoWords, foldSeoText } = runtimeModules()<typeof import("../../lib/sites/seoPageQuality.ts")>("lib/sites/seoPageQuality.ts");
+  const text = "我们安装报警系统。ยินดีต้อนรับ";
+  for (const locale of ["zh-CN", "th-TH", undefined]) {
+    const expected = [...new Intl.Segmenter(locale, { granularity: "word" }).segment(text)]
+      .filter(word => word.isWordLike).map(word => foldSeoText(word.segment));
+    assert.deepEqual(seoWords(text, locale ?? "invalid locale"), expected);
+  }
+});
+
 test("SEO opening words and badge sentences remain usable without Intl.Segmenter", () => {
   const descriptor = Object.getOwnPropertyDescriptor(Intl, "Segmenter");
   Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });

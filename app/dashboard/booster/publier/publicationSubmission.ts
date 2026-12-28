@@ -152,14 +152,19 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
     const publishStartedAt = Date.now();
     const preparedPostsByChannel =
       options?.preparedPostsByChannel || buildPreparedPostsByChannel();
-    const publishTargetChannels = Array.from(
+    const requestedChannels = Array.from(
       new Set(
         options?.channels !== undefined ? options.channels : selectedChannels,
       ),
     ).filter((channel): channel is ChannelKey => Boolean(channel));
-    const retryTargets = options?.retryPreviousSummary ? getRetryPublicationTargets(options.retryPreviousSummary, publishTargetChannels) : undefined;
+    // Keep the user's selection in the local report. A text-only YouTube
+    // destination must never create a delivery or a failed job on the server.
+    const skipYoutube = requestedChannels.includes("youtube_shorts") &&
+      (!videoFile || resolveChannelMediaMode("youtube_shorts") !== "video");
+    const publishTargetChannels = requestedChannels.filter((channel) => !(skipYoutube && channel === "youtube_shorts"));
+    const retryTargets = options?.retryPreviousSummary ? getRetryPublicationTargets(options.retryPreviousSummary, requestedChannels) : undefined;
     const publicationTargetDestinations = (retryTargets || buildBoosterPublicationTargets({
-      channels: publishTargetChannels,
+      channels: requestedChannels,
       facebookPublicationSettings: buildMetaPublicationSelection(facebookPublicationPlacement, facebookStoryEnabled),
       instagramPublicationSettings: buildMetaPublicationSelection(instagramPublicationPlacement, instagramStoryEnabled),
     })).map((target) => ({
@@ -181,7 +186,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
     scrollToPublishArea("smooth");
 
     if (!publishTargetChannels.length) {
-      setPublishError(i18nT("selectionnez_au_moins_1_canal_ccf98c0c"));
+      setPublishError(i18nT(skipYoutube ? "requirement_youtube_video_required" : "selectionnez_au_moins_1_canal_ccf98c0c"));
       return;
     }
     const imagePreparationIssue = getImagePreparationIssue(publishTargetChannels);
@@ -259,12 +264,19 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       );
     const preflightFailedChannels = reviewItems
       .filter((item) => (item.channelBlockers || item.blockers).length > 0)
-      .map((item) => ({
-        channel: item.channel,
-        label: item.label,
-        blockers: item.channelBlockers || item.blockers,
-        code: item.blockerCodes?.[0] || "prepublish_validation_failed",
-      }));
+      .map((item) => {
+        const blockers = item.channelBlockers || item.blockers;
+        // A missing duration must not hide an independent reason to refuse
+        // this channel. Keep the primary code and its localized text together.
+        const hardBlocker = item.blockerCodes.findIndex((code) => code !== "video_duration_unknown");
+        const code = hardBlocker > 0 ? item.blockerCodes[hardBlocker] : item.blockerCodes?.[0];
+        return {
+          channel: item.channel,
+          label: item.label,
+          blockers: hardBlocker > 0 ? [blockers[hardBlocker], ...blockers.filter((_, index) => index !== hardBlocker)] : blockers,
+          code: code || "prepublish_validation_failed",
+        };
+      });
     const preflightFailedTargets = preflightFailedChannels.flatMap((failure) => publicationTargetDestinations
       .filter((target) => target.channel === failure.channel)
       .map((target) => ({ ...failure, targetKey: target.key, placement: target.placement, label: target.label })));
@@ -295,6 +307,16 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         },
       ]),
     );
+    const pendingDurationChecks = reviewItems.filter((item) => item.durationVerificationPending);
+    for (const item of pendingDurationChecks) {
+      // This remains a blocking check until the server verifies the source.
+      // It is not a terminal failure in the client's progress or final report.
+      clientPreflightFailuresByChannel[item.channel] = {
+        code: "video_duration_pending",
+        error: i18nT("requirement_video_duration_unknown", { channel: item.label }),
+        retryable: false,
+      };
+    }
     const clientPreflightFailuresByTarget = Object.assign({}, ...reviewItems.map((item) => item.targetFailures || {}));
     const publishTargetMediaModeByChannel = Object.fromEntries(
       publishTargetChannels.map((channel) => [
@@ -456,6 +478,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
     const preflightFailureChannels = new Set(
       preflightFailedChannels.map((failure) => failure.channel),
     );
+    if (skipYoutube) preflightFailureChannels.add("youtube_shorts");
     let dispatchPreparationShown = false;
     let publicationDispatchShown = false;
     let mediaPreparationProgressUpdates = 0;
@@ -642,6 +665,11 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
           requiredPublishMediaTypes,
           publishWorkspaceReadinessTimeoutMs,
         );
+      if (pendingDurationChecks.length && (!readyMediaWorkspaceId || !unifiedMediaConsumptionClientAvailable ||
+          !persistentMediaWorkspaceEnabled || !mediaPipelineCutoverEnabled || !videoFile ||
+          pendingDurationChecks.some((item) => item.channel === "tiktok" || publishMediaModeByChannel[item.channel] !== "video"))) {
+        throw new Error(i18nT("persistent_changed_during_verify"));
+      }
 
       setPublicationProgressPhase(
         "media_preparation",
@@ -843,7 +871,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         idea: idea.trim(),
         theme,
         channels: publishTargetChannels,
-        publicationTargets: retryTargets,
+        publicationTargets: retryTargets?.filter((target) => !(skipYoutube && target.channel === "youtube_shorts")),
         storySequenceResumeByChannel: options?.retryPreviousSummary
           ? buildStorySequenceResumeByChannel(options.retryPreviousSummary, publishTargetChannels)
           : undefined,
@@ -1048,11 +1076,19 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         });
       }
 
+      const localSummary = mergePreflightFailuresIntoPublicationSummary(result?.summary, preflightFailedTargets);
+      if (skipYoutube) {
+        const reason = i18nT("requirement_youtube_video_required");
+        localSummary.entries.push({
+          channel: "youtube_shorts", label: CHANNEL_LABELS.youtube_shorts, status: "skipped",
+          code: "youtube_video_required", ok: false, retryable: false, error: reason, blockers: [reason],
+        });
+      }
       const completedSummary = mergeRetriedPublicationSummary(
         options?.retryPreviousSummary,
-        mergePreflightFailuresIntoPublicationSummary(result?.summary, preflightFailedTargets),
+        localSummary,
         String(result?.publication_id || result?.publicationId || "").trim() || null,
-        publishTargetChannels,
+        requestedChannels,
       );
       completedSummary.channelLinks = channelLinks;
       latestPublicationSummaryRef.current = completedSummary;
@@ -1301,6 +1337,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         preparedPostsByChannel,
         requestedChannelsToSchedule,
         settledWorkspaceStates,
+        "schedule",
       );
     const blocked = reviewItems.filter((item) => item.blockers.length > 0);
     const channelsToSchedule = reviewItems

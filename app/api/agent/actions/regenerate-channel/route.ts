@@ -793,7 +793,21 @@ export async function POST(request: Request) {
       channel,
       appliedToChannels: appliedMediaChannels,
       ...(requestedScope === "publication" ? { imageAssets: generatedMedia } : {}),
+    }).catch((error: unknown) => {
+      if (!error || typeof error !== "object" || !("status" in error) || error.status !== 409) throw error;
+      // The media have already been saved. A second generation could charge
+      // for them again, and a forced write could overwrite a concurrent edit.
+      console.warn("[inr-agent] media_revision_conflict", {
+        actionId, scope: requestedScope, mediaCount: generatedMedia.length,
+      });
+      return null;
     });
+    if (!nextAction) {
+      return NextResponse.json({
+        code: "media_revision_conflict",
+        error: "La publication a changé. Retrouvez les médias créés dans la médiathèque sans les régénérer.",
+      }, { status: 409 });
+    }
     return NextResponse.json({
       ok: true,
       regenerated: "media",

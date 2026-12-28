@@ -23,6 +23,9 @@ export type BoosterGenerationRecoveryResult =
 const RECOVERY_MAX_ATTEMPTS = 16;
 const RECOVERY_MAX_WAIT_MS = 65_000;
 const RECOVERY_FETCH_TIMEOUT_MS = 4_000;
+const EARLY_RECEIPT_CHECK_MS = 80_000;
+
+class IncompleteGenerationResponse extends Error {}
 
 function wait(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -45,6 +48,7 @@ function errorMessage(value: unknown) {
 }
 
 export function isBoosterGenerationTransportLoss(value: unknown): boolean {
+  if (value instanceof IncompleteGenerationResponse) return true;
   if (isTransientBrowserNetworkError(value)) return true;
   if (errorName(value) === "aborterror") return true;
 
@@ -86,13 +90,30 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+type GenerationIdentity = {
+  requestId: string;
+  channels: readonly string[];
+};
+
+function hasCompleteVersions(value: unknown, expected: GenerationIdentity) {
+  const json = asRecord(value);
+  const versions = asRecord(json.versions);
+  return json.generationRequestId === expected.requestId && json.ok !== false &&
+    expected.channels.length > 0 && expected.channels.every(channel => {
+      const post = asRecord(versions[channel]);
+      return typeof post.title === "string" && post.title.trim().length > 0 &&
+        typeof post.content === "string" && post.content.trim().length > 0;
+    });
+}
+
 async function readRecoveryResultOnce(params: {
   workspaceId: string;
-  requestId: string;
   timeoutMs: number;
-}) {
-  const controller =
-    typeof AbortController === "function" ? new AbortController() : null;
+  controller?: AbortController;
+} & GenerationIdentity) {
+  const controller = params.controller ?? (
+    typeof AbortController === "function" ? new AbortController() : null
+  );
   const timeoutId = controller
     ? setTimeout(() => controller.abort(), params.timeoutMs)
     : null;
@@ -105,18 +126,70 @@ async function readRecoveryResultOnce(params: {
       cache: "no-store",
       ...(controller ? { signal: controller.signal } : {}),
     });
-    const json = await response.json().catch(() => ({}));
-    return { response, json: asRecord(json) };
+    const json = asRecord(await response.json().catch(() => null));
+    const payload = response.ok && json.status === "ready" && hasCompleteVersions(json, params)
+      ? json as BoosterGenerationRecoveryPayload
+      : null;
+    return { status: response.status, payload };
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }
 }
 
+async function readGenerationResponse(pending: Promise<Response>, expected: GenerationIdentity) {
+  const response = await pending;
+  const responseJson = await response.json().catch((error: unknown) => {
+    if (isBoosterGenerationTransportLoss(error)) throw error;
+    if (response.ok || response.status >= 500) throw new IncompleteGenerationResponse();
+    return {};
+  });
+  if (response.ok && !hasCompleteVersions(responseJson, expected)) {
+    throw new IncompleteGenerationResponse();
+  }
+  return { response, responseJson };
+}
+
+/** A slow POST keeps running while one read checks its already committed result. */
+export async function waitForBoosterGenerationResponse(params: GenerationIdentity & {
+  pending: Promise<Response>;
+  workspaceId?: string;
+  deadlineAt: number;
+  controller: AbortController;
+}) {
+  const direct = readGenerationResponse(params.pending, params);
+  const workspaceId = params.workspaceId?.trim();
+  if (!workspaceId || params.deadlineAt - Date.now() <= EARLY_RECEIPT_CHECK_MS + RECOVERY_FETCH_TIMEOUT_MS) {
+    return direct;
+  }
+  const probe = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const receipt = new Promise<{ response: null; responseJson: BoosterGenerationRecoveryPayload }>(resolve => {
+    timer = setTimeout(() => {
+      if (params.controller.signal.aborted || Date.now() >= params.deadlineAt) return;
+      void readRecoveryResultOnce({
+        workspaceId, requestId: params.requestId, channels: params.channels,
+        timeoutMs: RECOVERY_FETCH_TIMEOUT_MS, controller: probe,
+      }).then(({ payload }) => {
+        if (payload) resolve({ response: null, responseJson: payload });
+      }).catch(() => {
+        // A missing receipt never cancels the original response.
+      });
+    }, EARLY_RECEIPT_CHECK_MS);
+  });
+  try {
+    const result = await Promise.race([direct, receipt]);
+    if (result.response === null) params.controller.abort();
+    return result;
+  } finally {
+    clearTimeout(timer!);
+    probe.abort();
+  }
+}
+
 export async function recoverBoosterGenerationResult(params: {
   workspaceId: string;
-  requestId: string;
   maxWaitMs?: number;
-}): Promise<BoosterGenerationRecoveryResult> {
+} & GenerationIdentity): Promise<BoosterGenerationRecoveryResult> {
   const startedAt = Date.now();
   const workspaceId = String(params.workspaceId || "").trim();
   const requestId = normalizeBoosterGenerationRequestId(params.requestId);
@@ -150,31 +223,26 @@ export async function recoverBoosterGenerationResult(params: {
 
     attempts += 1;
     try {
-      const { response, json } = await readRecoveryResultOnce({
+      const { status, payload } = await readRecoveryResultOnce({
         workspaceId,
         requestId,
+        channels: params.channels,
         timeoutMs: Math.max(
           300,
           Math.min(RECOVERY_FETCH_TIMEOUT_MS, remainingMs),
         ),
       });
-      lastHttpStatus = response.status;
-      if (
-        response.ok &&
-        json.status === "ready" &&
-        normalizeBoosterGenerationRequestId(json.generationRequestId) ===
-          requestId &&
-        Object.keys(asRecord(json.versions)).length > 0
-      ) {
+      lastHttpStatus = status;
+      if (payload) {
         return {
           status: "ready",
-          payload: json as BoosterGenerationRecoveryPayload,
+          payload,
           attempts,
           elapsedMs: Date.now() - startedAt,
         };
       }
 
-      if ([400, 401, 403, 404].includes(response.status)) break;
+      if ([400, 401, 403, 404].includes(status)) break;
     } catch {
       // Le réseau peut revenir pendant la courte fenêtre de récupération.
       // Aucun de ces essais ne relance le moteur IA.
@@ -190,6 +258,7 @@ export async function recoverBoosterGenerationResult(params: {
 }
 
 function transportReason(error: unknown) {
+  if (error instanceof IncompleteGenerationResponse) return "incomplete_response";
   if (errorName(error) === "aborterror") return "browser_abort";
   const message = errorMessage(error);
   if (message.includes("délai de sécurité") || message.includes("delai de securite")) {

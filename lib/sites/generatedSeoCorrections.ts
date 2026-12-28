@@ -3,6 +3,7 @@ import { informativeImageAlt, readGeneratedSiteSeo, withGeneratedImageAlt, withG
 import { foldSeoText, isPlaceholderSeoHeading, seoHeadingSignature } from "./seoPageQuality";
 import { staticSiteMetadata } from "./siteStaticRenderer";
 import { isRelevantHeadingRepair } from "./wordpressHeadingRelevance";
+import { textSentenceSegments } from "../textSegmentation";
 
 export type SeoCorrectionField = "title" | "description" | "headings" | "imageAlt" | "content";
 export type SeoCorrection = { field: SeoCorrectionField; values: string[] };
@@ -13,7 +14,7 @@ function sentences(text:string, language:string) {
   const clean=text.replace(/\s+/gu," ").trim();
   if (clean.length<=160) return [clean];
   try {
-    const parts=Array.from(new Intl.Segmenter(language,{granularity:"sentence"}).segment(clean),part=>part.segment.trim());
+    const parts=Array.from(textSentenceSegments(clean, language),part=>part.segment.trim());
     return [parts[0],parts.slice(0,2).join(" ")].filter(Boolean);
   } catch { return []; }
 }

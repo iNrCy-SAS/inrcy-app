@@ -4540,6 +4540,7 @@ export default function PublishModal({
     preparedPostsByChannel: Partial<Record<ChannelKey, ChannelPost>>,
     channelsToReview: ChannelKey[] = selectedChannels,
     workspaceStatesOverride?: readonly PersistentWorkspaceMediaState[],
+    purpose: "publish" | "schedule" = "publish",
   ) => {
     return channelsToReview.map((channel) => {
       const mode = resolveChannelMediaMode(channel);
@@ -4655,7 +4656,7 @@ export default function PublishModal({
       const targetFailures = getPublicationTargetFailures(placementReviews);
       const allPlacementsBlocked = placementReviews.length > 0 && placementReviews.every((review) => review.blockers.length > 0);
       const placementBlockers = allPlacementsBlocked ? placementReviews.flatMap((review) => review.blockers) : [];
-      const blockerCodes = [
+      const blockingChecks = [
         ...(threadsModeIssue ? [threadsModeIssue] : []),
         ...(threadsTextTooLong ? ["threads_text_too_long"] : []),
         ...requirements.blockerCodes,
@@ -4666,7 +4667,14 @@ export default function PublishModal({
           : []),
         ...(xForbiddenUrlFields.length ? ["x_url_forbidden"] : []),
       ];
-      const mediaBlockerCodes = [
+      // Only a real video sent through the verified workspace can be measured
+      // later. Scheduling and TikTok's interactive duration review stay strict.
+      const durationVerificationPending = purpose === "publish" && channel !== "tiktok" &&
+        mediaPipelineCutoverEnabled && workspaceSourceExpected && hasVideo &&
+        blockingChecks.length === 1 && blockingChecks[0] === "video_duration_unknown" &&
+        !placementBlockers.length;
+      const blockerCodes = durationVerificationPending ? [] : blockingChecks;
+      const mediaBlockerCodes = durationVerificationPending ? [] : [
         ...requirements.mediaBlockerCodes,
         ...(hasVideoPreparationBlocker ? ["video_conversion_failed"] : []),
         ...(hasMediaUploadBlocker ? ["media_upload_pending"] : []),
@@ -4700,7 +4708,9 @@ export default function PublishModal({
         placementReviews,
         targetFailures,
         channelBlockers,
+        durationVerificationPending,
         warnings: [
+          ...(durationVerificationPending ? [i18nT("publication_verifying_preparing_media")] : []),
           ...requirements.warningCodes.map(localizeRequirement),
           ...placementReviews.flatMap((review) => [...review.warnings, ...(allPlacementsBlocked ? [] : review.blockers)]),
           ...(channel === "threads" && threadsPublicationMode === "ghost" ? [i18nT("threads_ghost_help")] : []),
@@ -4745,6 +4755,7 @@ export default function PublishModal({
         contentBlockers: blockerCodes.filter((code) => !mediaBlockerCodes.includes(code)).map(localizeRequirement),
         contentWarnings: actionableWarningCodes.filter((code) => /content|title|text|url|board/.test(code)).map(localizeRequirement),
         mediaWarnings: [
+          ...(durationVerificationPending ? [i18nT("publication_verifying_preparing_media")] : []),
           ...actionableWarningCodes.filter((code) => !/content|title|text|url|board/.test(code)).map(localizeRequirement),
           ...placementReviews.flatMap((review) => [...review.warnings, ...(allPlacementsBlocked ? [] : review.blockers)]),
           ...(instagramStoryPublished ? [i18nT("instagram_review_media_only_warning", { mode: i18nT("instagram_stories") })] : []),
@@ -4769,6 +4780,9 @@ export default function PublishModal({
   const scheduleModalItems = scheduleModalOpen
     ? buildFinalReviewItems(
         scheduleReviewPosts || buildPreparedPostsByChannel(),
+        selectedChannels,
+        undefined,
+        "schedule",
       )
     : [];
   const finalReviewBlockers = finalReviewItems.flatMap((item) => item.blockers);

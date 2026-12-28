@@ -194,6 +194,10 @@ import {
 import { canPublishVideoSourceDirectly } from "@/lib/mediaVideoSourceCompatibility";
 import { applyServerVideoFallbackAttestation } from "@/lib/boosterVideoFallbackAttestation";
 import {
+  getWorkspaceVideoDurationFailure,
+  getWorkspaceVideoDurationReviewChannels,
+} from "@/lib/boosterWorkspaceVideoDuration";
+import {
   normalizeAsyncPreparationAttempt,
   resolveChannelDispatchMediaType,
   shouldPrepareMixedMediaBeforeDispatch,
@@ -723,6 +727,30 @@ async function publishNowHandler(req: Request) {
     const clientPreflightFailuresByTarget = normalizeClientPreflightFailuresByTarget(
       body.clientPreflightFailuresByTarget, selected,
     );
+    const mediaWorkspaceId = String(body.mediaWorkspaceId || "").trim();
+    const strictMediaCutover =
+      body.mediaPipelineCutoverV1 === true &&
+      isLegacyMediaTransportCutoverEnabled();
+    const requestedOriginSource = String(
+      body.source || body.origin?.source || "",
+    )
+      .trim()
+      .toLowerCase();
+    // Keep these placeholders in preparation from the start. Never reopen an
+    // existing failed target or skip any of the server access checks below.
+    const videoDurationReviewChannels =
+      !cronUserId && requestedOriginSource === "booster_manual" && !body.origin?.scheduledActionId
+        ? getWorkspaceVideoDurationReviewChannels({
+            channels: selected,
+            failures: clientPreflightFailuresByChannel,
+            mediaModes: asRecord(body.mediaModeByChannel),
+            strictMediaCutover,
+            workspaceId: mediaWorkspaceId,
+          })
+        : [];
+    for (const channel of videoDurationReviewChannels) {
+      delete clientPreflightFailuresByChannel[channel];
+    }
     // Re-evaluate the real payload on each dispatch, including retries and
     // scheduled jobs. A forbidden target must not cancel the allowed ones.
     if (selected.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, actorAuthUserId)) {
@@ -1023,18 +1051,9 @@ async function publishNowHandler(req: Request) {
     );
     body.clientPreflightFailuresByChannel = clientPreflightFailuresByChannel;
     body.clientPreflightFailuresByTarget = clientPreflightFailuresByTarget;
-    const mediaWorkspaceId = String(body.mediaWorkspaceId || "").trim();
-    const strictMediaCutover =
-      body.mediaPipelineCutoverV1 === true &&
-      isLegacyMediaTransportCutoverEnabled();
     lifecycleWorkspaceId = mediaWorkspaceId;
     lifecycleUserId = userId;
 
-    const requestedOriginSource = String(
-      body.source || body.origin?.source || "",
-    )
-      .trim()
-      .toLowerCase();
     const workspacePurpose = internalAsyncWorkerDispatch
       ? body._asyncWorkspacePurpose === "schedule"
         ? "schedule"
@@ -1085,6 +1104,7 @@ async function publishNowHandler(req: Request) {
         userId,
         body: asRecord(body),
         channels: selected,
+        videoDurationReviewChannels,
         module: ingressEventModule,
         finalEventType: ingressEventType,
         workspacePurpose,
@@ -1876,6 +1896,18 @@ async function publishNowHandler(req: Request) {
         hasTrustedPublicationVideoCompatibilityProof
           ? publicationVideo?.duration ?? null
           : null;
+
+      if (internalAsyncPreparationDispatch && Array.isArray(body._asyncVideoDurationReviewChannels)) {
+        for (const channel of activePreparationSelected) {
+          if (!body._asyncVideoDurationReviewChannels.includes(channel) ||
+              deferredPreparationChannels.has(channel)) continue;
+          const failure = getWorkspaceVideoDurationFailure(
+            channel,
+            strictMediaCutover && workspaceHasVideo ? trustedPublicationVideoDuration : null,
+          );
+          if (failure) setPreflightFailure(channel, failure);
+        }
+      }
 
       // Agent generates native channel formats ahead of publication. Never turn
       // an old incompatible clip into a letterboxed/cropped Reel behind the pro.

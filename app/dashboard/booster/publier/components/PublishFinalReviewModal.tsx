@@ -15,6 +15,7 @@ export type PublishFinalReviewItem = {
   placementReviews?: PublicationPlacementReview[];
   targetFailures?: Record<string, PublicationTargetFailure>;
   channelBlockers?: string[];
+  durationVerificationPending?: boolean;
   details?: string[];
   warnings: string[];
   blockers: string[];
@@ -68,13 +69,21 @@ export default function PublishFinalReviewModal({
   }, [open, onClose, saving]);
   if (!open) return null;
   const placementWarnings = items.flatMap((item) => (item.placementReviews || []).filter((review) => review.blockers.length > 0));
+  const channelWarnings = items.filter((item) => item.channelBlockers?.length);
+  const pendingDurations = items.filter((item) => item.durationVerificationPending);
   return createPortal(
     <div className={css.overlay} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
       <div className={css.dialog} ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={saving} tabIndex={-1}>
         <span className={css.mark} aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-7 18-4-7-7-4Z"/><path d="m10 14 5-5"/></svg></span>
         <h2 id={titleId}>{t("wizard_confirm_publication")}</h2>
         <p id={descriptionId}>{hasBlockers ? t("publier_les_value_canal_aux_prets_400cb943", { value0: publishableCount }) : t("value_canal_aux_selectionne_s_e508e84f", { value0: items.length })}</p>
-        {placementWarnings.length ? <ul className={css.placementWarnings}>{placementWarnings.map((review) => <li key={review.targetKey}><strong>{review.label}</strong><span>{review.blockers[0]}</span></li>)}</ul> : null}
+        {channelWarnings.length || placementWarnings.length ? (
+          <ul className={css.placementWarnings}>
+            {channelWarnings.map((item) => <li key={item.channel}><strong>{item.label}</strong><span>{item.channelBlockers?.join(" · ")}</span></li>)}
+            {placementWarnings.map((review) => <li key={review.targetKey}><strong>{review.label}</strong><span>{review.blockers[0]}</span></li>)}
+          </ul>
+        ) : null}
+        {pendingDurations.length ? <p>{t("publication_verifying_preparing_media")} · {pendingDurations.map((item) => item.label).join(", ")}</p> : null}
         <div className={css.actions}>
           <button type="button" className={styles.secondaryBtn} onClick={onClose} disabled={saving}>{t("annuler_49ba3292")}</button>
           <button type="button" className={styles.primaryBtn} onClick={onConfirm} disabled={!publishableCount || saving}>{t("publier_34e6b19e")}</button>

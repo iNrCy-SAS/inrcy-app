@@ -524,6 +524,9 @@ function fitGeneratedXContent(post: ChannelPost) {
   }
   for (const end of sentenceEnds.reverse()) {
     const candidate = { ...post, content: content.slice(0, end).trim() };
+    // A short opening sentence alone would trigger a needless AI repair.
+    // Try the word boundary below instead of discarding the rest of the text.
+    if (candidate.content.length < CHANNEL_MIN_CONTENT_LENGTH.x) break;
     if (
       getXPostTextMetrics(renderGeneratedXPost(candidate)).weightedLength <=
       X_GENERATED_POST_WEIGHTED_TARGET
@@ -559,7 +562,13 @@ function fitGeneratedXPost(post: ChannelPost): ChannelPost {
       .map((tag) => trimXGeneratedField(String(tag || "").replace(/^#+/, ""), 20))
       .filter(Boolean),
   };
-  return fitGeneratedXContent(normalized);
+  const fitted = fitGeneratedXContent(normalized);
+  if (hasCorePublishableContent("x", fitted) || normalized.content.length < CHANNEL_MIN_CONTENT_LENGTH.x) {
+    return fitted;
+  }
+  // Prioritize the message over optional generated hashtags. This never edits
+  // approved drafts and retains the same weighted limit and minimum length.
+  return fitGeneratedXContent({ ...normalized, hashtags: [] });
 }
 
 function instagramGenerationContext(defaults: BoosterCtaDefaults | null | undefined): BoosterCtaContext {
@@ -1087,6 +1096,7 @@ function computeGenerationTimeoutMs(args: {
   mode: "primary" | "repair";
   hasImages: boolean;
   engine?: string | null;
+  channels: number;
 }) {
   const baseTimeout =
     args.mode === "repair"
@@ -1095,7 +1105,11 @@ function computeGenerationTimeoutMs(args: {
         : 34_000
       : args.hasImages
         ? 64_000
-        : 50_000;
+        // A large text batch can use the same headroom as a visual batch.
+        // The gateway still reserves direct recovery and the quality repair.
+        : args.channels >= 7 && (args.engine === "anthropic" || args.engine === "mistral")
+          ? 54_000
+          : 50_000;
 
   // La QA live peut ajuster légèrement la marge par moteur sans jamais dépasser
   // la politique de route. L'override est borné dans aiEngineCalibration.ts.
@@ -1177,6 +1191,7 @@ async function generateVersions(args: {
       mode,
       hasImages: Boolean(args.imagesForAI?.length),
       engine: args.generationProfile.preferences.engine,
+      channels: args.channels.length,
     }),
     deadlineAt: args.deadlineAt,
     fallbackContinuation: args.fallbackContinuation,
@@ -1341,6 +1356,9 @@ function buildSingleRepairInstructions(args: {
     `RÉPARATION CIBLÉE UNIQUE iNrCy. Regénère uniquement les canaux demandés dans cette passe.`,
     `Sujet obligatoire et prioritaire : "${args.idea}".`,
     `Diagnostics locaux à corriger :\n${diagnostics}`,
+    args.channels.includes("x")
+      ? `Pour X, écris un corps de 90 à 125 caractères hors titre, CTA et hashtags. Minimum absolu du corps : ${CHANNEL_MIN_CONTENT_LENGTH.x}. Prévois un titre court, un seul hashtag au maximum et un ensemble inférieur à ${X_GENERATED_POST_WEIGHTED_TARGET} caractères pondérés.`
+      : "",
     buildLanguageRetryInstructions(args.languageCode, languageMismatchChannels),
     detailedLengthTargets
       ? `ENRICHISSEMENT DE LONGUEUR — préférence LONG ou APPROFONDI :\n${detailedLengthTargets}\nDéveloppe avec contexte, explication, bénéfice, méthode, étapes ou portée du sujet selon le canal. Ne remplis pas artificiellement et n'invente aucun fait.`
@@ -2090,9 +2108,17 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
   // Fit only generated copy, with the actual configured CTA and t.co-weighted
   // URL included. Manual edits remain subject to the publisher's strict limit.
   if (safeVersions.x && args.ctaDefaults) {
-    safeVersions.x = fitGeneratedXContent(applySafePreferredCta({
+    const configured = applySafePreferredCta({
       channel: "x", post: safeVersions.x, defaults: args.ctaDefaults, preserveExplicit: false,
-    }));
+    });
+    const fitted = fitGeneratedXContent(configured);
+    safeVersions.x = hasCorePublishableContent("x", fitted) || !configured.hashtags.length
+      ? fitted : fitGeneratedXContent({ ...configured, hashtags: [] });
+    if (!safeVersions.x.content.trim()) {
+      throw Object.assign(new Error("Le texte du bouton ou le lien ne laisse plus de place au contenu sur X. Raccourcissez-le."), {
+        code: "X_GENERATION_CTA_TOO_LONG",
+      });
+    }
   }
   if (safeVersions.threads) {
     safeVersions.threads = fitConfiguredGeneratedThreadsPost(safeVersions.threads, args.ctaDefaults);

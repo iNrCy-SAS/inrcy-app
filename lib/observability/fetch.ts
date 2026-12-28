@@ -25,7 +25,13 @@ export async function fetchWithTimeout(
   return fetchAttempt(input, init);
 }
 
-type AttemptOptions = RequestInit & { timeoutMs?: number; requestId?: string; route?: string };
+type AttemptOptions = RequestInit & {
+  timeoutMs?: number;
+  requestId?: string;
+  route?: string;
+  /** The caller logs the final transport failure with operation-specific context. */
+  callerReportsFailure?: boolean;
+};
 async function fetchAttempt(
   input: RequestInfo | URL,
   init: AttemptOptions,
@@ -33,7 +39,7 @@ async function fetchAttempt(
   onDispatch?: () => void,
   onHeaders?: (response: Response) => void,
 ): Promise<Response> {
-  const { timeoutMs = 15_000, requestId, route, signal: upstreamSignal, ...rest } = init;
+  const { timeoutMs = 15_000, requestId, route, callerReportsFailure, signal: upstreamSignal, ...rest } = init;
   const ctrl = new AbortController();
   const effectiveTimeout = Math.max(1, Math.floor(timeoutMs));
   const expiresAt = Date.now() + effectiveTimeout;
@@ -68,7 +74,7 @@ async function fetchAttempt(
     return new Response(bytes, { status: res.status, statusText: res.statusText, headers: res.headers });
   } catch (e: any) {
     const error = timedOut ? new FetchTimeoutError(effectiveTimeout, e) : e;
-    log.error("fetch_error", {
+    if (!callerReportsFailure) log.error("fetch_error", {
       request_id: requestId,
       route,
       error_message: error?.message || "fetch failed",
@@ -109,13 +115,10 @@ function computeBackoffMs(attempt: number, response?: Response) {
 
 export async function fetchWithRetry(
   input: RequestInfo | URL,
-  init: RequestInit & {
+  init: AttemptOptions & {
     retries?: number;
-    timeoutMs?: number;
     /** Deadline absolue partagée entre toutes les tentatives + backoffs. */
     deadlineAt?: number;
-    requestId?: string;
-    route?: string;
     /** Buffer the complete response under the attempt timeout (JSON APIs only). */
     bufferResponseBody?: boolean;
     onDispatch?: (attempt: number) => void;
@@ -161,7 +164,9 @@ export async function fetchWithRetry(
       const remaining = tracksDispatch && deadlineAt ? deadlineAt - Date.now() : remainingBeforeAttempt;
       if (remaining <= 250) throw new FetchDeadlineExceededError();
       const perAttemptTimeout = Math.min(Math.max(250, timeoutMs), remaining);
-      response = await fetchAttempt(input, { ...rest, timeoutMs: perAttemptTimeout }, bufferResponseBody,
+      response = await fetchAttempt(input, {
+        ...rest, timeoutMs: perAttemptTimeout, callerReportsFailure: rest.callerReportsFailure && i === retries,
+      }, bufferResponseBody,
         () => { dispatched = true; onDispatch?.(i); }, headers => { receivedHeaders = headers; });
     } catch (error) {
       const isDeadlineError = error instanceof FetchDeadlineExceededError ||

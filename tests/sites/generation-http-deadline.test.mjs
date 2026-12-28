@@ -14,18 +14,32 @@ const transportCode = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 
-function transport(fetch, now = Date.now) {
+function transport(fetch, now = Date.now, logError = () => {}) {
   const record = { exports: {} };
   class Clock extends Date { static now() { return now(); } }
   const dependencies = name => {
     assert.equal(name, '@/lib/observability/logger');
-    return { log: { error() {} } };
+    return { log: { error: logError } };
   };
   new Function('module', 'exports', 'require', 'fetch', 'Date', transportCode)(
     record, record.exports, dependencies, fetch, Clock,
   );
   return record.exports;
 }
+
+test('a caller can report a transport failure once while preserving rejection and default logging', async () => {
+  const events = [];
+  const client = transport((_url, init) => {
+    assert.ok(!('callerReportsFailure' in init));
+    throw new Error('offline');
+  }, Date.now, event => events.push(event));
+  for (const callerReportsFailure of [true, false]) {
+    await assert.rejects(client.fetchWithRetry('https://fixture.invalid', {
+      retries: 0, callerReportsFailure,
+    }), /offline/);
+    assert.deepEqual(events, callerReportsFailure ? [] : ['fetch_error']);
+  }
+});
 
 test('300 ms deadline expiring inside a 325 ms reservation settles without HTTP or retry', async () => {
   const settled = [];

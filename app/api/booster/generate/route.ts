@@ -1225,6 +1225,9 @@ const handler = async (req: Request) => {
       ]),
     ) as typeof generatedVersions;
 
+    // A mobile client may recover this result even if the response is lost.
+    // Finish the quota commit attempt before scheduling a ready receipt.
+    await commitAiCredits(quotaReservation);
     if (mediaWorkspaceId) {
       const generatedAt = new Date().toISOString();
       after(async () => {
@@ -1285,7 +1288,6 @@ const handler = async (req: Request) => {
       });
     }
 
-    await commitAiCredits(quotaReservation);
     console.info("[booster-generate] route timing", {
       ...timingContext,
       generationMs,
@@ -1312,7 +1314,8 @@ const handler = async (req: Request) => {
       success: false,
       message: e instanceof Error ? e.message : String(e || "Erreur inconnue"),
     });
-    if (e instanceof BoosterPdfAttachmentError) {
+    if (e instanceof BoosterPdfAttachmentError ||
+        (e instanceof Error && "code" in e && e.code === "X_GENERATION_CTA_TOO_LONG")) {
       return NextResponse.json(
         {
           error: e.message,

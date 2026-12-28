@@ -111,3 +111,35 @@ test("finalization commits terminal idempotency before exposing and cleaning the
   assert.match(finalizer, /ok: !aggregate\.summary\.allFailed/);
   assert.doesNotMatch(finalizer, /failExecutionIdempotencyLock\(/);
 });
+
+test("the winning finalizer reports only terminal failures and never publishes message bodies in logs", () => {
+  const report = sliceBetween(asyncPublication, "// Only the worker that committed", "await runFinalizationSideEffects({");
+  assert.ok(asyncPublication.indexOf(report) > asyncPublication.indexOf("updatedRows.length === 0"));
+  const run = new Function("console", "aggregate", "params", report);
+  const logs: unknown[][] = [];
+  const logger = {
+    warn: (...args: unknown[]) => logs.push(["warn", ...args]),
+    error: (...args: unknown[]) => logs.push(["error", ...args]),
+  };
+  for (const [successCount, failureCount, pendingCount] of [[1, 0, 0], [0, 0, 1], [1, 1, 0], [0, 1, 0]]) {
+    const allFailed = failureCount === 1 && !successCount;
+    run(logger, { outcome: allFailed ? "failed" : "partial", summary: {
+      successCount, failureCount, pendingCount, allFailed,
+      entries: [
+        { channel: "facebook", ok: true, code: "success_private" },
+        { channel: "instagram", placement: "story", ok: false, code: "private@example.test", error: "secret", retryable: false },
+      ],
+    } }, { publicationId: "test", userId: "secret" });
+  }
+  assert.deepEqual(logs.map(row => row[0]), ["warn", "error"]);
+  assert.doesNotMatch(JSON.stringify(logs), /secret|private|facebook/);
+  assert.match(JSON.stringify(logs), /unknown/);
+  assert.match(JSON.stringify(logs), /story/);
+});
+
+test("the quota commit is awaited before scheduling a mobile generation receipt", () => {
+  const source = read("app/api/booster/generate/route.ts");
+  const commit = source.indexOf("await commitAiCredits(quotaReservation)");
+  const receipt = source.indexOf("after(async () =>", source.indexOf("const generatedAt ="));
+  assert.ok(commit > 0 && receipt > commit);
+});

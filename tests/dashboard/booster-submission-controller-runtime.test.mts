@@ -39,7 +39,7 @@ function fixture(scheduleFailure?: (payload: Json) => void, server: { rows: Map<
   const preparation = {
     buildPreparedPostsByChannel: () => posts, getImagePreparationIssue: () => "", resolveChannelMediaMode: () => "none",
     waitForPersistentWorkspaceIdle: () => waitForIdle(), buildFinalReviewItems: (_posts: Json, channels: string[]) => channels.map(channel => ({ channel, label: channel, blockers: [] as string[], blockerCodes: [] as string[], publishable: true })),
-    waitForPersistentWorkspaceReadiness: async () => null, getPublicationSoundtracks: () => ({}),
+    waitForPersistentWorkspaceReadiness: async (): Promise<string | null> => null, getPublicationSoundtracks: () => ({}),
     getPublicationSoundtrackStarts: () => ({}),
     filterPostsForSelectedChannels: (value: Json, channels: string[]) => Object.fromEntries(channels.map(channel => [channel, value[channel]])),
   };
@@ -60,14 +60,14 @@ function fixture(scheduleFailure?: (payload: Json) => void, server: { rows: Map<
       } }),
     },
     "@/lib/browserAccountCache": { getActiveBrowserUserId: () => state.activeAccountId },
-    "../../_components/PublishExecutionProgress": { getPublicationDestinationStatus: (entry: Json) => isBoosterPublicationPendingStatus(entry.status) ? "pending" : entry.status === "published" ? "published" : entry.status === "published_with_warning" ? "warning" : "failed" },
+    "../../_components/PublishExecutionProgress": { getPublicationDestinationStatus: (entry: Json) => isBoosterPublicationPendingStatus(entry.status) ? "pending" : entry.status === "skipped" ? "skipped" : entry.status === "published" ? "published" : entry.status === "published_with_warning" ? "warning" : "failed" },
     "@/lib/boosterPublicationOutcome": { mergePreflightFailuresIntoPublicationSummary },
     "@/lib/publicationStorySequenceRetry": storyRetry,
     "@/lib/boosterScheduleClient": { postBoosterScheduledAction: async (payload: Json) => { scheduled.push(payload); scheduleFailure?.(payload); const row = { ...payload, id: payload.scheduleRequestId, updatedAt: "2026-12-01T10:00:00Z" }; server.rows.set(String(payload.scheduleRequestId), row); return { ok: true, scheduledAction: row }; } },
     "@/lib/userFacingErrors": { getClientUserFacingErrorMessage: (error: Error) => error.message },
     "@/lib/boosterProgressPhases": { mapProgressRange, resolvePublicationBilanProgress },
     "@/lib/boosterPublicationStatus": { isBoosterPublicationPendingStatus },
-    "./publishModal.shared": { CHANNEL_LABELS: { facebook: "Facebook", gmb: "Google" }, clampPercent: (value: number) => Math.max(0, Math.min(100, Math.round(value))), getAutomaticVideoSettingsForPublication: () => ({ format: "original", adaptationMode: "fit" }), uploadPreparedImages: async () => { throw new Error("Unexpected media upload"); } },
+    "./publishModal.shared": { CHANNEL_LABELS: { facebook: "Facebook", gmb: "Google", youtube_shorts: "YouTube", tiktok: "TikTok" }, clampPercent: (value: number) => Math.max(0, Math.min(100, Math.round(value))), getAutomaticVideoSettingsForPublication: () => ({ format: "original", adaptationMode: "fit" }), uploadPreparedImages: async () => { throw new Error("Unexpected media upload"); } },
     "./publishModal.foundations": { EMPTY_CHANNEL_DETAILS: {}, normalizeExternalHref: (value: string) => value || "" },
     "@/lib/metaPublicationTargets": metaPublicationTargets,
     "@/lib/mediaWorkspaceTimeout": { MEDIA_WORKSPACE_READINESS_TIMEOUT_MS: 35_000 },
@@ -104,6 +104,137 @@ test("duration preflight reaches the dispatch plan as a non-retryable failure an
   assert.deepEqual(summary.entries?.map(entry => [entry.channel, entry.status]), [["facebook", "published"], ["gmb", "failed"]]);
   assert.equal(summary.entries?.find(entry => entry.channel === "gmb")?.retryable, false);
   assert.equal(summary.failureCount, 1);
+});
+
+test("YouTube without an assigned video stays visible locally and is never enqueued", async () => {
+  for (const withOtherVideo of [true, false]) {
+    const f = fixture();
+    f.state.selectedChannels = ["facebook", "youtube_shorts"];
+    if (withOtherVideo) Object.assign(f.media, { videoFile: { name: "unassigned.mp4" } });
+    const reviews = durationReviewItems(null, {
+      selectedChannels: f.state.selectedChannels, connected: { facebook: true, youtube_shorts: true },
+      resolveChannelMediaMode: () => "none", videoFile: f.media.videoFile,
+    });
+    assert.ok(reviews[1].blockerCodes.includes("youtube_video_required"));
+    f.preparation.buildFinalReviewItems = (_posts, channels) => reviews.filter(item => channels.includes(item.channel));
+    await f.api.runPublish();
+    assert.equal(f.requests.length, 1);
+    const [request] = f.requests;
+    assert.deepEqual(request.channels, ["facebook"]);
+    for (const key of ["clientPreflightFailuresByChannel", "mediaModeByChannel", "postByChannel", "videoSettingsByChannel"]) {
+      assert.equal(Object.hasOwn(request[key] as Json, "youtube_shorts"), false);
+    }
+    assert.deepEqual(f.state.selectedChannels, ["facebook", "youtube_shorts"]);
+    const summary = f.successes[0].summary as PublishExecutionSummary;
+    assert.deepEqual(summary.entries?.map(entry => [entry.channel, entry.status]), [["facebook", "published"], ["youtube_shorts", "skipped"]]);
+    assert.equal(summary.entries?.[1].code, "youtube_video_required");
+    assert.equal(summary.entries?.[1].label, "YouTube");
+    assert.equal(summary.entries?.[1].retryable, false);
+    assert.equal(summary.failureCount, 0);
+    assert.equal(summary.skippedCount, 1);
+  }
+  const alone = fixture();
+  alone.state.selectedChannels = ["youtube_shorts"];
+  await alone.api.runPublish();
+  assert.equal(alone.requests.length, 0);
+  assert.equal(alone.writes.setPublishError.at(-1), "requirement_youtube_video_required");
+});
+
+test("YouTube with a selected video still reaches the workspace and the delivery plan", async () => {
+  const f = fixture();
+  f.state.selectedChannels = ["youtube_shorts"];
+  Object.assign(f.posts, { youtube_shorts: { title: "Short", content: "Ready", cta: "" } });
+  Object.assign(f.media, { videoFile: { name: "short.mp4" }, videoDurationSeconds: 24,
+    persistentMediaWorkspaceEnabled: true, mediaPipelineCutoverEnabled: true, unifiedMediaConsumptionClientAvailable: true });
+  f.preparation.resolveChannelMediaMode = () => "video";
+  f.preparation.buildFinalReviewItems = () => durationReviewItems(24, {
+    selectedChannels: f.state.selectedChannels, connected: { youtube_shorts: true },
+    persistentMediaWorkspaceEnabled: true, resolveChannelMediaMode: () => "video",
+  });
+  f.preparation.waitForPersistentWorkspaceReadiness = async () => "verified";
+  await f.api.runPublish();
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.requests[0].channels, ["youtube_shorts"]);
+  assert.deepEqual(f.requests[0].mediaModeByChannel, { youtube_shorts: "video" });
+  assert.deepEqual(f.requests[0].clientPreflightFailuresByChannel, {});
+  assert.equal((f.successes[0].summary as PublishExecutionSummary).skippedCount, 0);
+});
+
+test("TikTok duration remains a hard stop when another channel has a verified workspace video", async () => {
+  const f = fixture();
+  f.state.selectedChannels = ["gmb", "tiktok"];
+  Object.assign(f.media, { videoFile: { name: "source.mp4" },
+    persistentMediaWorkspaceEnabled: true, mediaPipelineCutoverEnabled: true, unifiedMediaConsumptionClientAvailable: true });
+  f.preparation.resolveChannelMediaMode = () => "video";
+  f.preparation.buildFinalReviewItems = () => durationReviewItems(null, {
+    selectedChannels: f.state.selectedChannels, connected: { gmb: true, tiktok: true },
+    persistentMediaWorkspaceEnabled: true, resolveChannelMediaMode: () => "video",
+    tiktokDurationLimitVerified: true, tiktokMaxVideoDurationSeconds: 60, tiktokReviewCurrent: false,
+  });
+  f.preparation.waitForPersistentWorkspaceReadiness = async () => "verified";
+  await f.api.runPublish();
+  assert.equal(f.requests.length, 1);
+  const checks = f.requests[0].clientPreflightFailuresByChannel as Record<string, Json>;
+  assert.equal(checks.gmb.code, "video_duration_pending");
+  assert.equal(checks.tiktok.code, "video_duration_unknown");
+  assert.equal(checks.tiktok.retryable, false);
+});
+
+test("only an isolated missing duration on a real strict-workspace video may await server verification", async () => {
+  const strict = {
+    persistentMediaWorkspaceEnabled: true,
+    persistentMediaStates: { video: { mediaType: "video", status: "uploading" } },
+  };
+  const reviews = durationReviewItems(null, strict);
+  assert.equal(reviews[1].durationVerificationPending, true);
+  assert.deepEqual(reviews[1].mediaWarnings, ["Vérification et préparation des médias"]);
+  assert.deepEqual(reviews[1].blockers, []);
+  assert.equal(durationReviewItems(null, strict, "schedule")[1].publishable, false);
+  for (const change of [
+    { mediaPipelineCutoverEnabled: false }, { persistentMediaWorkspaceEnabled: false },
+    { videoFile: null }, { connected: { facebook: true, gmb: false } },
+    { persistentMediaStates: { video: { mediaType: "video", status: "failed" } } },
+    { selectedChannels: ["facebook", "tiktok"], connected: { facebook: true, tiktok: true }, resolveChannelMediaMode: () => "video" },
+  ]) {
+    const item = durationReviewItems(null, { ...strict, ...change })[1];
+    assert.equal(item.durationVerificationPending, false);
+    assert.equal(item.publishable, false);
+  }
+  assert.equal(durationReviewItems(31, strict)[1].publishable, false);
+  assert.equal(durationReviewItems(24, strict)[1].durationVerificationPending, false);
+  for (const workspace of [null, "verified"]) {
+    const f = fixture();
+    f.state.selectedChannels = ["gmb"];
+    Object.assign(f.media, { ...strict, videoFile: { name: "source.mp4" }, mediaPipelineCutoverEnabled: true, unifiedMediaConsumptionClientAvailable: true });
+    f.preparation.resolveChannelMediaMode = () => "video";
+    f.preparation.buildFinalReviewItems = () => [reviews[1]];
+    f.preparation.waitForPersistentWorkspaceReadiness = async () => workspace;
+    await f.api.runPublish();
+    if (!workspace) {
+      assert.equal(f.requests.length, 0);
+      assert.equal(f.writes.setPublishError.at(-1), "persistent_changed_during_verify");
+      continue;
+    }
+    assert.equal(f.requests[0].mediaWorkspaceId, workspace);
+    assert.deepEqual(f.requests[0].mediaModeByChannel, { gmb: "video" });
+    assert.equal((f.requests[0].clientPreflightFailuresByChannel as Record<string, Json>).gmb.code, "video_duration_pending");
+    assert.deepEqual(f.successes[0].preflightFailedChannels, []);
+    assert.equal((f.successes[0].summary as PublishExecutionSummary).failureCount, 0);
+  }
+});
+
+test("a second blocker keeps its code and matching localized explanation ahead of an unknown duration", async () => {
+  const f = fixture();
+  const reviews = durationReviewItems(null, {
+    persistentMediaWorkspaceEnabled: true, persistentMediaStates: { video: { mediaType: "video", status: "failed" } },
+  });
+  assert.deepEqual(reviews[1].blockerCodes, ["video_duration_unknown", "media_upload_pending"]);
+  f.preparation.buildFinalReviewItems = () => reviews;
+  await f.api.runPublish();
+  const failure = (f.requests[0].clientPreflightFailuresByChannel as Record<string, Json>).gmb;
+  assert.equal(failure.code, "media_upload_pending");
+  assert.equal(failure.error, reviews[1].blockers[1]);
+  assert.equal(failure.retryable, false);
 });
 
 test("publication and schedule refuse connections outside the active account before dispatch", async () => {

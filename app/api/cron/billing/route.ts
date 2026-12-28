@@ -14,8 +14,8 @@ import { captureApiException } from "@/lib/observability/sentry";
 import { deleteUserAccountEverywhere } from "@/lib/deleteUserAccount";
 import { sendAdminTrialFollowupNotifications } from "@/lib/adminTrialFollowupNotifications";
 import { adminTrialFollowupOffset, calendarDaysUntil } from "@/lib/trialFollowup";
-import { createBillingMailFailureTracker, isRecipientDomainFailure } from "@/lib/billingMailFailures";
-import { billingRecipientBackoff } from "@/lib/billingRecipientBackoff";
+import { createBillingMailFailureTracker, recipientDomainFailureKind } from "@/lib/billingMailFailures";
+import { billingRecipientBackoff, type TrialReminderScope } from "@/lib/billingRecipientBackoff";
 import { log } from "@/lib/observability/logger";
 
 export const runtime = "nodejs";
@@ -184,17 +184,20 @@ export async function GET(req: Request) {
     to: string,
     marker: number,
     deliver: () => Promise<void>,
+    trial?: TrialReminderScope,
   ) {
-    const backoff = billingRecipientBackoff(userId, operation, marker, to);
+    const backoff = billingRecipientBackoff(userId, operation, marker, to, trial);
     if (await backoff.active()) {
       mailFailures.deferRecipient();
       return false;
     }
     try {
       await deliver();
+      await backoff.clearAfterDelivery();
       return true;
     } catch (error) {
-      if (isRecipientDomainFailure(error)) await backoff.remember();
+      const domainFailure = recipientDomainFailureKind(error);
+      if (domainFailure) await backoff.remember(domainFailure);
       mailFailures.record(error, { operation, userId });
       return false;
     }
@@ -321,6 +324,7 @@ export async function GET(req: Request) {
           attachments: await getInrcyBrandInlineAttachments(),
         });
       },
+      { endAt: end, isFinal: daysUntilEnd === 1 },
     );
     if (!delivered) continue;
 

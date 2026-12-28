@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { INR_ASSISTANT_BASIC_GUIDES } from "../../lib/inrAssistantGuidesBasic.ts";
 import { INR_ASSISTANT_CREATION_GUIDES } from "../../lib/inrAssistantGuidesCreation.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -23,6 +24,23 @@ test("creation knowledge has compact sourced topics and navigable application li
   }
   for (const required of ["booster", "studio-create", "studio-edit", "media-library", "ads", "emailing", "agents"]) {
     assert.ok(ids.has(required), `Missing creation topic ${required}`);
+  }
+});
+
+test("both Booster guides explain mobile recovery and the difference between a skipped and a pending video", () => {
+  const guides = [
+    INR_ASSISTANT_BASIC_GUIDES.find(guide => guide.id === "basic-booster"),
+    INR_ASSISTANT_CREATION_GUIDES.find(guide => guide.id === "booster"),
+  ];
+  for (const guide of guides) {
+    assert.ok(guide && guide.content.length <= 2500);
+    assert.match(guide.content, /Sur mobile,.*gardez Booster ouvert.*sans relancer l’IA/);
+    assert.match(guide.content, /YouTube est ignoré avant envoi.*autres canaux prêts/);
+    assert.match(guide.content, /durée.*bloquer la vidéo/);
+    for (const path of ["lib/boosterGenerationRecoveryClient.ts", "lib/boosterWorkspaceVideoDuration.ts", "app/dashboard/booster/publier/publicationSubmission.ts"]) {
+      assert.ok(guide.sourceFiles.some(source => source === path));
+      assert.ok(existsSync(new URL(path, root)));
+    }
   }
 });
 

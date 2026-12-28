@@ -412,9 +412,9 @@ import {
 } from "./_lib/agent.i18n";
 
 // Only locally translated scheduling advice can skip the generic error fallback.
-class PublicationScheduleImageError extends Error {
+class PublicationScheduleValidationError extends Error {
   static localizedMessage(error: unknown) {
-    return error instanceof PublicationScheduleImageError ? error.message : undefined;
+    return error instanceof PublicationScheduleValidationError ? error.message : undefined;
   }
 }
 
@@ -823,6 +823,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [publishChannelSelectionSaving, setPublishChannelSelectionSaving] = useState(false);
   const [publicationChannelPreparing, setPublicationChannelPreparing] = useState<ChannelKey | null>(null);
   const publishChannelSelectionBusy = useRef(false);
+  const regenerationInFlight = useRef(false);
   const [publishRegeneration, setPublishRegeneration] = useState<{
     kind: "content" | "media";
     channel: ChannelKey;
@@ -1155,6 +1156,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const canRestoreEditorialPreparation = !manualPlanningOnly && !scheduledEditSession
     && canReviewCorrectedEditorialPreparation(selectedPreparedAction, publicationVisibilityNow);
   const canRegenerateSelectedPublication = !manualPlanningOnly && canEditSelectedPublication && !scheduledEditDirty
+    && publishSaveState !== "saving" && publishMediaUploadState !== "saving"
+    && validationScheduleState !== "saving" && !publicationChannelPreparing
     && (!scheduledEditSession || Boolean(firstSafeString(selectedPreparedAction?.payload.sourceActionId,
       asRecord(selectedPreparedAction?.payload.publishPayload)?.inrAgentActionId)));
   const publicationViewerActions = buildPublicationViewerItems(
@@ -5025,7 +5028,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   function publicationScheduleFailure(error: unknown) {
-    return PublicationScheduleImageError.localizedMessage(error)
+    return PublicationScheduleValidationError.localizedMessage(error)
       || getLocalizedErrorMessage(error, locale, i18nT("publication_schedule_failed"));
   }
 
@@ -5051,6 +5054,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       error?: string;
       code?: string;
       channels?: string[];
+      issues?: { channel: string; field: string; length: number; limit: number }[];
       tableMissing?: boolean;
     };
 
@@ -5061,10 +5065,22 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         const channels = payload.channels
           .filter(key => typeof key === "string" && Object.hasOwn(apiChannelToUi, key))
           .map(key => agentChannelLabel(apiChannelToUi[key], runtimeT)).join(", ");
-        if (channels) throw new PublicationScheduleImageError(i18nT(
+        if (channels) throw new PublicationScheduleValidationError(i18nT(
           payload.code === "INR_AGENT_SCHEDULE_IMAGE_FORMAT" ? "publication_schedule_image_format" : "publication_schedule_image_unavailable",
           { channels },
         ));
+      }
+      if (payload?.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG" && Array.isArray(payload.issues)) {
+        const messages = payload.issues.slice(0, 3).map(issue => {
+          if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
+              issue.limit < 1 || issue.length <= issue.limit) return "";
+          const values = { count: issue.length, limit: issue.limit };
+          if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
+          if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
+          if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
+          return "";
+        }).filter(Boolean);
+        if (messages.length) throw new PublicationScheduleValidationError(messages.join(" "));
       }
       throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
     }
@@ -5425,7 +5441,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     } catch (error) {
       const message = publicationScheduleFailure(error);
       showNotice(message);
-      throw error instanceof PublicationScheduleImageError ? error : new Error(message);
+      throw error instanceof PublicationScheduleValidationError ? error : new Error(message);
     } finally {
       setValidationScheduleState("idle");
     }
@@ -5568,12 +5584,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     if (
       !selectedPreparedAction ||
       !canRegenerateSelectedPublication ||
+      regenerationInFlight.current ||
       publishRegeneration ||
       actionMutationState === "saving"
     ) {
       return;
     }
 
+    regenerationInFlight.current = true;
     setNotice(null);
     setPublishRegeneration({ kind, channel, scope });
     const sourceActionId = scheduledEditSession
@@ -5596,7 +5614,23 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       const payload = (await response.json().catch(() => null)) as {
         action?: AgentPreparedAction;
         error?: string;
+        code?: string;
       } | null;
+      const currentScope = scheduledEditorScopeRef.current;
+      if (currentScope.activeAccountId !== activeAccountId || currentScope.actorUserId !== actorUserId) return;
+      if (response.status === 409) {
+        await Promise.allSettled([refreshActions(true), refreshScheduledActions(true)]);
+        const refreshedScope = scheduledEditorScopeRef.current;
+        if (refreshedScope.activeAccountId !== activeAccountId || refreshedScope.actorUserId !== actorUserId ||
+            refreshedScope.session !== scheduledEditSession) return;
+        if (scheduledEditSession) {
+          setScheduledEditSession(null);
+        }
+        if (payload?.code === "media_revision_conflict") {
+          showNotice(i18nT("media_revision_conflict"));
+          return;
+        }
+      }
       if (!response.ok || !payload?.action) {
         throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("regenerate_failed")));
       }
@@ -5623,6 +5657,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         getLocalizedErrorMessage(error, locale, i18nT("regenerate_failed"))
       );
     } finally {
+      regenerationInFlight.current = false;
       setPublishRegeneration(null);
     }
   }
@@ -8391,7 +8426,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
             open={validationScheduleOpen}
             styles={dashboardStyles}
             items={agentPublishScheduleItems}
-            localizedValidationMessage={PublicationScheduleImageError.localizedMessage}
+            localizedValidationMessage={PublicationScheduleValidationError.localizedMessage}
             isMobile={isMobileHeader}
             saving={validationScheduleState === "saving"}
             error=""

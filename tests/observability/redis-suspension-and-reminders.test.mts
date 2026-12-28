@@ -280,6 +280,88 @@ test("domain rejects remain pending and are scoped by recipient, user, operation
   assert.equal(await hint.active(), false);
 });
 
+test("trial domain retry delays grow across early markers, with a separate final reminder and no personal data", async t => {
+  const hour = 3600_000;
+  let now = Date.UTC(2026, 11, 1, 9);
+  t.mock.method(Date, "now", () => now);
+  const endAt = new Date(now + 7 * 24 * hour);
+  type State = { attempts: number; retryAt: number };
+  const records = new Map<string, State>();
+  const expiries: number[] = [];
+  let unavailable = false;
+  const load = runtimeModules({
+    ...stubs,
+    "@upstash/redis": { Redis: class {
+      async get(key: string) { if (unavailable) throw suspension; return records.get(key) ?? null; }
+      async set(key: string, value: State, config: { ex: number }) {
+        if (unavailable) throw suspension;
+        records.set(key, value);
+        expiries.push(now + config.ex * 1000);
+      }
+      async del(key: string) { if (unavailable) throw suspension; records.delete(key); }
+      async exists(key: string) { return Number(records.has(key)); }
+    } },
+  });
+  const { billingRecipientBackoff } = load<typeof import("../../lib/billingRecipientBackoff.ts")>("lib/billingRecipientBackoff.ts");
+  const recipient = "synthetic@bad.invalid";
+  const trial = (marker = 93, to = recipient, end = endAt, user = "owner") =>
+    billingRecipientBackoff(user, "trial_reminder", marker, to, { endAt: end, isFinal: marker === 99 });
+  for (const [index, hours] of [12, 36, 72].entries()) {
+    const attempt = trial();
+    assert.equal(await attempt.active(), false);
+    await attempt.remember("temporary");
+    const retryAt = now + hours * hour;
+    assert.deepEqual([...records.values()], [{ attempts: index + 1, retryAt }]);
+    assert.doesNotMatch(JSON.stringify([...records]), /synthetic|bad\.invalid|owner|trial_reminder/);
+    assert.equal(await trial(97, " SYNTHETIC@bad.invalid ").active(), true);
+    assert.equal(await trial(99).active(), false);
+    assert.equal(await trial(97, "fixed@example.test").active(), false);
+    assert.equal(await trial(97, recipient, new Date(endAt.getTime() + hour)).active(), false);
+    assert.equal(await trial(97, recipient, endAt, "other").active(), false);
+    assert.equal(await billingRecipientBackoff("owner", "annual_renewal_reminder", 93, recipient).active(), false);
+    now = retryAt - 1;
+    assert.equal(await trial(97).active(), true);
+    now = retryAt;
+  }
+  const recovered = trial(97);
+  assert.equal(await recovered.active(), false);
+  await recovered.clearAfterDelivery();
+  assert.equal(records.size, 0);
+  await trial(97).remember("permanent");
+  assert.deepEqual([...records.values()], [{ attempts: 1, retryAt: endAt.getTime() }]);
+  assert.deepEqual(expiries, Array(4).fill(endAt.getTime()));
+  assert.equal(await trial(97).active(), true);
+  assert.equal(await trial(99).active(), false);
+  assert.equal(await trial(97, "fixed@example.test").active(), false);
+  unavailable = true;
+  assert.equal(await trial(97).active(), false);
+  await trial(97).remember("temporary");
+  await trial(97).clearAfterDelivery();
+});
+
+test("domain alerts retain the exact SMTP class without a recipient or account identifier", () => {
+  const load = runtimeModules({
+    "@/lib/txSmtpCircuit": { isTxSmtpAuthenticationFailure: () => false, isTxSmtpCircuitOpenError: () => false },
+  });
+  const { createBillingMailFailureTracker, recipientDomainFailureKind } =
+    load<typeof import("../../lib/billingMailFailures.ts")>("lib/billingMailFailures.ts");
+  const alerts: unknown[] = [];
+  const tracker = createBillingMailFailureTracker((error, context) => alerts.push({ error, message: String(error), context }));
+  for (const [responseCode, smtp, kind] of [[450, "4.1.2", "temporary"], [550, "5.1.2", "permanent"]] as const) {
+    const error = { code: "EENVELOPE", command: "RCPT TO", responseCode, response: responseCode + " " + smtp + " <private@example.test>" };
+    assert.equal(recipientDomainFailureKind(error), kind);
+    assert.equal(recipientDomainFailureKind({ ...error, command: "DATA" }), null);
+    assert.equal(recipientDomainFailureKind({ ...error, response: "550 5.1.1 Mailbox unavailable" }), null);
+    tracker.record(error, { operation: "trial_reminder", userId: "private-account" });
+    tracker.deferRecipient();
+  }
+  const serialized = JSON.stringify(alerts);
+  assert.match(serialized, /SMTP_450_4_1_2/);
+  assert.match(serialized, /SMTP_550_5_1_2/);
+  assert.doesNotMatch(serialized, /private|example|userId/);
+  assert.deepEqual(tracker.summary(), { mail_failures: 4, mail_deferred: 2, smtp_auth_blocked: false, degraded: true });
+});
+
 test("email addresses embedded in SMTP diagnostics are removed before Sentry serialization", () => {
   const { filterSentryEvent } = runtimeModules()<typeof import("../../lib/observability/sentryEventFilter.ts")>("lib/observability/sentryEventFilter.ts");
   const message = "450 4.1.2 <client+tag@bad.invalid> Domain not found";

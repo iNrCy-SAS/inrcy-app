@@ -128,6 +128,17 @@ test("Agent recovery guidance preserves paid media and limits the one-time histo
   assert.ok(media.sourceFiles.includes("lib/inrAgentEditorialRetryPolicy.ts"));
 });
 
+test("Agent guidance explains scheduling limits and how to reuse media after a revision conflict", () => {
+  const agents = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "agents")!;
+  const media = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "agent-media-engines")!;
+  assert.match(agents.content, /Avant de programmer.*X à 280 caractères pondérés.*titre Pinterest à 100.*description à 800, hashtags compris/);
+  assert.match(agents.content, /image refusée.*4:5.*9:16.*décochez le canal/);
+  assert.match(media.content, /publication a changé.*rouvrez-la.*médiathèque sans relancer la génération/);
+  assert.ok(agents.sourceFiles.includes("lib/inrAgentScheduleTextValidation.ts"));
+  assert.ok(agents.sourceFiles.includes("lib/inrAgentScheduleService.ts"));
+  assert.ok(media.sourceFiles.includes("app/api/agent/actions/regenerate-channel/route.ts"));
+});
+
 test("notification guides explain current pack targeting for historical alerts without granting mailbox access", () => {
   const notifications = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "notifications")!;
   const basic = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "basic-account-services")!;

@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { normalizeBoosterPublicationChannels } from "../../lib/boosterPublicationPolicy.ts";
+import { getWorkspaceVideoDurationReviewChannels } from "../../lib/boosterWorkspaceVideoDuration.ts";
 import { buildScheduledPublicationRequest } from "../../lib/inrAgentScheduledPublication.ts";
 import { getMetaTargetSettings, normalizeMetaPublicationSelection } from "../../lib/metaPublicationTargets.ts";
 import { parseThreadsPublicationSettings } from "../../lib/threadsPublicationPreferences.ts";
@@ -209,9 +210,10 @@ function scheduledMixedPreflightHarness(options: {
   const statements = found.body?.statements.find(ts.isTryStatement)?.tryBlock.statements;
   assert.ok(statements);
   const start = statements.findIndex(statement => statement.getText(ast).startsWith("const normalizedChannels ="));
-  const end = statements.findIndex(statement => statement.getText(ast).startsWith("const mediaWorkspaceId ="));
+  // Include all preflight rules, through the last write of their actual results.
+  const end = statements.findIndex(statement => statement.getText(ast).startsWith("body.clientPreflightFailuresByTarget ="));
   assert.ok(start >= 0 && end > start);
-  const section = statements.slice(start, end).map(statement => statement.getText(ast)).join("\n");
+  const section = statements.slice(start, end + 1).map(statement => statement.getText(ast)).join("\n");
   const integrationReads: string[] = [];
   const instagramPlacementChecks: string[] = [];
   const tokenRefreshes: string[] = [];
@@ -228,6 +230,8 @@ function scheduledMixedPreflightHarness(options: {
     internalAsyncDispatch: false,
     internalAsyncWorkerDispatch: false,
     supabaseAdmin: {},
+    isLegacyMediaTransportCutoverEnabled: () => true,
+    getWorkspaceVideoDurationReviewChannels,
     normalizeBoosterPublicationChannels,
     requiresPremiumSocialAccess,
     parseThreadsPublicationSettings,
@@ -284,6 +288,25 @@ function scheduledBody(payload: Row & { channels: string[] }) {
   assert.ok(request);
   return request.body;
 }
+
+test("manual duration review defers a pending check but cannot reopen a refused Instagram destination", async () => {
+  const h = scheduledMixedPreflightHarness({ manualActor: true });
+  const payload = {
+    channels: ["instagram", "facebook"], source: "booster_manual",
+    mediaWorkspaceId: "workspace", mediaPipelineCutoverV1: true,
+    mediaModeByChannel: { instagram: "video", facebook: "video" },
+    clientPreflightFailuresByChannel: {
+      instagram: { code: "video_duration_unknown", error: "Refus client" },
+      facebook: { code: "video_duration_pending", error: "Vérification en cours" },
+    },
+  };
+  const result = await h.preflight(payload);
+  assert.ok(!(result instanceof Response));
+  assert.deepEqual([...result.dispatchableSelected], ["facebook"]);
+  const failures = result.body.clientPreflightFailuresByChannel as Record<string, Row>;
+  assert.equal(failures.instagram.code, "video_duration_unknown");
+  assert.ok(!failures.facebook);
+});
 
 test("a scheduled mixed post keeps Facebook and Story when its Instagram Reel caption is too long", async () => {
   const h = scheduledMixedPreflightHarness();
