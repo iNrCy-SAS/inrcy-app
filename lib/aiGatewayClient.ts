@@ -543,6 +543,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       timeoutMs: target.timeoutMs,
       deadlineAt: target.deadlineAt,
       bufferResponseBody: strictSite,
+      callerReportsFailure: true,
       onDispatch: () => { httpAttempts++; },
       // Un 404 indique généralement un modèle ou un endpoint indisponible :
       // basculer immédiatement vers le moteur de secours au lieu de perdre un essai.
@@ -695,7 +696,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
     ? usage
     : estimatedUsage;
   const requireCompleteMessage = opts.feature === "templates.generate" || opts.feature === "sites.domains.suggest" ||
-    (opts.feature === "agent.publish" && target.requestModel === "mistral/mistral-large-4");
+    (opts.feature === "business-dna.analyze" && target.requestModel === "google/gemini-3-flash") ||
+    (["agent.publish", "booster.publish"].includes(opts.feature) && target.requestModel === "mistral/mistral-large-4");
   const contentText = extractAiGatewayResponseText(requireCompleteMessage && Array.isArray(json?.output)
     ? { ...json, output: json.output.filter((item: { type?: string } | null) => item?.type === "message") }
     : json);

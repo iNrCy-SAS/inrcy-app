@@ -2,15 +2,22 @@ import { isTxSmtpAuthenticationFailure, isTxSmtpCircuitOpenError } from "@/lib/t
 
 type MailFailureContext = {
   operation: "trial_reminder" | "annual_renewal_reminder" | "admin_trial_followup";
-  userId: string;
+  userId?: string;
 };
 
-export function isRecipientDomainFailure(error: unknown) {
+export type RecipientDomainFailure = "temporary" | "permanent";
+
+export function recipientDomainFailureKind(error: unknown): RecipientDomainFailure | null {
   const smtp = error as { code?: string; command?: string; responseCode?: number; response?: string } | null;
-  if (smtp?.code !== "EENVELOPE" || smtp.command?.toUpperCase() !== "RCPT TO") return false;
+  if (smtp?.code !== "EENVELOPE" || smtp.command?.toUpperCase() !== "RCPT TO") return null;
   const reply = smtp.response?.trim() || "";
-  return (smtp.responseCode === 450 && /^450[ -]4\.1\.2\b/.test(reply)) ||
-    (smtp.responseCode === 550 && /^550[ -]5\.1\.2\b/.test(reply));
+  if (smtp.responseCode === 450 && /^450[ -]4\.1\.2\b/.test(reply)) return "temporary";
+  if (smtp.responseCode === 550 && /^550[ -]5\.1\.2\b/.test(reply)) return "permanent";
+  return null;
+}
+
+export function isRecipientDomainFailure(error: unknown) {
+  return recipientDomainFailureKind(error) !== null;
 }
 
 /** Deferred reminders remain pending; a known SMTP outage is not a new error per customer. */
@@ -26,8 +33,10 @@ export function createBillingMailFailureTracker(report: (error: unknown, context
     },
     record(error: unknown, context: MailFailureContext) {
       failures++;
-      if (isRecipientDomainFailure(error)) {
-        report(new Error("billing_recipient_domain_unavailable"), context);
+      const domainFailure = recipientDomainFailureKind(error);
+      if (domainFailure) {
+        const code = domainFailure === "temporary" ? "SMTP_450_4_1_2" : "SMTP_550_5_1_2";
+        report(Object.assign(new Error("billing_recipient_domain_unavailable"), { code }), { operation: context.operation });
         return;
       }
       if (isTxSmtpCircuitOpenError(error)) {

@@ -16,6 +16,7 @@ const sources = {
   react: packageSource("react", "react.production.js"), "react-dom": packageSource("react-dom", "react-dom.production.js"),
   "react-dom/client": packageSource("react-dom", "react-dom-client.production.js"), scheduler: packageSource("scheduler", "scheduler.production.js"),
   generation: compile("app/dashboard/booster/publier/useBoosterGeneration.ts"),
+  recovery: compile("lib/boosterGenerationRecoveryClient.ts"),
   phases: compile("lib/boosterProgressPhases.ts"),
 };
 const fixture = `
@@ -33,7 +34,9 @@ function require(name){
  if(name==='@/lib/boosterGenerationTransportClient')return {buildBoosterGenerationRequest:payload=>({headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})};
  if(name==='@/lib/boosterDocumentAttachmentPolicy')return {getBoosterDocumentMimeType:unexpected,validateBoosterDocumentSelection:unexpected};
  if(name==='@/lib/boosterPdfAttachmentPolicy')return {BOOSTER_PDF_STORAGE_BUCKET:'fixture',BOOSTER_PDF_STORAGE_FOLDER:'fixture'};
- if(name==='@/lib/boosterGenerationRecoveryClient')return {createBoosterGenerationRequestId:()=> 'request-'+(++window.startedIds),isBoosterGenerationTransportLoss:()=>true,
+ if(name==='@/lib/clientExpectedErrors')return {isTransientBrowserNetworkError:error=>error.message==='Failed to fetch'};
+ if(name==='@/lib/boosterGenerationRecovery')return {normalizeBoosterGenerationRequestId:value=>value};
+ if(name==='@/lib/boosterGenerationRecoveryClient')return {...require('recovery'),createBoosterGenerationRequestId:()=> 'request-'+(++window.startedIds),isBoosterGenerationTransportLoss:()=>true,
  recoverBoosterGenerationResult:async input=>{window.recoveries.push(input);return {status:'ready',payload:{versions:{facebook:{title:'Recovered',content:'Saved'}}},attempts:1,elapsedMs:1}},reportBoosterGenerationResponseLoss:input=>window.reports.push(input)};
  if(name==='@/lib/boosterGenerationErrorPolicy')return {getBoosterGenerationSpecialErrorMessage:()=>null,isAutomaticBoosterGenerationRetryEligible:()=>false};
  if(name==='@/lib/userFacingErrors')return {getClientUserFacingErrorMessage:(error,fallback)=>String(error||fallback)};
@@ -49,7 +52,7 @@ function require(name){
 window.fetch=(url,options)=>{
  window.calls.push({url,payload:JSON.parse(options.body)});
  if(window.transportLoss)return Promise.reject(new TypeError('Failed to fetch'));
- return new Promise(resolve=>{window.resolveGeneration=()=>resolve({ok:true,json:async()=>({versions:{facebook:{title:'New content',content:'Generated'}}})})});
+ return new Promise(resolve=>{window.resolveGeneration=()=>resolve({ok:true,json:async()=>({generationRequestId:JSON.parse(options.body).generationRequestId,versions:{facebook:{title:'New content',content:'Generated'}}})})});
 };
 const React=require('react'),jsx=React.createElement;
 function Fixture(){

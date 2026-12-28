@@ -6,19 +6,29 @@ import * as settings from "../../lib/inrAgentSettings.ts";
 import * as siteWeb from "../../lib/siteWebChannel.ts";
 import * as failureMessages from "../../lib/inrAgentPublicationFailureMessage.ts";
 import * as compactPayload from "../../lib/inrAgentScheduledPayload.ts";
+import { runtimeModules } from "./runtime-module-loader.mts";
 
 type Row = Record<string, unknown>;
-type Options = { preflight?: Row; manual?: boolean; rpc?: "missing" | "success" | "replay" | "failed"; claimRefused?: boolean; insertFailed?: boolean; snapshotFailedAt?: number; snapshotWriteFailed?: boolean; finalizeFailed?: boolean; duplicate?: boolean; multipleRows?: boolean; reusedSnapshot?: boolean };
+type Options = { scheduledCopy?: Row; preflight?: Row; manual?: boolean; rpc?: "missing" | "success" | "replay" | "failed"; claimRefused?: boolean; insertFailed?: boolean; snapshotFailedAt?: number; snapshotWriteFailed?: boolean; finalizeFailed?: boolean; duplicate?: boolean; multipleRows?: boolean; reusedSnapshot?: boolean };
 const accountId = "account-a", actorAuthUserId = "actor-b", actionId = "action-a";
 const scheduledAt = "2099-04-03T09:00:00.000Z";
+const loadCopy = runtimeModules({
+  "@/lib/supabaseAdmin": { supabaseAdmin: {} },
+  "@/lib/boosterCtaDefaultsServer": {
+    async loadBoosterCtaDefaults({ userId }: { userId: string }) {
+      assert.equal(userId, accountId);
+      return { phone: "", siteWebUrl: "https://example.test", preferredWebsiteUrl: "https://example.test" };
+    },
+  },
+});
 
 function harness(options: Options = {}) {
   const events: string[] = [], queries: Array<{ table: string; op: string; filters: Row; patch: unknown }> = [];
   const deletedWorkspaces: string[] = [], reported: unknown[] = [], payloadScopes: unknown[][] = [];
   let snapshotCount = 0, rows: Row[] = [], claimToken: unknown;
   let actionRow: Row = { id: actionId, automation_key: "publish", action_type: "publication", target_tool: "booster", title: "Publication", summary: "Préparée", payload: {}, status: "pending_validation", scheduled_for: scheduledAt, updated_at: "2099-01-01T00:00:00Z", execution_policy: "manual_validation", validation_required: true };
-  const channels = options.preflight ? ["facebook", "instagram"] : ["facebook"];
-  const preparedPayload = { kind: "manual_publish_schedule", mediaWorkspaceId: "source-workspace", publishPayload: { channels, clientPreflightFailuresByChannel: options.preflight, postByChannel: { facebook: { title: "Préparée", content: "Contenu validé" } }, mediaModeByChannel: { facebook: "images" } } };
+  const channels = options.scheduledCopy ? ["facebook", "x", "pinterest"] : options.preflight ? ["facebook", "instagram"] : ["facebook"];
+  const preparedPayload = { kind: "manual_publish_schedule", mediaWorkspaceId: "source-workspace", publishPayload: { channels, clientPreflightFailuresByChannel: options.preflight, postByChannel: { facebook: { title: "Préparée", content: "Contenu validé" } }, mediaModeByChannel: { facebook: "images" }, ...options.scheduledCopy } };
   const admin = {
     async rpc(name: string, args: Row) {
       events.push("rpc"); assert.equal(name, "inrcy_confirm_editorial_publication_schedule"); assert.equal(args.p_user_id, accountId); assert.equal(args.p_action_id, actionId);
@@ -103,6 +113,7 @@ function harness(options: Options = {}) {
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     const loaded = { exports: {} as Record<string, unknown> }; cache.set(name, loaded.exports);
     new Function("module", "exports", "require", "console", code)(loaded, loaded.exports, (id: string) => {
+      if (id === "@/lib/inrAgentScheduleTextValidation") return loadCopy("lib/inrAgentScheduleTextValidation.ts");
       if (id in dependencies) return dependencies[id];
       if (["inrAgentScheduleService", "inrAgentSchedulePolicy", "inrAgentScheduledMediaSnapshot", "inrAgentActions", "inrAgentScheduledActions", "boosterCtaActions", "ctaPhoneNumbers"].some(name => id === `@/lib/${name}`)) return load(id.slice("@/lib/".length));
       throw new Error(`Unexpected dependency ${id}`);
@@ -111,7 +122,7 @@ function harness(options: Options = {}) {
   };
   const actions = load("inrAgentActions") as typeof import("../../lib/inrAgentActions.ts");
   const service = load("inrAgentScheduleService") as typeof import("../../lib/inrAgentScheduleService.ts");
-  return { events, queries, deletedWorkspaces, reported, payloadScopes, get actionRow() { return actionRow; }, run: (only?: "facebook" | "instagram") => service.scheduleValidatedInrAgentAction({
+  return { events, queries, deletedWorkspaces, reported, payloadScopes, get actionRow() { return actionRow; }, run: (only?: "facebook" | "instagram" | "x" | "pinterest") => service.scheduleValidatedInrAgentAction({
     context: { accountId, actorAuthUserId, isCron: false }, action: actions.rowToInrAgentAction(actionRow), scheduledAt,
     scheduleSelections: only ? [{ channel: only, scheduledAt }] : options.multipleRows ? [{ channel: "facebook", scheduledAt }, { channel: "facebook", scheduledAt: "2099-04-04T09:00:00Z" }] : [],
     automaticExecution: false, confirmingEditorialPlan: !options.manual, confirmingRevisionPlan: false,
@@ -120,6 +131,53 @@ function harness(options: Options = {}) {
 }
 
 const invalidInstagramImage = { instagram: { code: "agent_image_format_requires_generation", retryable: false, error: "private diagnostic" } };
+
+test("manual and editorial approval reject oversized X and Pinterest copy without storing, rewriting or disclosing it", async () => {
+  const postByChannel = { x: { content: "x".repeat(1820) }, pinterest: { title: "t".repeat(101), content: "p".repeat(1756) } };
+  for (const manual of [true, false]) {
+    const h = harness({ manual, rpc: "success", scheduledCopy: { postByChannel } });
+    const result = await h.run();
+    assert.equal(result.status, 400);
+    assert.equal((result.body as Row).code, "INR_AGENT_SCHEDULE_TEXT_TOO_LONG");
+    assert.deepEqual((result.body as Row).issues, [
+      { channel: "x", field: "post", length: 1820, limit: 280 },
+      { channel: "pinterest", field: "title", length: 101, limit: 100 },
+      { channel: "pinterest", field: "description", length: 1756, limit: 800 },
+    ]);
+    assert.doesNotMatch(JSON.stringify(result.body), /xxxx|tttt|pppp/);
+    assert.equal(postByChannel.x.content.length, 1820);
+    assert.equal(postByChannel.pinterest.content.length, 1756);
+    assert.equal(h.actionRow.status, "pending_validation");
+    assert.deepEqual(h.events, ["payload"]);
+    assert.deepEqual(h.queries, []);
+    assert.deepEqual(h.reported, []);
+  }
+});
+
+test("a missing channel post cannot silently inherit incompatible generic text, other channels remain schedulable", async () => {
+  const scheduledCopy = { post: { content: "f".repeat(900) }, postByChannel: { x: { content: "" } } };
+  const h = harness({ manual: true, scheduledCopy });
+  const result = await h.run();
+  assert.equal(result.status, 400);
+  assert.deepEqual((result.body as Row).issues, [
+    { channel: "x", field: "post", length: 900, limit: 280 },
+    { channel: "pinterest", field: "description", length: 900, limit: 800 },
+  ]);
+  assert.equal((await h.run("facebook")).status, 200);
+});
+
+test("X uses weighted characters and Pinterest counts hashtags while exact limits and short overrides remain valid", async () => {
+  const postByChannel = { x: { content: "界".repeat(141) }, pinterest: { title: "t".repeat(100), content: "p".repeat(800), hashtags: ["tag"] } };
+  const scheduledCopy = { post: { content: "f".repeat(900) }, postByChannel };
+  const result = await harness({ manual: true, scheduledCopy }).run();
+  assert.deepEqual((result.body as Row).issues, [
+    { channel: "x", field: "post", length: 282, limit: 280 },
+    { channel: "pinterest", field: "description", length: 806, limit: 800 },
+  ]);
+  postByChannel.x.content = "界".repeat(140);
+  postByChannel.pinterest.hashtags = [];
+  assert.equal((await harness({ rpc: "success", scheduledCopy }).run()).status, 200);
+});
 
 test("manual and editorial approval reject a permanent image failure before any claim, snapshot or write", async () => {
   for (const manual of [true, false]) {

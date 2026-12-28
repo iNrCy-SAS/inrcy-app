@@ -25,7 +25,7 @@ const messages = JSON.parse(readFileSync(new URL("../../messages/fr-FR/booster.j
 const translate = (key: string, args: Record<string, unknown> = {}) => Object.entries(args).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), messages[key] || key);
 
 /** Execute the actual modal review builder and its real duration policy. */
-export function durationReviewItems(durationSeconds: number) {
+export function durationReviewItems(durationSeconds: number | null, overrides: Record<string, unknown> = {}, purpose: "publish" | "schedule" = "publish") {
   const scope = {
     ...placementReview,
     selectedChannels: ["facebook", "gmb"], connected: { facebook: true, gmb: true },
@@ -41,9 +41,11 @@ export function durationReviewItems(durationSeconds: number) {
     videoVariantPreparationByChannel: {}, videoSettingsByChannel: {}, videoFormatByChannel: {},
     mediaPipelineCutoverEnabled: true, persistentMediaWorkspaceEnabled: false, persistentMediaStates: {},
     pinterestBoardId: "", tiktokReviewCurrent: false, runtimeT: translate, i18nT: translate,
+    ...overrides, purpose,
   };
-  return new Function(...Object.keys(scope), `${compiled}\nreturn build({});`)(...Object.values(scope)) as Array<{
+  return new Function(...Object.keys(scope), `${compiled}\nreturn build({}, undefined, undefined, purpose);`)(...Object.values(scope)) as Array<{
     channel: string; label: string; blockers: string[]; blockerCodes: string[];
     mediaBlockers: string[]; mediaBlockerCodes: string[]; publishable: boolean;
+    durationVerificationPending: boolean; mediaWarnings: string[];
   }>;
 }

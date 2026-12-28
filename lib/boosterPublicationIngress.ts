@@ -302,6 +302,7 @@ export async function enqueueBoosterPublication(params: {
   userId: string;
   body: JsonRecord;
   channels: BoosterPublicationChannelKey[];
+  videoDurationReviewChannels?: BoosterPublicationChannelKey[];
   module: string;
   finalEventType: string;
   workspacePurpose: "publish" | "schedule";
@@ -404,6 +405,9 @@ export async function enqueueBoosterPublication(params: {
     channels: params.channels,
     clientPreflightFailuresByChannel,
     clientPreflightFailuresByTarget,
+    ...(params.videoDurationReviewChannels?.length
+      ? { _asyncVideoDurationReviewChannels: params.videoDurationReviewChannels }
+      : {}),
     _asyncPreparationDispatch: true,
     _asyncPublicationId: publicationId,
     _asyncParentEventId: publicationId,

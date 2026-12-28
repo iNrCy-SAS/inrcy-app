@@ -555,6 +555,38 @@ for (const calibration of [1, 1.35]) test(`five-image nine-channel Booster keeps
   assert.deepEqual(h.accounting, { reserved: 3, committed: 2, rolledBack: 1 });
 });
 
+test("a 53s Claude text batch finishes without a duplicate request or a longer operation", async () => {
+  const h = runtime({ direct: true, http: request => ({
+    durationMs: 53_000, value: publicationPayload(requestedChannels(request)),
+  }) });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec des conseils concrets et adaptés à chaque besoin.",
+    theme: "conseil", style: "equilibre", channels: [...NINE_CHANNELS], preferredEngine: "anthropic",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none" },
+  });
+  assert.equal(Object.keys(result.versions).length, 9);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].timeoutMs, 54_000);
+  assert.equal(h.elapsed(), 53_000);
+});
+
+test("a short first sentence on X does not discard the rest of the generated text", async () => {
+  const content = "Notre équipe vous propose de préparer votre projet dès aujourd’hui. " +
+    "Voici comment organiser les étapes de votre projet avec nos conseils pratiques pour prendre le temps de réfléchir au calendrier et aux besoins de votre équipe avant toute décision définitive.";
+  const h = runtime({ http: () => ({ durationMs: 2000, value: { versions: { x: {
+    title: "Votre projet", content, cta: "Découvrez les étapes", hashtags: ["Projet", "Conseils"],
+  } } } }) });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer votre projet avec notre équipe et nos conseils pratiques.",
+    theme: "conseil", channels: ["x"], preferredEngine: "mistral",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none" },
+  });
+  assert.ok((result.versions.x?.content?.length || 0) >= 80);
+  assert.equal(h.requests.length, 1);
+});
+
 test("a fast primary rejection still uses the different-provider Gateway fallback", async () => {
   const h = runtime({ direct: true, http: (_request, index) => index === 0
     ? { durationMs: 200, status: 503 }
@@ -689,6 +721,30 @@ test("Mistral agent publications leave room for JSON with images and use a singl
   assert.equal(h.requests[0].body.max_output_tokens, 2600);
   assert.deepEqual(h.accounting, { reserved: 1, committed: 1, rolledBack: 0 });
 });
+
+for (const [feature, engine, model] of [
+  ["business-dna.analyze", "google", "google/gemini-3-flash"],
+  ["booster.publish", "mistral", "mistral/mistral-large-4"],
+] as const) {
+  test(feature + " limits reasoning and rejects truncated drafts even when they contain JSON", async () => {
+    const h = runtime({ direct: true, http: (_, index) => index
+      ? { durationMs: 12000, value: { title: "Complete" } }
+      : { durationMs: 12000, envelope: {
+          status: "incomplete", incomplete_details: { reason: "max_output_tokens" },
+          output: [{ type: "reasoning", content: [{ type: "text", text: JSON.stringify({ title: "Not final" }) }] }],
+        } },
+    });
+    const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+    const result = await gateway.aiGenerateJSON({
+      feature, engine, system: "JSON", input: "Projet", timeoutMs: 50_000, maxOutputTokens: 7600, retries: 0,
+    });
+    assert.equal(h.requests[0].model, model);
+    assert.deepEqual(h.requests[0].body.reasoning, { effort: "low" });
+    assert.equal(h.requests.length, 2);
+    assert.deepEqual(result, { title: "Complete" });
+    assert.deepEqual(h.attempts.map(call => call.status), ["failure", "success"]);
+  });
+}
 
 test("a reasoning-only image draft at low effort is charged, reported as failed and recovered once", async () => {
   const h = runtime({ direct: true, http: (_, index) => index

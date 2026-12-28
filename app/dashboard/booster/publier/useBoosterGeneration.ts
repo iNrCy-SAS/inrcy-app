@@ -7,7 +7,13 @@ import { createClient } from "@/lib/supabaseClient";
 import { buildBoosterGenerationRequest } from "@/lib/boosterGenerationTransportClient";
 import { getBoosterDocumentMimeType, validateBoosterDocumentSelection, type BoosterDocumentAttachmentRef } from "@/lib/boosterDocumentAttachmentPolicy";
 import { BOOSTER_PDF_STORAGE_BUCKET, BOOSTER_PDF_STORAGE_FOLDER, type BoosterPdfAttachmentRef } from "@/lib/boosterPdfAttachmentPolicy";
-import { createBoosterGenerationRequestId, isBoosterGenerationTransportLoss, recoverBoosterGenerationResult, reportBoosterGenerationResponseLoss } from "@/lib/boosterGenerationRecoveryClient";
+import {
+  createBoosterGenerationRequestId,
+  isBoosterGenerationTransportLoss,
+  recoverBoosterGenerationResult,
+  reportBoosterGenerationResponseLoss,
+  waitForBoosterGenerationResponse,
+} from "@/lib/boosterGenerationRecoveryClient";
 import { getBoosterGenerationSpecialErrorMessage, isAutomaticBoosterGenerationRetryEligible } from "@/lib/boosterGenerationErrorPolicy";
 import { getClientUserFacingErrorMessage as getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { GENERATION_PROGRESS_PHASES, getProgressPhase, getProgressPhaseIndex, mapProgressRange, type GenerationProgressPhaseKey } from "@/lib/boosterProgressPhases";
@@ -542,14 +548,20 @@ export function useBoosterGeneration({ i18nT, runtimeT, readContext }: {
           remainingMs,
         );
         try {
-          const response = await fetch("/api/booster/generate", {
+          const pending = fetch("/api/booster/generate", {
             method: "POST",
             ...(request.headers ? { headers: request.headers } : {}),
             body: request.body,
             signal: controller.signal,
           });
-          const responseJson = await response.json().catch(() => ({}));
-          return { response, responseJson };
+          return await waitForBoosterGenerationResponse({
+            pending,
+            controller,
+            deadlineAt: generationDeadlineAt,
+            workspaceId: generationWorkspaceId,
+            requestId: generationRequestId,
+            channels: generationChannels,
+          });
         } catch (error) {
           if (controller.signal.aborted) {
             throw new Error(
@@ -584,6 +596,7 @@ export function useBoosterGeneration({ i18nT, runtimeT, readContext }: {
           const recovery = await recoverBoosterGenerationResult({
             workspaceId: generationWorkspaceId,
             requestId: generationRequestId,
+            channels: generationChannels,
             maxWaitMs: Math.max(
               20_000,
               Math.min(70_000, generationDeadlineAt - Date.now() + 8_000),

@@ -48,15 +48,15 @@ const editorialDraft = { automationKey: "publish", actionType: "publication", st
 const readyAutomatic = { ...editorialDraft, status: "prepared", executionPolicy: "automatic_after_settings", validationRequired: false,
   payload: { editorialPlan: { state: "ready" } }, lastError: "TikTok attend la validation de ses paramètres avant programmation." };
 
-test("manual scheduling renders only trusted local image advice in notices and the scheduling modal", async () => {
-  const marker = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === "PublicationScheduleImageError");
+test("manual scheduling renders only trusted local image and text advice in notices and the scheduling modal", async () => {
+  const marker = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === "PublicationScheduleValidationError");
   assert.ok(marker);
   const functions = [marker, declarations.get("persistScheduledPreparedAction")!, declarations.get("publicationScheduleFailure")!];
   const code = ts.transpileModule(functions.map(node => node.getText(source)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const create = new Function("i18nT", "readAgentApiJson", "fetch", "apiChannelToUi", "agentChannelLabel", "runtimeT", code +
-    ";return {save:persistScheduledPreparedAction, notice:publicationScheduleFailure, modal:PublicationScheduleImageError.localizedMessage};");
+    ";return {save:persistScheduledPreparedAction, notice:publicationScheduleFailure, modal:PublicationScheduleValidationError.localizedMessage};");
   for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     for (const reason of ["FORMAT", "UNAVAILABLE"]) {
@@ -75,6 +75,24 @@ test("manual scheduling renders only trusted local image advice in notices and t
         return true;
       });
     }
+    const ui = create(
+      (key: string, values?: { count: number; limit: number }) => catalog[key].replace("{count}", String(values?.count)).replace("{limit}", String(values?.limit)),
+      async () => ({ code: "INR_AGENT_SCHEDULE_TEXT_TOO_LONG", error: "private diagnostic", issues: [
+        { channel: "x", field: "post", length: 1820, limit: 280 },
+        { channel: "pinterest", field: "title", length: 101, limit: 100 },
+        { channel: "pinterest", field: "description", length: 1756, limit: 800 },
+      ] }),
+      async () => ({ ok: false }), {}, null, null,
+    );
+    await assert.rejects(ui.save({}), (failure: unknown) => {
+      const notice = ui.notice(failure);
+      assert.match(notice, /1820\/280/);
+      assert.match(notice, /101\/100/);
+      assert.match(notice, /1756\/800/);
+      assert.doesNotMatch(notice, /private|diagnostic/);
+      assert.equal(ui.modal(failure), notice);
+      return true;
+    });
   }
 });
 

@@ -179,7 +179,8 @@ export async function scheduleValidatedInrAgentAction(args: {
       // existing channel isolation for automatic dispatch and transient failures.
       if (!automaticExecution) {
         const failures = asRecord(scheduledPublishPayload.clientPreflightFailuresByChannel);
-        const channels = [...new Set(requestedSelections.map(({ channel }) => channel))]
+        const selected = [...new Set(requestedSelections.map(({ channel }) => channel))];
+        const channels = selected
           .filter(channel => asRecord(failures?.[channel])?.retryable === false);
         if (channels.length) {
           const format = channels.some(channel => asRecord(failures?.[channel])?.code === "agent_image_format_requires_generation");
@@ -190,6 +191,21 @@ export async function scheduleValidatedInrAgentAction(args: {
               ? "Choisissez une image adaptée à chaque emplacement (4:5 pour le fil, 9:16 pour une Story ou un Reel) ou décochez les canaux concernés."
               : "Remplacez les images indisponibles ou décochez les canaux concernés avant de programmer la publication.",
           }, { status: 400 });
+        }
+        const textChannels = selected.filter(channel => channel === "x" || channel === "pinterest");
+        if (textChannels.length) {
+          const { scheduledPublicationTextIssues } = await import("@/lib/inrAgentScheduleTextValidation");
+          const issues = await scheduledPublicationTextIssues(activeUserId, scheduledPublishPayload, textChannels);
+          if (issues.length) {
+            return scheduleResult({
+              code: "INR_AGENT_SCHEDULE_TEXT_TOO_LONG",
+              issues,
+              error: issues.map(({ channel, field, length, limit }) => {
+                const label = channel === "x" ? "le texte X" : field === "title" ? "le titre Pinterest" : "la description Pinterest";
+                return `Raccourcissez ${label} (${length}/${limit}) ou décochez ce canal avant de programmer.`;
+              }).join(" "),
+            }, { status: 400 });
+          }
         }
       }
       const scheduledTiktokSettings = normalizeTiktokPublicationSettings(

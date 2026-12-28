@@ -32,7 +32,7 @@ function action(images = [image("old-1"), image("old-2"), image("old-3")]) {
       scheduledFor: "2026-10-08T09:00:00Z" } };
 }
 
-function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null, imageFallback = false, missingFallbackMarker = false, contentRejected = false } = {}) {
+function harness({ failAt = 0, saveStatus = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null, imageFallback = false, missingFallbackMarker = false, contentRejected = false } = {}) {
   const calls = [], writes = [];
   const dependencies = {
     buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants,
@@ -69,7 +69,11 @@ function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDurati
         duration_seconds: wrongDuration ? 24 : args.videoDurationSeconds || 16,
       } };
     },
-    persistAction: async (args) => { writes.push(args); return args; },
+    persistAction: async (args) => {
+      writes.push(args);
+      if (saveStatus) throw Object.assign(new Error("save failed"), { status: saveStatus });
+      return args;
+    },
   };
   const run = new Function(...Object.keys(dependencies), compiled)(...Object.values(dependencies));
   return { run, calls, writes };
@@ -92,6 +96,18 @@ test("régénérer un carrousel crée trois parties différentes et remplace tou
   assert.equal(saved.previewText, original.previewText);
   assert.equal(saved.payload.scheduledFor, original.payload.scheduledFor);
   assert.equal(original.imageAssets[0].id, "old-1");
+});
+
+test("un conflit après génération conserve les médias sans réécriture ni nouvelle génération", async () => {
+  for (const saveStatus of [409, 500]) {
+    const h = harness({ saveStatus }), original = action(), snapshot = structuredClone(original);
+    const result = await h.run(original);
+    assert.equal(result.status, saveStatus === 409 ? 409 : 503);
+    assert.equal(result.body.code, saveStatus === 409 ? "media_revision_conflict" : undefined);
+    assert.equal(h.calls.length, 3);
+    assert.equal(h.writes.length, 1);
+    assert.deepEqual(original, snapshot);
+  }
 });
 
 test("une régénération ciblée conserve les cinq médias du canal voisin et respecte le plafond local", async () => {
