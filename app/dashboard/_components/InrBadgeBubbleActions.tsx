@@ -114,10 +114,14 @@ export function InrBadgeCopyButton({ publicUrl, onNotice, onError, assistantBadg
   const bubble = useTranslations("dashboard.channelBubble");
   const [copiedUrl, setCopiedUrl] = useState("");
   const copyLink = async () => {
-    if (!publicUrl) throw new Error("Badge URL unavailable");
+    if (!publicUrl) throw new Error(t("impossible_de_copier_automatiquement_selectionne_df13c396"));
     onNotice("");
     try { await navigator.clipboard.writeText(publicUrl); setCopiedUrl(publicUrl); onNotice(t("lien_copie_8f514dc0")); }
-    catch { onError(t("impossible_de_copier_automatiquement_selectionne_df13c396")); throw new Error("Badge clipboard unavailable"); }
+    catch {
+      const message = t("impossible_de_copier_automatiquement_selectionne_df13c396");
+      onError(message);
+      throw new Error(message);
+    }
   };
   useInrAssistantLocalInterface("badge_link", { copiedUrl }, {
     copy: { invoke: async value => { if (value !== "link") throw new Error("Badge link required"); await copyLink(); }, matches: snapshot => Boolean(snapshot && typeof snapshot === "object" && "copiedUrl" in snapshot && snapshot.copiedUrl === publicUrl) },

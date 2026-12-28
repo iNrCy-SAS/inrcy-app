@@ -76,6 +76,7 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
     const record = { exports: {} as Props };
     new Function("module", "exports", "require", "window", "document", "HTMLElement", "ResizeObserver", output)(record, record.exports, (name: string) => {
     if (name === "./MediaGenerationWarning") return load("app/dashboard/_components/MediaGenerationWarning.tsx");
+    if (name === "../mediatheque/MediaLibraryVideo") return load("app/dashboard/mediatheque/MediaLibraryVideo.tsx");
     if (name === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx");
     if (name === "@/lib/userFacingErrors") return userFacingErrorsFixture;
     if (name === "@/lib/aiMediaGenerationPublicErrorI18n") return aiMediaPublicErrorsFixture;

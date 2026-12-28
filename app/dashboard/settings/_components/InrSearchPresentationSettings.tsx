@@ -127,7 +127,7 @@ export default function InrSearchPresentationSettings({ onDirtyChange }: { onDir
     { heading: "linksHeading", keys: ["logo", "badge", "website", "socials"] },
   ];
   const sectionKeys: Array<keyof InrSearchSections> = ["identity", "presentation", "contact", "hours", "services", "sectors", "areas", "media", "news", "socials", "faq", "trust", "cta"];
-  const tabs = [{ key: "contact", label: "contactTab" }, { key: "sections", label: "sectionsTab" }, { key: "texts", label: "textsTab" }] as const;
+  const tabs = [{ key: "contact", label: t("contactTab") }, { key: "sections", label: t("sectionsTab") }, { key: "texts", label: t("textsTab") }] as const;
   useInrAssistantLocalInterface("search_presentation", { tab, completedLoad, loaded: Boolean(draft), loading, error }, {
     select: { invoke: value => { if (!tabs.some(item => item.key === value)) throw new Error("Search presentation tab unavailable"); setTab(value as Tab); }, matches: (snapshot, value) => Boolean(snapshot && typeof snapshot === "object" && "tab" in snapshot && snapshot.tab === value) },
     ...(!draft && !loading ? { retry: { invoke: async (_value: string | null, stillCurrent: () => boolean) => { if (!await load(stillCurrent)) throw new Error("Search presentation read unavailable"); }, matches: (snapshot: unknown) => Boolean(snapshot && typeof snapshot === "object" && "completedLoad" in snapshot && Number(snapshot.completedLoad) > completedLoad && "loaded" in snapshot && snapshot.loaded === true && "loading" in snapshot && snapshot.loading === false && "error" in snapshot && !snapshot.error) } } : {}),
@@ -144,7 +144,7 @@ export default function InrSearchPresentationSettings({ onDirtyChange }: { onDir
         else if (event.key === "End") next = tabs.length - 1;
         else return;
         event.preventDefault(); setTab(tabs[next].key); document.getElementById(`${id}-${tabs[next].key}`)?.focus();
-      }}><span className={styles.tabIcon} data-tab={item.key}><TabIcon tab={item.key} /></span><span>{t(item.label)}</span></button>)}
+      }}><span className={styles.tabIcon} data-tab={item.key}><TabIcon tab={item.key} /></span><span>{item.label}</span></button>)}
     </div>
     <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className={styles.body} aria-busy={loading}>
       {loading ? <div className={styles.loading} role="status">{t("loading")}</div> : !draft ? <div className={styles.loadError}><p role="alert">{error || t("loadFailed")}</p><button type="button" onClick={() => void load()}>{t("retry")}</button></div> : <>

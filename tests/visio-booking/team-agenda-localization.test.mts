@@ -5,6 +5,8 @@ import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import ts from "typescript";
+import { APP_LOCALES } from "../../i18n/config.ts";
+import { catalogTranslator } from "../helpers/catalog-translator.mts";
 import * as lifecycle from "../../lib/visioAppointmentLifecycle.ts";
 import * as agendaPolicy from "../../lib/visioTeamAgendaRequestPolicy.ts";
 
@@ -26,11 +28,12 @@ function load<T>(file: string, imports: Record<string, unknown>, fetch?: () => P
 }
 
 test("team agenda keeps the redirect and checks team access before showing a translated denial", async () => {
-  for (const locale of ["fr-FR", "tr-TR"]) {
+  for (const locale of APP_LOCALES) {
+    const t = catalogTranslator("agenda", locale);
     let signedIn = false, allowed = false, authChecks = 0;
     const page = load<() => Promise<View>>("page", {
       "next/navigation": {redirect: (url: string) => { throw Error(url); }},
-      "next-intl/server": {getLocale: async () => locale},
+      "next-intl/server": {getLocale: async () => locale, getTranslations: async (namespace: string) => catalogTranslator(namespace, locale)},
       "@/lib/supabaseServer": {createSupabaseServer: async () => ({auth: {getUser: async () => ({data: {user: signedIn ? viewer : null}})}})},
       "@/lib/visioTeamAccess": {getVisioTeamActor: async () => { authChecks++; return allowed ? viewer : null; }},
       "./TeamAgendaClient": ({initialViewer}: {initialViewer: typeof viewer}) => initialViewer.name,
@@ -39,7 +42,10 @@ test("team agenda keeps the redirect and checks team access before showing a tra
     assert.equal(authChecks, 0);
     signedIn = true;
     const denied = renderToStaticMarkup(await page());
-    assert.match(denied, locale === "tr-TR" ? /Ekip erişimi gerekiyor/ : /Accès équipe requis/);
+    if (locale === "tr-TR") assert.match(denied, /Ekip erişimi gerekiyor/);
+    if (locale === "fr-FR") assert.match(denied, /Accès équipe requis/);
+    for (const key of ["team_denied", "team_access", "team_dashboard"]) assert.ok(denied.includes(t(key)), locale + " " + key);
+    assert.ok(denied.includes(`lang="${locale}"`));
     assert.match(denied, /href="\/dashboard"/);
     assert.doesNotMatch(denied, /Çağla/);
     allowed = true;
@@ -55,11 +61,12 @@ test("team agenda localizes displayed dates and statuses without changing Paris 
     status, statusLabel: lifecycle.VISIO_APPOINTMENT_STATUS_LABELS[status], sourceType: "booking",
     meetUrl: "https://meet.example.test", managedLifecycle: true, legacyLifecycle: true,
   }));
-  for (const locale of ["fr-FR", "tr-TR"]) {
+  for (const locale of APP_LOCALES) {
+    const t = catalogTranslator("agenda", locale);
     // Render the actual component with a loaded list and the first editor open.
     const state = [appointments, [], false, false, "", "", "", "", "0", "2099-12-01T23:30"];
     const client = load<(props: {initialViewer: typeof viewer}) => View>("TeamAgendaClient", {
-      "next-intl": {useLocale: () => locale, useTranslations: () => (key: string) => key},
+      "next-intl": {useLocale: () => locale, useTranslations: (namespace: string) => catalogTranslator(namespace, locale)},
       "next/image": () => null, "next/link": "a",
       "@/lib/userFacingErrors": {}, "@/lib/inrcyDialog": {},
       "@/lib/visioAppointmentLifecycle": lifecycle, "@/lib/visioTeamAgendaRequestPolicy": agendaPolicy,
@@ -75,13 +82,25 @@ test("team agenda localizes displayed dates and statuses without changing Paris 
     assert.match(markup, /İzmir — Çağla Işık/);
     assert.match(markup, /value="appointment_cancelled"/);
     assert.match(markup, /href="\/dashboard\/admin"/);
+    assert.ok(markup.includes(`lang="${locale}"`));
+    for (const key of ["team_title", "team_unassigned", "team_close", "team_all_day", "team_resend", "team_date_note", "team_privacy"]) {
+      assert.ok(markup.includes(t(key)), locale + " " + key);
+    }
+    for (const status of lifecycle.VISIO_APPOINTMENT_STATUSES) {
+      const label = t(`team_${status}`);
+      assert.ok(markup.includes(label), locale + " " + status);
+      if (locale === "fr-FR") assert.equal(label, lifecycle.VISIO_APPOINTMENT_STATUS_LABELS[status]);
+    }
+    assert.ok(markup.includes(t("team_hours_minutes", { hours: 1, minutes: 30 })), locale);
+    assert.match(markup, /value="2099-12-01T23:30"/);
+    if (locale !== "fr-FR") assert.doesNotMatch(markup, /Attribution des rendez-vous|Non attribué|Changer le statut|Aujourd’hui/i);
     if (locale === "tr-TR") {
       for (const label of ["Randevu atamaları", "1 Aralık 2099", "23:30", "1 sa 30 dk", "Tüm gün",
         "Atanmadı", "Kapat", "Bağlantıyı yeniden gönder", "Randevuyu onayla", "Randevusuz kayıt",
         "Randevu planlandı", "Randevulu kayıt", "Kayıt iptal edildi", "Randevu iptal edildi",
         "Randevu gerçekleşti ve imza alındı"]) assert.ok(markup.includes(label), label);
       assert.doesNotMatch(markup, /rendez-vous|Non attribué|Fermer|Changer le statut|Aujourd’hui/i);
-    } else {
+    } else if (locale === "fr-FR") {
       assert.match(markup, /Attribution des rendez-vous/);
       assert.match(markup, /1 décembre 2099/);
       assert.match(markup, /23h30/);

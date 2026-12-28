@@ -1,5 +1,6 @@
 "use client";
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
+import MediaLibraryVideo from "../mediatheque/MediaLibraryVideo";
 
 import Image from "next/image";
 import { useTranslations } from "next-intl";
@@ -138,15 +139,19 @@ function RegenerationAuthorization({
 
 /** Retry only the authenticated preview endpoint, never an expired provider URL. */
 function GeneratedMediaPreview({ item, alt }: { item: MediaGenerationResult["item"]; alt: string }) {
+  const t = useTranslations("media");
   const [reload, setReload] = useState(0);
   const source = item.signed_url || "";
+  if (item.media_type === "video") {
+    return <MediaLibraryVideo src={source} controls playsInline preload="metadata"
+      unavailableLabel={t("apercu_indisponible_d0ce704a")}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", minWidth: 0, minHeight: 0,
+        objectFit: "contain", objectPosition: "center", background: "#000" }} />;
+  }
   const renewable = source.startsWith("/api/media-generation/drafts/");
   const src = reload && renewable ? `${source}${source.includes("?") ? "&" : "?"}previewRetry=${reload}` : source;
   const retry = () => { if (renewable && reload < 1) setReload(reload + 1); };
-  return item.media_type === "video" ? <video src={src} controls playsInline preload="metadata" onError={retry}
-    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", minWidth: 0, minHeight: 0,
-      objectFit: "contain", objectPosition: "center", background: "#000" }} /> :
-    <Image src={src} fill unoptimized sizes="(max-width: 760px) 100vw, 70vw" onError={retry}
+  return <Image src={src} fill unoptimized sizes="(max-width: 760px) 100vw, 70vw" onError={retry}
       style={{ objectFit: "contain", objectPosition: "center" }} alt={alt} />;
 }
 

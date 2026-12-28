@@ -1052,12 +1052,12 @@ export function normalizeChannelKey(channel: string): string {
   }
 }
 
-export function formatChannelLabel(channel: string): string {
+export function formatChannelLabel(channel: string, translate?: (key: string) => string): string {
   const normalized = normalizeChannelKey(channel);
   switch (normalized) {
 
     case "site_web":
-      return "Site web";
+      return translate ? translate("site_web_7e78af33") : "Site Web";
     case "inr_search":
       return "iNr’Search";
     case "gmb":
@@ -1374,7 +1374,7 @@ export function getPublicationChannelStatuses(payload: any, fallbackChannels: st
   });
 }
 
-export function extractChannelPublications(payload: any): ChannelPublication[] {
+export function extractChannelPublications(payload: any, translate?: (key: string) => string): ChannelPublication[] {
   if (!payload || typeof payload !== "object") return [];
   payload = normalizeSiteWebPublicationPayload(payload);
 
@@ -1420,7 +1420,7 @@ export function extractChannelPublications(payload: any): ChannelPublication[] {
 
     return {
       key: channel,
-      label: formatChannelLabel(channel),
+      label: formatChannelLabel(channel, translate),
       parts: {
         title: channelParts.title || fallbackParts.title || null,
         content: channelParts.content || fallbackParts.content || null,

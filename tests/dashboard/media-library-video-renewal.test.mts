@@ -7,6 +7,7 @@ type VideoTarget = { error?: { code: number }; currentTime: number; paused?: boo
 type VideoEventHandler = (event: { currentTarget: VideoTarget }) => void;
 type Element = { type: string | ((props: Record<string, unknown>) => Element); props: Record<string, unknown> & { src: string; onPlay: VideoEventHandler; onPause: VideoEventHandler; onError: VideoEventHandler; onStalled: VideoEventHandler; onLoadedMetadata: VideoEventHandler }; key?: string | number };
 const original = "/api/media-library/items/09d5eae9-afbd-44bb-b37a-1e92f1a32310/content?token=test-token";
+const draft = "/api/media-generation/drafts/09d5eae9-afbd-44bb-b37a-1e92f1a32310/content";
 function harness(initialSource = original, controls = true) {
   let slots: unknown[] = [], cursor = 0, previousKey: string | number | undefined;
   const react = {
@@ -64,11 +65,48 @@ test("a paused video stays paused and changing the source resets the bounded ren
   assert.equal(other.key, 0); assert.doesNotMatch(other.props.src, /playbackRetry/);
 });
 
-test("foreign provider URLs and decode failures never cause a retry", () => {
-  for (const [src, code] of [["https://foreign.example/expired.mp4", 2], [original, 3]] as const) {
+test("foreign, direct, export and already refreshed URLs never retry, nor do decode failures or aborts", () => {
+  for (const [src, code] of [
+    ["https://foreign.example/expired.mp4", 2], ["https://foreign.example" + original, 4],
+    ["https://name:password@app.inrcy.com" + original, 2],
+    ["blob:https://app.inrcy.com/video", 2], ["/storage/v1/object/sign/inrcy-pro-media/video.mp4?token=test", 4],
+    [original.split("?")[0], 4], [draft.replace("09d5eae9", "invalid"), 4],
+    [original + "&download=1", 2], [draft + "?download=1", 2],
+    [original + "&playbackRetry=1", 4], [draft + "?previewRetry=1", 4],
+    [original, 1], [original, 3],
+  ] as const) {
     const h = harness(src); h.render().props.onError({ currentTarget: { error: { code }, currentTime: 0, paused: true, ended: false } });
     assert.equal(h.render().type, "span");
   }
+});
+
+test("Studio retries its own draft once, clamps the playhead and accepts a browser refusal to resume", async () => {
+  const h = harness("https://app.inrcy.com" + draft + "?view=large#t=1");
+  const first = h.render();
+  first.props.onPlay({ currentTarget: { currentTime: 10, paused: false } });
+  first.props.onError({ currentTarget: { error: { code: 2 }, currentTime: 10, paused: true } });
+  const renewed = h.render();
+  assert.equal(renewed.props.src, draft + "?view=large&previewRetry=1#t=1");
+  let plays = 0;
+  const restored = { currentTime: 0, duration: 9, play: async () => { plays++; throw new Error("NotAllowedError"); } };
+  renewed.props.onLoadedMetadata({ currentTarget: restored });
+  await Promise.resolve();
+  assert.equal(plays, 1);
+  assert.equal(restored.currentTime, 9);
+  assert.equal(h.render().props.src, renewed.props.src);
+  renewed.props.onError({ currentTarget: { error: { code: 4 }, currentTime: 9, paused: true } });
+  assert.equal(h.render().type, "span");
+});
+
+test("a picker thumbnail can refresh its metadata but never starts playing", () => {
+  const h = harness(original, false);
+  h.render().props.onError({ currentTarget: { error: { code: 4 }, currentTime: 0, paused: true } });
+  const renewed = h.render();
+  assert.equal(renewed.props.src, original + "&playbackRetry=1");
+  assert.equal(renewed.props.controls, false);
+  let plays = 0;
+  renewed.props.onLoadedMetadata({ currentTarget: { currentTime: 0, play: async () => { plays++; } } });
+  assert.equal(plays, 0);
 });
 
 test("a stalled paused seek renews the stable source once without restarting playback", () => {
@@ -81,8 +119,10 @@ test("a stalled paused seek renews the stable source once without restarting pla
 
   const renewed = h.render();
   assert.equal(renewed.props.src, original + "&playbackRetry=1");
-  const restored = { currentTime: 0, duration: 50, play: async () => assert.fail("a paused seek must stay paused") };
+  let plays = 0;
+  const restored = { currentTime: 0, duration: 50, play: async () => { plays++; } };
   renewed.props.onLoadedMetadata({ currentTarget: restored });
+  assert.equal(plays, 0);
   assert.equal(restored.currentTime, 40);
   renewed.props.onStalled({ currentTarget: stalled });
   assert.equal(h.render().props.src, renewed.props.src);
@@ -112,6 +152,8 @@ test("passive, initial and foreign stalls do not reload a video", () => {
     [original, true, { ...stalledSeek, seeking: false }],
     [original, true, { ...stalledSeek, readyState: 3 }],
     [original, true, { ...stalledSeek, readyState: 0 }],
+    [original, true, { ...stalledSeek, error: { code: 3 } }],
+    [original, true, { ...stalledSeek, error: { code: 1 } }],
     [original, true, { currentTime: 0, paused: false, readyState: 1 }],
     ["https://foreign.example/expired.mp4", true, stalledSeek],
   ] as const) {

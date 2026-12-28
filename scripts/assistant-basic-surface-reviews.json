@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "2f9c013c269880aa3b65032502265d07532d7bb9a3d53babf97990bfbc9e2506",
+  "fragmentsDigest": "4ba399ffcb7f8c25268635b962efe9dfeb691a1259616326da5aa9f3e7354567",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -43,7 +43,7 @@
     "app/api/booster/publish-now/publishNow.continuations.ts": "7cc71b41fcaff21f255f0a9a0d9df496571de139744ddcc61665c7bc956caf3e",
     "app/api/booster/publish-now/publishNow.foundations.ts": "8665ca9dde73191d1ae803900c135bf59b806c24bc0772ff33d78448810f354c",
     "app/api/booster/publish-now/publishNow.server-preparation.ts": "375276b02a0716a11dbd86eaeab39f1127bf009908acca3d08eec94571cd0476",
-    "app/api/booster/publish-now/route.ts": "cea2a91220050d3d735218546c5b4b1a64c085e071a6f45de4a22256ca015711",
+    "app/api/booster/publish-now/route.ts": "0a35a43b342f78148012f7fea6d98858dcf6c1d0314b0de57a848a5eb46ccd0e",
     "app/api/booster/soundtracks/route.ts": "4668bc0334815b3c14d83f3391990b93d05fbde4ca085072db50626629a91bcd",
     "app/api/booster/video-transform/route.ts": "30b10adab6a1b487b16005611455c542c28695ac17fd2730247061ac72d8bffb",
     "app/api/boutique/image-credits/orders/[orderId]/route.ts": "1f66a8c74ff7bee77f138a5b66873c45673fa9b8650e2f8e48a98150a7129235",
@@ -271,7 +271,7 @@
     "app/dashboard/_components/HelpModal.module.css": "ef121b936c187136fb2d51d2bcc8a5f5e8d5506bfe47e4373d1ce566998152da",
     "app/dashboard/_components/HelpModal.tsx": "0881186102ba165135be50aecb386d6856e205cac057429148fad62e62dc22fd",
     "app/dashboard/_components/HelpModalNativeLayer.module.css": "42561743f87b6780c2946fb29bf251987312614a2bf255ec887d6028daf4b6b9",
-    "app/dashboard/_components/InrBadgeBubbleActions.tsx": "641ea49d5810ac824c63756af9179b82ce5e32105fbc1c82d139a3a5fe212770",
+    "app/dashboard/_components/InrBadgeBubbleActions.tsx": "bb6d3608a088c08f5f5486a7488e612b9c350487923c6090201f478918e275a1",
     "app/dashboard/_components/InrBadgePreviewModal.tsx": "b3abe2253067b2c921cc7fbfa3d5c8b28cb79a4de699c3e7bfea0488e96adb8d",
     "app/dashboard/_components/InrBadgeQrCode.tsx": "f2969dad3ca0a80d784afa5bb177d270e014cd80bc44fe999dc14306ba901bf4",
     "app/dashboard/_components/InrcyCameraCaptureModal.tsx": "20ba48f6bb2db0705df5d7d4fa3d15eb011de45e5702e14ab3693596987dd3c7",
@@ -288,14 +288,14 @@
     "app/dashboard/_components/MediaFreeGenerator.module.css": "b76b3c09909dd4b7a24da6f99779cee40045ce60659fc26e6c1fd1ed4bcf04f9",
     "app/dashboard/_components/MediaFreeGenerator.tsx": "7164fd6d8db319d6d0c7c4c080a44bb6ca828f6cb1c708bdeca2fd2e089ff531",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.module.css": "6f4a5ad1ffb26cd5ab91a7d512bf2f274be834267d132696a49f05e21a07f4e8",
-    "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "00be8eae57a844d2f305ad0b5cae49737c737ace6f2b2c5e3c34f739c55021dc",
+    "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "b50dd2aec2148d0ae1c152cc032ad47266e3d8b75748045bce4da12e24fd6c15",
     "app/dashboard/_components/MediaGenerationWarning.module.css": "0b5d1ece3c24c2ac58e13089b4a7cfe212a143623af62e02f4cb57bfbcb79589",
     "app/dashboard/_components/MediaGenerationWarning.tsx": "787655ad3e1c55443b5eb832fc82ea6b2156fde21838a0a26ae3e4418e088bec",
     "app/dashboard/_components/MediaGenerator.module.css": "29215a48724dd914dfd3d7bcd526f5e0509312632e45f855a44fdf8feaed2f80",
     "app/dashboard/_components/MediaGenerator.tsx": "d1a7118a78fb3080297aa01416b72acbdfc8f07a755bc336800684b183ed07cb",
     "app/dashboard/_components/MediaGeneratorModal.module.css": "31e59ebced0a6c532bd3f944f48a7202fb79232a6be51311a32562cac43fe2ef",
     "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
-    "app/dashboard/_components/MediaLibraryPickerModal.tsx": "9ebd540bf9a040d8a9a6a73e270f56e36c063aa34b3851ea8b51864a09e57cdd",
+    "app/dashboard/_components/MediaLibraryPickerModal.tsx": "4081e21cd72d7cb8aa168f5dfc18d4c1f1cca6a5ba4739a0ef0254e0f85cf893",
     "app/dashboard/_components/MediaModifier.module.css": "ac628162aa545351f8cdb50659cf4924165c48851c3af207a6f5ed595f4ed6c0",
     "app/dashboard/_components/MediaModifier.tsx": "ddccb2ab2a4df9d1d627d7c03bb2945bdecda6c4d02fa6c5b18ecc72df61bf61",
     "app/dashboard/_components/MediaOptimizerModal.tsx": "c04f2846ab59333488817b51e32b75a43c6ddb8c268811280d99e0340bc15180",
@@ -336,7 +336,7 @@
     "app/dashboard/_components/SaveIcon.tsx": "f11ff2d7299ef6181ea74fd4f92a68e9b916f868f0219521650daf5c39b07a68",
     "app/dashboard/_components/SchedulePlanningPreview.tsx": "490774584bc8692c743d81b21b4c57dfdb3aee75273b496cb833645e21a502f1",
     "app/dashboard/_components/SentryUserContext.tsx": "318c78554678b6fd15c2f0797985cf8839e617a3532d48578020f06a1df7995b",
-    "app/dashboard/_components/SiteActusWidgetCode.tsx": "5eadab22338f501db801b33c89724e2e43e3cf07456739766493a3ffe3bf8a14",
+    "app/dashboard/_components/SiteActusWidgetCode.tsx": "b4ddfc2ccdc8239245e2ee420ed46e9d9bc6bdcf790e9cebde6d6672cdfba95d",
     "app/dashboard/_components/SiteWebBubbleControls.tsx": "a45b1b33682dc99c0413501ac23c7592850bffe3adc1fb75ca8220c9652d0f39",
     "app/dashboard/_components/SiteWebWidgetSettings.tsx": "566bc2285e0a59bcbcb36d5193826bb75460a60d80b388705ac71240d66fbeba",
     "app/dashboard/_components/SocialSettingsSteps.module.css": "b643450ddc41365d7c5e44698e532405247b595f57fb18b18c57f8f68b1436b8",
@@ -377,7 +377,7 @@
     "app/dashboard/_components/dashboard-channel-presentation.ts": "50222c91b55199eef1810e797d3664818eccc8366414ad72bb1e1995ff85ce5b",
     "app/dashboard/_components/dashboardAssistantAttachmentCopy.ts": "034a3f7ecacee7f4abdbcdb22893c3cff9ed2f74cf329300110600fa8d1eae4e",
     "app/dashboard/_components/dashboardAssistantCopy.ts": "82d2a8a23f377dae0c78f809a1cedb71409b875c505fc4b37fd545d89dd994cd",
-    "app/dashboard/_components/dashboardAssistantErrorCopy.ts": "81eac1aa98c980d34653c9f35bd0700b42448d612cfce19257e129499e198737",
+    "app/dashboard/_components/dashboardAssistantErrorCopy.ts": "bc912fc09facf9b1e57379932bf0d5f07b9f62c24883967653300290f118a344",
     "app/dashboard/_components/dashboardAssistantSessionState.ts": "599ec8985a874e039477f7d496d1ba036842859559a2bdf7551b25727eaadce9",
     "app/dashboard/_components/dashboardAssistantTaskCopy.ts": "5cf3cc351ed36d576b4a5a52e8f67dde5f3e13f29b4c304ad3ede31fd42b152e",
     "app/dashboard/_components/dashboardMobileMenuModel.ts": "fce5e57b290f98524d6422aae3f74a4c23bb0e8dffbf41b88a18bbefc1a543f1",
@@ -500,7 +500,7 @@
     "app/dashboard/ads/OpenaiAdsConnectionSettings.tsx": "92b32e966f8f435cc9087d828c55960395f895c6cecb82f7c26be202000f24d2",
     "app/dashboard/ads/PinterestAdsCampaignControls.tsx": "2b62bbce6dd7edeef8954b13f0d9a271747eb8c1992fb62a36d778c522b5680e",
     "app/dashboard/ads/PreparedAdsCampaignControls.tsx": "24be1eec392683774a45404c85c30f0a717ddf266f7c475722bdbb17e8976881",
-    "app/dashboard/ads/PreparedAdsNativeControls.tsx": "716ff2b1d356873171af7ea48f821e5a1ebcf65c2cbe366d7833a3185e27230a",
+    "app/dashboard/ads/PreparedAdsNativeControls.tsx": "29ccf71dfc88597554510253cdbaae593445e5546496fa01c073454a25b1106f",
     "app/dashboard/ads/TikTokAdsLocationPicker.tsx": "00044e6b0d0646276b2db148a8a1cf78adc48950484b8ab8c20a5eac8bee48e1",
     "app/dashboard/ads/XAdsLocationPicker.tsx": "37011d7f74d042d590821c65c22c189e0df316c65061a9ff25d1ad1982555677",
     "app/dashboard/ads/ads.module.css": "1f9a3ecc16d8d2f881ace1f52dc16657342c5e18db693b9e9d30c5fd7d2bc74d",
@@ -511,7 +511,7 @@
     "app/dashboard/ads/useAdsErrorMessage.ts": "69aaeed2e595a018bb34bb9c7b4e8387281ecca28a7cae11a0cdb311b6b16c93",
     "app/dashboard/ads/useAdsExternalConnections.ts": "ce3fc058844a8dbf8529210b3a51a739a407330b37d8ba07bd5199412049cdd0",
     "app/dashboard/agenda/agenda.shared.ts": "1ec7e04f3bcd33e326a96051664bc2f4d5a58276595e6bb1316f517d0b7d6b79",
-    "app/dashboard/agent/AgentClient.tsx": "8162b11b9dbbf1666f82ff1e64f43bcfccfd24caae94014fde8e1b5babe1df14",
+    "app/dashboard/agent/AgentClient.tsx": "530577d763d635ca32a1e6441a7385dc72c21f4727bcc1e543daf70e59b31338",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "72d16ddaaca8c27c762b88c034ba1f10c693926774cee6bcbd3f8c68d9fc2aaf",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
     "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
@@ -571,7 +571,7 @@
     "app/dashboard/booster/booster.module.css": "24fc46135ec97d1aa4f04667ff6440fdb594e758b26c75e4673d38e2a146cc83",
     "app/dashboard/booster/publier/PublishModal.tsx": "e9720b3e5a7b9df962efd4c92b8e2bd823b732f4805648a4a6ad7356bf8cf2ce",
     "app/dashboard/booster/publier/boosterGenerationContext.ts": "ebfbad27ed306f6aa1e020fd0be35ea2bb8c90f610b63353af6a741ec0e2be35",
-    "app/dashboard/booster/publier/components/BoosterVideoFormatManager.tsx": "fb3738064d1f848691182c9cf7557c8875b78428634df59749c766d6fdb0c8d4",
+    "app/dashboard/booster/publier/components/BoosterVideoFormatManager.tsx": "930b645d1862d736416258fe23d3f0fb19f917cd4cfa97bbda7eabc57186c6ee",
     "app/dashboard/booster/publier/components/ChannelNavigationRail.module.css": "8990dad7b6cdc715acd1c4f736733b1bc1aceec9c73816f1d34f2451f9c34698",
     "app/dashboard/booster/publier/components/ChannelNavigationRail.tsx": "c9ea49d8ef08b68997dfe51a9c208fd0cd3df76eb837203453b3e3cfd7ffb81f",
     "app/dashboard/booster/publier/components/MediaPoolImagePreview.module.css": "c9a9c1cfb3b63854e6c8f16d9772f26cb4ad4a9ad59d7e5f0cf37caf940e399a",
@@ -629,7 +629,7 @@
     "app/dashboard/booster/publier/publishImageRecovery.ts": "574240d69efae7b18694e4779448b5351ae6838ac0db1720ac38dc5bd86ce17e",
     "app/dashboard/booster/publier/publishModal.clientResilience.ts": "03c879ae58cab9a5a78182de1f9f3cc18c7468e3c3e68e70e54b93aee84fbe91",
     "app/dashboard/booster/publier/publishModal.foundations.ts": "1a2119081bf54b120aafcd35dc3b22b9948c56cb0875762e2dc79d4a6290c09f",
-    "app/dashboard/booster/publier/publishModal.shared.tsx": "a8ba5cc2d372b13ae42c55d7bb2c9ca2800af6377691b9c56b88f27fd4f47081",
+    "app/dashboard/booster/publier/publishModal.shared.tsx": "c446b2ff2d5f7b798901474e742c3961b89f6455957ff5323e78fb1f4ce1d135",
     "app/dashboard/booster/publier/publishModal.styles.ts": "3007d1a38035d277bdf0974d0a5c9260e82eff7ab86e85080753ec9d96bbbfba",
     "app/dashboard/booster/publier/publishModal.videoAiRuntime.ts": "d0ab9f16e5b97fd328c69d1daad7c78a53f4bde2345bcf7e3ddefa4c223bccd7",
     "app/dashboard/booster/publier/threadsPublicationUi.ts": "99809a10d16b079eb9638d6d71f170280fb54716867900cece6a028459c85d8e",
@@ -675,11 +675,11 @@
     "app/dashboard/gps/gpsEditionPolicy.ts": "b285e4cc071a534c5fb5aa732dbb949c7b64e2fdea2c9a23491130ecdc72eaed",
     "app/dashboard/gps/noticeContent.ts": "fb873f456d3acbc987e02166907f9e83cd56a311ab9f7013a662ea7d0e047631",
     "app/dashboard/layout.tsx": "e7d74ff208d422aea3cb18960d3674c35b53cb104f088587012d706878428bc7",
-    "app/dashboard/mails/MailboxClient.tsx": "564d700b85d5c6378b049c43d93a6f6bb83c08dd950f165b0002c5d1a8e449ff",
+    "app/dashboard/mails/MailboxClient.tsx": "d054ba548312a6a28173f50e765e6802ee0f33d12978ed14add6d3b664284aaa",
     "app/dashboard/mails/_components/AdsCampaignDetailsModal.tsx": "c6f09f7668b4ad791db7ddf1bf02a0e7e0128663349ce472b26bb82f08c38235",
     "app/dashboard/mails/_components/AdsCampaignsFolder.module.css": "a3d407efc29c4064a111aa9de4484214232d8b8597442c52c7bf930eb9aed64d",
     "app/dashboard/mails/_components/AdsCampaignsFolder.tsx": "87b93f970bcb3dfbe6ce53fb8f1bb7670e682819362f317994d3ead5e3f719ed",
-    "app/dashboard/mails/_components/FolderTabs.tsx": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
+    "app/dashboard/mails/_components/FolderTabs.tsx": "1689f345bb5a754736e5d06e58eddc64e3c3abf859bcd004962cf76d5b307e35",
     "app/dashboard/mails/_components/MailboxComposeModal.tsx": "ffedc5bad623609c076fcea508b7e28d62ebd30eaf683a30b79750a7646a9e2e",
     "app/dashboard/mails/_components/MailboxDetailsModal.tsx": "a1ae69fd55c4b9a64871d7bd230044147399da4767ef6d34e1bb77bcdb0615e0",
     "app/dashboard/mails/_components/MailboxHeader.tsx": "e184e437bfe13d69592c0b27c22fe6fce8178e1d7961dcc995811c267153d18b",
@@ -698,7 +698,7 @@
     "app/dashboard/mails/_lib/mailboxComposeCampaign.foundations.ts": "5d6a224866f6a46857fd341b011c1fedbeb3d814a01e56ff932d0b7651f1b87d",
     "app/dashboard/mails/_lib/mailboxDetails.foundations.ts": "ff10057afeafa74cfb0a216268239a3dc26a30500e2117364f6aea862cb17459",
     "app/dashboard/mails/_lib/mailboxHistoryPreload.ts": "e75b11b3781a21df85d199f4650ec9b8e2bcd53e20df473f7f6be9f265d3734c",
-    "app/dashboard/mails/_lib/mailboxPhase1.tsx": "0299ac784c02543799b6ff4c43a2bd43d4eb21bf3ca98628d92047a2df09699d",
+    "app/dashboard/mails/_lib/mailboxPhase1.tsx": "dcb3d77a3ecc597c9641c8bb09f768063e4bdf556339d3507663b760407a8734",
     "app/dashboard/mails/_lib/mailboxPhase25.ts": "acc8989239673ef8006f35ae40d0d959069c6dc41bf1fd8ed6405487585342c3",
     "app/dashboard/mails/_lib/mailboxPublicationMembers.ts": "0855898d5559afe453a7367fa2c761fe3ec7519e68e055f318a584f72b891c06",
     "app/dashboard/mails/_lib/mailboxPublicationVideo.foundations.ts": "4e5d5f2c3b0cd17050c2d287e3833d34c0dab037ba757ca4812c769cdd1880b5",
@@ -707,7 +707,7 @@
     "app/dashboard/mails/_lib/premiumSocialHistory.ts": "e34f2971d15eb8238bffb6111573e52b6286c908f6b8ea29690524b75602fc3f",
     "app/dashboard/mails/mails.module.css": "eb5cc8ff12927dbee6fc6018ecf05d69df93e2ab642b5fb5fda7a1e503a3777b",
     "app/dashboard/mediatheque/MediaLibraryClient.tsx": "c3d583070a0b182b11aa2af127ea99765db8c0ca030d9d2e76fe92dde8aa5386",
-    "app/dashboard/mediatheque/MediaLibraryVideo.tsx": "f89d87eab3a68c61b6b25cfda0281da87a5bacaa24ba85138a7066c2e8e7e85e",
+    "app/dashboard/mediatheque/MediaLibraryVideo.tsx": "63740335f380f2424ff304ea50fafe857c223e52e64b8879426cdb22d13f75a3",
     "app/dashboard/mediatheque/MediaMetadataField.tsx": "3d09247480ca89c36d11774d5aacc6f453fe34299770008298a7bfde78abf9ce",
     "app/dashboard/mediatheque/mediaLibrary.module.css": "6f559a22013a42b2a1f5d4121634ed50a400a402b500a3c8944fb4c0432adff7",
     "app/dashboard/personnalisation/PersonalizationForms.module.css": "b1198d55bb68b52646f770338078fc8ae11d315feabf2194702aa4e233b71a27",
@@ -750,7 +750,7 @@
     "app/dashboard/settings/_components/InrBadgeSettingsContent.tsx": "ae5ccf7c6979662c3ad94b35758d5998095d5840cf0f11c2947817ccb42e23eb",
     "app/dashboard/settings/_components/InrBadgeTabs.module.css": "46185b41aac37f49f5319dd4bbabf491ddda82ebe460291ebeb7e10fca2309bc",
     "app/dashboard/settings/_components/InrSearchPresentationSettings.module.css": "7970c5fb15ea098c3e6ac846c25c5d79e86d509560df9d278436b44b7f4604ec",
-    "app/dashboard/settings/_components/InrSearchPresentationSettings.tsx": "4bb0d516722e077bc36678b7c60ad3058e4a8e5a0cd878c7fe28b0f02604e9cc",
+    "app/dashboard/settings/_components/InrSearchPresentationSettings.tsx": "2295c9ba9c36c4f373cc1fb68651cdbfb1d4b7afb41a8cb3097cd9e7afa5d9fa",
     "app/dashboard/settings/_components/InrSearchSettingsContent.module.css": "db2368953aec98b205866ba126b4e8bc81986132e57c9b9f0f04de297b3976b8",
     "app/dashboard/settings/_components/InrSearchSettingsContent.tsx": "efae8d18b4f5bf9641292101f6e8719078b0384dc7f0ac2138dc00b70174e55d",
     "app/dashboard/settings/_components/LegalContent.tsx": "b2d3d959b6ecc4c5749d9c3325d89d5ef4c7987bb7936086de66c0e1d1239cef",
@@ -899,7 +899,7 @@
     "app/dashboard/stats/stats.shared.actions.ts": "1b1f8443c3aa37cd1a86a23f31d79a6d8c36df08f488cae6f784cbfd6391f05f",
     "app/dashboard/stats/stats.shared.cache.ts": "c7f5c013849be1c39e42015e3965d8f19884433d2f6bd4233fdd8f8d778199e8",
     "app/dashboard/stats/stats.shared.core.ts": "b0199de29de80977a17bb5ebf710a00e504bc58c8273041dadc8128e71704b53",
-    "app/dashboard/stats/stats.shared.metrics.ts": "8f26e9e6f949747479bc7beba4759775bfa013d93271c24dc2fe635bce3b2a2d",
+    "app/dashboard/stats/stats.shared.metrics.ts": "dd514e6c8b1046ebe2dfb1da49b49876e58847bdf7b198811537cf34d4689940",
     "app/dashboard/stats/stats.shared.model.ts": "796676473093fef0bf989aa9d8e5ac7b27b8fe46c9d87a1a8e72b53d07b4cf2c",
     "app/dashboard/stats/stats.shared.opportunity.ts": "d464bbc675f4850a6d302d66bb5929dda812b0754f2c4c4f189dd60f0e266b75",
     "app/dashboard/stats/stats.shared.quality.ts": "c500692be46b519a59c3afc7efb1d3a82e9989fbd8c40780b994ad8bcaab2b23",
@@ -1216,7 +1216,7 @@
     "lib/boosterCtaActions.ts": "a70d97344b806883f0aa12034e45c62e058367f56e8d8728a88614844758c2e6",
     "lib/boosterCtaDefaultsServer.ts": "62c42eea39f70b377701d7762a0aa912bc3b00062694dfb46012898d8eedc9d0",
     "lib/boosterCtaGenerationInstructions.ts": "6d4c35bca34a7c8c08a9605e821f2ed6b2691a6ee884cea29126225ba447baa5",
-    "lib/boosterCtaPreferences.ts": "04af6a5b30c40ba5d67ac91444cbfc327f6682201d6d68046ea7f3037e3da1af",
+    "lib/boosterCtaPreferences.ts": "39c46b8f524d9b1db38e072b9e78e67d7af704b95520784b07278725202a31c9",
     "lib/boosterDocumentAttachmentPolicy.ts": "174e3f0fea6545a594dd07690bb60d6d3ae55137453fb2e7c6439afbfc50d020",
     "lib/boosterFormatting.ts": "e354b7133c62717208538fd9c24330690699cab227698118cf600a43fe8ebc8d",
     "lib/boosterGenerationContext.ts": "0c886045866a2ae6ef2a5dd559748ffd73e202295a279fbbcda05f48f7759e3f",
@@ -1365,7 +1365,7 @@
     "lib/generalPreferences.ts": "34e7edb1b4e6015734551f2ffdaf76f0fb2d675e224bb797e24a4286dba20d06",
     "lib/generator/channelBlocks.ts": "012566342514218210214ce24fa6c7cd3100902b5f84c95de741530d45fd7376",
     "lib/generatorSettings.ts": "1a6e9945d3b727463275976dc1fc7a4fdca3e75b9ec193b0305fd7a115cfe5d9",
-    "lib/googleBusiness.ts": "2ac7821cdf38fa2c5f91417b8513a95dfe88495879359b519896b658c93d9cdd",
+    "lib/googleBusiness.ts": "c5cf1ebaed6b7e70fdd54e79e9e8648c444c32ad9913b4ed8b1694596485161e",
     "lib/googleBusinessCategoryCatalog.ts": "99d9d5241b0dca892873c5ee95445081a70b0b644b9d7bae1db8187f62722095",
     "lib/googleBusinessCompliance.ts": "152c16eab4ba41cde3af7ee8a6f99399fa5317cca179e26cd09c027f31d769aa",
     "lib/googleBusinessLocations.ts": "65ee458971b46a268f205a07e8cbd4f9f8e7cb93ebf3dad0736b96a738ed6d71",
@@ -1526,7 +1526,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "a3ed82185217a1c8d0bbcd3bc35d36cfa9d3731f8942aa6719746741759227fe",
+    "lib/inrAssistantCodeIndex.generated.ts": "804a8db5500ade2c1bfb4ebeac51ddecfa0600e95dc259ae34ce9c0bbfb13aeb",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1707,7 +1707,7 @@
     "lib/inrsend/instagramDeletionStatus.ts": "45a9364d05e201b08cdf6257574e24ee7f2863b1552b69051fe49a69b333f5f9",
     "lib/inrsend/instagramPublicationDeletion.ts": "d604a5775ceffd0c86cf0f5f6c948822bc3f51306ca4c630e42bdf6cb45cdfbc",
     "lib/inrsend/premiumSocialStatus.ts": "3ca4758b3efb93eedcde083c7dee011bc4948fd0a2e87a25051c27dca7839cbd",
-    "lib/inrsend/publicationChannelActions.ts": "6b73853073e612abd665bcbefa75a1515300561850554478c18f02291249150a",
+    "lib/inrsend/publicationChannelActions.ts": "5ae560b21467b223723bb52755c9fabb6714b1e9b7e4f031b14796b95c7685d0",
     "lib/inrsend/publicationEditGuard.ts": "439313b023ec0e151fac5a48a53892230cb230d9325ad8c0ae7e74990080a88d",
     "lib/inrsend/publicationEditVersion.ts": "e6b8ae1a5ddd90e2986e34e0e400175535d3cc937ea8e2d2c7bf7dcf1d7839a0",
     "lib/inrsend/publicationImageStorageCleanup.ts": "25acce95ec0c07f952fbc5f924750975280c96149ab323014c4d5d0fa0d49684",
@@ -1839,7 +1839,7 @@
     "lib/metrics/summary.ts": "74ed5720919d0759d6d55cd555927dc3085b6de586f552d8c332fb4100ca1028",
     "lib/microsoftMailTokenRefresh.ts": "2c02c170911c809dccfab062648c3188c8b911d4061d258f3351d332102ff3fc",
     "lib/mobilePullToRefresh.ts": "fe939d4fa0fa246a9a66ea39f6052854c01cfc6a80ae4101dea7cfe15565c414",
-    "lib/multiImagePublicationWarning.ts": "368145207210e1a3663913da97eba239c69f6a557c9d7f7f562a05b3988ba70d",
+    "lib/multiImagePublicationWarning.ts": "287bcc51b88d79528cd0c6d85658a7dd728a65849443db77c2b1bdd415709c44",
     "lib/multicompte/client.ts": "2c79485cee59141119e064d62b067c90e64f4036d909c8f05ee91729e193f350",
     "lib/multicompte/constants.ts": "f7c73f27143a2e76f57096ba6e6104295cec5acbed6e115758bd777a1f659a64",
     "lib/multicompte/normalize.ts": "27284988b48ade0aaf029b53eaf9b6adaad6d4936e6adc81a6d0ae29bc4c6bcd",
@@ -2518,7 +2518,7 @@
     "lib/txSmtpCircuit.ts": "24385100954674325d0b8c10196a0782ba15f3ec1ad37ea90a8c2db094e79be3",
     "lib/universalMediaUploadClient.ts": "26b88dc359898e932e750341dc8d3583dd9a41c994bbf71f9f82915256b908df",
     "lib/upstashMode.ts": "210a3c480c8a16084063fc30ef99fc6d97813e90307bc5c8f39a598f3649b436",
-    "lib/userFacingErrors.ts": "697a2274aa9ddcaf15245f3fda82a484064b18e1193b4ec4348f6913ec352f7c",
+    "lib/userFacingErrors.ts": "4c206ec698cbc3bbf94f61031d59f7af2771bbb798bea0833a0398cc62c62757",
     "lib/userMailSmtp.ts": "ea8df0e0bf785359a73d141f8323afc392c895295c118b96a044c4f2ec47ffb4",
     "lib/vendor/xlsx.mjs": "992eec8c1a888e7f6c9b2a3cbba014bedade473da4cbd8fc9bb95de56a87f222",
     "lib/verifiedPasswordWrite.ts": "b1a6ee2e9f1cafd329187e8f9208f09f52ade013dde9de73eb91440086d122db",
@@ -2680,7 +2680,7 @@
     "tests/dashboard/google-business-hours-editor-runtime.test.mts": "b30aaac162010b39651694596033e0348d809295711823d7d4be1cd07dee238d",
     "tests/dashboard/google-business-profile-save-runtime.test.mts": "fd3d7ae0ca51df63b7fc4de30e852f3eacef687b3f61ff404a1fdf6627b6b10f",
     "tests/dashboard/inrstudio-free-generation-isolation.test.mts": "c12b812f87f927a0e589ecfc18e8ee49b5d63cc2cd0ee1b0c844b52305213564",
-    "tests/dashboard/inrstudio-result-reveal-browser.test.mts": "2f6b29a7319e60c33bb177747c648f98c2d28d4bcb792a238a792608be623b44",
+    "tests/dashboard/inrstudio-result-reveal-browser.test.mts": "b6905f5895f1e2f7e87ba4fc0d756a7610131500d77ff9961e85eac58d183096",
     "tests/dashboard/meta-publication-account-actions-runtime.test.mts": "6d242c44ff26bd6a310742f8e3e95ab0b1a1a5cc8e1b27c71b1079cca250629e",
     "tests/dashboard/microphone-callers-browser.test.mts": "bd3e66987810a4807644eea0a91a41d24034946c1ffba1eadaffb750c56a4759",
     "tests/dashboard/native-public-channel-links-browser.test.mts": "4b192463c415dbcb1d52304cfbe8373c8b69d6b7839ee7752a136785f041d262",
@@ -2693,7 +2693,7 @@
     "tests/dashboard/static-site-presence-projection.test.mjs": "af474e8eaf7f52b38f8f5f249ab2cfdfa6e0f4bbb5dfa6c2ad45940590d57770",
     "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts": "38d10acbcc3e2f06519831c7e2f9d5c5f9ac605a5684d073a8f2f052bec39695",
     "tests/dashboard/studio-reference-memory-browser.test.mts": "65af07213dca99942daee756a658244214b57ad1bdcb1fb38c13dc899204c0f1",
-    "tests/dashboard/studio-video-brief-speech-browser.test.mts": "45ee71446dcdb378a1c34e570d08fd9d6c8de914d992c333da3ab3cd880e1e1a",
+    "tests/dashboard/studio-video-brief-speech-browser.test.mts": "4205f81496ec91b3858dc8d76bc6b0e08be87cfc8548afa49b113d9d28fdc3fa",
     "tests/helpers/assistant-native-local-hooks.mts": "913bc6871cfb650b68c03f96983b08dd42b104af1b96552af149b3a3fe822a30",
     "tests/helpers/browser-catalog-runtime.mts": "5a96c406012418525236d74d68fd158e8e0899169c5dc3f6ded4cd8dfff87c13",
     "tests/helpers/catalog-translator.mts": "64cede1a9ffc034760f0ca605e48931a18878b736c38e6f7547331362e5c3629",
@@ -2704,7 +2704,7 @@
     "tests/inragent/agent-basic-planning-runtime.test.mts": "7337362628a9fc365872001a8fdc737faec9668a1b77ed4b3d727916298f033d",
     "tests/inragent/inragent-apply-media-choice-runtime.test.mts": "4f4ffe7f66b0f60d86fa9666635fa74792d6162aa06b73d405779f9f81fbb131",
     "tests/inragent/inragent-media-apply-browser.test.mts": "201af22e3fb0c1d1106fef68597d9a3a729cfa86a648b06eda77fe021358ced4",
-    "tests/inragent/inragent-media-modal-layout-browser.test.mts": "b336b0d57a5737af17967f194b9156e9dcdbcb4147c9ac70888af3e035bc9ab9",
+    "tests/inragent/inragent-media-modal-layout-browser.test.mts": "2394136c1fda3da8f1e89499ab94907f573b448df175ce5030cac535db345170",
     "tests/inragent/runtime-module-loader.mts": "327a90b0230ad8f145206c508470561d785da2d2f4a5deb7f83d743c3eb03099",
     "tests/inrsend/inrsend-history-readonly-agent-navigation.test.mts": "f225f03df406f5286f4e6d70ef4e1f91c833b34ddc4e0bdb88fc19840f83123e",
     "tests/inrsend/mailbox-controllers-runtime.test.mts": "fbb2e32d15a92476659c85ef7bc6c6d08e23375d1eb6c0c385e08378a55f6757",
@@ -3807,7 +3807,7 @@
         "app/dashboard/_components/InrBadgeBubbleActions.tsx"
       ],
       "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;",
-      "sourceDigest": "641ea49d5810ac824c63756af9179b82ce5e32105fbc1c82d139a3a5fe212770",
+      "sourceDigest": "bb6d3608a088c08f5f5486a7488e612b9c350487923c6090201f478918e275a1",
       "controlIds": [
         "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:07f5672b9dd187d5:1",
         "app/dashboard/_components/InrBadgeBubbleActions.tsx#button:4a9df0f534ef6a3c:1",
@@ -4048,7 +4048,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "00be8eae57a844d2f305ad0b5cae49737c737ace6f2b2c5e3c34f739c55021dc",
+      "sourceDigest": "b50dd2aec2148d0ae1c152cc032ad47266e3d8b75748045bce4da12e24fd6c15",
       "controlIds": [
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx#DashboardMobileSelect:b472e41d9466b001:1",
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx#button:cc1bbe5cfcbab3cb:1",
@@ -4182,7 +4182,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "9ebd540bf9a040d8a9a6a73e270f56e36c063aa34b3851ea8b51864a09e57cdd",
+      "sourceDigest": "4081e21cd72d7cb8aa168f5dfc18d4c1f1cca6a5ba4739a0ef0254e0f85cf893",
       "controlIds": [
         "app/dashboard/_components/MediaLibraryPickerModal.tsx#select:8672ad45af58432e:1",
         "app/dashboard/_components/MediaLibraryPickerModal.tsx#option:334bbe2286c368a3:1",
@@ -4560,12 +4560,12 @@
         "app/dashboard/_components/DashboardChannelWorkspace.tsx"
       ],
       "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;",
-      "sourceDigest": "5eadab22338f501db801b33c89724e2e43e3cf07456739766493a3ffe3bf8a14",
+      "sourceDigest": "b4ddfc2ccdc8239245e2ee420ed46e9d9bc6bdcf790e9cebde6d6672cdfba95d",
       "controlIds": [
         "app/dashboard/_components/SiteActusWidgetCode.tsx#button:ec1cab21ec973d6c:1",
         "app/dashboard/_components/SiteActusWidgetCode.tsx#button:b3e0a474c72a814d:1",
         "app/dashboard/_components/SiteActusWidgetCode.tsx#button:3cb1c34a53f73e3f:1",
-        "app/dashboard/_components/SiteActusWidgetCode.tsx#button:08265d20b6d240fc:1"
+        "app/dashboard/_components/SiteActusWidgetCode.tsx#button:2ed0738076667bcd:1"
       ]
     },
     "app/dashboard/_components/SiteWebBubbleControls.tsx": {
@@ -6028,7 +6028,7 @@
         "proxy.ts"
       ],
       "gateAnchor": "\"/dashboard/ads\",",
-      "sourceDigest": "716ff2b1d356873171af7ea48f821e5a1ebcf65c2cbe366d7833a3185e27230a",
+      "sourceDigest": "29ccf71dfc88597554510253cdbaae593445e5546496fa01c073454a25b1106f",
       "controlIds": [
         "app/dashboard/ads/PreparedAdsNativeControls.tsx#select:230ac14518c986e1:1",
         "app/dashboard/ads/PreparedAdsNativeControls.tsx#option:8e4cf7ba06fd9291:1",
@@ -6894,7 +6894,7 @@
           ]
         }
       },
-      "sourceDigest": "8162b11b9dbbf1666f82ff1e64f43bcfccfd24caae94014fde8e1b5babe1df14",
+      "sourceDigest": "530577d763d635ca32a1e6441a7385dc72c21f4727bcc1e543daf70e59b31338",
       "controlIds": [
         "app/dashboard/agent/AgentClient.tsx#button:380930998349ff4d:1",
         "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1",
@@ -7783,7 +7783,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "fb3738064d1f848691182c9cf7557c8875b78428634df59749c766d6fdb0c8d4",
+      "sourceDigest": "930b645d1862d736416258fe23d3f0fb19f917cd4cfa97bbda7eabc57186c6ee",
       "controlIds": [
         "app/dashboard/booster/publier/components/BoosterVideoFormatManager.tsx#button:c0162c1b1073aa01:1",
         "app/dashboard/booster/publier/components/BoosterVideoFormatManager.tsx#button:15256da80c635b82:1",
@@ -8889,7 +8889,7 @@
           ]
         }
       },
-      "sourceDigest": "564d700b85d5c6378b049c43d93a6f6bb83c08dd950f165b0002c5d1a8e449ff",
+      "sourceDigest": "d054ba548312a6a28173f50e765e6802ee0f33d12978ed14add6d3b664284aaa",
       "controlIds": [
         "app/dashboard/mails/MailboxClient.tsx#MailboxSearchPanel:109f36f9255688d2:1",
         "app/dashboard/mails/MailboxClient.tsx#button:7c716f5e7598755f:1"
@@ -8971,7 +8971,7 @@
       "gateFiles": [
         "app/dashboard/mails/MailboxClient.tsx"
       ],
-      "sourceDigest": "c3c54d4970dfea49feffbc4668f6329f547ba8f063f06a8f653649e365d062bc",
+      "sourceDigest": "1689f345bb5a754736e5d06e58eddc64e3c3abf859bcd004962cf76d5b307e35",
       "controlIds": [
         "app/dashboard/mails/_components/FolderTabs.tsx#DashboardMobileSelect:13dae96785b0c669:1",
         "app/dashboard/mails/_components/FolderTabs.tsx#button:f0f38f21a0e68729:1",
@@ -10260,7 +10260,7 @@
         "app/dashboard/_components/DashboardChannelWorkspace.tsx"
       ],
       "gateAnchor": "if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === \"coming\") return <DashboardFluxBubble item={item} />;",
-      "sourceDigest": "4bb0d516722e077bc36678b7c60ad3058e4a8e5a0cd878c7fe28b0f02604e9cc",
+      "sourceDigest": "2295c9ba9c36c4f373cc1fb68651cdbfb1d4b7afb41a8cb3097cd9e7afa5d9fa",
       "controlIds": [
         "app/dashboard/settings/_components/InrSearchPresentationSettings.tsx#button:41f9eee2295d736b:1",
         "app/dashboard/settings/_components/InrSearchPresentationSettings.tsx#button:36c31426f6fcadf6:1",

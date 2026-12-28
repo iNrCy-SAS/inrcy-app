@@ -42,7 +42,7 @@ export default function FolderTabs({ folders = ALL_FOLDERS, folder, counts, coun
         describedBy={adsTab?.countError ? errorId : undefined}
         onChange={(value) => value === "campagnes-ads" ? adsTab?.onSelect() : onSelectFolder(value)}
       />
-      {adsTab?.countError ? <p id={errorId} className={styles.mobileFolderError} role="status">ADS: {adsTab.countError}</p> : null}
+      {adsTab?.countError ? <p id={errorId} className={styles.mobileFolderError} role="status">{t("ads_value_c083f645", { value0: adsTab.countError })}</p> : null}
     </div>
     <div
       className={styles.folderTabs}

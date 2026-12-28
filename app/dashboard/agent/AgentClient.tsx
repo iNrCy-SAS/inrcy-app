@@ -1,5 +1,6 @@
 "use client";
 import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
+import MediaLibraryVideo from "../mediatheque/MediaLibraryVideo";
 import { isChannelKey as isBoosterChannelKey } from "../booster/publier/publishModal.foundations";
 import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { preparePublicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch, completePublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
@@ -6616,9 +6617,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                             >
                               <div className={styles.publishInlineMediaStage}>
                                 {publishMediaPreview.kind === "video" ? (
-                                  <video
+                                  <MediaLibraryVideo
                                     key={publishMediaPreview.url}
                                     src={publishMediaPreview.url}
+                                    unavailableLabel={mediaT("apercu_indisponible_d0ce704a")}
                                     poster={
                                       publishMediaPreview.posterUrl || undefined
                                     }
@@ -8006,9 +8008,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               <div className={styles.publishMediaVisual}>
                 {publishMediaPreview?.url ? (
                   publishMediaPreview.kind === "video" ? (
-                    <video
+                    <MediaLibraryVideo
                       key={publishMediaPreview.url}
                       src={publishMediaPreview.url}
+                      unavailableLabel={mediaT("apercu_indisponible_d0ce704a")}
                       poster={publishMediaPreview.posterUrl || undefined}
                       controls
                       playsInline

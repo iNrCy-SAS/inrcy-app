@@ -56,7 +56,6 @@ import {
 } from "@/lib/boosterCta";
 import {
   getPreferredWebsiteUrlForChannel,
-  type BoosterCtaDefaults,
 } from "@/lib/boosterCtaPreferences";
 import { log } from "@/lib/observability/logger";
 import { captureApiException } from "@/lib/observability/sentry";
@@ -89,7 +88,7 @@ import { getXAccessToken } from "@/lib/xOAuth";
 import { deleteXPost } from "@/lib/xPublish";
 import { validateXUrlFreeText } from "@/lib/xChannel";
 import { getInstagramPartialImagesWarning } from "@/lib/instagramPartialImagesWarning";
-import { getImagePublicationWarning } from "@/lib/multiImagePublicationWarning";
+import { getImagePublicationWarning, WEBSITE_RECEIPT_SUBJECT } from "@/lib/multiImagePublicationWarning";
 import {
   applyImageInteractionCtaFallback,
   getPrimaryImageInteractionLink,
@@ -274,7 +273,7 @@ async function loadPublicationCtaContext(userId: string, channel: ChannelKey, re
   const phone = String(asRecord(profileRes.data).phone ?? "").trim();
   const proSettings = asRecord(asRecord(proCfgRes.data).settings);
   const siteWebUrl = String(asRecord(proSettings.site_web).url || "").trim();
-  const defaults: BoosterCtaDefaults = { preferredWebsiteUrl: siteWebUrl, preferredWebsiteLabel: siteWebUrl ? "Site web connecté" : "", siteWebUrl, phone, preferredCta: "site" };
+  const defaults = { preferredWebsiteUrl: siteWebUrl, siteWebUrl };
   return { websiteUrl: getPreferredWebsiteUrlForChannel(channel, defaults), phone, siteWebUrl, proSettings };
 }
 type PublicationCtaContext = Readonly<Awaited<ReturnType<typeof loadPublicationCtaContext>>>;
@@ -1352,7 +1351,7 @@ async function replaceChannelDelivery(params: {
       ? 0
       : getExpectedImageCount(resolvedImageSet);
     const siteImageWarning = getImagePublicationWarning({
-      channelLabel: "Le site web",
+      channelLabel: WEBSITE_RECEIPT_SUBJECT,
       expectedCount: expectedSiteImages,
       publishedCount: siteImages.length,
     });

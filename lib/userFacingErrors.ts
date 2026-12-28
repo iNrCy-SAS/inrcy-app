@@ -13,7 +13,20 @@ export const INSTAGRAM_RECONNECT_USER_MESSAGE = "Instagram à reconnecter. Rende
 export const LINKEDIN_RECONNECT_USER_MESSAGE = "LinkedIn à reconnecter. Rendez-vous dans Canaux.";
 export const GOOGLE_BUSINESS_RECONNECT_USER_MESSAGE = "Connexion Google Business à actualiser. Reconnectez le compte et cochez toutes les cases d’autorisation demandées par Google.";
 
+const INRSEND_ERROR_KEYS = [
+  "accounting_access_required",
+  "publication_edit_guard_unavailable",
+  "dailymotion_provider_status_unknown",
+  "snapchat_provider_status_unknown",
+  "publication_edit_result_unknown",
+  "publication_edit_precondition_required",
+  "publication_edit_scope_changed",
+  "publication_edit_source_changed",
+  "publication_edit_lock_unconfirmed",
+] as const;
+
 type UserFacingErrorKey =
+  | (typeof INRSEND_ERROR_KEYS)[number]
   | keyof typeof CHANNEL_PUBLICATION_ERRORS_FR
   | "generic"
   | "action_failed"
@@ -62,6 +75,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "L’information demandée est introuvable.",
     conflict: "Cette action est déjà en cours ou a déjà été effectuée.",
     scheduled_publication_duplicate: "Une publication identique est déjà programmée. Consultez vos programmations avant de réessayer.",
+    accounting_access_required: "Accès aux devis et factures requis.",
+    publication_edit_guard_unavailable: "La publication n’a pas pu être vérifiée avant modification. Vérifiez son état avant toute nouvelle tentative.",
+    dailymotion_provider_status_unknown: "Vérifiez la vidéo sur Dailymotion avant de réessayer.",
+    snapchat_provider_status_unknown: "Vérifiez la publication sur Snapchat avant de réessayer.",
+    publication_edit_result_unknown: "Une modification de cette version a déjà été engagée. Vérifiez son résultat dans iNr’Send et sur le canal ; aucune relance automatique n’est autorisée.",
+    publication_edit_precondition_required: "Rouvrez le détail de la publication avant de l’enregistrer : sa version doit être vérifiée.",
+    publication_edit_scope_changed: "La session ou l’établissement actif a changé.",
+    publication_edit_source_changed: "La publication ou la session a changé. Rouvrez son détail avant de modifier ce canal.",
+    publication_edit_lock_unconfirmed: "La protection contre les doublons n’a pas pu être confirmée. Aucune modification du canal n’a été lancée.",
     invalid: "Certaines informations sont manquantes ou incorrectes.",
     service_unavailable: "Le service est momentanément indisponible. Merci de réessayer dans quelques minutes.",
     cancelled: "La connexion a été annulée.",
@@ -96,6 +118,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "The requested information could not be found.",
     conflict: "This action is already in progress or has already been completed.",
     scheduled_publication_duplicate: "An identical post is already scheduled. Check your scheduled posts before trying again.",
+    accounting_access_required: "You need access to quotes and invoices.",
+    publication_edit_guard_unavailable: "We couldn’t check the post before editing it. Check its status before trying again.",
+    dailymotion_provider_status_unknown: "Check the video on Dailymotion before trying again.",
+    snapchat_provider_status_unknown: "Check the post on Snapchat before trying again.",
+    publication_edit_result_unknown: "An edit has already been started for this version. Check the result in iNr’Send and on the channel. Automatic retries are not allowed.",
+    publication_edit_precondition_required: "Reopen the post details before saving so we can verify its version.",
+    publication_edit_scope_changed: "Your session or active business location has changed.",
+    publication_edit_source_changed: "The post or your session has changed. Reopen the post details before editing this channel.",
+    publication_edit_lock_unconfirmed: "We couldn’t verify that duplicate protection was active. No edit was started on the channel.",
     invalid: "Some information is missing or incorrect.",
     service_unavailable: "The service is temporarily unavailable. Please try again in a few minutes.",
     cancelled: "The connection was cancelled.",
@@ -136,6 +167,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "No se ha encontrado la información solicitada.",
     conflict: "Esta acción ya está en curso o ya se ha realizado.",
     scheduled_publication_duplicate: "Ya hay una publicación idéntica programada. Revisa tus publicaciones programadas antes de volver a intentarlo.",
+    accounting_access_required: "Necesitas acceso a los presupuestos y las facturas.",
+    publication_edit_guard_unavailable: "No se pudo verificar la publicación antes de editarla. Comprueba su estado antes de volver a intentarlo.",
+    dailymotion_provider_status_unknown: "Comprueba el vídeo en Dailymotion antes de volver a intentarlo.",
+    snapchat_provider_status_unknown: "Comprueba la publicación en Snapchat antes de volver a intentarlo.",
+    publication_edit_result_unknown: "Ya se ha iniciado una modificación de esta versión. Comprueba el resultado en iNr’Send y en el canal. No se permiten reintentos automáticos.",
+    publication_edit_precondition_required: "Vuelve a abrir los detalles de la publicación antes de guardarla para que podamos verificar su versión.",
+    publication_edit_scope_changed: "Ha cambiado la sesión o el establecimiento activo.",
+    publication_edit_source_changed: "Ha cambiado la publicación o la sesión. Vuelve a abrir los detalles de la publicación antes de editar este canal.",
+    publication_edit_lock_unconfirmed: "No se pudo confirmar la protección contra duplicados. No se ha iniciado ningún cambio en el canal.",
     invalid: "Faltan algunos datos o no son correctos.",
     service_unavailable: "El servicio no está disponible temporalmente. Inténtalo de nuevo en unos minutos.",
     cancelled: "La conexión se ha cancelado.",
@@ -176,6 +216,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "Non è stato possibile trovare le informazioni richieste.",
     conflict: "Questa azione è già in corso o è già stata eseguita.",
     scheduled_publication_duplicate: "Un post identico è già programmato. Controlla i post programmati prima di riprovare.",
+    accounting_access_required: "È necessario avere accesso ai preventivi e alle fatture.",
+    publication_edit_guard_unavailable: "Non è stato possibile verificare il post prima della modifica. Controlla il suo stato prima di riprovare.",
+    dailymotion_provider_status_unknown: "Controlla il video su Dailymotion prima di riprovare.",
+    snapchat_provider_status_unknown: "Controlla il post su Snapchat prima di riprovare.",
+    publication_edit_result_unknown: "È già stata avviata una modifica di questa versione. Verifica il risultato in iNr’Send e sul canale. I tentativi automatici non sono consentiti.",
+    publication_edit_precondition_required: "Riapri i dettagli del post prima di salvarlo per consentire la verifica della versione.",
+    publication_edit_scope_changed: "La sessione o la sede attiva è cambiata.",
+    publication_edit_source_changed: "È cambiato il post o la tua sessione. Riapri i dettagli del post prima di modificare questo canale.",
+    publication_edit_lock_unconfirmed: "Non è stato possibile confermare la protezione dai duplicati. Non è stata avviata alcuna modifica sul canale.",
     invalid: "Alcune informazioni mancano o non sono corrette.",
     service_unavailable: "Il servizio è temporaneamente indisponibile. Riprova tra qualche minuto.",
     cancelled: "La connessione è stata annullata.",
@@ -216,6 +265,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "Die angeforderten Informationen wurden nicht gefunden.",
     conflict: "Diese Aktion läuft bereits oder wurde schon ausgeführt.",
     scheduled_publication_duplicate: "Ein identischer Beitrag ist bereits geplant. Prüfen Sie Ihre geplanten Beiträge, bevor Sie es erneut versuchen.",
+    accounting_access_required: "Sie benötigen Zugriff auf Angebote und Rechnungen.",
+    publication_edit_guard_unavailable: "Der Beitrag konnte vor der Bearbeitung nicht geprüft werden. Prüfen Sie seinen Status, bevor Sie es erneut versuchen.",
+    dailymotion_provider_status_unknown: "Prüfen Sie das Video auf Dailymotion, bevor Sie es erneut versuchen.",
+    snapchat_provider_status_unknown: "Prüfen Sie den Beitrag auf Snapchat, bevor Sie es erneut versuchen.",
+    publication_edit_result_unknown: "Die Bearbeitung dieser Version wurde bereits begonnen. Prüfen Sie das Ergebnis in iNr’Send und auf dem Kanal. Automatische Wiederholungen sind nicht zulässig.",
+    publication_edit_precondition_required: "Öffnen Sie vor dem Speichern die Beitragsdetails erneut, damit die Version geprüft werden kann.",
+    publication_edit_scope_changed: "Ihre Sitzung oder der aktive Standort hat sich geändert.",
+    publication_edit_source_changed: "Der Beitrag oder Ihre Sitzung hat sich geändert. Öffnen Sie die Beitragsdetails erneut, bevor Sie diesen Kanal bearbeiten.",
+    publication_edit_lock_unconfirmed: "Der Schutz vor Duplikaten konnte nicht bestätigt werden. Auf dem Kanal wurde keine Änderung eingeleitet.",
     invalid: "Einige Angaben fehlen oder sind nicht korrekt.",
     service_unavailable: "Der Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Minuten erneut.",
     cancelled: "Die Verbindung wurde abgebrochen.",
@@ -256,6 +314,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "De gevraagde informatie kon niet worden gevonden.",
     conflict: "Deze actie wordt al uitgevoerd of is al uitgevoerd.",
     scheduled_publication_duplicate: "Er staat al een identiek bericht gepland. Controleer je geplande berichten voordat je het opnieuw probeert.",
+    accounting_access_required: "Je hebt toegang tot offertes en facturen nodig.",
+    publication_edit_guard_unavailable: "Het bericht kon vóór de bewerking niet worden gecontroleerd. Controleer de status voordat je het opnieuw probeert.",
+    dailymotion_provider_status_unknown: "Controleer de video op Dailymotion voordat je het opnieuw probeert.",
+    snapchat_provider_status_unknown: "Controleer het bericht op Snapchat voordat je het opnieuw probeert.",
+    publication_edit_result_unknown: "Er is al een bewerking van deze versie gestart. Controleer het resultaat in iNr’Send en op het kanaal. Automatisch opnieuw proberen is niet toegestaan.",
+    publication_edit_precondition_required: "Open de berichtdetails opnieuw voordat je het bericht opslaat, zodat de versie kan worden gecontroleerd.",
+    publication_edit_scope_changed: "Je sessie of de actieve vestiging is gewijzigd.",
+    publication_edit_source_changed: "Het bericht of je sessie is gewijzigd. Open de berichtdetails opnieuw voordat je dit kanaal bewerkt.",
+    publication_edit_lock_unconfirmed: "De beveiliging tegen duplicaten kon niet worden bevestigd. Er is geen wijziging op het kanaal gestart.",
     invalid: "Sommige gegevens ontbreken of zijn onjuist.",
     service_unavailable: "De dienst is tijdelijk niet beschikbaar. Probeer het over enkele minuten opnieuw.",
     cancelled: "De verbinding is geannuleerd.",
@@ -296,6 +363,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "Não foi possível encontrar a informação pedida.",
     conflict: "Esta ação já está em curso ou já foi concluída.",
     scheduled_publication_duplicate: "Já existe uma publicação idêntica agendada. Consulte as publicações agendadas antes de tentar novamente.",
+    accounting_access_required: "Precisa de acesso aos orçamentos e às faturas.",
+    publication_edit_guard_unavailable: "Não foi possível verificar a publicação antes de a editar. Verifique o estado da publicação antes de tentar novamente.",
+    dailymotion_provider_status_unknown: "Verifique o vídeo no Dailymotion antes de tentar novamente.",
+    snapchat_provider_status_unknown: "Verifique a publicação no Snapchat antes de tentar novamente.",
+    publication_edit_result_unknown: "Já foi iniciada uma alteração desta versão. Verifique o resultado no iNr’Send e no canal. Não são permitidas novas tentativas automáticas.",
+    publication_edit_precondition_required: "Volte a abrir os detalhes da publicação antes de a guardar para podermos verificar a versão.",
+    publication_edit_scope_changed: "A sessão ou o estabelecimento ativo mudou.",
+    publication_edit_source_changed: "A publicação ou a sessão mudou. Volte a abrir os detalhes da publicação antes de editar este canal.",
+    publication_edit_lock_unconfirmed: "Não foi possível confirmar a proteção contra duplicados. Não foi iniciada qualquer alteração no canal.",
     invalid: "Faltam algumas informações ou estão incorretas.",
     service_unavailable: "O serviço está temporariamente indisponível. Tente novamente dentro de alguns minutos.",
     cancelled: "A ligação foi cancelada.",
@@ -336,6 +412,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "ไม่พบข้อมูลที่ต้องการ",
     conflict: "การดำเนินการนี้กำลังดำเนินอยู่หรือเสร็จสิ้นแล้ว",
     scheduled_publication_duplicate: "มีโพสต์ที่เหมือนกันกำหนดเวลาไว้แล้ว โปรดตรวจสอบโพสต์ที่กำหนดเวลาก่อนลองอีกครั้ง",
+    accounting_access_required: "คุณต้องมีสิทธิ์เข้าถึงใบเสนอราคาและใบแจ้งหนี้",
+    publication_edit_guard_unavailable: "ไม่สามารถตรวจสอบโพสต์ก่อนแก้ไขได้ โปรดตรวจสอบสถานะโพสต์ก่อนลองอีกครั้ง",
+    dailymotion_provider_status_unknown: "โปรดตรวจสอบวิดีโอบน Dailymotion ก่อนลองอีกครั้ง",
+    snapchat_provider_status_unknown: "โปรดตรวจสอบโพสต์บน Snapchat ก่อนลองอีกครั้ง",
+    publication_edit_result_unknown: "มีการเริ่มแก้ไขเวอร์ชันนี้แล้ว โปรดตรวจสอบผลลัพธ์ใน iNr’Send และในช่องทางนั้น ไม่อนุญาตให้ลองใหม่โดยอัตโนมัติ",
+    publication_edit_precondition_required: "โปรดเปิดรายละเอียดโพสต์อีกครั้งก่อนบันทึกเพื่อตรวจสอบเวอร์ชัน",
+    publication_edit_scope_changed: "เซสชันหรือสาขาที่ใช้งานอยู่เปลี่ยนไป",
+    publication_edit_source_changed: "โพสต์หรือเซสชันเปลี่ยนไป โปรดเปิดรายละเอียดโพสต์อีกครั้งก่อนแก้ไขช่องทางนี้",
+    publication_edit_lock_unconfirmed: "ไม่สามารถยืนยันการป้องกันรายการซ้ำได้ ยังไม่ได้เริ่มแก้ไขในช่องทางนี้",
     invalid: "ข้อมูลบางส่วนขาดหายไปหรือไม่ถูกต้อง",
     service_unavailable: "บริการไม่พร้อมใช้งานชั่วคราว โปรดลองอีกครั้งในอีกไม่กี่นาที",
     cancelled: "การเชื่อมต่อถูกยกเลิกแล้ว",
@@ -376,6 +461,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "İstenen bilgi bulunamadı.",
     conflict: "Bu işlem zaten devam ediyor veya tamamlandı.",
     scheduled_publication_duplicate: "Aynı gönderi zaten planlanmış. Tekrar denemeden önce planlanmış gönderilerinizi kontrol edin.",
+    accounting_access_required: "Tekliflere ve faturalara erişim izniniz olmalıdır.",
+    publication_edit_guard_unavailable: "Gönderi düzenlenmeden önce doğrulanamadı. Yeniden denemeden önce gönderinin durumunu kontrol edin.",
+    dailymotion_provider_status_unknown: "Yeniden denemeden önce Dailymotion’daki videoyu kontrol edin.",
+    snapchat_provider_status_unknown: "Yeniden denemeden önce Snapchat’teki gönderiyi kontrol edin.",
+    publication_edit_result_unknown: "Bu sürüm için bir düzenleme zaten başlatıldı. Sonucu iNr’Send’de ve ilgili kanalda kontrol edin. Otomatik olarak yeniden denemeye izin verilmez.",
+    publication_edit_precondition_required: "Sürümün doğrulanabilmesi için kaydetmeden önce gönderi ayrıntılarını yeniden açın.",
+    publication_edit_scope_changed: "Oturum veya etkin şube değişti.",
+    publication_edit_source_changed: "Gönderi veya oturum değişti. Bu kanalı düzenlemeden önce gönderi ayrıntılarını yeniden açın.",
+    publication_edit_lock_unconfirmed: "Yinelenen işlemlere karşı koruma doğrulanamadı. Kanalda herhangi bir değişiklik başlatılmadı.",
     invalid: "Bazı bilgiler eksik veya hatalı.",
     service_unavailable: "Hizmet geçici olarak kullanılamıyor. Birkaç dakika sonra tekrar deneyin.",
     cancelled: "Bağlantı iptal edildi.",
@@ -416,6 +510,15 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     not_found: "找不到所请求的信息。",
     conflict: "此操作正在进行中或已经完成。",
     scheduled_publication_duplicate: "已有相同的帖子排期。请先检查已排期的帖子，再重试。",
+    accounting_access_required: "您需要有权访问报价单和发票。",
+    publication_edit_guard_unavailable: "编辑前无法核实帖子。请先检查帖子状态，再重试。",
+    dailymotion_provider_status_unknown: "请先在 Dailymotion 上检查视频，再重试。",
+    snapchat_provider_status_unknown: "请先在 Snapchat 上检查帖子，再重试。",
+    publication_edit_result_unknown: "已开始对此版本进行修改。请在 iNr’Send 和对应渠道查看结果。系统不允许自动重试。",
+    publication_edit_precondition_required: "保存前请重新打开帖子详情，以便核实版本。",
+    publication_edit_scope_changed: "会话或当前门店已更改。",
+    publication_edit_source_changed: "帖子或会话已更改。编辑此渠道前，请重新打开帖子详情。",
+    publication_edit_lock_unconfirmed: "无法确认防重复操作保护是否生效。尚未开始修改该渠道。",
     invalid: "部分信息缺失或不正确。",
     service_unavailable: "服务暂时不可用，请几分钟后重试。",
     cancelled: "连接已取消。",
@@ -883,7 +986,7 @@ function resolveExplicitErrorCodeKey(input: unknown): UserFacingErrorKey | null 
   // Isolate machine context from any reused public copy or provider sentence.
   // HTTP-only field validation and channel reconnect heuristics retain their
   // existing paths when no explicit known code is present.
-  return typeof code === "string" && code ? resolveStructuredErrorKey({ code }) : null;
+  return typeof code === "string" && code ? resolveStructuredErrorKey({ code, channel: record.channel ?? nested.channel }) : null;
 }
 
 function resolveStructuredErrorKey(input: unknown, preserveReadableMessage = true): UserFacingErrorKey | null {
@@ -891,8 +994,19 @@ function resolveStructuredErrorKey(input: unknown, preserveReadableMessage = tru
   const nested = record.error && typeof record.error === "object" ? record.error as Record<string, unknown> : {};
   const codeValue = record.error_code || record.code || nested.code || (typeof input === "string" && /^[a-z][a-z\d_.-]+$/i.test(input.trim()) ? input.trim() : "");
   const code = typeof codeValue === "string" ? codeValue.toLowerCase() : "";
-  const raw = normalizeRawMessage(input).toLowerCase();
+  const original = normalizeRawMessage(input);
+  const raw = original.toLowerCase();
   const signal = `${code} ${raw}`;
+  if (code === "publication_edit_version_already_attempted") return "publication_edit_result_unknown";
+  // Several providers share this code. Without a channel, only match the exact
+  // public copy. A saved edit receipt can instead carry the no-retry warning.
+  if (code === "provider_status_unknown") {
+    const channel = record.channel ?? nested.channel;
+    if (channel === "dailymotion") return "dailymotion_provider_status_unknown";
+    if (channel === "snapchat") return "snapchat_provider_status_unknown";
+  }
+  const inrSendKey = INRSEND_ERROR_KEYS.find(key => key === code || key === raw || LOCALIZED_ERROR_COPY.fr[key] === original);
+  if (inrSendKey) return inrSendKey;
   for (const key of [code, raw]) {
     if ((key.startsWith("snapchat_") || key === "bubble_access_disabled") && Object.hasOwn(LOCALIZED_ERROR_COPY.fr, key)) {
       return key as UserFacingErrorKey;

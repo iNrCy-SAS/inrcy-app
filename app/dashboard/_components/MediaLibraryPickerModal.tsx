@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import MediaLibraryVideo from "../mediatheque/MediaLibraryVideo";
 
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -755,8 +756,9 @@ export default function MediaLibraryPickerModal(props: MediaLibraryPickerModalPr
                     {item.media_type === "image" && item.signed_url ? (
                       <img src={item.signed_url} alt="" style={thumbImgStyle} />
                     ) : item.media_type === "video" && item.signed_url ? (
-                      <video
+                      <MediaLibraryVideo
                         src={item.signed_url}
+                        unavailableLabel={i18nT("apercu_indisponible_d0ce704a")}
                         style={thumbImgStyle}
                         muted
                         playsInline

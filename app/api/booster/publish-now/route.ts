@@ -116,7 +116,7 @@ import {
   type BoosterCtaDefaults,
 } from "@/lib/boosterCtaPreferences";
 import { getInstagramPartialImagesWarning } from "@/lib/instagramPartialImagesWarning";
-import { getImagePublicationWarning } from "@/lib/multiImagePublicationWarning";
+import { getImagePublicationWarning, WEBSITE_RECEIPT_SUBJECT } from "@/lib/multiImagePublicationWarning";
 import { getLinkedInAccessToken } from "@/lib/linkedinOAuth";
 import { getXAccessToken } from "@/lib/xOAuth";
 import { validateXUrlFreeText } from "@/lib/xChannel";
@@ -4029,7 +4029,7 @@ async function publishNowHandler(req: Request) {
               ? getExpectedChannelImageCount(ch)
               : 0;
           const siteImageWarning = getImagePublicationWarning({
-            channelLabel: "Le site web",
+            channelLabel: WEBSITE_RECEIPT_SUBJECT,
             expectedCount: expectedSiteImageCount,
             publishedCount: siteImageUrls.length,
           });

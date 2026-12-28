@@ -19,6 +19,16 @@ test("known actionable problems get distinct human explanations without diagnost
   assert.match(dashboardAssistantErrorCopy("fr", "assistant_memory_conflict"), /nouvelle conversation/);
 });
 
+test("the monthly budget explanation is distinct and localized for every supported language", () => {
+  const messages = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"].map(locale => {
+    const message = dashboardAssistantErrorCopy(locale, "assistant_monthly_budget_reached");
+    assert.match(message, /iNrAssist/);
+    assert.notEqual(message, dashboardAssistantErrorCopy(locale, "quota_exceeded"));
+    return message;
+  });
+  assert.equal(new Set(messages).size, messages.length);
+});
+
 test("all supported locales have customer error copy and preserve the locale fallback", () => {
   for (const locale of ["fr-FR", "en-GB", "es", "it", "de", "nl", "pt", "th", "zh", "tr"]) {
     for (const code of [undefined, "assistant_memory_unavailable", "ai_gateway_account_limit_reached", "auth_required", "assistant_invalid_request", "assistant_memory_conflict", "assistant_client_timeout"]) {

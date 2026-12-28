@@ -58,6 +58,17 @@ test("historical website content is retained when no current website post exists
   assert.equal(posts[0].parts.content, "Historical text");
 });
 
+test("website labels localize without turning old channel-less publications into a technical key", () => {
+  const translate = (key: string) => {
+    assert.equal(key, "site_web_7e78af33");
+    return "Website";
+  };
+  assert.equal(mailbox.extractChannelPublications({ channels: ["inrcy_site"] }, translate)[0].label, "Website");
+  const [legacy] = mailbox.extractChannelPublications({ publication_id: "old", title: "News" }, translate);
+  assert.equal(legacy.key, "default");
+  assert.equal(legacy.label, "publication");
+});
+
 test("the current website content wins when the legacy post was inserted first", () => {
   const payload = { channels: ["inrcy_site", "site_web"], postByChannel: { inrcy_site: { title: "Old title", content: "Old text" }, site_web: { title: "Current title", content: "Current text" } } };
   const posts = mailbox.extractChannelPublications(payload);
