@@ -137,7 +137,7 @@ test("la CAPI partage un event_id avec le Pixel et ne confond pas l'IP WordPress
   const capi = read("lib/metaConversionsApi.ts");
   const wordpress = read("ops/wordpress-meta-attribution/inrcy-meta-attribution.js");
 
-  assert.match(capi, /"Lead" \| "CompleteRegistration" \| "Subscribe"/);
+  assert.match(capi, /"Lead" \| "CompleteRegistration" \| "Subscribe" \| "ProfessionalQualified"/);
   assert.match(capi, /event_name: input\.eventName/);
   assert.match(capi, /event_id: input\.eventId/);
   assert.match(capi, /action_source: "website"/);
@@ -174,6 +174,25 @@ test("les conversions qualité sont idempotentes, relançables et privées", () 
   assert.match(stripeRoute, /amountPaidCents > 0/);
   assert.match(stripeRoute, /eventName: "Subscribe"/);
   assert.match(cron, /isAuthorizedCronRequest/);
+});
+
+test("la qualification professionnelle passe par la file Meta après l’inscription", () => {
+  const migration = read("supabase/migrations/20261229132128_meta_professional_qualified.sql");
+  const signup = read("app/api/public/trial-signup/route.ts");
+  const wordpress = read("ops/wordpress-meta-attribution/inrcy-meta-attribution.js");
+  const worker = read("lib/metaConversionOutbox.ts");
+  const cron = read("app/api/cron/meta-conversions/route.ts");
+
+  assert.doesNotMatch(signup, /ProfessionalQualified/);
+  assert.doesNotMatch(wordpress, /ProfessionalQualified/);
+  assert.match(migration, /'Lead',\s*'CompleteRegistration',\s*'Subscribe',\s*'ProfessionalQualified'/);
+  assert.match(migration, /function public\.enqueue_meta_professional_qualifications\(\)/i);
+  assert.match(migration, /insert into public\.meta_conversion_events\b[\s\S]*'ProfessionalQualified'[\s\S]*'activity_complete'/i);
+  assert.match(migration, /on conflict\s*\(user_id,\s*event_name\)\s*do nothing/i);
+  assert.match(cron, /VERCEL_ENV === "production"[\s\S]*\.rpc\(\s*"enqueue_meta_professional_qualifications"/);
+  assert.match(cron, /qualificationScanFailed = true;[\s\S]*await processMetaConversionEvents\(/);
+  assert.match(worker, /row\.event_name === "ProfessionalQualified"/);
+  assert.match(worker, /row\.source !== "activity_complete"/);
 });
 
 test("le relais WordPress transmet explicitement toute l'attribution ajoutee au POST Elementor", () => {

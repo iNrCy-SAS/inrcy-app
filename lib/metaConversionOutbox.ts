@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import {
+  hashMetaUserValue,
   sendMetaConversion,
   type MetaCapiResult,
   type MetaConversionEventName,
@@ -59,6 +60,8 @@ type SignupAttributionRow = {
   meta_fbc: string | null;
   meta_client_user_agent: string | null;
   meta_match_expires_at: string | null;
+  meta_consent_recorded_at: string | null;
+  meta_consent_source: string | null;
 };
 
 type ProfileRow = {
@@ -81,7 +84,8 @@ export type MetaConversionBatchResult = {
 
 export type EnqueueMetaConversionInput = {
   userId: string;
-  eventName: Exclude<MetaConversionEventName, "Lead">;
+  // The SQL qualification check is the only producer for ProfessionalQualified.
+  eventName: Exclude<MetaConversionEventName, "Lead" | "ProfessionalQualified">;
   occurredAt?: string | Date;
   source: string;
   sourceEventId?: string | null;
@@ -101,6 +105,7 @@ function record(value: unknown): Record<string, unknown> {
 
 function eventSlug(eventName: MetaConversionEventName) {
   if (eventName === "CompleteRegistration") return "complete-registration";
+  if (eventName === "ProfessionalQualified") return "professional-qualified";
   return eventName.toLowerCase();
 }
 
@@ -159,6 +164,9 @@ function eventSourceUrl(row: MetaConversionEventRow, attribution: SignupAttribut
   if (row.event_name === "CompleteRegistration") {
     return `${appOrigin()}/auth/finish-invite`;
   }
+  if (row.event_name === "ProfessionalQualified") {
+    return `${appOrigin()}/dashboard/personnalisation`;
+  }
   return `${appOrigin()}/dashboard?panel=abonnement`;
 }
 
@@ -182,7 +190,7 @@ async function loadAttribution(userId: string) {
   const { data, error } = await supabaseAdmin
     .from("signup_attributions")
     .select(
-      "form_source,utm_source,utm_medium,utm_campaign,utm_content,utm_term,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,placement,site_source_name,landing_page_url,event_source_url,referrer_url,event_id,attribution_captured_at,marketing_consent,meta_fbp,meta_fbc,meta_client_user_agent,meta_match_expires_at",
+      "form_source,utm_source,utm_medium,utm_campaign,utm_content,utm_term,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,placement,site_source_name,landing_page_url,event_source_url,referrer_url,event_id,attribution_captured_at,marketing_consent,meta_fbp,meta_fbc,meta_client_user_agent,meta_match_expires_at,meta_consent_recorded_at,meta_consent_source",
     )
     .eq("user_id", userId)
     .maybeSingle();
@@ -231,11 +239,31 @@ function skippedResult(reason: string): MetaCapiResult {
 async function conversionResult(row: MetaConversionEventRow): Promise<MetaCapiResult> {
   const attributionRow = await loadAttribution(row.user_id);
   if (!attributionRow) return skippedResult("signup_attribution_missing");
-  if (!attributionRow.marketing_consent) return skippedResult("marketing_consent_missing");
+  if (attributionRow.marketing_consent !== true) return skippedResult("marketing_consent_missing");
 
-  const identity = await loadIdentity(row.user_id);
+  const qualified = row.event_name === "ProfessionalQualified";
   const matchExpiryMs = new Date(attributionRow.meta_match_expires_at || "").getTime();
-  const browserMatchValid = Number.isFinite(matchExpiryMs) && matchExpiryMs > Date.now();
+  const now = Date.now();
+  const browserMatchValid = Number.isFinite(matchExpiryMs) && matchExpiryMs > now;
+  if (qualified) {
+    if (row.source !== "activity_complete" ||
+        attributionRow.form_source !== "wordpress-elementor" ||
+        row.event_id !== buildMetaConversionEventId(row.event_name, row.user_id)) {
+      return skippedResult("qualification_source_invalid");
+    }
+    const occurred = Date.parse(row.occurred_at);
+    if (!Number.isFinite(occurred) || occurred > now || now - occurred >= 7 * 86_400_000) {
+      return skippedResult("qualification_time_invalid");
+    }
+    const consent = Date.parse(attributionRow.meta_consent_recorded_at || "");
+    if (attributionRow.meta_consent_source !== "complianz_marketing" ||
+        !Number.isFinite(consent) || consent > occurred || !browserMatchValid) {
+      return skippedResult("qualification_consent_invalid");
+    }
+  }
+  const identity = qualified
+    ? { email: "", phone: "", firstName: "", lastName: "" }
+    : await loadIdentity(row.user_id);
   const attribution = createSignupAttributionSnapshot({
     formSource: attributionRow.form_source,
     utmSource: attributionRow.utm_source,
@@ -266,7 +294,8 @@ async function conversionResult(row: MetaConversionEventRow): Promise<MetaCapiRe
 
   return sendMetaConversion({
     eventName: row.event_name,
-    eventId: row.event_id,
+    // The local key contains the account ID. Hash it once for stable, opaque retries.
+    eventId: qualified ? hashMetaUserValue(row.event_id) : row.event_id,
     occurredAt: row.occurred_at,
     userId: row.user_id,
     ...identity,
