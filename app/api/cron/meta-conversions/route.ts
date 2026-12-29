@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/cronAuth";
 import { processMetaConversionEvents } from "@/lib/metaConversionOutbox";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,12 +16,29 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
+  // Only the scheduled production worker discovers activations. A delay in
+  // this optional step must not block signup, payment or retry deliveries.
+  let qualificationsQueued = 0;
+  let qualificationScanFailed = false;
+  if (process.env.VERCEL_ENV === "production") {
+    try {
+      const { data, error } = await supabaseAdmin
+        .rpc("enqueue_meta_professional_qualifications")
+        .abortSignal(AbortSignal.timeout(5_000));
+      if (error) throw error;
+      qualificationsQueued = Number(data) || 0;
+    } catch {
+      qualificationScanFailed = true;
+      console.error("[meta-conversions][qualification-scan-failed]");
+    }
+  }
+
   try {
     const result = await processMetaConversionEvents({ limit: 10 });
     if (!result.ok) {
       console.error("[meta-conversions][partial]", result);
     }
-    return NextResponse.json(result, {
+    return NextResponse.json({ ...result, qualificationsQueued, qualificationScanFailed }, {
       status: result.uncertain > 0 ? 503 : 200,
       headers: { "Cache-Control": "no-store" },
     });

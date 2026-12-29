@@ -2,6 +2,25 @@
 
 Ce correctif permet de relier chaque inscription à sa source, sa campagne, son ensemble de publicités, sa publicité et son placement. Lorsque le consentement marketing Complianz est actif, il alimente le tunnel Meta `Lead` → `CompleteRegistration` → `Subscribe`.
 
+## Qualification professionnelle après inscription
+
+Le signal personnalisé `ProfessionalQualified` mesure la première configuration volontaire d’une activité. Un indépendant peut indiquer son propre métier dans « Autre ». Le signal ne certifie ni immatriculation, ni statut juridique, ni présence à un rendez-vous. La création du compte, le nom de société et le préremplissage automatique ne suffisent pas.
+
+1. Appliquer la migration `20261229132128_meta_professional_qualified.sql` après celle de la file existante. Elle ne crée aucun événement par elle-même. La fonction mémorise l’heure de son installation. Les actions antérieures sont exclues.
+2. Déployer la version du traitement qui reconnaît le nouvel événement. Seul l’appel planifié de production lance la détection. Le traitement existant de la file continue si la détection est indisponible. Pour suspendre les nouvelles qualifications, révoquer le droit d’exécution du rôle de service sur cette fonction puis traiter les événements en attente avant tout retour à une ancienne version.
+3. Le serveur vérifie la trace de sauvegarde `activity_complete`, le secteur et le métier actuels, le parcours d’essai WordPress et le consentement marketing Complianz enregistré avant l’action. Il revérifie le consentement et l’expiration avant chaque envoi. Le rapprochement utilise un identifiant externe haché, les marqueurs Meta disponibles et l’agent utilisateur du navigateur de l’inscription. Ce signal n’envoie ni métier, ni société, ni coordonnées, ni valeur d’achat. Les nouvelles tentatives gardent le même identifiant haché.
+4. Contrôler dans Supabase le nombre de lignes par état, puis la réception du signal dans le Gestionnaire d’événements du jeu de données iNrCy. Un accusé de réception ne prouve pas l’attribution à une publicité.
+
+```sql
+select status, count(*) as comptes,
+       count(*) filter (where status = 'sent' and events_received = 1 and not test_event_code_used) as recus_en_production
+from public.meta_conversion_events
+where event_name = 'ProfessionalQualified'
+group by status;
+```
+
+Le suivi est distinct du choix de l’événement d’optimisation. Une fois le signal reçu et vérifié, créer dans Meta la conversion personnalisée « Prospect professionnel qualifié » sur cet événement du site. Comparer les coûts par compte configuré, rendez-vous et premier abonnement sur des cohortes de même ancienneté avant d’envisager un test sur une campagne.
+
 ## 1. Ordre de déploiement
 
 1. Vérifier que le socle historique `ops/sql/2026-08-29_signup_attribution_meta_capi.sql` est installé, puis appliquer `supabase/migrations/20260919140000_meta_conversion_funnel_outbox.sql` dans Supabase.

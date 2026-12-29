@@ -16,7 +16,7 @@ export type MetaCapiResult = {
   testEventCodeUsed: boolean;
 };
 
-export type MetaConversionEventName = "Lead" | "CompleteRegistration" | "Subscribe";
+export type MetaConversionEventName = "Lead" | "CompleteRegistration" | "Subscribe" | "ProfessionalQualified";
 
 export type MetaConversionInput = {
   eventName: MetaConversionEventName;
@@ -78,9 +78,11 @@ function readErrorMessage(payload: unknown, fallback: string) {
 }
 
 function buildCustomData(input: MetaConversionInput) {
+  // Qualification is a milestone only. No purchase value, UTM text or activity data.
+  if (input.eventName === "ProfessionalQualified") return undefined;
   const basicSignup = input.attribution.formSource === "wordpress-basique";
   const signupCategory = basicSignup ? "Abonnement Basique" : "Essai gratuit 14 jours";
-  const eventDetails: Record<MetaConversionEventName, Record<string, string | number>> = {
+  const eventDetails: Record<typeof input.eventName, Record<string, string | number>> = {
     Lead: {
       content_name: "Inscription iNrCy",
       content_category: signupCategory,
@@ -160,17 +162,23 @@ export async function sendMetaConversion(input: MetaConversionInput): Promise<Me
     return skipped("event_id_missing");
   }
 
-  const userData: Record<string, string | string[]> = {};
-  const email = hashedArray(normalizeEmail(input.email));
-  const phone = hashedArray(normalizePhone(input.phone));
-  const firstName = hashedArray(normalizeName(input.firstName));
-  const lastName = hashedArray(normalizeName(input.lastName));
-  const externalId = hashedArray(clean(input.userId, 128).toLowerCase());
+  const qualified = input.eventName === "ProfessionalQualified";
+  if (qualified && !input.browserMatch.clientUserAgent) {
+    return skipped("meta_client_user_agent_missing");
+  }
 
-  if (email) userData.em = email;
-  if (phone) userData.ph = phone;
-  if (firstName) userData.fn = firstName;
-  if (lastName) userData.ln = lastName;
+  const userData: Record<string, string | string[]> = {};
+  if (!qualified) {
+    const email = hashedArray(normalizeEmail(input.email));
+    const phone = hashedArray(normalizePhone(input.phone));
+    const firstName = hashedArray(normalizeName(input.firstName));
+    const lastName = hashedArray(normalizeName(input.lastName));
+    if (email) userData.em = email;
+    if (phone) userData.ph = phone;
+    if (firstName) userData.fn = firstName;
+    if (lastName) userData.ln = lastName;
+  }
+  const externalId = hashedArray(clean(input.userId, 128).toLowerCase());
   if (externalId) userData.external_id = externalId;
   if (input.browserMatch.fbp) userData.fbp = input.browserMatch.fbp;
   if (input.browserMatch.fbc) userData.fbc = input.browserMatch.fbc;
@@ -224,6 +232,13 @@ export async function sendMetaConversion(input: MetaConversionInput): Promise<Me
     }
 
     const eventsReceived = Number(responsePayload.events_received);
+    if (qualified && eventsReceived !== 1) {
+      return {
+        ...skipped("qualification_not_acknowledged"),
+        status: "failed",
+        fbtraceId: clean(responsePayload.fbtrace_id, 255),
+      };
+    }
     return {
       status: "sent",
       eventsReceived: Number.isFinite(eventsReceived) ? eventsReceived : null,
