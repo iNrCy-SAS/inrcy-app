@@ -11,17 +11,17 @@ create index if not exists loyalty_activity_complete_recent_idx
   on public.loyalty_ledger (created_at, user_id)
   where action_key = 'activity_complete' and source_id = 'once';
 
--- FROM CURRENT stores the installation instant in the function, not in user data.
--- A deployment never turns old activations into new conversions.
-select pg_catalog.set_config('inrcy.qualification_since', now()::text, true);
-
+-- Freeze the database installation time as a quoted literal. Managed Postgres
+-- restricts custom configuration parameters. No old milestone is replayed.
+do $install$
+begin
+execute pg_catalog.format($ddl$
 create or replace function public.enqueue_meta_professional_qualifications()
 returns integer
 language sql
 volatile
 security invoker
 set search_path = pg_catalog
-set inrcy.qualification_since from current
 as $$
   with candidates as (
     select l.user_id, l.created_at
@@ -31,7 +31,7 @@ as $$
     join public.signup_attributions as a on a.user_id = l.user_id
     where l.action_key = 'activity_complete' and l.source_id = 'once'
       and l.amount > 0 and l.meta->>'origin' = 'activity'
-      and l.created_at >= current_setting('inrcy.qualification_since')::timestamptz
+      and l.created_at >= %L::timestamptz
       and l.created_at > now() - interval '6 days' and l.created_at <= now()
       and p.role = 'user'
       and a.form_source = 'wordpress-elementor'
@@ -63,6 +63,9 @@ as $$
   )
   select count(*)::integer from inserted;
 $$;
+$ddl$, pg_catalog.transaction_timestamp());
+end;
+$install$;
 
 revoke all on function public.enqueue_meta_professional_qualifications()
   from public, anon, authenticated;

@@ -41,6 +41,9 @@ test("qualification uses fresh voluntary activity, matching consent, service-onl
       insert into public.loyalty_ledger values(fixture(2), 'activity_complete','once','{"origin":"activity"}',1,now()-interval '1 hour');
     `);
     await db.exec(migration);
+    const installed = await db.query("select pg_get_functiondef('public.enqueue_meta_professional_qualifications()'::regprocedure) as definition");
+    assert.match(installed.rows[0].definition, /l\.created_at >= '[^']+'::timestamptz/);
+    assert.doesNotMatch(installed.rows[0].definition, /current_setting|qualification_since/);
     for (const role of ["anon", "authenticated"]) {
       const result = await db.query("select has_function_privilege($1, 'public.enqueue_meta_professional_qualifications()', 'execute') allowed", [role]);
       assert.equal(result.rows[0].allowed, false);
