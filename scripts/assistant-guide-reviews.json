@@ -285,7 +285,7 @@
       }
     },
     "basic-booster": {
-      "guideDigest": "783f7daa3bc7c60f05c0064133a712a132089c846c91a2d47844a5218d7c1586",
+      "guideDigest": "9a91d4b3c9ceef057371a9c8b295715035021b48e01f5c3b5fe8f4eeb4e44650",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "c66226843c6182cff38dc8e0b2574ca43b0f79ba255dd9925641fa2b03b1d091",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -472,7 +472,7 @@
       }
     },
     "basic-studio-create": {
-      "guideDigest": "0450d6f5fa92678b2f89d809aec113d1546ed8fb4ee011dc0d25171e136a9266",
+      "guideDigest": "460962131fe1c12330edaaf3add0d31fea01ac278811e97db50f160bf049a7e0",
       "sources": {
         "app/api/media-generation/generate/route.ts": "8dcd7587388f586f2ea5ed368f6271d030ee1d2f7cefcb9caed758ec86dddbaf",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
@@ -575,7 +575,7 @@
       }
     },
     "booster": {
-      "guideDigest": "49e50f0a96e6d31f88185f578293be71872a743763b15e4ae1ea3aa47a19abbe",
+      "guideDigest": "da06111cb4fde4381a8002f8cd960aa5fee4023148674bd7bdc327ed1330d8c7",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "c66226843c6182cff38dc8e0b2574ca43b0f79ba255dd9925641fa2b03b1d091",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -886,7 +886,7 @@
       }
     },
     "dashboard-navigation": {
-      "guideDigest": "5166376cc89f60bb76ce4edc58119c7046a0cabc4177cad9b43b1e94524272da",
+      "guideDigest": "a29c2db51eadc8152cfcedbe1771d10da520b206b0925052a82a805ad68d4c8e",
       "sources": {
         "app/activer-mon-compte/DirectSignupPlans.tsx": "46c64e1fd69b5220e966a826ac9574030cbc0ae33de7a7692f3ef6018fd3a7ee",
         "app/api/auth/change-password/route.ts": "90d14826bf2c70d659342468cedfa77ab0816a24f1c3353514343c6e426a5c24",
@@ -1417,7 +1417,7 @@
       }
     },
     "studio-create": {
-      "guideDigest": "392027423e71d10242b8039b9793f33985d6e466f9ca6b3e69c54e8769899628",
+      "guideDigest": "fdd9275bf95a8480842b68f46ba97439a293e045ded6f4f8d79ef886ead50811",
       "sources": {
         "app/api/media-generation/generate/route.ts": "8dcd7587388f586f2ea5ed368f6271d030ee1d2f7cefcb9caed758ec86dddbaf",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
