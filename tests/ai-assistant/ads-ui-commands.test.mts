@@ -19,7 +19,8 @@ import { defaultAdsChannelWizardSettings } from "../../lib/adsChannelWizardSetti
 
 const ID = "11111111-1111-4111-8111-111111111111";
 function draft(provider: AdsCampaignInput["provider"] = "meta"): AdsCampaignInput {
-  const parsed = parseAdsCampaignInput({ provider, accountCurrency: "EUR", name: "Original", dailyBudgetEuros: 20, endDate: "2026-12-30", primaryText: "Original offer", targetLocations: ["Lille"],
+  const endDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const parsed = parseAdsCampaignInput({ provider, accountCurrency: "EUR", name: "Original", dailyBudgetEuros: 20, endDate, primaryText: "Original offer", targetLocations: ["Lille"],
     ...(provider === "meta" ? { metaDeliverySettings: defaultMetaDeliverySettings() } : {}), ...(provider === "google" ? { googleDeliverySettings: defaultGoogleDeliverySettings() } : {}),
     ...(provider === "linkedin" ? { linkedinDeliverySettings: defaultLinkedInDeliverySettings() } : {}), ...(provider === "pinterest" ? { pinterestDeliverySettings: defaultPinterestDeliverySettings() } : {}),
     ...(provider === "openai" ? { openaiDeliverySettings: defaultOpenaiDeliverySettings() } : {}), ...(["x", "tiktok"].includes(provider) ? { preparedDeliverySettings: defaultPreparedDeliverySettings() } : {}),
