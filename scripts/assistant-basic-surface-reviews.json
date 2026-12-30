@@ -2668,7 +2668,7 @@
     "tests/dashboard/dashboard-assistant-chat-runtime.test.mts": "61ca967aa6e70afd2ecdcf710932de711315602af0f02135f8e7482fc24dbab9",
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "10e388d4149ad35d384908b01cfed6ee35a46c7ac43a5f636697c91d3294de98",
     "tests/dashboard/dashboard-assistant-runtime-harness.mts": "7390205832769714a3d42b7e6edfc4c424053c61bbcc499432e629aef5dd585e",
-    "tests/dashboard/dashboard-assistant-ui-actions-browser.test.mts": "163abbb3a1f10772a1ce2c6d6fce93c65a1f9f6dfbf3e8207cd6e42c8eb20512",
+    "tests/dashboard/dashboard-assistant-ui-actions-browser.test.mts": "26ac796bea7030b6f0c22d9e58df6c563737110e993e9ec8f7474df7c62207a5",
     "tests/dashboard/dashboard-basic-local-controls-runtime.test.mts": "a22482b303c04267839b94d802690f249200fc28a36245bb59bf329e82c1346e",
     "tests/dashboard/dashboard-desktop-dock-runtime.test.mts": "e39421716be961472d106c6abec15997fc5d1e0f08278fa6cce1bbdbc6929361",
     "tests/dashboard/dashboard-header-tool-overlay-browser.test.mts": "49350a94cea194f0f31a5c21261dea39805b5cf8044ae6795c167572d0a3333f",
