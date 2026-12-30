@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createInstagramImageMotionVideo } from "@/lib/instagramImageMotionVideo";
+import { createInstagramImageMotionVideo, type MetaVerticalFrame } from "@/lib/instagramImageMotionVideo";
 import type { LoadedAiMediaSoundtrack } from "@/lib/aiMediaGenerationSoundtracks";
 
 /**
@@ -19,6 +19,7 @@ export async function createFacebookImageMotionVideo(args: {
   durationSeconds?: number;
   loadedSoundtrack?: LoadedAiMediaSoundtrack;
   preserveComposition?: boolean;
+  verticalFit?: MetaVerticalFrame;
   signal?: AbortSignal;
 }) {
   return createInstagramImageMotionVideo(args);

@@ -71,13 +71,17 @@ test("actual native failure clears its operation lock and retains the unsaved fo
   assert.equal(fixture.saveLock.current, false);
 });
 
-test("an unchanged successful retouch reuses its verified copy instead of uploading again", async () => {
+test("standalone video stays open and reselecting saved settings restores the verified status without another upload", async () => {
   let nativeCalls = 0;
-  const fixture = harness(async () => { nativeCalls++; return { mediaId: "owned-copy" }; });
+  const fixture = harness(async (_value, options) => {
+    assert.equal("keepOpen" in options && options.keepOpen, true);
+    nativeCalls++;
+    return { mediaId: "owned-copy" };
+  });
   assert.equal(await fixture.run(), true);
   assert.equal(await fixture.run(), true);
   assert.equal(nativeCalls, 1);
-  assert.deepEqual(fixture.calls.filter(call => call[0] === "saved"), [["saved", true]]);
+  assert.deepEqual(fixture.calls.filter(call => call[0] === "saved"), [["saved", true], ["saved", true]]);
 });
 
 test("the actual standalone Studio saver always prepares the variant even if a stale handoff requested deferred publication", async () => {
@@ -152,7 +156,7 @@ for (const local of [false, true]) for (const failure of ["confirmation", "uploa
   allowRead = true;
   if (failure === "confirmation") {
     assert.deepEqual(await run(value, { isCurrent: () => true }), { mediaId: id });
-    assert.equal(confirmations, 2); assert.deepEqual(navigations, ["/dashboard/mediatheque"]);
+    assert.equal(confirmations, 2); assert.deepEqual(navigations, []);
   } else {
     await assert.rejects(run(value, { isCurrent: () => true }), /n’a pas été confirmé/);
     assert.equal(confirmations, 0); assert.deepEqual(navigations, []);

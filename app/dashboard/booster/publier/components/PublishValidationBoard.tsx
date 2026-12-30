@@ -24,6 +24,7 @@ type Props = {
   onOpenMediaPool: () => void;
   onSelectChannel: (channel: ChannelKey) => void;
   activePreview: PublicationPreview | null; disabled: boolean;
+  onVerticalFitChange?: (channel: "instagram" | "facebook", fit: "contain" | "cover") => void;
   soundtrackByChannel?: MediaSoundtrackByChannel;
   soundtrackStartMsByChannel?: SoundtrackStartMsByChannel;
   soundtrackDurationSeconds?: (channel: MediaSoundtrackChannel) => number | undefined;
@@ -54,9 +55,10 @@ function ReviewStatus({ tone, label, warningLabel, messages, id, open, onToggle 
   return tone === "warning" ? <span className={css.readyWithWarning}><span className={css.state} data-tone="ready">{label}</span>{notice}</span> : notice;
 }
 
-export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview, disabled, soundtrackByChannel, soundtrackStartMsByChannel, soundtrackDurationSeconds, soundtrackReelDurationSeconds, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
+export default function PublishValidationBoard({ items, imageKeys, previewByKey, videoPreviewUrl, getMode, getSelectedImageKeys, onModeChange, onToggleImage, onAddImage, onReorderImage, onOpenMediaPool, onSelectChannel, activePreview: channelPreview, onVerticalFitChange, disabled, soundtrackByChannel, soundtrackStartMsByChannel, soundtrackDurationSeconds, soundtrackReelDurationSeconds, soundtrackScopeKey, canSelectSoundtrack, onSoundtrackChange, isSoundtrackLocked, renderChannelOptions, optionWarningsByChannel, summaryContainer }: Props) {
   const t = useTranslations("booster");
   const [modal, setModal] = useState<"preview" | null>(null);
+  const [placementChoice, setPlacementChoice] = useState<PublicationPreview["placement"]>();
   const [previewDevice, setPreviewDevice] = useState<PublicationPreviewDevice>("desktop");
   const previewPanelId = useId();
   const [addingSlot, setAddingSlot] = useState<{ channel: ChannelKey; index: number } | null>(null);
@@ -107,7 +109,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
     document.addEventListener("keydown", keydown, true);
     return () => { document.removeEventListener("keydown", keydown, true); previousFocus?.focus({ preventScroll: true }); };
   }, [modal]);
-  const open = (channel: ChannelKey) => { setWarning(null); setAddingSlot(null); onSelectChannel(channel); setPreviewDevice(window.matchMedia("(max-width: 640px)").matches ? "mobile" : "desktop"); setModal("preview"); };
+  const open = (channel: ChannelKey) => { setWarning(null); setAddingSlot(null); setPlacementChoice(undefined); onSelectChannel(channel); setPreviewDevice(window.matchMedia("(max-width: 640px)").matches ? "mobile" : "desktop"); setModal("preview"); };
   const finishDrag = (channel: ChannelKey, key: string) => {
     const source = dragRef.current;
     if (!disabled && source?.channel === channel && source.key !== key) onReorderImage(channel, source.key, key);
@@ -115,8 +117,17 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
     setDragTarget(null);
   };
   const status = (tone: ReviewTone) => t(tone === "blocked" ? "wizard_status_refused" : "wizard_ready");
-  const previewIdentity = items.find((item) => item.channel === activePreview?.channelKey);
+  const previewIdentity = items.find((item) => item.channel === channelPreview?.channelKey);
   const activeIdentity = previewIdentity ? PUBLISH_CHANNEL_IDENTITY[previewIdentity.channel] : null;
+  const placements = previewIdentity?.placementReviews || [];
+  const placement = placements.find(item => item.placement === placementChoice)?.placement ?? placements[0]?.placement;
+  const vertical = placement === "reel" || placement === "story";
+  const activePreview = channelPreview && vertical ? {
+    ...channelPreview, placement,
+    images: channelPreview.verticalImages ?? channelPreview.images,
+    image: channelPreview.verticalImages?.[0] ?? channelPreview.image,
+  } : channelPreview;
+  const previewChannel = previewIdentity?.channel;
   const reviews = items.map((item) => {
         const mode = getMode(item.channel);
         const keys = mode === "images" ? getSelectedImageKeys(item.channel).filter((key) => imageKeys.includes(key)) : [];
@@ -228,6 +239,25 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
     {modal === "preview" ? createPortal(<div className={css.overlay} onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
       <div className={css.dialog} ref={dialogRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={activePreview?.channelLabel || t("wizard_step_media")} style={activeIdentity ? { "--channel-color": activeIdentity.color, "--channel-rgb": activeIdentity.rgb, "--channel-gradient": activeIdentity.gradient } as CSSProperties : undefined}>
         <header><strong className={css.previewBrand}>{activeIdentity ? <span><img src={activeIdentity.icon} alt="" /></span> : null}<span>{activePreview?.channelLabel}</span></strong><PublicationPreviewDeviceTabs device={previewDevice} onChange={setPreviewDevice} panelId={previewPanelId} /><button type="button" onClick={() => setModal(null)} aria-label={t("fermer_5ab4ec64")}>×</button></header>
+        {placements.length > 0 && activePreview ? <div className={css.placementBar}>
+          <div role="group" aria-label={activePreview.channelLabel}>
+            {placements.map(({ placement: value, label }) => (
+              <button key={value} type="button" aria-label={label} aria-pressed={placement === value}
+                onClick={() => setPlacementChoice(value)}>
+                {t(value === "classic" ? "instagram_classic" : value === "story" ? "instagram_stories" : "instagram_reels")}
+              </button>
+            ))}
+          </div>
+          {vertical && activePreview.verticalFit && onVerticalFitChange && (previewChannel === "instagram" || previewChannel === "facebook") ?
+            <div role="group" aria-label="9:16">
+              {(["contain", "cover"] as const).map(fit => (
+                <button key={fit} type="button" disabled={disabled} aria-pressed={activePreview.verticalFit === fit}
+                  onClick={() => onVerticalFitChange(previewChannel, fit)}>
+                  {t(fit === "cover" ? "video_adaptation_cover_crop" : "image_entiere_76cd8175")}
+                </button>
+              ))}
+            </div> : null}
+        </div> : null}
         <div className={css.dialogBody}>{activePreview ? <ChannelPublicationPreview preview={activePreview} presentation="native" device={previewDevice} panelId={previewPanelId} /> : <span>{t("wizard_empty_content")}</span>}</div>
       </div>
     </div>, document.body) : null}

@@ -14,6 +14,7 @@ import {
 } from "@/lib/inrAssistantStudioHandoff";
 import type {
   MediaRetoucherSavedValue,
+  MediaRetoucherSaveOptions,
   MediaStudioInitialPreview,
 } from "@/app/dashboard/_components/MediaRetoucher";
 import type {
@@ -293,9 +294,9 @@ export default function MediaGeneratorStudioClient({
     void applyAssistantDraft(id).catch(() => acknowledgeInrAssistantStudioDraft({ actorUserId, accountId: activeAccountId }, id, false));
   }, [ready, workspaceReady, workspaceBusy, actorUserId, activeAccountId, applyAssistantDraft]);
 
-  const closeStudio = useCallback(() => {
+  const closeStudio = useCallback((destination?: "library") => {
     if (!handoff) {
-      router.replace("/dashboard");
+      router.replace(destination === "library" ? "/dashboard/mediatheque" : "/dashboard");
       return;
     }
     const returnHref = handoff.returnHref;
@@ -321,10 +322,7 @@ export default function MediaGeneratorStudioClient({
   }, [closeStudio, handoff, onEmbeddedClose, router]);
 
   const deliverReturnedMedia = useCallback(async (item: Record<string, unknown>, action: InrStudioTab) => {
-    if (!handoff) {
-      router.replace("/dashboard/mediatheque");
-      return;
-    }
+    if (!handoff) return;
     const result: InrStudioReturnedMedia = {
       version: 1,
       returnKey: handoff.returnKey,
@@ -354,7 +352,7 @@ export default function MediaGeneratorStudioClient({
   );
 
   const saveRetouchedMedia = useCallback(
-    async (value: MediaRetoucherSavedValue, options?: { keepOpen?: boolean; isCurrent?: () => boolean }) => {
+    async (value: MediaRetoucherSavedValue, options?: MediaRetoucherSaveOptions) => {
       const scope = scopeRef.current;
       const isCurrent = () => scopeRef.current === scope && scope.mounted && options?.isCurrent?.() !== false;
       const assertCurrent = () => { if (!isCurrent()) throw new Error("L’image ou le compte a changé. Enregistrement interrompu."); };
@@ -370,6 +368,8 @@ export default function MediaGeneratorStudioClient({
       const imageInteractions = imageInteractionsFromOverlay(overlay);
       assertCurrent();
       const item = await uploadFileToMediaLibrary(rendered.file, {
+        accountId: scope.activeAccountId || undefined,
+        clientId: options?.saveId,
         title: rendered.file.name.replace(/\.[^.]+$/, ""),
         source: "studio_retouch",
         width: rendered.width,
@@ -420,10 +420,7 @@ export default function MediaGeneratorStudioClient({
       if (!handoff) {
         const recovered = await recoverStudioVideoRetouch(copyScope, { fetch });
         assertCurrent();
-        if (recovered) {
-          if (!options?.keepOpen) router.replace("/dashboard/mediatheque");
-          return { mediaId: recovered.id };
-        }
+        if (recovered) return { mediaId: recovered.id };
       }
       const sourceFile = value.source.file;
       let storagePath = value.source.storagePath;
@@ -537,14 +534,13 @@ export default function MediaGeneratorStudioClient({
           originalMediaId: typeof libraryItem?.id === "string" ? libraryItem.id : undefined,
         }, { fetch, upload: uploadFileToMediaLibrary });
         assertCurrent();
-        if (!options?.keepOpen) router.replace("/dashboard/mediatheque");
         return { mediaId: persisted.id };
       }
 
       assertCurrent();
       await deliverReturnedMedia(returnedItem, "retouch");
     },
-    [deliverReturnedMedia, handoff, router]
+    [deliverReturnedMedia, handoff]
   );
 
   return (

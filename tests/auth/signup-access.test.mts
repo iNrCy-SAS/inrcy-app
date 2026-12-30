@@ -7,13 +7,15 @@ import * as policy from "../../lib/signupImmediateAccessPolicy.ts";
 import * as temporary from "../../lib/temporaryPasswordPolicy.ts";
 import * as directSignupPolicy from "../../lib/directSignupPolicy.ts";
 import * as navigation from "../../lib/basicNavigation.ts";
+import * as checks from "../../lib/passwordPolicy.ts";
+import * as diagnostics from "../../lib/verifiedPasswordWrite.ts";
 
 const secret = "synthetic-test-secret-32-characters-only";
 const USER = "11111111-1111-4111-8111-111111111111";
 const WELCOME = "22222222-2222-4222-8222-222222222222";
 function claims(): policy.SignupAccessClaims {
   return { v: 1, userId: USER, email: "synthetic@example.invalid", welcomeId: WELCOME,
-    password: "Synthetic-Password-123!", tokenHash: "synthetic-provider-token-hash-12345", language: "fr",
+    tokenHash: "synthetic-provider-token-hash-12345", language: "fr",
     issuedAt: Date.now(), expiresAt: Date.now() + 3_500_000 };
 }
 function user(c: policy.SignupAccessClaims) {
@@ -31,7 +33,9 @@ function compile<T>(path: string, modules: Record<string, unknown>): T {
 }
 test("access ticket protects credentials, binds their purpose, rejects tampering, expiry and overlong grants", () => {
   const c = claims(), ticket = policy.sealSignupAccess(c, secret);
-  assert.equal(ticket.includes(c.password), false);
+  const legacy = { ...c, password: "Synthetic-Password-123!" };
+  assert.deepEqual(policy.openSignupAccess(policy.sealSignupAccess(legacy, secret), secret), c);
+  assert.equal(ticket.includes(c.tokenHash), false);
   assert.equal(ticket.includes(c.email), false);
   assert.deepEqual(policy.openSignupAccess(ticket, secret), c);
   assert.equal(policy.openSignupAccess(ticket, secret + "wrong"), null);
@@ -51,13 +55,16 @@ function fixture() {
   let otpCalls = 0;
   let consumed = false;
   const writes: Array<{ name: string; value: string; options: Record<string, unknown> }> = [];
-  const cookieJar = new Map<string, string>();
   const modules = {
-    "next/headers": { cookies: async () => ({ get: (name: string) => cookieJar.has(name) ? { value: cookieJar.get(name) } : undefined,
-      set: (name: string, value: string, options: Record<string, unknown>) => { writes.push({ name, value, options }); if (options.maxAge === 0) cookieJar.delete(name); else cookieJar.set(name, value); } }) },
+    "next/headers": { cookies: async () => ({
+      set: (name: string, value: string, options: Record<string, unknown>) => { writes.push({ name, value, options }); } }) },
     "next/server": { NextResponse },
+    "@/lib/passwordPolicy": checks,
+    "@/lib/verifiedPasswordWrite": diagnostics,
     "@/lib/supabaseServer": { createSupabaseServer: async () => ({ auth: {
       getUser: async () => ({ data: { user: currentUser }, error: null }),
+      getClaims: async () => ({ data: { claims: { sub: c.userId, email: c.email, session_id: "otp-session",
+        app_metadata: freshUser.app_metadata, aal: "aal1", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] } } }),
       verifyOtp: async (value: unknown) => { assert.deepEqual(value, { type: "email", token_hash: c.tokenHash }); otpCalls++;
         if (consumed) return { error: new Error("already used"), data: {} }; consumed = true; currentUser = freshUser;
         return { error: null, data: { user: freshUser, session: { access_token: "synthetic-session-never-returned" } } };
@@ -77,23 +84,23 @@ function fixture() {
   const request = (origin = "https://inrcy.com", rawTicket = ticket) => new Request("https://app.inrcy.com/api/auth/signup-access", {
     method: "POST", headers: { origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ticket: rawTicket }),
   });
-  return { c, ticket, route, passwordRoute, request, writes, cookieJar, otpCalls: () => otpCalls,
+  return { c, ticket, route, passwordRoute, request, writes, otpCalls: () => otpCalls,
     setFreshUser: (v: ReturnType<typeof user>) => { freshUser = v; }, setCurrentUser: (v: ReturnType<typeof user> | null) => { currentUser = v; } };
 }
-test("new-tab POST consumes provider OTP, redirects without credentials, sets private account-bound handoff cookie", async () => {
+test("signup OTP can be used once but the session proof survives a reload without a credential cookie", async () => {
   const f = fixture(); const result = await f.route.POST(f.request());
   assert.equal(result.status, 303);
   assert.equal(result.headers.get("location"), "https://app.inrcy.com/dashboard?lang=fr");
   assert.match(result.headers.get("cache-control")!, /no-store/);
   assert.equal(result.headers.get("referrer-policy"), "no-referrer");
   assert.equal(f.otpCalls(), 1);
-  const cookie = f.writes.find(x => x.name === policy.SIGNUP_ACCESS_COOKIE)!;
-  assert.equal(cookie.options.httpOnly, true); assert.equal(cookie.options.secure, true);
-  assert.equal(cookie.options.path, "/api/auth/signup-access"); assert.ok(Number(cookie.options.maxAge) <= 3600);
-  const response = await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"));
-  assert.deepEqual(await response.json(), { required: true, email: f.c.email, currentPassword: f.c.password });
-  assert.equal(f.cookieJar.has(policy.SIGNUP_ACCESS_COOKIE), false);
-  assert.deepEqual(await (await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"))).json(), { required: true, email: f.c.email });
+  assert.deepEqual(f.writes, []);
+  assert.equal(result.headers.get("set-cookie")?.includes(f.ticket), false);
+  for (let reload = 0; reload < 2; reload++) {
+    const response = await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"));
+    assert.deepEqual(await response.json(), { required: true, canChange: true });
+    assert.match(response.headers.get("cache-control")!, /no-store/);
+  }
   assert.equal((await f.route.POST(f.request())).status, 400, "provider OTP cannot replay");
 });
 test("direct signup ticket opens discovery dashboard after authentication", async () => {
@@ -104,6 +111,19 @@ test("direct signup ticket opens discovery dashboard after authentication", asyn
   const result = await f.route.POST(f.request());
   assert.equal(result.status, 303);
   assert.equal(result.headers.get("location"), "https://app.inrcy.com/dashboard?lang=fr");
+});
+test("an unexpired ticket issued before the rollout still signs in without exposing the old credential", async () => {
+  const f = fixture();
+  const legacy = { ...f.c, password: "Earlier-Password-123!" };
+  const ticket = policy.sealSignupAccess(legacy, secret);
+  const response = await f.route.POST(f.request("https://inrcy.com", ticket));
+  assert.equal(response.status, 303);
+  assert.equal(f.otpCalls(), 1);
+  assert.equal(response.headers.get("location"), "https://app.inrcy.com/dashboard?lang=fr");
+  assert.equal(response.headers.get("set-cookie")?.includes(ticket), false);
+  assert.deepEqual(f.writes, []);
+  const status = await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"));
+  assert.deepEqual(await status.json(), { required: true, canChange: true });
 });
 test("untrusted or absent origins and forged tickets cannot reach OTP verification", async () => {
   for (const origin of ["https://evil.invalid", "null", ""]) {
@@ -120,7 +140,7 @@ test("an expired Basic receipt keeps a contextual login link without changing OT
     assert.equal(response.status, 400); assert.equal(f.otpCalls(), 0); assert.equal(f.writes.length, 0);
     const body = await response.text();
     assert.ok(body.includes(`href="/login${entry === "basique" ? "?entry=basique" : ""}"`));
-    assert.equal(body.includes(f.c.password), false);
+    assert.equal(body.includes(f.c.tokenHash), false);
   }
 });
 test("changed password, expired metadata or an already connected different account never get replaced", async () => {
@@ -133,11 +153,172 @@ test("changed password, expired metadata or an already connected different accou
   }
 });
 test("password endpoint does not disclose to another user, an anonymous caller or a cross-site request", async () => {
-  const f = fixture(); f.cookieJar.set(policy.SIGNUP_ACCESS_COOKIE, f.ticket);
+  const f = fixture();
   assert.equal((await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"))).status, 401);
   f.setCurrentUser(user({ ...f.c, userId: WELCOME }));
   const response = await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password"));
-  assert.equal(JSON.stringify(await response.json()).includes(f.c.password), false);
+  assert.deepEqual(await response.json(), { required: true, code: "reauth_required" });
   assert.equal((await f.passwordRoute.GET(new Request("https://app.inrcy.com/api/auth/signup-access/password", { headers: { origin: "https://inrcy.com" } }))).status, 403);
 });
 
+const NEW_PASSWORD = "Another-Password-123!";
+const endpoint = "https://app.inrcy.com/api/auth/signup-access/password";
+
+function welcomeFixture(options: {
+  claims?: Record<string, unknown>;
+  authError?: boolean;
+  claimsError?: boolean;
+  permanent?: boolean;
+  mfa?: boolean;
+  limited?: boolean;
+  rejected?: Record<string, unknown>;
+  fresh?: "cleared" | "changed" | "other" | "error";
+  clearFailed?: boolean;
+  refreshFailed?: boolean;
+  expired?: boolean;
+} = {}) {
+  const c = claims();
+  c.issuedAt -= 86_400_000;
+  const actor = user(c);
+  if (options.expired) actor.app_metadata.inrcy_temporary_password.expires_at = new Date(Date.now() - 1000).toISOString();
+  const current = {
+    ...actor, app_metadata: options.permanent ? {} : actor.app_metadata,
+    factors: options.mfa ? [{ status: "verified" }] : [],
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const claimsForSession = {
+    session_id: "current-session", sub: USER, email: c.email, aal: "aal1", app_metadata: actor.app_metadata,
+    iat: now, amr: [{ method: "password", timestamp: now - 60 }], ...options.claims,
+  };
+  const calls: string[] = [];
+  const auth = {
+    getUser: async () => ({ data: { user: options.authError ? null : current }, error: options.authError }),
+    getClaims: async () => ({ data: { claims: claimsForSession }, error: options.claimsError }),
+    updateUser: async (attributes: unknown) => {
+      calls.push("update");
+      assert.deepEqual(attributes, { password: NEW_PASSWORD });
+      return { data: { user: current }, error: options.rejected };
+    },
+    refreshSession: async () => {
+      calls.push("refresh");
+      return { data: { session: options.refreshFailed ? null : { user: { id: USER } } }, error: options.refreshFailed };
+    },
+  };
+  const admin = {
+    getUserById: async (id: string) => {
+      calls.push("confirm"); assert.equal(id, USER);
+      const fresh = user(c);
+      if (options.fresh === "changed") fresh.app_metadata.inrcy_temporary_password.welcome_id = "other-welcome";
+      if (options.fresh === "other") fresh.id = WELCOME;
+      return { data: { user: options.fresh === "cleared" ? { ...fresh, app_metadata: {} } : fresh }, error: options.fresh === "error" };
+    },
+    updateUserById: async (id: string, patch: unknown) => {
+      calls.push("clear"); assert.equal(id, USER);
+      assert.deepEqual(patch, { app_metadata: { inrcy_temporary_password: null } });
+      return { data: { user: { id: USER, app_metadata: {} } }, error: options.clearFailed };
+    },
+  };
+  const route = compile<{ GET: (r: Request) => Promise<Response>; POST: (r: Request) => Promise<Response> }>(
+    "app/api/auth/signup-access/password/route.ts", {
+      "next/server": { NextResponse },
+      "@/lib/supabaseServer": { createSupabaseServer: async () => ({ auth }) },
+      "@/lib/supabaseAdmin": { supabaseAdmin: { auth: { admin } } },
+      "@/lib/temporaryPasswordPolicy": temporary,
+      "@/lib/passwordPolicy": checks,
+      "@/lib/verifiedPasswordWrite": diagnostics,
+      "@/lib/rateLimit": { getClientIp: () => "synthetic", enforceRateLimit: async (config: unknown) => {
+        assert.deepEqual(config, { name: "change_password", identifier: USER + ":synthetic", limit: 5, window: "10 m", failClosed: true });
+        return options.limited ? NextResponse.json({ code: "limited" }, { status: 429 }) : null;
+      } },
+    });
+  const post = (body: unknown = { password: NEW_PASSWORD, welcomeId: WELCOME }, origin = "https://app.inrcy.com") => route.POST(new Request(endpoint, {
+    method: "POST", headers: { ...(origin ? { origin } : {}), "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { calls, post, get: () => route.GET(new Request(endpoint)) };
+}
+
+test("a recent manual login or signup OTP authorizes precisely one account, with no password handoff", async () => {
+  for (const method of ["password", "otp", "magiclink"]) {
+    const f = welcomeFixture({ claims: { amr: [{ method, timestamp: Math.floor(Date.now() / 1000) - 5 }] } });
+    assert.deepEqual(await (await f.get()).json(), { required: true, canChange: true });
+    const result = await f.post({ welcomeId: WELCOME, password: NEW_PASSWORD, userId: "another-user", email: "someone@example.invalid" });
+    assert.deepEqual(await result.json(), { ok: true, requires_login: false });
+    assert.match(result.headers.get("cache-control")!, /no-store/);
+    assert.deepEqual(f.calls, ["update", "confirm", "clear", "refresh"]);
+  }
+  const triggered = welcomeFixture({ fresh: "cleared", refreshFailed: true });
+  assert.deepEqual(await (await triggered.post()).json(), { ok: true, requires_login: true });
+  assert.deepEqual(triggered.calls, ["update", "confirm", "refresh"]);
+});
+
+test("only a recent, verified, timestamped proof for the same temporary account and session is accepted", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  for (const options of [
+    { expired: true }, { claimsError: true },
+    ...[{ session_id: "" }, { sub: WELCOME }, { email: "wrong@example.invalid" }, { app_metadata: {} },
+      { app_metadata: user({ ...claims(), welcomeId: USER }).app_metadata },
+      { amr: ["password"] }, { amr: null }, { amr: [{ method: "password" }] },
+      { amr: [{ method: "token_refresh", timestamp: now }] },
+      { amr: [{ method: "password", timestamp: now - 900 }, { method: "token_refresh", timestamp: now }] },
+      { amr: [{ method: "otp", timestamp: now + 600 }] },
+      { amr: [{ method: "oauth", timestamp: now }] },
+    ].map(claims => ({ claims })),
+  ]) {
+    const f = welcomeFixture(options);
+    assert.deepEqual(await (await f.get()).json(), { required: true, code: "reauth_required" });
+    assert.equal((await f.post()).status, 403);
+    assert.deepEqual(f.calls, []);
+  }
+  const mfa = welcomeFixture({ mfa: true });
+  assert.equal((await (await mfa.post()).json()).code, "mfa_required");
+  assert.deepEqual(mfa.calls, []);
+  const verified = welcomeFixture({ mfa: true, claims: { aal: "aal2" } });
+  assert.equal((await verified.post()).status, 200);
+});
+
+test("permanent, unauthenticated, stale tabs, weak passwords, missing or foreign origins and limits never write", async () => {
+  const normal = welcomeFixture({ permanent: true });
+  assert.deepEqual(await (await normal.get()).json(), { required: false });
+  assert.equal((await normal.post()).status, 409);
+  const unauthenticated = welcomeFixture({ authError: true });
+  assert.equal((await unauthenticated.post()).status, 401);
+  const limited = welcomeFixture({ limited: true });
+  assert.equal((await limited.post()).status, 429);
+  const f = welcomeFixture();
+  assert.equal((await f.post(null)).status, 409);
+  assert.equal((await f.post({ welcomeId: USER, password: NEW_PASSWORD })).status, 409);
+  assert.equal((await f.post({ welcomeId: WELCOME, password: "Weak1" })).status, 400);
+  assert.equal((await f.post({ welcomeId: WELCOME, password: NEW_PASSWORD.repeat(10) })).status, 400);
+  assert.equal((await f.post(undefined, "https://unrelated.invalid")).status, 403);
+  assert.equal((await f.post(undefined, "")).status, 403);
+  for (const scenario of [f, normal, unauthenticated, limited]) assert.deepEqual(scenario.calls, []);
+});
+
+test("Auth rejections never lead to a privileged password write, marker removal, or a credential in the response", async () => {
+  for (const [rejected, expected] of [
+    [{ code: "same_password" }, "same_password"],
+    [{ code: "weak_password", reasons: ["pwned"] }, "password_compromised"],
+    [{ code: "weak_password" }, "password_rejected"],
+    [{ code: "reauthentication_needed" }, "reauth_required"],
+    [{ code: "current_password_required" }, "reauth_required"],
+    [{ code: "insufficient_aal" }, "mfa_required"],
+    [{ code: "unknown" }, "password_update_failed"],
+  ] as const) {
+    const f = welcomeFixture({ rejected: { ...rejected, message: NEW_PASSWORD } });
+    const result = await f.post();
+    assert.equal(result.ok, false);
+    assert.deepEqual(await result.json(), { code: expected });
+    assert.deepEqual(f.calls, ["update"]);
+  }
+});
+
+test("a different or unverified welcome must not be cleared and unsuccessful cleanup is never reported as success", async () => {
+  for (const fresh of ["other", "changed", "error"] as const) {
+    const f = welcomeFixture({ fresh });
+    assert.equal((await f.post()).ok, false);
+    assert.deepEqual(f.calls, ["update", "confirm"]);
+  }
+  const failed = welcomeFixture({ clearFailed: true });
+  assert.deepEqual(await (await failed.post()).json(), { code: "reauth_required" });
+  assert.deepEqual(failed.calls, ["update", "confirm", "clear"]);
+});

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabaseClient";
 type UploadOptions = {
   /** Scope a long save to the establishment that initiated it. */
   accountId?: string;
+  clientId?: string;
   signal?: AbortSignal;
   title?: string;
   source?: string;
@@ -36,10 +37,10 @@ export async function uploadFileToMediaLibrary(
   options: UploadOptions = {}
 ) {
   options.signal?.throwIfAborted();
-  const clientId =
+  const clientId = options.clientId || (
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const prepareResponse = await fetch("/api/media-library/upload", {
     method: "POST",
     credentials: "include",

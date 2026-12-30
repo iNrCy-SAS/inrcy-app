@@ -367,6 +367,11 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
       }
 
       const safeIndex = String(index + 1).padStart(3, "0");
+      // Retrying the same Studio adjustment after a lost response must return
+      // the original copy. The account-scoped unique key also covers races.
+      const retouchKey = source === "studio_retouch" && mediaType === "image" &&
+        typeof upload.client_id === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(upload.client_id)
+        ? `studio-retouch:${upload.client_id.toLowerCase()}` : null;
       const title =
         baseTitle ||
         originalName.replace(/\.[a-z0-9]{2,5}$/i, "") ||
@@ -375,6 +380,7 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
         .from("pro_media_library")
         .insert({
           user_id: userId,
+          ...(retouchKey ? { client_media_key: retouchKey } : {}),
           bucket_name: BUCKET,
           storage_path: storagePath,
           media_type: mediaType,
@@ -399,6 +405,25 @@ async function insertMediaRows(userId: string, body: Record<string, unknown>) {
         .single();
 
       if (insert.error) {
+        if (retouchKey && insert.error.code === "23505") {
+          const { data: previous } = await supabaseAdmin.from("pro_media_library")
+            .select("id,storage_path,original_file_name,title,mime_type,size_bytes,width,height")
+            .eq("user_id", userId).eq("client_media_key", retouchKey)
+            .eq("bucket_name", BUCKET).eq("source", "studio_retouch").eq("media_type", "image")
+            .eq("upload_status", "uploaded").eq("is_active", true).maybeSingle();
+          if (previous) {
+            if (previous.storage_path !== storagePath) {
+              await discardUnregisteredLibraryUpload(userId, storagePath).catch(() => undefined);
+            }
+            results.push({
+              ok: true, reused: true, id: previous.id, bucket_name: BUCKET, storage_path: previous.storage_path,
+              original_name: previous.original_file_name || originalName, title: previous.title, media_type: "image",
+              mime_type: previous.mime_type, size_bytes: previous.size_bytes, width: previous.width, height: previous.height,
+              signed_url: buildMediaLibraryContentUrl(previous.id),
+            });
+            continue;
+          }
+        }
         if (tableMissingError(insert.error)) {
           throw new Error(
             "La table pro_media_library n’existe pas encore. Lance le SQL fourni dans Supabase.",

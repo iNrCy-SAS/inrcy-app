@@ -44,7 +44,8 @@ test("a provider response creates the sealed grant and clears its deadline", asy
   });
   const access = await fixtureValue.create();
   const claims = policy.openSignupAccess(access.ticket, secret)!;
-  assert.equal(claims.userId, input.userId); assert.equal(claims.password, input.password);
+  assert.equal(claims.userId, input.userId);
+  assert.equal("password" in claims, false);
   assert.equal(claims.welcomeId, input.metadata.welcome_id);
   assert.ok(claims.expiresAt - claims.issuedAt <= 3_600_000);
   assert.equal(fixtureValue.timers[0].delay, 2_500);

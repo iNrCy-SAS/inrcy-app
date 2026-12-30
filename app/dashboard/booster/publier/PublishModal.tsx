@@ -3,6 +3,7 @@ import { clearPublicationScheduleBatch, recoverablePublicationScheduleSelections
 import { publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { createPublicationSubmission } from "./publicationSubmission";
 import { buildPublicationPlacementReviews, getPublicationTargetFailures } from "./publicationPlacementReview";
+import { metaImagePreviews } from "./metaImagePreviews";
 import { loadPublicationDraft, savePublicationDraft } from "./publicationDraftSession";
 import { shouldProtectPublicationExit } from "./publicationExitProtection";
 import { useBoosterGeneration } from "./useBoosterGeneration";
@@ -4058,11 +4059,8 @@ export default function PublishModal({
               videoSourceMetadata?.height
                 ? `${videoSourceMetadata.width} / ${videoSourceMetadata.height}`
                 : VIDEO_FORMAT_ASPECT_RATIOS[selectedVideoFormat] || "16 / 9",
-            fitMode: preparedPreviewUrl
-              ? "contain"
-              : selectedVideoAdaptation === "cover_crop"
-                ? "cover"
-                : "contain",
+            fitMode: !preparedPreviewUrl && selectedVideoAdaptation === "cover_crop"
+              ? "cover" as const : "contain" as const,
           }
         : null,
       image: null,
@@ -4076,11 +4074,12 @@ export default function PublishModal({
       transforms: {},
     };
     const selectedKeys = editor.imageKeys || [];
-    const firstImageKey = selectedKeys[0] || "";
-    const transform = firstImageKey
-      ? editor.transforms?.[firstImageKey] ||
-        getOptimizedTransform(channel, imageMetaByKey[firstImageKey])
-      : undefined;
+    const images = selectedKeys.map((imageKey) => ({
+      previewUrl: previewByKey[imageKey],
+      transform: editor.transforms?.[imageKey] || getOptimizedTransform(channel, imageMetaByKey[imageKey]),
+      preset: CHANNEL_PRESETS[channel],
+      imageMeta: imageMetaByKey[imageKey],
+    }));
     const displayKey = displayKeyForImageChannel(channel);
     const post = getDisplayPost(displayKey);
     return {
@@ -4107,22 +4106,9 @@ export default function PublishModal({
                 width: CHANNEL_PRESETS[channel].width,
                 height: CHANNEL_PRESETS[channel].height,
               }),
-      image: firstImageKey
-        ? {
-            previewUrl: previewByKey[firstImageKey],
-            transform,
-            preset: CHANNEL_PRESETS[channel],
-            imageMeta: imageMetaByKey[firstImageKey],
-          }
-        : null,
-      images: selectedKeys.map((imageKey) => ({
-        previewUrl: previewByKey[imageKey],
-        transform:
-          editor.transforms?.[imageKey] ||
-          getOptimizedTransform(channel, imageMetaByKey[imageKey]),
-        preset: CHANNEL_PRESETS[channel],
-        imageMeta: imageMetaByKey[imageKey],
-      })),
+      ...(channel === "facebook" || channel === "instagram"
+        ? metaImagePreviews(channel, editor, previewByKey, imageMetaByKey, CHANNEL_PRESETS[channel])
+        : { image: images[0] ?? null, images }),
     };
   };
 
@@ -5789,6 +5775,13 @@ export default function PublishModal({
               onReorderImage={moveChannelImageTo} onSelectChannel={setSynchronizedActiveChannel}
               onOpenMediaPool={() => openWizardStep("media")}
               activePreview={activePublicationPreview}
+              onVerticalFitChange={(channel, fit) => {
+                setChannelImageEditors(current => {
+                  const editor = current[channel];
+                  if (!editor) return current;
+                  return { ...current, [channel]: { ...editor, verticalFit: fit === "cover" ? "cover" : undefined } };
+                });
+              }}
               disabled={wizardBusy || activeWizardStep !== "control"} />
           </PublishWizardScreen>
         </>

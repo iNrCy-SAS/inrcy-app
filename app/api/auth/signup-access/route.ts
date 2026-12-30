@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getClientIp, enforceRateLimit } from "@/lib/rateLimit";
-import { openSignupAccess, signupAccessMatchesUser, SIGNUP_ACCESS_COOKIE } from "@/lib/signupImmediateAccessPolicy";
+import { openSignupAccess, signupAccessMatchesUser } from "@/lib/signupImmediateAccessPolicy";
 import { signupAccessSecret } from "@/lib/signupImmediateAccessServer";
 import { ACTIVE_INRCY_ACCOUNT_COOKIE } from "@/lib/multicompte/constants";
 import { getDirectSignupMetadata } from "@/lib/directSignupPolicy";
@@ -38,8 +37,8 @@ export async function POST(request: Request) {
     if (current.data.user && current.data.user.id !== claims.userId) return fail("Un autre compte est déjà connecté dans ce navigateur. Déconnectez-le ou utilisez un autre profil de navigateur avant de continuer.", 409);
     const result = await supabase.auth.verifyOtp({ token_hash: claims.tokenHash, type: "email" });
     if (result.error || result.data.user?.id !== claims.userId || !result.data.session) return fail("Cet accès à usage unique a déjà été utilisé ou a expiré. Utilisez vos identifiants pour vous connecter.");
-    const cookieStore = await cookies();
-    cookieStore.set(SIGNUP_ACCESS_COOKIE, ticket!, { httpOnly: true, secure: ownOrigin.startsWith("https:"), sameSite: "strict", path: "/api/auth/signup-access", maxAge: Math.max(1, Math.floor((claims.expiresAt - Date.now()) / 1000)) });
+    // The verified Supabase session is the proof for the welcome screen.
+    // Do not keep a second copy of the one-use signup ticket in the browser.
     const destination = "/dashboard";
     const response = NextResponse.redirect(new URL(`${destination}?lang=${claims.language}`, request.url), { status: 303, headers });
     response.cookies.set(ACTIVE_INRCY_ACCOUNT_COOKIE, claims.userId, { path: "/", sameSite: "lax", secure: ownOrigin.startsWith("https:"), maxAge: 30 * 86400 });

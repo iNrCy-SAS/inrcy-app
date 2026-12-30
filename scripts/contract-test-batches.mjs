@@ -50,16 +50,24 @@ export function selectContractTests(files, { group = "all", shard } = {}) {
   return selected;
 }
 
-// The dashboard touch test measures consecutive WebKit frames. On hosted
-// Linux runners, run it before other browser processes in its original shard.
-// This does not change shard membership, timeouts or the remaining concurrency.
-const dashboardTouchContract = "tests/dashboard/campaign-card-mobile-layout-browser.test.mts";
+// WebKit needs consecutive rendered frames to measure touch movement and
+// to verify that the WordPress header button is stable before the first click.
+// Run each alone within its original Linux shard. Keep all timeouts, assertions
+// and the normal concurrency for the rest of the shard.
+const frameSensitiveContracts = [
+  "tests/dashboard/campaign-card-mobile-layout-browser.test.mts",
+  "tests/sites/site-workspace-recharge-browser.test.mjs",
+];
 
 export function contractTestBatches(files, platform = process.platform) {
-  if (platform === "linux" && files.length > 1 && files.includes(dashboardTouchContract)) {
-    const remaining = files.filter(file => file !== dashboardTouchContract);
-    if (remaining.length !== files.length - 1) throw new Error("Duplicate dashboard touch contract.");
-    return [[dashboardTouchContract], remaining];
+  if (platform === "linux" && files.length > 1) {
+    const isolated = frameSensitiveContracts.filter(file => files.includes(file));
+    if (!isolated.length) return [files];
+    const remaining = files.filter(file => !isolated.includes(file));
+    if (remaining.length + isolated.length !== files.length) throw new Error("Duplicate frame-sensitive contract.");
+    const batches = isolated.map(file => [file]);
+    if (remaining.length) batches.push(remaining);
+    return batches;
   }
   if (platform !== "win32") return [files];
   // Windows caps the full process command line at 32,767 UTF-16 characters.

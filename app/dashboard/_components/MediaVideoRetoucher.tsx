@@ -427,7 +427,11 @@ export default function MediaVideoRetoucher({
       && saveState.current.channel === channel && options?.isCurrent?.() !== false;
     if (!isCurrent()) return false;
     if (savedCopy.current?.source === source && savedCopy.current.format === format
-      && savedCopy.current.adaptationMode === adaptationMode && savedCopy.current.channel === channel) return true;
+      && savedCopy.current.adaptationMode === adaptationMode && savedCopy.current.channel === channel) {
+      setError("");
+      setSaved(true);
+      return true;
+    }
     saveLock.current = true;
     setSaving(true);
     setError("");
@@ -441,7 +445,7 @@ export default function MediaVideoRetoucher({
         deferTechnicalPreparationUntilPublish:
           initialContext?.deferTechnicalPreparationUntilPublish === true,
         mediaRecord: source?.libraryItem ? source.libraryItem as unknown as Record<string, unknown> : sourceMatchesInitial ? initialContext?.mediaRecord || null : null,
-      }, { isCurrent, keepOpen: options?.keepOpen });
+      }, { isCurrent, keepOpen: acceptMode === "library" || options?.keepOpen });
       if (!isCurrent() || acceptMode === "library" && !receipt?.mediaId) return false;
       if (receipt?.mediaId) savedCopy.current = { source, format, adaptationMode, channel, mediaId: receipt.mediaId };
       setSaved(true);
@@ -590,14 +594,18 @@ export default function MediaVideoRetoucher({
       ) : null}
 
       <footer className={styles.footer}>
-        <div>
+        <div role="status">
           <strong>
-            {source
+            {saved && acceptMode === "library"
+              ? mediaT("ai_generator_saved_to_library")
+              : source
               ? i18nT("pret_a_retoucher_cette_video_d47aaa2f")
               : i18nT("ajoutez_une_video_pour_commencer_88960f0e")}
           </strong>
           <span>
-            {source
+            {saved && acceptMode === "library"
+              ? i18nT("vous_pouvez_poursuivre_les_ajustements_dans_66d4397f")
+              : source
               ? i18nT("le_format_choisi_sera_rattache_au_2641f8e5")
               : i18nT("choisissez_une_video_pour_activer_les_b6b583ae")}
           </span>

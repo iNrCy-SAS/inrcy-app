@@ -22,6 +22,9 @@ export type RenderPreset = { width: number; height: number };
 export type ImageMeta = { width: number; height: number };
 
 export type PreviewImage = {
+  /** A manually composed image is fitted as one unit, including its overlays. */
+  composedSource?: PreviewImage;
+  verticalBackdrop?: boolean;
   previewUrl: string;
   transform?: RenderTransform;
   preset?: RenderPreset;
@@ -39,6 +42,9 @@ export type PreviewVideo = {
 };
 
 export type PublicationPreview = {
+  placement?: "classic" | "story" | "reel";
+  verticalImages?: PreviewImage[];
+  verticalFit?: "cover" | "contain";
   channelKey: string;
   accountName?: string;
   mediaType?: "images" | "video";

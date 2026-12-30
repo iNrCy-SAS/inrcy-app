@@ -66,7 +66,16 @@ export function FinalImageFrame({
 
   return (
     <div style={{ position: "relative", borderRadius: "inherit", overflow: "hidden", aspectRatio, ...previewBackgroundStyle(mode, backgroundColor), border: "1px solid rgba(255,255,255,0.08)" }}>
-      {src && layout ? (
+      {src && image?.verticalBackdrop ? (
+        <img src={src} alt="" draggable={false} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(9px) brightness(.58) saturate(.82)", transform: "scale(1.12)", pointerEvents: "none" }} />
+      ) : null}
+      {image?.composedSource?.preset ? (
+        <div style={{ position: "absolute", inset: 0, margin: "auto",
+          width: `${Math.min(100, 100 * image.composedSource.preset.width * canvasHeight / (canvasWidth * image.composedSource.preset.height))}%`,
+          aspectRatio: `${image.composedSource.preset.width} / ${image.composedSource.preset.height}` }}>
+          <FinalImageFrame image={image.composedSource} aspectRatio={`${image.composedSource.preset.width} / ${image.composedSource.preset.height}`} />
+        </div>
+      ) : src && layout ? (
         <img src={src} alt={i18nT("preview_image_alt")} draggable={false} style={{ position: "absolute", ...layout, objectFit: "fill", display: "block", maxWidth: "none", userSelect: "none", pointerEvents: "none" }} />
       ) : src ? (
         <img src={src} alt={i18nT("preview_image_alt")} style={{ width: "100%", height: "100%", objectFit: fit, display: "block" }} />

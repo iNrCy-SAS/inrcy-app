@@ -271,6 +271,8 @@ function ImageDraft(){
  const i18nT=fixtureIntl.useTranslations('shell'),getSafeClientErrorMessage=require('@/lib/userFacingErrors').getClientUserFacingErrorMessage;
  const [source,setSource]=React.useState(null),[transform,setTransform]=React.useState({fit:'contain',zoom:1,offsetX:0,offsetY:0,backgroundMode:'white',backgroundColor:'#ffffff'}),[saved,setSaved]=React.useState(false),[saving,setSaving]=React.useState(false);
  const savedCopy=React.useRef(null),baselineRef=React.useRef(null),initialSourceLoading=false,loadingSource=false,acceptMode='library',cloneTransform=value=>JSON.parse(JSON.stringify(value)),setError=()=>{};
+ const saveLock=React.useRef(false),savedEdits=React.useRef(new WeakMap()),saveState=React.useRef(null);
+ React.useLayoutEffect(()=>{saveState.current={source,transform};return ()=>{saveState.current=null}},[source,transform]);
  const loadInrAssistantLibraryImage=async(id,stillCurrent)=>{window.imageLoads=(window.imageLoads||[]).concat(id);if(window.deferImageLoad)await new Promise(resolve=>window.releaseImageLoad=resolve);return stillCurrent()?{id}:null};
  const importLibraryImage=async(item,stillCurrent)=>{if(!stillCurrent())return false;setSource({file:new File(['image'],'source.png',{type:'image/png'}),renderFile:new File(['image'],'source.png',{type:'image/png'}),width:800,height:600,metadata:{mediaLibraryId:item.id},preserveAlpha:false});setSaved(false);return true};
  const resetTransform=()=>{setTransform({fit:'contain',zoom:1,offsetX:0,offsetY:0,backgroundMode:'white',backgroundColor:'#ffffff'});setSaved(false)};

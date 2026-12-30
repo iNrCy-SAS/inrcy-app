@@ -29,6 +29,9 @@ const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
 const PIPELINE_VERSION = "instagram-image-motion-v4-media-timing";
 
 type InstagramImageMotionPlacement = "reel" | "story";
+export type MetaVerticalFit = "contain" | "cover";
+/** The old cache key is read-only and reserved for a verified pending dispatch. */
+export type MetaVerticalFrame = MetaVerticalFit | "resume-existing";
 type StoryAudioPosition = { index: number; count: number };
 
 function safeSegment(value: string, fallback: string) {
@@ -133,20 +136,21 @@ async function downloadSourceImage(storagePath: string) {
   return Buffer.from(await result.data.arrayBuffer());
 }
 
-async function composeVerticalFrame(source: Buffer, preserveComposition = false) {
+async function composeVerticalFrame(source: Buffer, preserveComposition = false, verticalFit: MetaVerticalFit = "contain") {
   const metadata = await sharp(source, { failOn: "error" }).metadata();
   if (!metadata.width || !metadata.height) {
     throw new Error("instagram_image_motion_dimensions_missing");
   }
-  if (preserveComposition) {
-    const rotated = Number(metadata.orientation || 1) >= 5 && Number(metadata.orientation || 1) <= 8;
-    const width = rotated ? metadata.height : metadata.width;
-    const height = rotated ? metadata.width : metadata.height;
-    if (Math.abs(width * OUTPUT_HEIGHT - height * OUTPUT_WIDTH) > 1) {
-      throw new Error("instagram_image_motion_native_frame_mismatch");
-    }
+  const rotated = Number(metadata.orientation || 1) >= 5 && Number(metadata.orientation || 1) <= 8;
+  const width = rotated ? metadata.height : metadata.width;
+  const height = rotated ? metadata.width : metadata.height;
+  const nativeFrame = Math.abs(width * OUTPUT_HEIGHT - height * OUTPUT_WIDTH) <= 1;
+  if (preserveComposition && !nativeFrame) throw new Error("instagram_image_motion_native_frame_mismatch");
+  // A native vertical composition already fills the frame. Only an explicit
+  // user choice can crop a different aspect ratio.
+  if (nativeFrame || verticalFit === "cover") {
     return sharp(source, { failOn: "error" }).rotate()
-      .resize(OUTPUT_WIDTH, OUTPUT_HEIGHT)
+      .resize(OUTPUT_WIDTH, OUTPUT_HEIGHT, { fit: "cover", position: "centre" })
       .jpeg({ quality: 91, chromaSubsampling: "4:2:0" }).toBuffer();
   }
 
@@ -159,7 +163,7 @@ async function composeVerticalFrame(source: Buffer, preserveComposition = false)
     .toBuffer();
   const foreground = await sharp(source, { failOn: "error" })
     .rotate()
-    .resize(1_000, 1_800, {
+    .resize(OUTPUT_WIDTH, OUTPUT_HEIGHT, {
       fit: "inside",
       withoutEnlargement: false,
     })
@@ -172,17 +176,16 @@ async function composeVerticalFrame(source: Buffer, preserveComposition = false)
     .toBuffer();
 }
 
-function buildMotionFilter(imageCount: number, outputDurationSeconds: number, preserveComposition = false, position?: StoryAudioPosition, startMs = 0) {
+function buildMotionFilter(imageCount: number, outputDurationSeconds: number, position?: StoryAudioPosition, startMs = 0) {
   const clipDuration =
     (outputDurationSeconds + TRANSITION_SECONDS * (imageCount - 1)) /
     imageCount;
   const filters: string[] = [];
 
   for (let index = 0; index < imageCount; index += 1) {
-    const zoomStep = index % 2 === 0 ? "0.00016" : "0.00012";
-    const framing = preserveComposition
-      ? `scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT},fps=${OUTPUT_FPS}`
-      : `scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT},zoompan=z='min(zoom+${zoomStep},1.04)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${OUTPUT_WIDTH}x${OUTPUT_HEIGHT}:fps=${OUTPUT_FPS}`;
+    // The JPEG is the final composition. Keep all four edges through the
+    // whole clip, including transitions between photos with different ratios.
+    const framing = `scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT},fps=${OUTPUT_FPS}`;
     filters.push(
       `[${index}:v]${framing},trim=duration=${clipDuration.toFixed(4)},setpts=PTS-STARTPTS,setsar=1,format=yuv420p,fps=${OUTPUT_FPS},settb=1/${OUTPUT_FPS}[v${index}]`,
     );
@@ -222,19 +225,25 @@ export async function prepareMetaImageStoryPhotos(args: {
   publicationId: string;
   imageStoragePaths: readonly string[];
   preserveComposition?: boolean;
+  verticalFit?: MetaVerticalFrame;
   signal?: AbortSignal;
 }): Promise<Array<{ url: string; storagePath: string; sourceIdentity: string }>> {
   if (!args.imageStoragePaths.length || args.imageStoragePaths.length > 5 || args.imageStoragePaths.some(value => !String(value || "").trim())) throw new Error("meta_story_source_invalid");
   const urls: Array<{ url: string; storagePath: string; sourceIdentity: string }> = [];
   for (const sourcePath of args.imageStoragePaths) {
     args.signal?.throwIfAborted();
-    const signature = createHash("sha256").update(JSON.stringify({ version: "meta-photo-story-v1", accountId: args.accountId, publicationId: args.publicationId, sourcePath, preserveComposition: args.preserveComposition === true })).digest("hex").slice(0, 24);
+    const signature = createHash("sha256").update(JSON.stringify({
+      version: "meta-photo-story-v1", accountId: args.accountId, publicationId: args.publicationId, sourcePath,
+      preserveComposition: args.preserveComposition === true,
+      ...(!args.preserveComposition && args.verticalFit !== "resume-existing" ? { framing: "full-frame-v2", verticalFit: args.verticalFit || "contain" } : {}),
+    })).digest("hex").slice(0, 24);
     const storagePath = `${safeSegment(args.accountId, "account")}/meta-story-photos/${safeSegment(args.publicationId, "publication")}-${signature}.jpg`;
     const cached = await supabaseAdmin.storage.from("booster").download(storagePath);
     let frame: Buffer;
     if (cached.error || !cached.data || cached.data.size < 1_000 || cached.data.type !== "image/jpeg") {
+      if (args.verticalFit === "resume-existing") throw new Error("meta_story_original_frame_missing");
       const source = await downloadSourceImage(sourcePath);
-      frame = await composeVerticalFrame(source, args.preserveComposition);
+      frame = await composeVerticalFrame(source, args.preserveComposition, args.verticalFit);
       args.signal?.throwIfAborted();
       const saved = await supabaseAdmin.storage.from("booster").upload(storagePath, toExactStorageArrayBuffer(frame), { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
       if (saved.error) {
@@ -271,6 +280,7 @@ export async function createInstagramImageMotionVideo(args: {
   storyAudioPosition?: StoryAudioPosition;
   /** Agent supplies a native 9:16 image: no inset, background or zoom crop. */
   preserveComposition?: boolean;
+  verticalFit?: MetaVerticalFrame;
   signal?: AbortSignal;
 }): Promise<PersistedVideoAttachment> {
   args.signal?.throwIfAborted();
@@ -320,6 +330,7 @@ async function renderImageMotion(
     .update(
       JSON.stringify({
         version: args.preserveComposition ? `${PIPELINE_VERSION}-native-v1` : PIPELINE_VERSION,
+        ...(!args.preserveComposition && args.verticalFit !== "resume-existing" ? { framing: "full-frame-v2", verticalFit: args.verticalFit || "contain" } : {}),
         accountId: args.accountId,
         publicationId: args.publicationId,
         placement: args.placement,
@@ -347,6 +358,8 @@ async function renderImageMotion(
 
   const cached = await readCachedAttachment(attachmentArgs);
   if (cached) return cached;
+  const verticalFit = args.verticalFit;
+  if (verticalFit === "resume-existing") throw new Error("instagram_original_motion_missing");
 
   const temporaryDirectory = await mkdtemp(
     path.join(tmpdir(), "inrcy-instagram-motion-"),
@@ -354,7 +367,7 @@ async function renderImageMotion(
   try {
     const sources = await Promise.all(imageStoragePaths.map(downloadSourceImage));
     args.signal?.throwIfAborted();
-    const frameBuffers = await Promise.all(sources.map((source) => composeVerticalFrame(source, args.preserveComposition)));
+    const frameBuffers = await Promise.all(sources.map((source) => composeVerticalFrame(source, args.preserveComposition, verticalFit)));
     const framePaths = await Promise.all(
       frameBuffers.map(async (buffer, index) => {
         const framePath = path.join(temporaryDirectory, `frame-${index}.jpg`);
@@ -364,7 +377,7 @@ async function renderImageMotion(
     );
     const outputPath = path.join(temporaryDirectory, "instagram-motion.mp4");
     const ffmpegPath = await resolveVideoNormalizationFfmpegPath();
-    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, args.preserveComposition, position, startMs);
+    const { filter, clipDuration } = buildMotionFilter(framePaths.length, durationSeconds, position, startMs);
     const command = ["-hide_banner", "-nostdin", "-y"];
     for (const framePath of framePaths) {
       command.push(

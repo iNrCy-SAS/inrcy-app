@@ -325,6 +325,45 @@ test("a shared generation brief follows Image/Video Activities and dictation whi
   assert.equal(f.generations, 0); f.dispose();
 });
 
+test("standalone saving preserves both the working brief and its settings, then exits without discarding a saved result", async () => {
+  for (const kind of ["image", "video"]) {
+    const exits: Array<string | undefined> = [];
+    const f = fixture({ initialFreePrompt: "Mon brief", initialMediaType: kind, workingDraftKey: "account-a",
+      onAccepted() { assert.fail("Unexpected handoff"); }, onClose(destination?: string) { exits.push(destination); } });
+    let tree = ready(f);
+    const settings = { format: "landscape", useBusinessDna: false };
+    const result = { item: { id: "media-a", media_type: kind }, draft: true, quota: { accountId: "account-a" } };
+    (f.panel(tree).props.onWorkingPanelChange as (kind: string, value: unknown) => void)(kind, settings);
+    (f.panel(tree).props.onResultChange as (value: unknown) => void)(result);
+    tree = f.render();
+    assert.equal(mediaRadio(tree, "video").props.disabled, true);
+    const saved = { ...result, draft: false };
+    (f.panel(tree).props.onResultChange as (value: unknown) => void)(saved);
+    await (f.panel(tree).props.onAccepted as (value: unknown) => Promise<void>)(saved);
+    tree = f.render();
+    assert.deepEqual(exits, []);
+    assert.equal(f.panel(tree).props.sharedPrompt, "Mon brief");
+    assert.deepEqual(f.panel(tree).props.initialWorkingPanel, settings);
+    assert.equal(mediaRadio(tree, "video").props.disabled, false);
+    click(find(tree, node => node.type === "button" && node.props["aria-label"] === "mediatheque_inrcy_a885e19e"));
+    tree = f.render();
+    assert.deepEqual(exits, []);
+    if (kind === "image") {
+      click(resetAction(tree, "continuer_l_edition_0f0075bb"));
+      tree = f.render();
+      assert.equal(f.panel(tree).props.sharedPrompt, "Mon brief");
+      click(find(tree, node => node.type === "button" && node.props["aria-label"] === "fermer_5ab4ec64"));
+    }
+    tree = f.render();
+    click(resetAction(tree, "ai_studio_working_exit_leave"));
+    await settle();
+    assert.deepEqual(exits, [kind === "video" ? "library" : undefined]);
+    assert.deepEqual(f.discards, []);
+    assert.equal(f.generations, 0);
+    f.dispose();
+  }
+});
+
 test("only explicit reset clears the shared brief and old dictation callbacks cannot restore it", async () => {
   const f = fixture({ initialFreePrompt: "Mon brief", initialMediaType: "video" });
   let tree = ready(f); const oldPromptChange = f.panel(tree).props.onSharedPromptChange as (value: string) => void;

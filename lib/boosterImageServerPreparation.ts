@@ -976,6 +976,8 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
   /** Agent creates the required format; publishing never crops/pads it to fit. */
   preserveSourceComposition?: boolean;
   placementsByChannel?: Partial<Record<BoosterImageChannel, "classic" | "reel" | "story">>;
+  /** Manual Meta image jobs compose their single vertical frame only after dispatch. */
+  verticalSourceChannels?: readonly BoosterImageChannel[];
 }): Promise<BoosterServerImagePreparationResult> {
   const channels = Array.from(new Set(params.channels));
   const sourceImages = params.images.slice(0, 5);
@@ -1132,6 +1134,12 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
           requestedSettings.customizedImageKeys,
           entry.imageKey,
         ) || Boolean(normalizeImageOverlay(currentTransform.overlay));
+        // Keep the approved Adapter canvas, including overlays. Automatic
+        // framing, on the other hand, must start from each original and
+        // must never inherit the feed carousel's first-image aspect ratio.
+        const verticalSource = (channel === "instagram" || channel === "facebook") &&
+          !params.preserveSourceComposition && !explicitlyCustomized &&
+          params.verticalSourceChannels?.includes(channel);
         const displayPlan = getBoosterImageDisplayPlan({
           channel,
           meta: entry.meta,
@@ -1189,6 +1197,7 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
             channel,
             mode,
             transform,
+            ...(verticalSource ? { purpose: "meta_vertical_original_v1" } : {}),
             sequenceTargetRatio: sequenceTargetRatio || null,
           });
 
@@ -1320,7 +1329,7 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
         };
 
         if (
-          displayPlan.decision.mode === "original" &&
+          !verticalSource && displayPlan.decision.mode === "original" &&
           canSendOriginalImageToChannel(channel, entry.image)
         ) {
           // The workspace source has already passed the media-pipeline
@@ -1339,7 +1348,7 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
           continue;
         }
 
-        if (displayPlan.decision.mode === "original") {
+        if (verticalSource || displayPlan.decision.mode === "original") {
           // Le ratio est dÃ©jÃ  bon, seul le format binaire n'est pas garanti par
           // le fournisseur (ex. PNG Instagram ou WebP Google). Conversion
           // technique sans crop, pad ni redimensionnement, puis cache canal.
@@ -1525,6 +1534,8 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
         imageKeys: prepared.map((image) => image.imageKey).filter(Boolean),
         transforms,
         customizedImageKeys,
+        ...((channel === "instagram" || channel === "facebook") && rawChannelSettingsNode.verticalFit === "cover" && !customizedImageKeys.length
+          ? { verticalFit: "cover" } : {}),
         policy: params.settingsByChannel?.[channel]
           ? "booster_workspace_exact_settings_v1"
           : "booster_intelligent_matrix_v1",

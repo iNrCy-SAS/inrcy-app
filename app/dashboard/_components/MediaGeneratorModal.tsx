@@ -65,7 +65,7 @@ type MediaGeneratorModalProps = {
   publicationBrief?: string;
   acceptMode: MediaGeneratorAcceptMode;
   handoffOriginLabel?: string | null;
-  onClose: () => void;
+  onClose: (destination?: "library") => void;
   onAbandonHandoff?: () => void | Promise<void>;
   onAccepted: (result: MediaGenerationResult) => void | Promise<void>;
   onRetouched?: (value: MediaRetoucherSavedValue, options?: MediaRetoucherSaveOptions) => void | MediaRetoucherSaveReceipt | Promise<void | MediaRetoucherSaveReceipt>;
@@ -132,7 +132,8 @@ export default function MediaGeneratorModal({
   const workingDraftScopeInvalidated = useRef(false);
   const [currentResult, setCurrentResult] =
     useState<MediaGenerationResult | null>(null);
-  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const [exitReview, setCloseConfirmOpen] = useState<boolean | "library">(false);
+  const closeConfirmOpen = Boolean(exitReview);
   const [resetRequested, setResetRequested] = useState(false);
   const { registerGuard } = useDashboardUnsavedNavigation();
   const navigationGuardId = useId();
@@ -181,19 +182,19 @@ export default function MediaGeneratorModal({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const currentResultRef = useRef<MediaGenerationResult | null>(null);
   const closeInFlightRef = useRef(false);
-  const hasResult = Boolean(currentResult);
-  const hasPendingWork = hasResult || retoucherDirty;
+  const pendingResult = Boolean(currentResult && (currentResult.draft || acceptMode === "insert"));
+  const hasPendingWork = pendingResult || retoucherDirty;
   const hasGenerationDraft = Boolean(generationPrompt.trim() || generationPanels.image || generationPanels.video);
   const hasEditableDraft = hasGenerationDraft || modifierDirty;
   // Modification/retouch forms also own local source and edit state. Let their
   // native reset confirmation review replacement before remounting Studio.
-  const hasWorkspaceDraft = hasEditableDraft || hasPendingWork || studioTab !== "generate";
+  const hasWorkspaceDraft = hasEditableDraft || Boolean(currentResult) || studioTab !== "generate";
   const workspaceBusy = locked || (studioTab === "generate" && pendingRecovery);
   const hasExternalHandoff = Boolean(
     handoffOriginLabel && onAbandonHandoff
   );
   const requiresCloseConfirmation = hasEditableDraft || hasPendingWork || hasExternalHandoff;
-  const isEditingExit = !resetRequested && !hasExternalHandoff && !hasResult;
+  const isEditingExit = !resetRequested && !hasExternalHandoff && !pendingResult;
   const hasSourceMedia =
     initialSourceAvailable ??
     Boolean(initialSource || initialPreview || initialSourceLoading);
@@ -295,11 +296,13 @@ export default function MediaGeneratorModal({
   }, [open, persistWorkingDraft]);
 
   const acceptGeneration = useCallback(async (result: MediaGenerationResult) => {
+    // Saving a library copy is not a handoff. Keep the editable brief in this Studio.
+    if (acceptMode === "library") return;
     await onAccepted(result);
     if (!workingDraftKey) return;
     workingDraftScopeInvalidated.current = true;
     await saveStudioWorkingDraft(workingDraftKey, null);
-  }, [onAccepted, workingDraftKey]);
+  }, [acceptMode, onAccepted, workingDraftKey]);
 
   const handleResultChange = useCallback(
     (result: MediaGenerationResult | null) => {
@@ -335,12 +338,14 @@ export default function MediaGeneratorModal({
         setCloseConfirmOpen(true);
         return;
       }
+      handleResultChange(null);
       setStudioTab(tab);
     },
     [
       hasExternalHandoff,
       hasPendingWork,
       hasSourceMedia,
+      handleResultChange,
       locked,
       studioTab,
     ]
@@ -464,7 +469,7 @@ export default function MediaGeneratorModal({
     setResetRequested(false);
   }, []);
 
-  const confirmClose = useCallback(async () => {
+  const confirmClose = useCallback(async (destination?: "library") => {
     if (locked || closeInFlightRef.current) return;
     closeInFlightRef.current = true;
     setCloseConfirmOpen(false);
@@ -484,7 +489,7 @@ export default function MediaGeneratorModal({
         setCurrentResult(null);
       }
       closeInFlightRef.current = false;
-      onClose();
+      onClose(destination);
     }
   }, [locked, onClose, persistWorkingDraft]);
 
@@ -708,6 +713,23 @@ export default function MediaGeneratorModal({
 
   if (!mounted || !open) return null;
 
+  const libraryControl = (
+    <>
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M4.75 5.75h14.5v12.5H4.75z" />
+        <path d="m7.25 15 3.15-3.15 2.35 2.35 1.65-1.65 2.35 2.45" />
+        <circle cx="15.5" cy="9" r="1.35" />
+      </svg>
+      <span>{t("mediatheque_e4fa8e31")}</span>
+    </>
+  );
+  const libraryProps = {
+    className: styles.mediaLibraryLink,
+    "aria-label": t("mediatheque_inrcy_a885e19e"),
+    title: t("mediatheque_inrcy_a885e19e"),
+    "aria-disabled": locked || undefined,
+  };
+
   return createPortal(
     <div data-inrcy-tool-overlay
       ref={layerRef}
@@ -837,29 +859,15 @@ export default function MediaGeneratorModal({
             </div>
           </div>
           <div className={styles.headerActions}>
-            <Link
-              href="/dashboard/mediatheque"
-              className={styles.mediaLibraryLink}
-              aria-label={t("mediatheque_inrcy_a885e19e")}
-              title={t("mediatheque_inrcy_a885e19e")}
-              aria-disabled={locked || undefined}
-              tabIndex={locked ? -1 : undefined}
-              onClick={(event) => {
-                if (locked || requiresCloseConfirmation) {
-                  event.preventDefault();
-                }
-                if (!locked && requiresCloseConfirmation) {
-                  requestClose();
-                }
-              }}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <path d="M4.75 5.75h14.5v12.5H4.75z" />
-                <path d="m7.25 15 3.15-3.15 2.35 2.35 1.65-1.65 2.35 2.45" />
-                <circle cx="15.5" cy="9" r="1.35" />
-              </svg>
-              <span>{t("mediatheque_e4fa8e31")}</span>
-            </Link>
+            {requiresCloseConfirmation || locked ? (
+              <button type="button" {...libraryProps} disabled={locked} onClick={() => {
+                if (acceptMode === "insert" || hasExternalHandoff) return requestClose();
+                setResetRequested(false);
+                setCloseConfirmOpen("library");
+              }}>{libraryControl}</button>
+            ) : (
+              <Link href="/dashboard/mediatheque" {...libraryProps}>{libraryControl}</Link>
+            )}
             <button
               ref={closeButtonRef}
               type="button"
@@ -1042,7 +1050,7 @@ export default function MediaGeneratorModal({
                 type="button"
                 className={styles.closeConfirmLeave}
                 disabled={locked}
-                onClick={() => void (resetRequested ? confirmReset() : confirmClose())}
+                onClick={() => void (resetRequested ? confirmReset() : confirmClose(exitReview === "library" ? "library" : undefined))}
               >
                 {resetRequested
                   ? t("ai_generator_workspace_reset_action")

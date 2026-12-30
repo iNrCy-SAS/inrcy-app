@@ -339,6 +339,8 @@ export type ImageMeta = {
 };
 
 export type ChannelImageEditorState = {
+  /** Applies only to automatic Story/Reel compositions, never to the feed. */
+  verticalFit?: "cover";
   imageKeys: string[];
   transforms: Record<string, ImageTransform>;
   /** Explicit Adapter provenance. Opening the modal alone never adds a key. */
@@ -351,6 +353,7 @@ export type ChannelImagePayload = Record<ChannelKey, ImagePayload[]>;
 export type ChannelImageSettingsPayload = Record<
   ChannelKey,
   {
+    verticalFit?: "cover";
     imageKeys: string[];
     transforms: Record<string, ImageTransform>;
     customizedImageKeys?: string[];
@@ -2605,6 +2608,7 @@ export function syncChannelImageEditors(params: {
       (key) => imageKeys.includes(key),
     );
     next[channel] = {
+      ...(prevState?.verticalFit === "cover" ? { verticalFit: "cover" as const } : {}),
       imageKeys: mergedKeys,
       transforms,
       customizedImageKeys,
