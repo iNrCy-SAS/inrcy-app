@@ -209,12 +209,21 @@ test("Subscribe retries use the original payment time and ID until Meta acknowle
   assert.equal(f.requests.length, 3);
   const first = f.requests[0];
   assert.equal(first.event_name, "Subscribe");
-  assert.ok(first.event_id);
+  assert.equal(first.event_id, hash(f.row.event_id));
+  assert.ok(!JSON.stringify(first).includes(userId));
   assert.equal(first.event_time, Math.floor(Date.parse(f.row.occurred_at) / 1000));
   assert.equal(first.event_source_url, "https://app.example.invalid/dashboard?panel=abonnement");
   assert.equal((first.custom_data as Record<string, unknown>).value, f.row.value_cents / 100);
   assert.deepEqual(f.requests[1], first);
   assert.deepEqual(f.requests[2], first);
+});
+
+test("the historical webhook keeps its original deduplication key on retry", async () => {
+  const f = subscriptionFixture();
+  f.row.source = "stripe_webhook_invoice.paid";
+  f.row.attempt_count = 2;
+  assert.equal((await f.deliver()).sent, 1);
+  assert.equal(f.requests[0].event_id, f.row.event_id);
 });
 
 test("reconciled subscriptions recheck consent on retry after an unsuccessful delivery", async () => {

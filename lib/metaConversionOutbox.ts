@@ -307,10 +307,12 @@ async function conversionResult(row: MetaConversionEventRow): Promise<MetaCapiRe
     clientUserAgent: browserMatchValid ? attributionRow.meta_client_user_agent : "",
   });
 
+  // Keep the wire ID of established producers unchanged across retries.
+  // Both newer sources use opaque IDs instead of exposing local account keys.
+  const opaqueId = qualified || (row.event_name === "Subscribe" && row.source === "stripe_reconciliation");
   return sendMetaConversion({
     eventName: row.event_name,
-    // The local key contains the account ID. Hash it once for stable, opaque retries.
-    eventId: qualified ? hashMetaUserValue(row.event_id) : row.event_id,
+    eventId: opaqueId ? hashMetaUserValue(row.event_id) : row.event_id,
     occurredAt: row.occurred_at,
     userId: row.user_id,
     ...identity,
