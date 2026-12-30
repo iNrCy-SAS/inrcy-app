@@ -42,16 +42,15 @@ test("the four original CI shards and the dedicated WebKit runner cover each rea
   });
   const assigned = [...regular, ...toolbar];
   const touch = "tests/dashboard/campaign-card-mobile-layout-browser.test.mts";
+  const recharge = "tests/sites/site-workspace-recharge-browser.test.mjs";
   assert.ok(regular.includes(touch));
+  assert.ok(regular.includes(recharge));
   for (const index of indices) {
     const original = selectContractTests(contracts, { group: "sharded", shard: `${index}/${indices.length}` });
     const batches = contractTestBatches(original, "linux");
     assert.deepEqual(batches.flat().sort(), original, "each Linux shard keeps exactly the same files");
-    if (original.includes(touch)) {
-      assert.deepEqual(batches, [[touch], original.filter(file => file !== touch)]);
-    } else {
-      assert.deepEqual(batches, [original]);
-    }
+    const first = [touch, recharge].filter(file => original.includes(file));
+    assert.deepEqual(batches, [...first.map(file => [file]), original.filter(file => !first.includes(file))]);
   }
   assert.equal(new Set(assigned).size, assigned.length);
   assert.deepEqual(assigned.sort(), contracts);
@@ -101,6 +100,17 @@ test("one-based contract shards cover each file exactly once before Windows batc
   const batched = shards.flatMap((shard) => contractTestBatches(shard, "win32")).flat();
   assert.equal(new Set(batched).size, batched.length);
   assert.deepEqual(batched.sort(), sorted);
+});
+
+test("frame-sensitive contracts stay separate even if both land on the same Linux runner", () => {
+  const touch = "tests/dashboard/campaign-card-mobile-layout-browser.test.mts";
+  const recharge = "tests/sites/site-workspace-recharge-browser.test.mjs";
+  assert.deepEqual(contractTestBatches([recharge, touch], "linux"), [[touch], [recharge]]);
+  assert.deepEqual(contractTestBatches([files[0], recharge, touch, files[1]], "linux"), [[touch], [recharge], files.slice(0, 2)]);
+  for (const file of [touch, recharge]) {
+    assert.deepEqual(contractTestBatches([file], "linux"), [[file]]);
+    assert.throws(() => contractTestBatches([file, files[0], file], "linux"), /Duplicate/);
+  }
 });
 
 test("invalid shard values cannot silently skip contracts or start a full run", () => {
