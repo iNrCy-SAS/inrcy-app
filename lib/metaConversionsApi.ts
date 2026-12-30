@@ -232,9 +232,9 @@ export async function sendMetaConversion(input: MetaConversionInput): Promise<Me
     }
 
     const eventsReceived = Number(responsePayload.events_received);
-    if (qualified && eventsReceived !== 1) {
+    if ((qualified || input.eventName === "Subscribe") && responsePayload.events_received !== 1) {
       return {
-        ...skipped("qualification_not_acknowledged"),
+        ...skipped(qualified ? "qualification_not_acknowledged" : "subscription_not_acknowledged"),
         status: "failed",
         fbtraceId: clean(responsePayload.fbtrace_id, 255),
       };
