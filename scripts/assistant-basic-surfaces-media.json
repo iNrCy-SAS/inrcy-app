@@ -11239,7 +11239,7 @@
     "handoffReason": "Le professionnel doit vérifier visuellement les bords, textes et logos avant de choisir de les recadrer.",
     "controlIds": [
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:6c3a12e1f70af16d:1",
-      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:7c63f9fcdb1ff44d:1"
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:a492cf42115a9971:1"
     ],
     "testFiles": [
       "tests/dashboard/booster-validation-layout-browser.test.mts"
