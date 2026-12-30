@@ -118,3 +118,22 @@ Vérifier ensuite :
 Les UTM, noms/IDs de campagnes, placements et URLs nettoyées sont conservés pour l'attribution interne. Les identifiants navigateur Meta et le user-agent ne sont enregistrés qu'avec consentement, dans une table inaccessible aux rôles `anon` et `authenticated`, et sont purgés après 90 jours. Les coordonnées envoyées à Meta sont normalisées puis hachées en SHA-256 côté serveur. La suppression du compte efface automatiquement l'attribution et sa file de conversions grâce aux clés étrangères `on delete cascade`.
 
 La politique de confidentialité du site doit expliquer l'utilisation de Meta Pixel/Conversions API et le partage de données hachées avec Meta lorsque le consentement marketing est donné.
+
+## 7. Rattrapage des premières factures Stripe
+
+En production, après le traitement habituel de la file, la tâche Meta vérifie les événements
+`invoice.paid` et `invoice.payment_succeeded` restés en attente faute d'abonnement local.
+Elle relit chez Stripe la facture initiale payée et exige un seul titulaire actif correspondant
+au client et à l'abonnement. Elle écarte les doublons, les comptes secondaires, les identités
+contradictoires et les renouvellements. Aucun webhook de facturation n'est rejoué.
+
+La tâche examine au plus cinq événements par passage, avec un délai maximal de dix secondes.
+Elle interroge les événements récents toutes les cinq minutes, puis répartit les recherches
+sur l'heure. Elle conserve l'heure réelle du paiement et laisse au moins cinq minutes à la
+file avant l'expiration du délai de sept jours. Le consentement marketing doit être documenté
+au moment du paiement et rester valable à chaque tentative.
+
+Le journal `[meta-conversions][subscription-scan]` indique le nombre d'événements examinés,
+soumis à la file et en erreur. Une soumission ne prouve pas une livraison. Pour `Subscribe`,
+seule une réponse avec `events_received = 1` valide l'envoi. La clé unique par compte et
+événement évite de doubler un abonnement déjà traité, y compris si son statut est `skipped`.

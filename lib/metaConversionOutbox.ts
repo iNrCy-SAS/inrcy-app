@@ -245,6 +245,21 @@ async function conversionResult(row: MetaConversionEventRow): Promise<MetaCapiRe
   const matchExpiryMs = new Date(attributionRow.meta_match_expires_at || "").getTime();
   const now = Date.now();
   const browserMatchValid = Number.isFinite(matchExpiryMs) && matchExpiryMs > now;
+  if (row.event_name === "Subscribe") {
+    const paidAt = Date.parse(row.occurred_at);
+    if (!Number.isFinite(paidAt) || paidAt > now || now - paidAt >= 7 * 86_400_000) {
+      return skippedResult("subscription_time_invalid");
+    }
+    if (!Number.isSafeInteger(row.value_cents) || Number(row.value_cents) <= 0 ||
+        !/^[A-Z]{3}$/.test(row.currency || "")) {
+      return skippedResult("subscription_value_invalid");
+    }
+    const consent = Date.parse(attributionRow.meta_consent_recorded_at || "");
+    if (attributionRow.meta_consent_source !== "complianz_marketing" ||
+        !Number.isFinite(consent) || consent > paidAt) {
+      return skippedResult("subscription_consent_invalid");
+    }
+  }
   if (qualified) {
     if (row.source !== "activity_complete" ||
         attributionRow.form_source !== "wordpress-elementor" ||
@@ -292,10 +307,12 @@ async function conversionResult(row: MetaConversionEventRow): Promise<MetaCapiRe
     clientUserAgent: browserMatchValid ? attributionRow.meta_client_user_agent : "",
   });
 
+  // Keep the wire ID of established producers unchanged across retries.
+  // Both newer sources use opaque IDs instead of exposing local account keys.
+  const opaqueId = qualified || (row.event_name === "Subscribe" && row.source === "stripe_reconciliation");
   return sendMetaConversion({
     eventName: row.event_name,
-    // The local key contains the account ID. Hash it once for stable, opaque retries.
-    eventId: qualified ? hashMetaUserValue(row.event_id) : row.event_id,
+    eventId: opaqueId ? hashMetaUserValue(row.event_id) : row.event_id,
     occurredAt: row.occurred_at,
     userId: row.user_id,
     ...identity,
@@ -379,10 +396,10 @@ async function purgeExpiredBrowserMatchData() {
   if (error) throw new Error(`meta_match_cleanup_failed:${error.message}`);
 }
 
-export async function enqueueMetaConversionEvent(input: EnqueueMetaConversionInput) {
+export async function enqueueMetaConversionEvent(input: EnqueueMetaConversionInput, signal?: AbortSignal) {
   const eventId = buildMetaConversionEventId(input.eventName, input.userId);
   const value = Number(input.valueCents);
-  const { error } = await supabaseAdmin
+  const query = supabaseAdmin
     .from(OUTBOX_TABLE)
     .upsert(
       {
@@ -400,6 +417,7 @@ export async function enqueueMetaConversionEvent(input: EnqueueMetaConversionInp
       },
       { onConflict: "user_id,event_name", ignoreDuplicates: true },
     );
+  const { error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw new Error(`meta_conversion_enqueue_failed:${error.message}`);
   return { queued: true as const, eventId };
 }

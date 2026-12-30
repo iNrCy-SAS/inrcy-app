@@ -60,9 +60,10 @@ export async function stripePost(path: string, body: URLSearchParams, options?: 
   return json;
 }
 
-export async function stripeGet(path: string, options?: { apiVersion?: string }) {
+export async function stripeGet(path: string, options?: { apiVersion?: string; signal?: AbortSignal }) {
   const res = await fetch(`${STRIPE_API_BASE}${path}`, {
     method: "GET",
+    ...(options?.signal ? { signal: options.signal, cache: "no-store" as const } : {}),
     headers: {
       Authorization: `Bearer ${stripeKey()}`,
       ...(options?.apiVersion ? { "Stripe-Version": options.apiVersion } : {}),

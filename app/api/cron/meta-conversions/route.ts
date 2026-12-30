@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { isAuthorizedCronRequest } from "@/lib/cronAuth";
 import { processMetaConversionEvents } from "@/lib/metaConversionOutbox";
+import { recoverMetaSubscriptions } from "@/lib/metaSubscriptionRecovery";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
@@ -38,7 +39,16 @@ export async function GET(request: Request) {
     if (!result.ok) {
       console.error("[meta-conversions][partial]", result);
     }
-    return NextResponse.json({ ...result, qualificationsQueued, qualificationScanFailed }, {
+    let subscriptionScan = null;
+    if (process.env.VERCEL_ENV === "production") {
+      try {
+        subscriptionScan = await recoverMetaSubscriptions();
+        console.info("[meta-conversions][subscription-scan]", subscriptionScan);
+      } catch {
+        console.error("[meta-conversions][subscription-scan-failed]");
+      }
+    }
+    return NextResponse.json({ ...result, qualificationsQueued, qualificationScanFailed, subscriptionScan }, {
       status: result.uncertain > 0 ? 503 : 200,
       headers: { "Cache-Control": "no-store" },
     });

@@ -220,7 +220,8 @@ function NativeLibrary(){
 }
 function AdsDraft(){
  const errorMessage=require('./useAdsErrorMessage').useAdsErrorMessage(),i18nT=fixtureIntl.useTranslations('booster');
- const[draft,setDraft]=React.useState(()=>require('@/lib/adsValidation').parseAdsCampaignInput({provider:'meta',accountCurrency:'EUR',dailyBudgetEuros:20,endDate:'2026-12-30',name:'Original campaign',primaryText:'Original text'},{purpose:'draft'}).draft),[dirty,setDirty]=React.useState(false),[confirmedSpend,setConfirmedSpend]=React.useState(true),[step,setStep]=React.useState(0);
+ const endDate=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
+ const[draft,setDraft]=React.useState(()=>require('@/lib/adsValidation').parseAdsCampaignInput({provider:'meta',accountCurrency:'EUR',dailyBudgetEuros:20,endDate,name:'Original campaign',primaryText:'Original text'},{purpose:'draft'}).draft),[dirty,setDirty]=React.useState(false),[confirmedSpend,setConfirmedSpend]=React.useState(true),[step,setStep]=React.useState(0);
  const channelId='meta',creating=true,creationPath='manual',stepKeys=['foundations','creative','budget'];
  const [savedId,setSavedId]=React.useState(window.fixtureScope.documentId),[operationBusy,setBusy]=React.useState(null);
  const busy=window.fixtureScope.blocked?'saving':operationBusy;
