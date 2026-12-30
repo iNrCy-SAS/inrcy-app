@@ -1,4 +1,5 @@
 import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
+import * as logoPolicy from "../../lib/aiMediaImageLogoPolicy.ts";
 import { userFacingErrorsFixture, aiMediaPublicErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -46,6 +47,24 @@ test("ordinary image typing keeps the confirmed quote while a native-logo decisi
   h.dispose();
 });
 
+test("requiring a missing logo invalidates an existing quote even with officialLogoIncluded false", async () => {
+  for (const kind of ["image", "video"] as const) {
+    const base = { ...input(), kind, officialLogoIncluded: false, freePrompt: "Un paysage." };
+    const h = harness(base); h.runTimers(); h.respond(0, "account-a"); await h.flush();
+    assert.equal(h.status().ready, true);
+    h.update({ ...base, freePrompt: "Ajoute mon logo." });
+    assert.equal(h.status().ready, false);
+    h.runTimers();
+    assert.equal(h.requests[1].input.freePrompt, "Ajoute mon logo.");
+    h.update({ ...base, freePrompt: "Un paysage sans logo." });
+    h.runTimers();
+    assert.equal(h.requests[1].signal.aborted, true);
+    h.respond(2, "account-a"); await h.flush();
+    assert.equal(h.status().ready, true);
+    h.dispose();
+  }
+});
+
 /** Execute the real hook with deterministic effects, deferred HTTP and account events. */
 function harness(initialInput = input(), initialQuota = quota()) {
   const slots: Array<{ value?: unknown; deps?: unknown[]; cleanup?: (() => void) | undefined }> = [];
@@ -80,6 +99,7 @@ function harness(initialInput = input(), initialQuota = quota()) {
     if (specifier === "@/lib/userFacingErrors") return userFacingErrorsFixture;
     if (specifier === "@/lib/aiMediaGenerationPublicErrorI18n") return aiMediaPublicErrorsFixture;
     if (specifier === "@/lib/aiMediaHeygenRoute") return heygenRoute;
+    if (specifier === "@/lib/aiMediaImageLogoPolicy") return logoPolicy;
     if (specifier === "react") return react;
     if (specifier === "@/lib/aiMediaCreditsPricing") return pricing;
     if (specifier === "@/lib/aiMediaModelCatalog") return models;

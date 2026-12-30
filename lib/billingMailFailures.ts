@@ -24,6 +24,7 @@ export function isRecipientDomainFailure(error: unknown) {
 export function createBillingMailFailureTracker(report: (error: unknown, context: MailFailureContext) => void) {
   let failures = 0;
   let deferred = 0;
+  let repeatedRecipientFailures = 0;
   let smtpAuthBlocked = false;
   let authFailureReported = false;
   return {
@@ -31,10 +32,14 @@ export function createBillingMailFailureTracker(report: (error: unknown, context
       failures++;
       deferred++;
     },
-    record(error: unknown, context: MailFailureContext) {
+    record(error: unknown, context: MailFailureContext, domainAlertAlreadyReported = false) {
       failures++;
       const domainFailure = recipientDomainFailureKind(error);
       if (domainFailure) {
+        if (domainAlertAlreadyReported) {
+          repeatedRecipientFailures++;
+          return;
+        }
         const code = domainFailure === "temporary" ? "SMTP_450_4_1_2" : "SMTP_550_5_1_2";
         report(Object.assign(new Error("billing_recipient_domain_unavailable"), { code }), { operation: context.operation });
         return;
@@ -52,7 +57,10 @@ export function createBillingMailFailureTracker(report: (error: unknown, context
       report(error, context);
     },
     summary() {
-      return { mail_failures: failures, mail_deferred: deferred, smtp_auth_blocked: smtpAuthBlocked, degraded: failures > 0 };
+      return {
+        mail_failures: failures, mail_deferred: deferred, smtp_auth_blocked: smtpAuthBlocked, degraded: failures > 0,
+        ...(repeatedRecipientFailures ? { mail_recipient_repeats: repeatedRecipientFailures } : {}),
+      };
     },
   };
 }

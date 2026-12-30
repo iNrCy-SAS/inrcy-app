@@ -137,8 +137,9 @@ test("actual system prompts retain each channel's complete native rules without 
   }
 });
 
-async function routeRuntime(options: { language?: string; impossibleCore?: boolean; repair?: boolean; repairImpossible?: boolean } = {}) {
+async function routeRuntime(options: { language?: string; impossibleCore?: boolean; repair?: boolean; repairImpossible?: boolean; engineError?: Error } = {}) {
   const requests: Record<string, unknown>[] = [];
+  const reports: { message: string; context: Record<string, unknown> }[] = [];
   let reservations = 0;
   const logs: { label: string; detail: Record<string, unknown> }[] = [];
   const repeatList = (count: number, size: number) => Array.from({ length: count }, (_, i) => `${i}:` + "x".repeat(size - 2));
@@ -171,8 +172,11 @@ async function routeRuntime(options: { language?: string; impossibleCore?: boole
   modules.set("node:crypto", { randomUUID: () => "89d6567e-5bd9-4969-88ed-63015e95c5ef" });
   modules.set("next/server", { NextResponse: { json: (value: unknown, init?: ResponseInit) => new Response(JSON.stringify(value), init) } });
   modules.set("@/lib/adsServer", { adsRequestOriginAllowed: () => true, isAdsChannelUserAllowed: async () => true, requirePremiumAdsUser: async () => ({ user: { authUserId: "auth-test", activeUserId: "owner-test", supabase } }) });
-  modules.set("@/lib/aiGatewayClient", { getAiGenerationAttemptTrace: () => null, aiGenerateJSON: async (request: Record<string, unknown>) => {
+  modules.set("@/lib/aiGatewayClient", { getAiGenerationAttemptTrace: (error: unknown) =>
+    error && error === options.engineError ? { stages: ["primary"], lastStage: "primary" } : null,
+    aiGenerateJSON: async (request: Record<string, unknown>) => {
     requests.push(request);
+    if (options.engineError) throw options.engineError;
     validateGateway(request, Number(request.maxOutputTokens), String(request.system));
     return structuredClone((options.repair || options.repairImpossible) && requests.length === 1 ? { ...rawPlan, primaryText: "Texte trop long. ".repeat(60) } : rawPlan);
   } });
@@ -181,7 +185,7 @@ async function routeRuntime(options: { language?: string; impossibleCore?: boole
   modules.set("@/lib/aiUsageQuota", { reserveAiCredits: async () => { reservations++; return { reservation: {} }; }, commitAiCredits: async () => {}, rollbackAiCredits: async () => {} });
   modules.set("@/lib/professionalBusinessIdentity", { resolveProfessionalCompanyNameFromProfile: () => options.impossibleCore ? "c".repeat(30_000) : options.repairImpossible ? "c".repeat(15_300) : "Agence Exemple" });
   modules.set("@/lib/rateLimit", { enforceRateLimit: async () => null });
-  modules.set("@/lib/observability/sentry", { captureApiException: () => {} });
+  modules.set("@/lib/observability/sentry", { captureApiException: (_req: Request, error: Error, context: Record<string, unknown>) => reports.push({ message: error.message, context }) });
   modules.set("@/lib/observability/request", { getRequestId: () => null });
   modules.set("@/lib/supabaseAdmin", { supabaseAdmin: supabase });
   modules.set("@/lib/channelConnectionState", { getChannelConnectionStates: async () => null });
@@ -198,8 +202,32 @@ async function routeRuntime(options: { language?: string; impossibleCore?: boole
   }
   new Function("module", "exports", "require", "console", "Date", compiled)(loaded, loaded.exports, (specifier: string) => { assert.ok(modules.has(specifier), specifier); return modules.get(specifier); }, { info: log, warn: log, error: log }, CampaignDate);
   const post = () => loaded.exports.POST(new Request("https://inrcy.example/api/ads/plan", { method: "POST", body: JSON.stringify({ provider: "meta", analysisMode: "goal", analysisObjective: protectedContext.professionalIntent, destinationUrl: protectedContext.preferredDestinationUrl }) }));
-  return { post, requests, logs, reservations: () => reservations };
+  return { post, requests, logs, reports, reservations: () => reservations };
 }
+
+test("the final Ads failure carries only known engine codes, status and stage, never provider details", async () => {
+  for (const [code, status, expectedCode, expectedStatus] of [
+    ["ai_gateway_invalid_request", 422, "ai_gateway_invalid_request", 422],
+    ["ai_gateway_unavailable", 503, "ai_gateway_unavailable", 503],
+    ["private-client-id", 987654, "unknown", undefined],
+  ] as const) {
+    const engineError = Object.assign(new Error("private-customer@example.invalid"), { code, status });
+    const runtime = await routeRuntime({ engineError });
+    const response = await runtime.post();
+    assert.equal(response.status, code === "ai_gateway_unavailable" ? 503 : 502);
+    assert.equal(runtime.reports.length, 1);
+    assert.equal(runtime.reports[0].context.statusCode, response.status);
+    const details = runtime.logs.filter(entry => entry.label === "[ads.plan] request failed").map(entry => entry.detail);
+    assert.equal(details.length, 1);
+    for (const context of [...details, runtime.reports[0].context]) {
+      assert.equal(context.engineCode, expectedCode);
+      assert.equal(context.engineStatus, expectedStatus);
+      assert.equal(context.engineStage, "primary");
+    }
+    assert.doesNotMatch(JSON.stringify([runtime.logs, runtime.reports]), /private-|987654|example\.invalid/);
+    assert.doesNotMatch(await response.text(), /engineCode|engineStatus|ai_gateway|private-/);
+  }
+});
 
 test("the actual Meta route compacts rich ADN before transport, preserving destination, zones and human constraints", async () => {
   const runtime = await routeRuntime();

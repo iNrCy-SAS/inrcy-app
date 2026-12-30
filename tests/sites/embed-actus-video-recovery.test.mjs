@@ -9,6 +9,31 @@ const expired = storage + "/storage/v1/object/sign/booster/publications/movie.mp
 const article = { video_url: expired, video_mime: "video/mp4" };
 const render = modules()("app/embed/actus/_lib/render.ts").renderEmbedHtml;
 
+test("published Booster images keep durable public targets, private images require a valid relay", async t => {
+  setup(t);
+  const signed = [];
+  const load = modules({
+    "@/lib/safeStorageSignedUrl": {
+      probeStorageObject: async (_bucket, path) => path.endsWith("gone.jpg") ? "missing" : "exists",
+      createSafeStorageSignedUrl: async (...args) => { signed.push(args); return storage + "/fresh"; },
+    },
+  });
+  const { GET } = load("app/embed/actus/media/route.ts");
+  const { buildEmbedActusMediaUrl } = load("lib/embedActusMedia.ts");
+  const request = path => GET(new Request(new URL(path, origin)));
+  for (const path of ["account/root.png", "account/booster-prepublish/café image.jpg"]) {
+    const result = await request(buildEmbedActusMediaUrl("booster", path));
+    assert.equal(result.status, 302);
+    assert.equal(result.headers.get("location"), storage + "/storage/v1/object/public/booster/" + path.split("/").map(encodeURIComponent).join("/"));
+  }
+  assert.equal((await request(buildEmbedActusMediaUrl("booster", "account/gone.jpg"))).status, 404);
+  const privateLink = buildEmbedActusMediaUrl("inrcy-pro-media", "users/account/image/private.jpg");
+  assert.equal((await request(privateLink.replace("account", "other"))).status, 400);
+  assert.deepEqual(signed, []);
+  assert.equal((await request(privateLink)).headers.get("location"), storage + "/fresh");
+  assert.deepEqual(signed, [["inrcy-pro-media", "users/account/image/private.jpg", 3600]]);
+});
+
 function setup(t, item = article, layout = "list") {
   for (const [name, value] of Object.entries({
     INRCY_WIDGETS_SIGNING_SECRET: "test-widget-signing-only",

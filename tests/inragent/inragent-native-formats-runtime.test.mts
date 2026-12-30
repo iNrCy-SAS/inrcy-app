@@ -134,6 +134,27 @@ test("real Instagram preflight rejects a 9:16 fallback in the feed and accepts s
   assert.equal(payload.imagesByChannel.youtube_shorts, undefined);
 });
 
+test("native dual placement keeps the valid file and scopes even a thrown read to the failed target", async () => {
+  const { prepareInrAgentPublicationImages } = load<typeof import("../../lib/inrAgentMediaPreparation.ts")>("lib/inrAgentMediaPreparation.ts");
+  const portrait = await source(480, 600), story = await source(360, 640);
+  for (const channel of ["instagram", "facebook"] as const) {
+    for (const failed of ["classic", "story"]) {
+      const payload = { [channel + "PublicationSettings"]: { primaryPlacement: "classic", includeStory: true },
+        imagesByPlacement: { [channel]: { classic: [portrait], story: [story] } } };
+      const result = await prepareInrAgentPublicationImages({ accountId: "", channels: [channel], payload,
+        readImages: async (_, override) => {
+          if (override?.[0] === (failed === "story" ? story : portrait)) throw new Error("storage timeout");
+          return override as typeof portrait[];
+        } });
+      assert.deepEqual(result.dispatchFailuresByChannel, {});
+      assert.deepEqual(Object.keys(result.failuresByTarget), [channel + ":" + failed]);
+      assert.equal(result.failuresByChannel[channel]?.retryable, true);
+      assert.deepEqual(result.imagesByPlacement[channel][failed], []);
+      assert.equal(result.imagesByPlacement[channel][failed === "story" ? "classic" : "story"].length, 1);
+    }
+  }
+});
+
 test("Instagram rejects a 900×1200 feed image and missing or incompatible Story files without affecting Facebook", async () => {
   const { prepareInrAgentPublicationImages } = load<typeof import("../../lib/inrAgentMediaPreparation.ts")>("lib/inrAgentMediaPreparation.ts");
   const invalid = await source(900, 1200), portrait = await source(480, 600);

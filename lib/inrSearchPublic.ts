@@ -847,39 +847,66 @@ async function findPublishedConfigBySlug(slug: string) {
   }) ?? null;
 }
 
-async function loadMedia(userId: string): Promise<InrSearchMedia[]> {
+const GALLERY_ID = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+
+/** The page and its image relay must agree on exactly the same eight records.
+ * Filter after the limit: an unavailable image is not permission to show a ninth. */
+async function galleryRows(userId: string): Promise<Array<{ id: string; path: string; title: string }>> {
   const result = await supabaseAdmin
     .from("pro_media_library")
-    .select("id,bucket_name,storage_path,title,created_at")
+    .select("id,user_id,bucket_name,storage_path,title,created_at,media_type,is_active,source,upload_status,original_deleted_at")
     .eq("user_id", userId)
     .eq("media_type", "image")
     .eq("is_active", true)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(8);
 
   if (result.error || !Array.isArray(result.data)) return [];
+  const prefix = `users/${userId}/`;
+  return result.data.slice(0, 8).flatMap((row: Record<string, unknown>) => {
+    const path = String(row.storage_path || "");
+    const id = String(row.id || "");
+    if (!GALLERY_ID.test(id) || row.user_id !== userId || row.media_type !== "image" ||
+        row.is_active !== true || (row.upload_status != null && row.upload_status !== "uploaded") || row.original_deleted_at ||
+        row.source === "ai_media_generation_draft" || row.bucket_name !== "inrcy-pro-media" ||
+        !path.startsWith(prefix) || /[\\%?#\u0000-\u001f]|\.\./.test(path) ||
+        !/^(?:image|(?:ai-generated|workspace-source|library-source|mediatheque)\/image)\//.test(path.slice(prefix.length))) return [];
+    return [{ id, path, title: clean(row.title, 180) || "Photo de l’entreprise" }];
+  });
+}
 
-  const media = await Promise.all(
-    result.data.map(async (row: any): Promise<InrSearchMedia | null> => {
-      const bucket = clean(row.bucket_name, 120) || "pro-media";
-      const storagePath = clean(row.storage_path, 600);
-      if (!storagePath) return null;
-      const signedUrl = await createSafeStorageSignedUrl(
-        bucket,
-        storagePath,
-        MEDIA_SIGNED_URL_TTL_SECONDS,
-      );
-      const url = normalizeExternalUrl(signedUrl);
-      if (!url) return null;
-      return {
-        id: clean(row.id, 120) || storagePath,
-        title: clean(row.title, 180) || "Photo de l’entreprise",
-        url,
-      };
-    }),
-  );
-
+async function loadMedia(userId: string, slug: string): Promise<InrSearchMedia[]> {
+  const rows = await galleryRows(userId);
+  const media = await Promise.all(rows.map(async ({ id, path, title }) => {
+    if (await probeStorageObject("inrcy-pro-media", path) === "missing") return null;
+    return { id, title, url: `${buildInrSearchPublicUrl(slug)}/media/${id}` };
+  }));
   return media.filter((item): item is InrSearchMedia => Boolean(item));
+}
+
+/** Do not authorize an old public link using the five-minute page cache.
+ * The request cannot supply a bucket, path or account. */
+export async function resolveInrSearchGalleryImage(slug: string, id: string) {
+  if (!GALLERY_ID.test(id) || !slug || slug !== normalizeInrSearchDirectorySlug(slug)) return null;
+  const owner = await supabaseAdmin.from("pro_media_library").select("user_id")
+    .eq("id", id).eq("media_type", "image").eq("is_active", true).maybeSingle();
+  const userId = owner.data?.user_id;
+  if (owner.error || !userId) return null;
+  const settings = await supabaseAdmin.from("pro_tools_configs").select("settings").eq("user_id", userId).maybeSingle();
+  const config = asRecord(asRecord(settings.data?.settings).inrSearch);
+  if (settings.error || normalizeInrSearchDirectorySlug(config.slug) !== slug ||
+      !hasSearchActivation(config) || !normalizeInrSearchSections(config.sections).media) return null;
+  const eligibility = await getInrSearchPublicationEligibility(userId);
+  if (!eligibility.allowed) return null;
+  if (config.activationVersion !== 1) {
+    const profile = await supabaseAdmin.from("profiles").select("user_id")
+      .in("user_id", [userId, eligibility.authUserId].filter(Boolean)).limit(1);
+    if (profile.error || !profile.data?.length) return null;
+  }
+  const image = (await galleryRows(userId)).find(item => item.id === id);
+  if (!image || await probeStorageObject("inrcy-pro-media", image.path) !== "exists") return null;
+  return createSafeStorageSignedUrl("inrcy-pro-media", image.path, 300);
 }
 
 function buildFaq(input: {
@@ -1075,7 +1102,7 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
       .in("status", ["delivered", "published", "completed"])
       .order("created_at", { ascending: false })
       .limit(120),
-    loadMedia(userId),
+    normalizeInrSearchSections(config.sections).media ? loadMedia(userId, normalizedSlug) : [],
   ]);
 
   const profileRows = Array.isArray(profileRes.data)
@@ -1286,7 +1313,7 @@ const loadInrSearchPublicPageCached = cache(async (slugValue: string) => {
   if (!slug) return null;
   const readCachedPage = unstable_cache(
     async () => loadInrSearchPublicPageRequestCached(slug),
-    ["inr-search-public-page-v7", slug],
+    ["inr-search-public-page-v7", "gallery-relay-v1", slug],
     { revalidate: 300, tags: [getInrSearchPublicPageCacheTag(slug)] },
   );
   const cachedPage = await readCachedPage();

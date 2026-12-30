@@ -81,11 +81,21 @@ function contextErrorCode(error: unknown) {
   return clean((error as { code?: unknown }).code, 80) || "unknown";
 }
 
+const ENGINE_ERROR_CODES = new Set([
+  "ai_gateway_rate_limit", "ai_gateway_auth", "ai_gateway_unavailable", "ai_gateway_invalid_request",
+  "ai_gateway_request_failed", "ai_gateway_invalid_output", "ai_gateway_account_limit_reached",
+  "ai_gateway_guard_unavailable", "ai_operation_budget_exceeded", "ai_operation_deadline_exceeded",
+  "ads_plan_input_budget_exceeded", "fetch_timeout", "ETIMEDOUT", "ECONNRESET", "ENOTFOUND",
+]);
+
 function safeEngineErrorCode(error: unknown) {
-  const candidate = error && typeof error === "object"
-    ? clean((error as { code?: unknown }).code, 80)
-    : "";
-  return /^[A-Za-z0-9_.:-]{1,80}$/.test(candidate) ? candidate : "unknown";
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  return typeof code === "string" && ENGINE_ERROR_CODES.has(code) ? code : "unknown";
+}
+
+function safeEngineStatus(error: unknown) {
+  const status = error && typeof error === "object" && "status" in error ? error.status : null;
+  return typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? status : undefined;
 }
 
 function planRequestId(request: Request) {
@@ -128,6 +138,11 @@ function publicPlanError(code: PlanFailureCode, message: string, status: number,
   );
 }
 
+function planFailureStatus(code: PlanFailureCode) {
+  return code === "ADS_PLAN_TIMEOUT" ? 504 : code === "ADS_PLAN_CONTEXT_TOO_LARGE" ? 422
+    : code === "ADS_PROFILE_CONTEXT_UNAVAILABLE" || code === "ADS_PLAN_ENGINE_UNAVAILABLE" ? 503 : 502;
+}
+
 function planIsReadyForReview(plan: AdsCampaignPlan, provider: AdsChannelId) {
   return isReviewableAdsCampaignPlan(plan, provider);
 }
@@ -142,15 +157,23 @@ function reportPlanFailure(args: {
   error?: unknown;
 }) {
   const { request, requestId, provider, code, stage, startedAt, error } = args;
-  const attemptTrace = getAiGenerationAttemptTrace(
-    error instanceof AdsCampaignModelChainError ? error.lastError : error,
-  );
+  // An incomplete final response supersedes any earlier transport failure.
+  const lastFailure = error instanceof AdsCampaignModelChainError
+    ? error.lastAttemptIncomplete ? undefined : error.lastError
+    : stage === "generation" ? error : undefined;
+  const attemptTrace = getAiGenerationAttemptTrace(lastFailure);
+  const engine = lastFailure ? {
+    engineCode: safeEngineErrorCode(lastFailure),
+    engineStatus: safeEngineStatus(lastFailure),
+    engineStage: attemptTrace?.lastStage ?? undefined,
+  } : {};
   const detail = {
     requestId,
     code,
     stage,
     provider,
     elapsedMs: Date.now() - startedAt,
+    ...engine,
     attemptedStages: attemptTrace?.stages || [],
     lastAttemptStage: attemptTrace?.lastStage || null,
   };
@@ -164,7 +187,8 @@ function reportPlanFailure(args: {
   captureApiException(diagnosticRequest, Object.assign(new Error(code), { code }), {
     area: "ads",
     operation: `POST /api/ads/plan:${stage}`,
-    statusCode: code === "ADS_PLAN_TIMEOUT" ? 504 : code === "ADS_PLAN_CONTEXT_TOO_LARGE" ? 422 : code === "ADS_PROFILE_CONTEXT_UNAVAILABLE" ? 503 : 502,
+    ...engine,
+    statusCode: planFailureStatus(code),
     provider,
   });
 }
@@ -581,6 +605,7 @@ export async function POST(request: Request) {
             stage: "generation",
             reasonCode: generationFailureCode(error),
             engineCode: safeEngineErrorCode(error),
+            engineStatus: safeEngineStatus(error),
             attemptedStages: trace?.stages || [],
           });
           throw error;
@@ -748,7 +773,7 @@ export async function POST(request: Request) {
         : code === "ADS_PLAN_RESPONSE_INCOMPLETE"
         ? "La proposition iNrCy est incomplète après trois moteurs. Réessayez ou choisissez le parcours manuel."
         : "La génération iNrCy n’a pas pu aboutir. Réessayez dans un instant ou choisissez le parcours manuel.",
-      code === "ADS_PLAN_CONTEXT_TOO_LARGE" ? 422 : code === "ADS_PLAN_TIMEOUT" ? 504 : code === "ADS_PLAN_ENGINE_UNAVAILABLE" ? 503 : 502,
+      planFailureStatus(code),
       requestId,
     );
   }

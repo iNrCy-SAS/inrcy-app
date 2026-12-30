@@ -339,6 +339,60 @@ test("trial domain retry delays grow across early markers, with a separate final
   await trial(97).clearAfterDelivery();
 });
 
+test("repeat SMTP domain alerts share a period without delaying the final reminder or hiding a new failure", async t => {
+  const now = Date.UTC(2026, 11, 1, 9);
+  t.mock.method(Date, "now", () => now);
+  const endAt = new Date(now + 7 * 86400_000);
+  const records = new Map<string, number>();
+  let unavailable = false;
+  const load = runtimeModules({
+    ...stubs,
+    "@/lib/txSmtpCircuit": { isTxSmtpAuthenticationFailure: () => false, isTxSmtpCircuitOpenError: () => false },
+    "@upstash/redis": { Redis: class {
+      async set(key: string, value: string, config: { nx: boolean; ex: number }) {
+        if (unavailable) throw suspension;
+        if (value !== "1" || !config.nx) throw Error("non-atomic alert");
+        if (records.has(key)) return null;
+        records.set(key, config.ex);
+        return "OK";
+      }
+      async get() { return null; }
+      async del(...keys: string[]) { for (const key of keys) records.delete(key); }
+    } },
+  });
+  const { billingRecipientBackoff } = load<typeof import("../../lib/billingRecipientBackoff.ts")>("lib/billingRecipientBackoff.ts");
+  const { createBillingMailFailureTracker } = load<typeof import("../../lib/billingMailFailures.ts")>("lib/billingMailFailures.ts");
+  const address = "private@bad.invalid";
+  const trial = (marker = 93, recipient = address, user = "owner", end = endAt) =>
+    billingRecipientBackoff(user, "trial_reminder", marker, recipient, { endAt: end, isFinal: marker === 99 });
+  const annual = (marker: number) => billingRecipientBackoff("owner", "annual_renewal_reminder", marker, address);
+  const alerts: unknown[] = [];
+  const tracker = createBillingMailFailureTracker((error, context) => alerts.push({ error, context }));
+  const refusal = { code: "EENVELOPE", command: "RCPT TO", responseCode: 450, response: "450 4.1.2 " + address };
+  for (const reminder of [trial(), trial(97, " PRIVATE@bad.invalid "), trial(99)]) {
+    assert.equal(await reminder.active(), false);
+    tracker.record(refusal, { operation: "trial_reminder", userId: "owner" }, await reminder.wasDomainAlertReported("temporary"));
+  }
+  assert.equal(alerts.length, 1);
+  assert.deepEqual(tracker.summary(), { mail_failures: 3, mail_deferred: 0, mail_recipient_repeats: 2, smtp_auth_blocked: false, degraded: true });
+  assert.deepEqual([...records.values()], [7 * 86400]);
+  assert.equal(await trial(97).wasDomainAlertReported("permanent"), false);
+  assert.equal(await trial(97, "fixed@example.test").wasDomainAlertReported("temporary"), false);
+  assert.equal(await trial(97, address, "another").wasDomainAlertReported("temporary"), false);
+  assert.equal(await trial(97, address, "owner", new Date(+endAt + 1000)).wasDomainAlertReported("temporary"), false);
+  assert.equal(await annual(2026120870).wasDomainAlertReported("temporary"), false);
+  assert.equal(await annual(2026120899).wasDomainAlertReported("temporary"), true);
+  assert.equal(await annual(2027120899).wasDomainAlertReported("temporary"), false);
+  assert.doesNotMatch(JSON.stringify([...records, ...alerts]), /private|bad\.invalid|owner|fixed|another|example\.test/);
+  await trial(99).clearAfterDelivery();
+  assert.equal(await trial().wasDomainAlertReported("temporary"), false);
+  assert.equal(await trial().wasDomainAlertReported("permanent"), false);
+  unavailable = true;
+  assert.equal(await trial().wasDomainAlertReported("temporary"), false);
+  tracker.record({ code: "ETIMEDOUT" }, { operation: "trial_reminder" }, true);
+  assert.equal(alerts.length, 2, "a technical error must always reach the reporter");
+});
+
 test("domain alerts retain the exact SMTP class without a recipient or account identifier", () => {
   const load = runtimeModules({
     "@/lib/txSmtpCircuit": { isTxSmtpAuthenticationFailure: () => false, isTxSmtpCircuitOpenError: () => false },

@@ -7,17 +7,26 @@ export type AiMediaImageLogoRequest = {
   inspirationImages?: readonly unknown[];
 };
 
-/** One policy for the browser, quote preflight and final provider inputs. */
-export function resolveAiMediaImageLogoRequest(request: AiMediaImageLogoRequest, companyName = "") {
-  if (request.kind !== "image") return false;
+export function aiMediaLogoBrief(request: AiMediaImageLogoRequest) {
+  if (request.operation === "modify") return request.aiInstruction || "";
+  return request.creationMode === "free" ? request.freePrompt || "" : [request.idea, request.aiInstruction].join("\n");
+}
+
+/** Optional brand defaults can be omitted. An explicit request needs a readable asset. */
+export function resolveAiMediaProfileLogo(request: AiMediaImageLogoRequest, companyName = "") {
   const isFree = request.creationMode === "free";
-  const brief = request.operation === "modify" ? request.aiInstruction || ""
-    : isFree ? request.freePrompt || "" : `${request.idea || ""}\n${request.aiInstruction || ""}`;
-  const explicit = isAiMediaProfileLogoApplicationRequested(brief, companyName);
-  if (request.operation === "modify") return explicit;
-  const hasImageReference = (request.inspirationImagesCount ?? request.inspirationImages?.length ?? 0) > 0;
+  const brief = aiMediaLogoBrief(request);
+  const isImage = request.kind === "image";
+  const hasImageReference = isImage && (request.inspirationImagesCount ?? request.inspirationImages?.length ?? 0) > 0;
   const policy = getAiMediaFreeBrandPolicy(brief, companyName, isFree ? request.useBusinessDna : true, { hasImageReference });
-  return isFree ? policy.useLogo : explicit || (request.logoMode !== "none" && policy.useLogo);
+  const explicit = isImage && isAiMediaProfileLogoApplicationRequested(brief, companyName);
+  const requested = isImage && request.operation === "modify" ? explicit
+    : isFree ? policy.useLogo : explicit || (request.logoMode !== "none" && policy.useLogo);
+  return { requested, required: requested && /\blogo\b/i.test(brief), policy, brief };
+}
+
+export function resolveAiMediaImageLogoRequest(request: AiMediaImageLogoRequest, companyName = "") {
+  return request.kind === "image" && resolveAiMediaProfileLogo(request, companyName).requested;
 }
 
 /** The unchecked path retains its original policy. Checked ADN adds overridable brand defaults. */

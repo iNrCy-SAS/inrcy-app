@@ -2172,9 +2172,12 @@ export default function PublishModal({
             throw new Error("Impossible de préparer l'espace média.");
           }
 
-          await verifyPersistentWorkspaceSources(sourceExpectations, {
+          const snapshot = await verifyPersistentWorkspaceSources(sourceExpectations, {
             signal: readinessSignal,
           });
+          if (snapshot?.workspaceId !== activeWorkspaceId) {
+            throw new Error(i18nT("persistent_changed_during_verify"));
+          }
 
           const mediaLabel =
             expectedCount > 1 ? "Médias sécurisés" : "Média sécurisé";

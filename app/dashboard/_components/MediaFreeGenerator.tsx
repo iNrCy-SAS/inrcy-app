@@ -610,7 +610,8 @@ export default function MediaFreeGenerator({
   const creditQuote = useMediaCreditQuote({ kind, format: fixedFormat || format, operation: "generate", creationMode: "free",
     ...(heygenVideoMode ? {heygenVideoMode} : {}),
     inputMode: "essential", identityMode, source,
-    ...(kind === "image" ? { useBusinessDna, freePrompt: effectivePrompt, officialLogoIncluded } : {}),
+    useBusinessDna, freePrompt: effectivePrompt,
+    ...(kind === "image" ? { officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? duration : undefined,
     sceneMode: kind === "video" ? sceneMode : undefined,
@@ -619,7 +620,7 @@ export default function MediaFreeGenerator({
     ...(kind === "video" ? { narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode } : {}),
     hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount,
     teamVideoSpeechMode: requestSpeechMode,
-    ...(kind === "video" ? { freePrompt: effectivePrompt, withSubtitles: effectiveWithSubtitles,
+    ...(kind === "video" ? { withSubtitles: effectiveWithSubtitles,
       inspirationImages: quoteVideoReferences } : {}),
     ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns } : {}),
   }, quota, !paidActionsLocked && !characterAiGenderMissing && !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported && !exactInvalid && !characterNameInvalid && !durationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !characterVoiceSelection.missingSample && !providedVoiceWithEmptyScript && !characterVoiceTooShort && !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized && (kind !== "video" || !speechInvalid && !misplacedSpeechBlocking && promptReady));

@@ -38,6 +38,13 @@ async function scheduleAgentActionHandler(request: Request) {
     ? sanitizeAutomaticScheduledDate(body?.scheduledAt)
     : sanitizeFutureDate(body?.scheduledAt);
   let scheduleSelections = normalizeScheduleSelections(body?.scheduleSelections);
+  if (!automaticExecution && !confirmExistingPlan && body?.scheduleSelections != null &&
+      (!Array.isArray(body.scheduleSelections) || scheduleSelections.length !== body.scheduleSelections.length)) {
+    return NextResponse.json({
+      code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED",
+      error: "Vérifiez les canaux et les dates. Chaque créneau doit être unique et à venir.",
+    }, { status: 400 });
+  }
   if (!actionId)
     return NextResponse.json(
       { error: "Action iNr’Agent introuvable." },
@@ -99,7 +106,10 @@ async function scheduleAgentActionHandler(request: Request) {
       return NextResponse.json({ error: "Un canal sélectionné est vide ou attend sa validation.", code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" }, { status: 409 });
     }
   }
-  const selectedForSchedule = filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels), snapchatAccess);
+  const manualSubset = !automaticExecution && !confirmExistingPlan && !inrAgentPublicationNeedsRevisionReview(action.payload)
+    ? new Set(scheduleSelections.map(({ channel }) => channel)) : null;
+  const selectedForSchedule = filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels), snapchatAccess)
+    .filter(channel => !manualSubset?.size || manualSubset.has(channel));
   if (selectedForSchedule.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(activeUserId, isCron ? undefined : context.authUserId)) {
     return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
   }

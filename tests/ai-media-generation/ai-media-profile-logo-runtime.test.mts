@@ -31,12 +31,12 @@ async function fixtureLogo() {
     .png().toBuffer();
 }
 
-function kitHarness(profile: Row | null, buffer: Buffer | null, readError = false) {
+function kitHarness(profile: Row | null, buffer: Buffer | null, readError = false, signedUrl: string | null = null) {
   const reads: Array<{ bucket: string; path: string }> = [];
   const queries: Array<[string, unknown]> = [];
   const runtime = load<{ loadAiMediaBrandKit: (args: { accountId: string; profile: Row | null; requireFreshLogo?: boolean }) => Promise<AiMediaBrandKit> }>("lib/aiMediaBrandKit.ts", new Map<string, unknown>([
     ["server-only", {}], ["sharp", sharp], ["@/lib/profileLogo", profileLogo],
-    ["@/lib/safeStorageSignedUrl", { createSafeStorageSignedUrl: async () => null }],
+    ["@/lib/safeStorageSignedUrl", { createSafeStorageSignedUrl: async () => signedUrl }],
     ["@/lib/supabaseAdmin", { supabaseAdmin: {
       from(table: string) {
         assert.equal(table, "profiles");
@@ -70,11 +70,26 @@ test("the current account profile overrides a stale cached logo and supplies dec
   assert.deepEqual(await sharp(kit.logo).raw().toBuffer(), expected);
 });
 
+test("an expired or temporarily unavailable signed URL retries only the owned path once through Storage", async (t) => {
+  const image = await fixtureLogo();
+  let status = 403;
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status, headers: status === 200 ? { "content-length": String(25 * 1024 * 1024) } : {} }));
+  for (status of [400, 401, 403, 408, 429, 503, 404, 200]) {
+    const h = kitHarness({ logo_path: "account-a/current.png" }, image, false, "https://example.invalid/signed");
+    const kit = await h.load();
+    const retry = ![404, 200].includes(status);
+    assert.equal(Boolean(kit.logo), retry, String(status));
+    assert.deepEqual(h.reads, retry ? [{ bucket: "logos", path: "account-a/current.png" }] : []);
+    assert.equal(kit.logoIssue, retry ? undefined : "storage");
+  }
+});
+
 test("foreign and traversal logo paths never reach privileged storage", async () => {
   for (const logo_path of ["account-b/logo.png", "account-a/../account-b/logo.png", "account-a/%2e%2e/account-b/logo.png", "account-a/..\\account-b\\logo.png"]) {
     const h = kitHarness({ logo_path }, await fixtureLogo());
     const kit = await h.load();
     assert.equal(kit.logo, null, logo_path);
+    assert.equal(kit.logoIssue, "invalid_path");
     assert.deepEqual(h.reads, [], logo_path);
   }
 });
@@ -91,6 +106,7 @@ test("an explicit logo cannot fall back to stale data after profile failure, del
     const kit = await h.load(cached);
     assert.equal(kit.logo, null);
     assert.equal(kit.logoVersion, null);
+    assert.equal(kit.logoIssue, readError ? "profile_read" : !profile ? "not_configured" : !bytes ? "storage" : "decode");
     if (!profile) assert.deepEqual(h.reads, []);
   }
 });

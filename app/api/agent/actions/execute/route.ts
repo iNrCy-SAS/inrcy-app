@@ -1217,6 +1217,8 @@ async function executeAgentActionHandler(request: Request) {
             imageSettingsByChannel: {},
             warnings: [],
             failuresByChannel: {},
+            failuresByTarget: {},
+            dispatchFailuresByChannel: {},
             imagesByPlacement: {},
           };
 
@@ -1235,7 +1237,8 @@ async function executeAgentActionHandler(request: Request) {
       imagesByChannel: preparedImages.imagesByChannel,
       imagesByPlacement: preparedImages.imagesByPlacement,
       mediaFormatVariants: payload.mediaFormatVariants,
-      clientPreflightFailuresByChannel: preparedImages.failuresByChannel,
+      clientPreflightFailuresByChannel: preparedImages.dispatchFailuresByChannel,
+      clientPreflightFailuresByTarget: preparedImages.failuresByTarget,
       imageSettingsByChannel: preparedImages.imageSettingsByChannel,
       imagePreparationWarnings: preparedImages.warnings,
       video: videoPayload,

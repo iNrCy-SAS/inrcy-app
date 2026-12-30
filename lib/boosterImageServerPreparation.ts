@@ -320,7 +320,13 @@ async function persistChannelImageVariant(params: {
   const variantFolder = params.workspaceId
     ? "workspace-channel-images"
     : "agent-channel-images";
-  const storagePath = `${account}/${variantFolder}/${media}/${params.hash}.${params.extension}`;
+  // Keep the original lookup signature and isolate the object before upload.
+  const objectHash = params.workspaceId
+    ? createHash("sha256")
+        .update(JSON.stringify([params.workspaceId.toLowerCase(), params.hash]))
+        .digest("hex")
+    : params.hash;
+  const storagePath = `${account}/${variantFolder}/${media}/${objectHash}.${params.extension}`;
   const uploaded = await supabaseAdmin.storage
     .from(CHANNEL_IMAGE_VARIANT_BUCKET)
     .upload(storagePath, toExactStorageArrayBuffer(params.output), {
@@ -366,22 +372,23 @@ async function persistChannelImageVariant(params: {
     : existingQuery.is("workspace_id", null);
   const existing = await existingQuery.maybeSingle();
   if (existing.error) throw existing.error;
-  const saved = existing.data?.id
-    ? await supabaseAdmin
+  const update = existing.data?.id
+    ? supabaseAdmin
         .from("media_variants")
         .update(record)
         .eq("id", existing.data.id)
-        .select(
-          "id,media_id,channel,signature,bucket_name,storage_path,mime_type,size_bytes,width,height",
-        )
-        .single()
-    : await supabaseAdmin
-        .from("media_variants")
-        .insert(record)
-        .select(
-          "id,media_id,channel,signature,bucket_name,storage_path,mime_type,size_bytes,width,height",
-        )
-        .single();
+        .eq("account_id", params.accountId)
+    : null;
+  const write = update
+    ? params.workspaceId
+      ? update.eq("workspace_id", params.workspaceId)
+      : update.is("workspace_id", null)
+    : supabaseAdmin.from("media_variants").insert(record);
+  const saved = await write
+    .select(
+      "id,media_id,channel,signature,bucket_name,storage_path,mime_type,size_bytes,width,height",
+    )
+    .single();
   if (saved.error?.code === "23505") {
     let winnerQuery = supabaseAdmin
       .from("media_variants")
@@ -392,12 +399,16 @@ async function persistChannelImageVariant(params: {
       .eq("media_id", params.mediaId)
       .eq("purpose", "channel_publish")
       .eq("channel", params.channel)
-      .eq("signature", params.signature);
+      .eq("signature", params.signature)
+      .eq("status", "ready")
+      .eq("bucket_name", CHANNEL_IMAGE_VARIANT_BUCKET)
+      .eq("storage_path", storagePath);
     winnerQuery = params.workspaceId
       ? winnerQuery.eq("workspace_id", params.workspaceId)
       : winnerQuery.is("workspace_id", null);
-    const winner = await winnerQuery.single();
+    const winner = await winnerQuery.maybeSingle();
     if (winner.error) throw winner.error;
+    if (!winner.data) throw saved.error;
     return winner.data as ChannelImageVariantRow;
   }
   if (saved.error) throw saved.error;

@@ -719,6 +719,7 @@ type ScheduleCalendarGroup = {
   dayKey: string;
   primary: ScheduleListItem;
   channelLabels: string[];
+  planningWarnings: string[];
   itemCount: number;
 };
 
@@ -815,6 +816,9 @@ function groupScheduleItems(items: ScheduleListItem[]) {
         if (label && !existing.channelLabels.includes(label))
           existing.channelLabels.push(label);
       });
+      for (const warning of item.planningWarnings ?? []) {
+        if (!existing.planningWarnings.includes(warning)) existing.planningWarnings.push(warning);
+      }
       return;
     }
     groups.set(groupKey, {
@@ -822,6 +826,7 @@ function groupScheduleItems(items: ScheduleListItem[]) {
       dayKey,
       primary: item,
       channelLabels: [...new Set(item.channelLabels.filter(Boolean))],
+      planningWarnings: [...new Set(item.planningWarnings ?? [])],
       itemCount: 1,
     });
   });
@@ -1558,6 +1563,14 @@ export function AgentScheduleModal({
                                       </strong>
                                     ) : null}
                                   </div>
+                                  {group.planningWarnings.length > 0 ? (
+                                    <div className={styles.schedulePlanningWarnings}>
+                                      <strong>{i18nT("a_verifier_8f5f7255")}</strong>
+                                      <ul>
+                                        {group.planningWarnings.map(warning => <li key={warning}>{warning}</li>)}
+                                      </ul>
+                                    </div>
+                                  ) : null}
                                   {inspectionOnly || item.source === "history" ? null : <details
                                     open={disclosures[item.scheduledActionId || item.id]?.actions ?? false}
                                     onToggle={event => { const expanded = event.currentTarget.open; setDisclosures(previous => ({ ...previous, [item.scheduledActionId || item.id]: { ...previous[item.scheduledActionId || item.id], actions: expanded } })); }}

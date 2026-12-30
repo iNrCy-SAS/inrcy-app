@@ -19320,6 +19320,23 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   ) !important;
 }
 
+.schedulePlanningWarnings {
+  border: 1px solid #fbbf24;
+  border-radius: 8px;
+  background: #422006;
+  color: #fef3c7;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.schedulePlanningWarnings ul {
+  margin: 2px 0 0;
+  padding-inline-start: 16px;
+}
+
 .scheduleCalendarCard[data-category="stats"] {
   border-color: rgba(216, 180, 254, 0.66) !important;
   background: linear-gradient(

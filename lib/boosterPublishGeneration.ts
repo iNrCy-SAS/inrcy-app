@@ -2082,14 +2082,14 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
       diagnostics: unsafeChannels.map((channel) => ({
         channel,
         hasPost: Boolean(safeVersions[channel]),
+        hasCoreContent: hasCorePublishableContent(channel, safeVersions[channel]),
+        minContentLength: CHANNEL_MIN_CONTENT_LENGTH[channel] ?? 80,
         titleLength: safeVersions[channel]?.title?.trim().length || 0,
         contentLength: safeVersions[channel]?.content?.trim().length || 0,
         languageMismatch: hasLanguageMismatch(languageCode, safeVersions[channel]),
         editorialMetaLeak: hasEditorialMetaLeak(safeVersions[channel]),
       })),
-      initialError: initialGenerationError
-        ? generationErrorMessage(initialGenerationError)
-        : undefined,
+      initialAttemptFailed: Boolean(initialGenerationError),
     });
 
     if (initialGenerationError && unsafeChannels.length === channels.length) {

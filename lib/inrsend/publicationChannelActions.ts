@@ -2965,6 +2965,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       let video = mediaType === "video"
         ? reconcileInrSendVideoAttachment(incomingVideo, persistedVideo)
         : null;
+      let historyVideo: PersistedVideoAttachment | null = null;
       if (video) {
         const refreshedVideo = await refreshInrSendPublicationVideoUrl({
           accountId: activeUserId,
@@ -2985,6 +2986,14 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
             video,
             videoSettings: requestedVideoSettings,
           });
+        }
+        // Providers fetch a short-lived URL. Keep the authenticated library
+        // address in the account history only for the exact authorized file.
+        // A newly rendered channel variant has a different identity.
+        if (video && refreshedVideo.historyUrl && video.storagePath === refreshedVideo.storagePath &&
+            video.bucket === refreshedVideo.bucket && video.publicUrl === refreshedVideo.url) {
+          historyVideo = { ...video, mediaId: refreshedVideo.libraryMediaId,
+            url: refreshedVideo.historyUrl, publicUrl: refreshedVideo.historyUrl };
         }
       }
 
@@ -3088,7 +3097,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
         nextPost: interactionAwarePost,
         externalId: replaceResult.externalId,
         mediaType,
-        video,
+        video: historyVideo ?? video,
         imageSet,
         instagramMeta: asRecord((replaceResult as JsonRecord).instagramMeta),
         tiktokMeta: asRecord((replaceResult as JsonRecord).tiktokMeta),

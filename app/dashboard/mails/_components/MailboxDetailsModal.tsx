@@ -1,6 +1,7 @@
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { formatMailCampaignReason, formatMailCampaignResumeTime } from "@/lib/mailCampaignUiFeedback";
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
+import MediaLibraryVideo from "../../mediatheque/MediaLibraryVideo";
 import { filterMetaPilotPayload, isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { THREADS_PUBLICATION_CAPABILITIES } from "@/lib/inrsend/threadsCapabilities";
 import { canRetryTiktokPublication } from "@/lib/inrsend/tiktokRetry";
@@ -3222,14 +3223,15 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       {(detailsEditMode
                                         ? activePublicationEditVideo?.previewUrl
                                         : activeVideoDisplayAttachment?.url) ? (
-                                        <video
+                                        <MediaLibraryVideo
+                                          unavailableLabel={i18nT("apercu_indisponible_pour_le_moment_9ceb14a7")}
                                           controls
                                           playsInline
                                           preload="metadata"
                                           src={
                                             detailsEditMode
-                                              ? activePublicationEditVideo?.previewUrl
-                                              : activeVideoDisplayAttachment?.url
+                                              ? activePublicationEditVideo?.previewUrl || undefined
+                                              : activeVideoDisplayAttachment?.url || undefined
                                           }
                                           style={{
                                             width: "100%",
@@ -3651,7 +3653,8 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                 <div className={styles.attachmentGallery}>
                                   {videoAttachments.map((a, idx) => (
                                     <div key={`${a.url || a.name}-${idx}`} className={styles.attachmentPreviewCard}>
-                                      <video
+                                      <MediaLibraryVideo
+                                        unavailableLabel={i18nT("apercu_indisponible_pour_le_moment_9ceb14a7")}
                                         src={a.url || ""}
                                         className={styles.attachmentPreviewImage}
                                         controls

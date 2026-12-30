@@ -1343,7 +1343,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
     server,
     /const officialLogo = profileLogoRequested \? brandKit\.logo : null/
   );
-  assert.match(server,/providerRequest\.kind === "image"\s*\? resolveAiMediaImageLogoRequest\(providerRequest, profile\.business\.companyName\)/);
+  assert.match(server,/requested: profileLogoRequested, required: requireProfileLogo,[^}]+\}\s*=\s*resolveAiMediaProfileLogo\(providerRequest, profile\.business\.companyName\)/);
   assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Éclaircir seulement la photo."}),false);
   assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Ajouter le logo officiel du profil."}),true);
   assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Conserver le logo existant."}),false);

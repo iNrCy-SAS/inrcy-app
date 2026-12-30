@@ -4,7 +4,8 @@ import {
   normalizeEmbedActusStorageReference,
   verifyEmbedActusMediaToken,
 } from "@/lib/embedActusMedia";
-import { createSafeStorageSignedUrl } from "@/lib/safeStorageSignedUrl";
+import { buildBoosterPublicHistoryUrl } from "@/lib/inrsend/historyStorageUrls";
+import { createSafeStorageSignedUrl, probeStorageObject } from "@/lib/safeStorageSignedUrl";
 
 export const runtime = "nodejs";
 
@@ -49,6 +50,20 @@ export async function GET(req: Request) {
     : null;
   const reference = signedReference || legacyReference;
   if (!reference) return mediaError(400);
+
+  // Published Booster images already have a durable public address. A browser
+  // or crawler retaining the final redirect must not inherit a temporary JWT.
+  if (reference.bucket === "booster" && /\.(?:jpe?g|png|webp|gif|avif)$/i.test(reference.storagePath)) {
+    const state = await probeStorageObject(reference.bucket, reference.storagePath);
+    if (state === "missing") return mediaError(404);
+    if (state === "exists") {
+      const url = buildBoosterPublicHistoryUrl(process.env.NEXT_PUBLIC_SUPABASE_URL || "", reference.storagePath);
+      if (url) return NextResponse.redirect(url, {
+        status: 302,
+        headers: { "cache-control": "private, max-age=300, must-revalidate", "x-robots-tag": "noindex, nofollow" },
+      });
+    }
+  }
 
   const target = await createSafeStorageSignedUrl(
     reference.bucket,

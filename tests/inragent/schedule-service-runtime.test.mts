@@ -22,7 +22,7 @@ const loadCopy = runtimeModules({
   },
 });
 
-function harness(options: Options = {}) {
+function harness(options: Options & { refusalCode?: string; omittedBlockedChannels?: string[] } = {}) {
   const events: string[] = [], queries: Array<{ table: string; op: string; filters: Row; patch: unknown }> = [];
   const deletedWorkspaces: string[] = [], reported: unknown[] = [], payloadScopes: unknown[][] = [];
   let snapshotCount = 0, rows: Row[] = [], claimToken: unknown;
@@ -98,7 +98,16 @@ function harness(options: Options = {}) {
     "@/lib/userFacingErrors": { getSimpleFrenchErrorMessage: (_error: unknown, fallback: string) => fallback },
     "@/app/api/booster/publish-now/publishNow.foundations": { normalizeTiktokPublicationSettings: () => null },
     "@/lib/inrAgentPublicationRevision": { inrAgentPublicationNeedsRevisionReview: () => false },
-    "@/lib/inrAgentSchedulePayloadBuilder": { buildScheduledPayload: async (...args: unknown[]) => { payloadScopes.push(args); events.push("payload"); return { actionType: "publication", targetTool: "booster", channels, payload: preparedPayload }; } },
+    "@/lib/inrAgentSchedulePayloadBuilder": { buildScheduledPayload: async (...args: unknown[]) => {
+      payloadScopes.push(args);
+      events.push("payload");
+      if (options.refusalCode) {
+        const policy = load("inrAgentSchedulePolicy") as typeof import("../../lib/inrAgentSchedulePolicy.ts");
+        throw new policy.InrAgentScheduleValidationError("Validation", options.refusalCode);
+      }
+      return { actionType: "publication", targetTool: "booster", channels, payload: preparedPayload,
+        omittedBlockedChannels: options.omittedBlockedChannels };
+    } },
     "@/lib/scheduledPublicationMediaSnapshot": {
       getScheduledPublicationMediaWorkspaceId: (payload: Row) => payload.mediaWorkspaceId,
       hasScheduledPublicationMediaSnapshot: (payload: Row) => !!payload.snapshot,
@@ -132,6 +141,27 @@ function harness(options: Options = {}) {
 }
 
 const invalidInstagramImage = { instagram: { code: "agent_image_format_requires_generation", retryable: false, error: "private diagnostic" } };
+
+test("manual and editorial refusals retain their status without claiming, writing or reporting a 500", async () => {
+  for (const manual of [true, false]) {
+    for (const [refusalCode, status] of [["INR_AGENT_SCHEDULE_MEDIA_REQUIRED", 400], ["INR_AGENT_IMAGE_PREPARATION_UNAVAILABLE", 503]] as const) {
+      const h = harness({ manual, refusalCode });
+      const result = await h.run();
+      assert.equal(result.status, status);
+      assert.equal((result.body as Row).code, refusalCode);
+      assert.deepEqual(h.reported, []);
+      assert.deepEqual(h.queries, []);
+    }
+  }
+});
+
+test("a manual subset keeps other blocked networks pending and uses only the requested network", async () => {
+  const h = harness({ manual: true, omittedBlockedChannels: ["instagram", "pinterest"] });
+  assert.equal((await h.run("facebook")).status, 200);
+  assert.deepEqual(h.payloadScopes[0][4], ["facebook"]);
+  const selection = (h.actionRow.payload as Row).publicationChannelSelection as Row;
+  assert.deepEqual(selection.unvalidatedChannels, ["instagram", "pinterest"]);
+});
 
 test("manual and editorial approval reject oversized X and Pinterest copy without storing, rewriting or disclosing it", async () => {
   const postByChannel = { x: { content: "x".repeat(1820) }, pinterest: { title: "t".repeat(101), content: "p".repeat(1756) } };
@@ -266,7 +296,11 @@ test("a reused snapshot is never deleted when finalization fails", async () => {
 
 test("duplicates and non-missing RPC failures cannot enter the compatibility insertion path", async () => {
   const duplicate = harness({ duplicate: true }); assert.equal((await duplicate.run()).status, 409); assert.deepEqual(duplicate.events, ["payload", "dedupe"]);
-  const failed = harness({ rpc: "failed" }); assert.equal((await failed.run()).status, 400); assert.equal(failed.reported.length, 1); assert.equal(failed.events.includes("claim"), false); assert.equal(failed.events.includes("insert"), false);
+  const failed = harness({ rpc: "failed" });
+  const response = await failed.run();
+  assert.equal(response.status, 500);
+  assert.equal((response.body as Row).code, "INR_AGENT_SCHEDULE_UNAVAILABLE");
+  assert.equal(failed.reported.length, 1); assert.equal(failed.events.includes("claim"), false); assert.equal(failed.events.includes("insert"), false);
 });
 
 

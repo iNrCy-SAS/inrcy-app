@@ -43,6 +43,8 @@ async function mount(page: Page) {
     "@/lib/inrBadgeQr": compile("lib/inrBadgeQr.ts"),
     "../_hooks/useDashboardToolOverlayOpen": compile("app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"),
     "@/lib/inrAgentPublicationHistory": compile("lib/inrAgentPublicationHistory.ts"),
+    "./boosterPublicationPolicy.ts": compile("lib/boosterPublicationPolicy.ts"),
+    "./siteWebChannel.ts": compile("lib/siteWebChannel.ts"),
     "@/lib/publicationScheduleTime": compile("lib/publicationScheduleTime.ts"),
     "@/lib/dashboardEdition": compile("lib/dashboardEdition.ts"),
     "./reviewerAccess.ts": compile("lib/reviewerAccess.ts"),

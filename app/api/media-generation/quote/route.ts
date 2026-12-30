@@ -8,7 +8,7 @@ import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { isAdminUserForAi } from "@/lib/aiUsageQuota";
 import { getAiMediaVideoEntitlement } from "@/lib/aiMediaVideoEntitlementServer";
 import type { AiMediaCreditsQuoteInput } from "@/lib/aiMediaCreditsPricing";
-import { loadAiMediaImageBrandContext, withAiMediaImageLogoInput } from "@/lib/aiMediaImageBrandContextServer";
+import { prepareAiMediaLogoInput } from "@/lib/aiMediaImageBrandContextServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +31,10 @@ export async function POST(request: Request) {
     if (retiredVideoEngine) return NextResponse.json({ ok: false, code: retiredVideoEngine.code, error: retiredVideoEngine.message }, { status: 400, headers });
     const { activeUserId, authUserId } = current.scope;
     const edition = await getDashboardEditionForAccountId(activeUserId);
-    if (input.kind === "image") input = withAiMediaImageLogoInput(input,
-      await loadAiMediaImageBrandContext({ supabase: current.supabase, accountId: activeUserId, edition }));
+    const { imageInput, issue } = await prepareAiMediaLogoInput(input,
+      { supabase: current.supabase, accountId: activeUserId, edition }, "quote");
+    if (issue) return NextResponse.json({ ok: false, code: issue.code, error: issue.message }, { status: issue.status, headers });
+    if (imageInput) input = imageInput;
     const [quota, unlimited] = await Promise.all([
       getAiMediaQuotaSnapshot({ accountId: activeUserId, actorAuthUserId: authUserId, edition }),
       isAdminUserForAi(current.supabase, authUserId),

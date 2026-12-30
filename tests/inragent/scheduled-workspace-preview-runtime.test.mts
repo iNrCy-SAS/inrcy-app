@@ -98,3 +98,32 @@ test("wrong workspace or unavailable uploaded files fail explicitly instead of l
   assert.throws(() => withScheduledPublicationWorkspacePreview(payload(), w, ["facebook"]), /indisponible/);
   assert.equal(scheduledPublicationPreviewWorkspaceId({ publishPayload: { images: [{ url: "legacy.png" }] } }), "");
 });
+
+test("renew only the exact signed channel objects in the scheduled snapshot, preserving order and edits", () => {
+  const w = workspace();
+  const first = w.media[0];
+  const second = { ...first, mediaId: "image-14", storagePath: "users/account/second.jpg", position: 1, publicUrl: "https://fixture.invalid/new.jpg" };
+  const signed = (path: string, token = "expired") => `https://fixture.invalid/storage/v1/object/sign/inrcy-pro-media/${path}?token=${token}`;
+  const poster = signed("users/account/poster.jpg", "fresh");
+  w.media.push(second, { ...first, mediaId: "clip", mediaType: "video", mimeType: "video/mp4", storagePath: "users/account/clip.mp4",
+    publicUrl: "https://fixture.invalid/video.mp4", previewUrl: poster, position: 2 });
+  const image = { id: first.mediaId, bucket: first.bucket, storagePath: first.storagePath, url: signed(first.storagePath), caption: "caption" };
+  const overrides = [{ ...image, id: "different" }, { ...image, bucket: "other" }, { ...image, storagePath: "users/other/x.jpg" },
+    { ...image, url: signed("users/account/custom.jpg") }, { ...image, url: "https://cdn.invalid/custom.jpg" }];
+  const selections = { instagram: [signed(second.storagePath), image], facebook: [], site_web: overrides };
+  const clip = { mediaId: "clip", publicUrl: signed("users/account/clip.mp4"), thumbnailUrl: signed("users/account/poster.jpg") };
+  const original = payload();
+  const saved = { ...original, publishPayload: { ...original.publishPayload, imagesByChannel: selections, videoByChannel: { instagram: null, youtube_shorts: clip } } };
+  const before = structuredClone(saved);
+  const result = withScheduledPublicationWorkspacePreview(saved, w, row().channels);
+  assert.deepEqual(result.imagesByChannel.instagram, [second.publicUrl, { ...image, url: first.publicUrl }]);
+  assert.deepEqual(result.imagesByChannel.facebook, []);
+  assert.deepEqual(result.imagesByChannel.site_web, overrides);
+  assert.equal(result.videoByChannel.instagram, null);
+  assert.deepEqual(result.videoByChannel.youtube_shorts, { ...clip, publicUrl: "https://fixture.invalid/video.mp4", thumbnailUrl: poster });
+  const action = schedule.scheduledActionToPreparedAction({ ...row(), payload: result })!;
+  assert.equal(preview.extractPublishMediaPreview(action, "instagram", 1).url, first.publicUrl);
+  assert.deepEqual(saved, before);
+  const update = schedule.scheduledEditUpdateFromAction(action);
+  assert.doesNotMatch(JSON.stringify(update), /fixture\.invalid\/(?:photo\.png|new\.jpg|video\.mp4)/);
+});

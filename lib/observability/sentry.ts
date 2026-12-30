@@ -9,6 +9,9 @@ export type ApiSentryContext = {
   userId?: string | null;
   accountId?: string | null;
   provider?: string;
+  engineCode?: string;
+  engineStatus?: number;
+  engineStage?: "primary" | "gateway_model" | "openai_direct";
   [key: string]: unknown;
 };
 
@@ -94,6 +97,9 @@ export function captureApiException(
     };
 
     if (context.accountId) safeContext.account_id = String(context.accountId);
+    if (context.engineCode) safeContext.engine_code = context.engineCode;
+    if (context.engineStatus) safeContext.engine_status = context.engineStatus;
+    if (context.engineStage) safeContext.engine_stage = context.engineStage;
     if (typeof normalizedError === "object" && "code" in normalizedError) {
       const code = (normalizedError as Error & { code?: unknown }).code;
       if (typeof code === "string" && code.trim()) safeContext.error_code = code;

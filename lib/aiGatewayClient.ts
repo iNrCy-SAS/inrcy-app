@@ -609,7 +609,11 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       hasImages,
       httpAttempts,
     });
-    console.error("[ai-generation] transport failed", {
+    // A provider timeout can be recovered by the existing fallback chain.
+    // Track every attempt above and report a terminal failure at the boundary.
+    const classification = getFallbackReason(error);
+    const log = classification.eligible && classification.reason === "transport_error" ? console.warn : console.error;
+    log("[ai-generation] transport failed", {
       feature: opts.feature,
       model: target.accountingModel,
       engine: target.engine,
@@ -619,7 +623,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       hasImages,
       httpAttempts,
       durationMs: failedDurationMs,
-      message: error instanceof Error ? error.message : String(error),
+      reason: classification.reason,
     });
     throw error;
   }
@@ -1147,6 +1151,12 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     ? lastError
     : new Error("La génération IA n'a pas pu aboutir après les tentatives de secours.");
   } catch (error) {
+    const failure = getFallbackReason(error);
+    if (failure.eligible && failure.reason === "transport_error") {
+      console.error("[ai-generation] transport unavailable after attempts", {
+        feature: opts.feature, stages: attemptedStages, elapsedMs: Date.now() - generationStartedAt,
+      });
+    }
     if (opts.feature !== "ads.generate") throw error;
     throw attachAiGenerationAttemptTrace(error, {
       stages: attemptedStages,

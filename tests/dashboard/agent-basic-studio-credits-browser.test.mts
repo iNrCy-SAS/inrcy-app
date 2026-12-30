@@ -12,6 +12,7 @@ const compile = (file: string) => ts.transpileModule(readFileSync(new URL(`../..
 }).outputText;
 const packageSource = (name: string, file: string) => readFileSync(join(dirname(require.resolve(`${name}/package.json`)), "cjs", file), "utf8");
 const browserSources = Object.fromEntries([
+  "lib/boosterPublicationPolicy.ts",
   "app/dashboard/agent/_hooks/useScheduledStudioCredits.ts",
   "app/dashboard/agent/_hooks/useAgentRuntimeData.ts",
   "app/dashboard/_hooks/useMediaCreditQuote.ts",
@@ -19,7 +20,7 @@ const browserSources = Object.fromEntries([
   "app/dashboard/agent/_lib/agent.utils.ts",
   "lib/aiMediaModelCatalog.ts", "lib/aiMediaCreditsPricing.ts", "lib/aiMediaVideoTimeline.ts", "lib/aiMediaCharacterVoices.ts", "lib/aiMediaCharacterVoiceover.ts",
   "lib/aiMediaExactDialogue.ts", "lib/aiMediaVideoSpeechBudget.ts", "lib/aiMediaSpokenScript.ts", "lib/textSegmentation.ts",
-  "lib/aiMediaHeygenBilling.ts", "lib/aiMediaHeygenRoute.ts",
+  "lib/aiMediaHeygenBilling.ts", "lib/aiMediaHeygenRoute.ts", "lib/aiMediaImageLogoPolicy.ts",
   "lib/inrAgentSettings.ts", "lib/inrAgentPublicationMediaMix.ts", "lib/siteWebChannel.ts", "lib/standardAgentPolicy.ts", "lib/metaChannelUiAccess.ts", "lib/socialChannelRelease.ts", "lib/inrAgentPublicationHistory.ts",
   "lib/userFacingErrors.ts", "lib/appLanguage.ts", "lib/publicationErrorFrench.ts", "lib/metaGraphErrorClassification.ts",
   "lib/aiMediaGenerationPublicErrorI18n.ts", "lib/aiMediaGenerationPublicErrorCopy.ts",

@@ -13,6 +13,8 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 type JsonRecord = Record<string, unknown>;
 
 export type AiMediaBrandKit = {
+  /** Private, bounded diagnostic. Never include a path or a signed URL. */
+  logoIssue?: "profile_read" | "not_configured" | "invalid_path" | "storage" | "decode";
   /** PNG sûr pour l'IA et les habillages, issu uniquement du logo du profil. */
   logo: Buffer | null;
   logoPath: string | null;
@@ -124,7 +126,7 @@ async function downloadStorageAsset(
   // objects by path, so the profile version is also sent as cacheNonce and
   // the server fetch explicitly bypasses its own HTTP cache. This guarantees
   // that a generation started just after a profile save uses the new bytes.
-  const signed = await createSafeStorageSignedUrl(bucket, storagePath, 90);
+  const signed = await createSafeStorageSignedUrl(bucket, storagePath, 90).catch(() => null);
   if (signed) {
     try {
       const signedUrl = new URL(signed);
@@ -140,10 +142,15 @@ async function downloadStorageAsset(
         },
       });
       const declaredSize = Number(response.headers.get("content-length") || 0);
-      if (!response.ok || declaredSize > MAX_ASSET_BYTES) return null;
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (!buffer.byteLength || buffer.byteLength > MAX_ASSET_BYTES) return null;
-      return buffer;
+      if (response.ok) {
+        if (declaredSize > MAX_ASSET_BYTES) return null;
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (!buffer.byteLength || buffer.byteLength > MAX_ASSET_BYTES) return null;
+        return buffer;
+      }
+      // An expired signature or a transient gateway failure can hide an
+      // existing file. Retry only the already verified path, once via SDK.
+      if (![400, 401, 403, 408, 429].includes(response.status) && response.status < 500) return null;
     } catch {
       // The authenticated SDK read below remains a resilient fallback when a
       // serverless network layer refuses an otherwise valid signed URL.
@@ -172,15 +179,21 @@ async function loadCurrentLogoProfile(
     // The cached generation context keeps generation available during a
     // transient database read failure, but is never preferred over live data.
   }
-  return requireFreshLogo ? null : fallbackProfile;
+  return requireFreshLogo ? undefined : fallbackProfile;
 }
 
-async function loadOwnedLogo(accountId: string, profile: JsonRecord | null) {
+function unavailableLogo(logoIssue: NonNullable<AiMediaBrandKit["logoIssue"]>) {
+  return { logo: null, logoPath: null, logoVersion: null, logoIssue };
+}
+
+async function loadOwnedLogo(accountId: string, profile: JsonRecord | null | undefined) {
+  if (profile === undefined) return unavailableLogo("profile_read");
+  if (!clean(profile?.logo_path) && !clean(profile?.logo_url)) return unavailableLogo("not_configured");
   const logoPath =
     extractLogoPathFromUrl(clean(profile?.logo_path)) ||
     extractLogoPathFromUrl(clean(profile?.logo_url));
   if (!logoPath || !logoPath.startsWith(`${accountId}/`) || logoPath.includes("\\") || logoPath.split("/").some((part) => !part || part === "." || part === ".." || /%2e|%2f|%5c/i.test(part))) {
-    return { logo: null, logoPath: null, logoVersion: null };
+    return unavailableLogo("invalid_path");
   }
   const logoVersion = getProfileLogoVersion(clean(profile?.logo_url));
   const logo = await downloadStorageAsset(
@@ -188,7 +201,7 @@ async function loadOwnedLogo(accountId: string, profile: JsonRecord | null) {
     logoPath,
     logoVersion,
   ).catch(() => null);
-  if (!logo) return { logo: null, logoPath: null, logoVersion: null };
+  if (!logo) return unavailableLogo("storage");
   try {
     const normalized = await sharp(logo, {
       failOn: "error",
@@ -207,7 +220,7 @@ async function loadOwnedLogo(accountId: string, profile: JsonRecord | null) {
       .toBuffer();
     return { logo: normalized, logoPath, logoVersion: logoVersion || null };
   } catch {
-    return { logo: null, logoPath: null, logoVersion: null };
+    return unavailableLogo("decode");
   }
 }
 
@@ -226,9 +239,7 @@ export async function loadAiMediaBrandKit(args: {
     ? await extractPalette(ownedLogo.logo)
     : null;
   return {
-    logo: ownedLogo.logo,
-    logoPath: ownedLogo.logoPath,
-    logoVersion: ownedLogo.logoVersion,
+    ...ownedLogo,
     colors: officialPalette?.colors || FALLBACK_COLORS,
     hasOfficialPalette: Boolean(officialPalette),
     sourceColors: officialPalette?.sourceColors ?? [],

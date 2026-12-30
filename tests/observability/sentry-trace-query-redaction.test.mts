@@ -69,6 +69,29 @@ test("span redaction handles full URLs and first query pairs with or without a q
 
 const configs = ["sentry.server.config.ts", "sentry.edge.config.ts", "instrumentation-client.ts"];
 
+test("resource rejections retain the exception with only the resource type, never a URL or selector", async () => {
+  const { beforeSend } = configuredCallbacks("instrumentation-client.ts");
+  const message = "Event `Event` (type=error) captured as promise rejection";
+  for (const [rel, as, expected] of [["stylesheet", "", "stylesheet"], ["preload", "font", "preload_font"], ["preload", SECRET, "preload"], [SECRET, "", "link"]]) {
+    const reason = new Event("error");
+    const target = { tagName: "LINK", rel, as, get href() { throw new Error("must not access private URL"); } };
+    Object.defineProperty(reason, "target", { value: target });
+    const originalException = rel === "stylesheet" ? reason : { type: "unhandledrejection", reason };
+    const event = await beforeSend!({
+      type: undefined, message, tags: { retained: "yes" }, extra: { __serialized__: { target: SECRET, href: url }, retained: 2 },
+    }, { originalException });
+    assert.ok(event);
+    assert.equal(event.message, message);
+    assert.deepEqual(event.tags, { retained: "yes", resource_type: expected });
+    assert.deepEqual(event.extra, { retained: 2 });
+    assert.equal(JSON.stringify(event).includes(SECRET), false);
+  }
+  const normal = await beforeSend!({ type: undefined, message: "ordinary error", extra: { __serialized__: { other: 2 } } }, { originalException: new Error("ordinary error") });
+  assert.ok(normal);
+  assert.equal(normal.tags?.resource_type, undefined);
+  assert.deepEqual(normal.extra, { __serialized__: { other: 2 } });
+});
+
 test("all runtimes sample 4% of traces by default and leave error sampling unchanged", () => {
   for (const relative of configs) {
     const options = configuredCallbacks(relative);

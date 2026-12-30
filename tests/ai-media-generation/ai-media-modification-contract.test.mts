@@ -388,7 +388,7 @@ test("Modifier garde les corrections textuelles explicites sans originalité ni 
   assert.match(server, /const profilePhoneDisplayRequested =\s*!isFreeCreation &&\s*providerRequest\.operation !== "modify" &&/);
   assert.doesNotMatch(server, /useDeterministicImageComposition|composeAiMediaBrandedImage\(|composeAiMediaContactImage\(/,
     "Modifier must not replace its literal edit with an application-rendered copy layer");
-  assert.match(server, /resolveAiMediaImageLogoRequest\(providerRequest/);
+  assert.match(server, /resolveAiMediaProfileLogo\(providerRequest, profile\.business\.companyName\)/);
   assert.equal(resolveAiMediaImageLogoRequest(request), false, "ordinary source edits never add the profile logo");
   assert.equal(resolveAiMediaImageLogoRequest({ ...request, aiInstruction: "Ajoute mon logo officiel." }), true);
   assert.equal(resolveAiMediaImageLogoRequest({ ...request, aiInstruction: "Conserve le logo déjà présent dans l’image." }), false);

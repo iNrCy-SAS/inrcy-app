@@ -1970,7 +1970,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           else if (media.kind !== "image") blockers.push(boosterT("snapchat_story_hint"));
         }
         if (channel === "threads" && (!metaPilotEnabled || !isThreadsPublicationModeEnabled(readInrAgentThreadsPublicationSettings(selectedPreparedAction.payload).mode, threadsPublicationPreferences))) blockers.push(i18nT("threads_ghost_disabled"));
-        if (media.statusTone === "blocked" && media.statusLabel) {
+        if (channel === "pinterest" && media.kind !== "image" && media.kind !== "video") {
+          blockers.push(boosterT("requirement_pinterest_media_required"));
+        }
+        if (media.statusTone === "blocked" && media.kind === "none") {
+          blockers.push(i18nT("add_media"));
+        } else if (media.statusTone === "blocked" && media.statusLabel) {
           blockers.push(agentMediaStatusLabel(media.statusLabel, runtimeT));
         }
         if (!mediaOnly && !hasText && media.kind === "none") {
@@ -5259,6 +5264,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       !isRobotPlannedPublication(action) ||
       validationScheduleState === "saving"
     ) {
+      return;
+    }
+
+    const blockedItems = agentPublishScheduleItems.filter(item => item.blockers?.length);
+    if (blockedItems.length) {
+      const channel = apiChannelToUi[blockedItems[0].channel];
+      if (channel && previewNavigationChannels.includes(channel)) selectPreviewChannel(channel);
+      showNotice(blockedItems.map(item => `${item.label} · ${item.blockers?.[0]}`).join(" — "));
       return;
     }
 

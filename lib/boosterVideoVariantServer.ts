@@ -1024,11 +1024,14 @@ function buildOutputStoragePath(
   userId: string,
   mediaId: string,
   plan: BoosterVideoTransformVariantPlan,
+  workspaceId?: string,
 ) {
   const safeUserId = sanitizeUserId(userId);
   const safeMediaId = normalizeSafeSegment(mediaId, "media").toLowerCase();
+  // Storage is unique across workspaces. Scope new objects (including standalone
+  // transforms) without changing the signature used to read existing variants.
   const hash = createHash("sha256")
-    .update(buildPersistentSignature(plan))
+    .update(JSON.stringify([workspaceId?.toLowerCase() || null, buildPersistentSignature(plan)]))
     .digest("hex");
   return `${safeUserId}/workspace-channel-videos/${safeMediaId}/${hash}.mp4`;
 }
@@ -1159,6 +1162,8 @@ async function persistVideoVariant(params: {
         .from("media_variants")
         .update(record)
         .eq("id", existing.data.id)
+        .eq("account_id", params.accountId)
+        .eq("workspace_id", params.workspaceId)
         .select(
           "id,media_id,signature,bucket_name,storage_path,mime_type,size_bytes,duration_seconds,width,height,variant_metadata",
         )
@@ -1171,6 +1176,8 @@ async function persistVideoVariant(params: {
         )
         .single();
   if (saved.error?.code === "23505") {
+    // Several channels can share a video plan. Only accept a concurrent
+    // writer of this exact output in the requested workspace.
     const winner = await supabaseAdmin
       .from("media_variants")
       .select(
@@ -1181,8 +1188,12 @@ async function persistVideoVariant(params: {
       .eq("media_id", params.mediaId)
       .eq("purpose", "channel_publish")
       .eq("signature", signature)
-      .single();
+      .eq("status", "ready")
+      .eq("bucket_name", BOOSTER_BUCKET)
+      .eq("storage_path", params.storagePath)
+      .maybeSingle();
     if (winner.error) throw winner.error;
+    if (!winner.data) throw saved.error;
     return winner.data as CachedVideoVariantRow;
   }
   if (saved.error) throw saved.error;
@@ -1517,6 +1528,7 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
           params.accountId,
           params.mediaId || randomUUID(),
           variant,
+          params.workspaceId,
         );
         const upload = await supabaseAdmin.storage
           .from(BOOSTER_BUCKET)

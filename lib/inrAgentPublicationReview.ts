@@ -45,7 +45,8 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
   if (!approved && automatic && action.status === "prepared" && action.lastError) {
     const reason = inrAgentPublicationFailureMessageKey(action.lastError);
     if (reason === "publication_scheduling_format_review" || reason === "publication_scheduling_image_review" ||
-        reason === "publication_scheduling_text_review") return ["pending"];
+        reason === "publication_scheduling_text_review" || reason === "publication_scheduling_media_required" ||
+        reason === "publication_scheduling_channel_review") return ["pending"];
   }
   const base: PublicationReviewState = approved || automatic ? "validated" : "pending";
   const preparing = pendingInrAgentPublicationChannels(action.payload, snapchatAccess);

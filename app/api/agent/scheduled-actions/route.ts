@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createScheduledPublicationMediaRevision, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
 import { missingScheduledBoosterMedia } from "@/lib/scheduledBoosterMediaGuard";
-import { scheduledPublicationWriteRefusal } from "@/lib/inrAgentSchedulePreflight";
+import { createScheduledPublicationWarningReader, scheduledPublicationWriteRefusal } from "@/lib/inrAgentSchedulePreflight";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { normalizeSoundtrackStarts } from "@/lib/publicationSoundtrackStart";
 import {
@@ -230,9 +230,12 @@ export async function GET(request: Request) {
       ? filterStandardAgentItems(mergedRows)
       : mergedRows
     : [];
-  const scheduledActions = visibleRows.map((row) =>
-    scheduledActionForResponse(row, request.url, activeUserId),
-  );
+  const readWarnings = createScheduledPublicationWarningReader(activeUserId, authUserId);
+  const scheduledActions = await Promise.all(visibleRows.map(async (row) => {
+    const warnings = await readWarnings(row);
+    const action = scheduledActionForResponse(row, request.url, activeUserId);
+    return warnings.length ? { ...action, planningWarnings: warnings } : action;
+  }));
   return NextResponse.json({ scheduledActions, tableMissing: false });
 }
 

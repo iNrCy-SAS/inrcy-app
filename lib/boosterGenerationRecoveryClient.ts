@@ -20,8 +20,10 @@ export type BoosterGenerationRecoveryResult =
       lastHttpStatus: number | null;
     };
 
-const RECOVERY_MAX_ATTEMPTS = 16;
-const RECOVERY_MAX_WAIT_MS = 65_000;
+// Receipt reads only. Cover the full 105 s generation budget plus the 8 s
+// delivery margin even when the connection drops just after sending the POST.
+const RECOVERY_MAX_ATTEMPTS = 22;
+const RECOVERY_MAX_WAIT_MS = 113_000;
 const RECOVERY_FETCH_TIMEOUT_MS = 4_000;
 const EARLY_RECEIPT_CHECK_MS = 80_000;
 
@@ -204,7 +206,7 @@ export async function recoverBoosterGenerationResult(params: {
 
   const maxWaitMs = Math.max(
     1_000,
-    Math.min(90_000, params.maxWaitMs || RECOVERY_MAX_WAIT_MS),
+    Math.min(RECOVERY_MAX_WAIT_MS, params.maxWaitMs || RECOVERY_MAX_WAIT_MS),
   );
   const deadlineAt = startedAt + maxWaitMs;
   let attempts = 0;
@@ -216,7 +218,10 @@ export async function recoverBoosterGenerationResult(params: {
     const remainingBeforeDelay = deadlineAt - Date.now();
     if (remainingBeforeDelay <= 0) break;
     if (delayMs > 0) {
-      await wait(Math.min(delayMs, remainingBeforeDelay));
+      // Leave enough time for a final GET instead of sleeping to the deadline.
+      const waitMs = Math.min(delayMs, remainingBeforeDelay - 1_000);
+      if (waitMs <= 0) break;
+      await wait(waitMs);
     }
     const remainingMs = deadlineAt - Date.now();
     if (remainingMs <= 0) break;
@@ -227,10 +232,7 @@ export async function recoverBoosterGenerationResult(params: {
         workspaceId,
         requestId,
         channels: params.channels,
-        timeoutMs: Math.max(
-          300,
-          Math.min(RECOVERY_FETCH_TIMEOUT_MS, remainingMs),
-        ),
+        timeoutMs: Math.min(RECOVERY_FETCH_TIMEOUT_MS, remainingMs),
       });
       lastHttpStatus = status;
       if (payload) {
@@ -273,6 +275,7 @@ export function reportBoosterGenerationResponseLoss(params: {
   recovered: boolean;
   attempts: number;
   elapsedMs: number;
+  lastHttpStatus: number | null;
   channelCount: number;
   mediaType: "images" | "video";
   engine: string;
@@ -282,6 +285,7 @@ export function reportBoosterGenerationResponseLoss(params: {
     reason: transportReason(params.error),
     attempts: params.attempts,
     elapsedMs: params.elapsedMs,
+    lastHttpStatus: params.lastHttpStatus,
     channelCount: params.channelCount,
     mediaType: params.mediaType,
     engine: String(params.engine || "unknown").slice(0, 40),
@@ -291,9 +295,18 @@ export function reportBoosterGenerationResponseLoss(params: {
       typeof document === "undefined" ? "unknown" : document.visibilityState,
   };
 
-  console.warn("[booster-generation] response lost", details);
+  if (!details.recovered) console.warn("[booster-generation] response lost", details);
   void import("@sentry/nextjs")
     .then((Sentry) => {
+      if (details.recovered) {
+        Sentry.addBreadcrumb({
+          category: "booster.generation",
+          message: "booster_generation_response_recovered",
+          level: "info",
+          data: details,
+        });
+        return;
+      }
       Sentry.withScope((scope) => {
         scope.setLevel("warning");
         scope.setTag("booster.recovered", String(details.recovered));
