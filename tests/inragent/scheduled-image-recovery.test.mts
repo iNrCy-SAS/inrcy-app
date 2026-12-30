@@ -50,6 +50,22 @@ test("legacy transient failures recheck the selected file without a stale URL, a
   assert.doesNotMatch(JSON.stringify(images.tiktok), /expired|private/);
 });
 
+test("legacy single image requires three matching references and no explicit channel removal", async () => {
+  const { recoverScheduledAgentImages, reads } = fixture();
+  const photo = { ...source, bucket: "inrcy-image-bank" };
+  const request = { ...body, images: [{ ...photo, imageKey: photo.id }] };
+  const retained = { images: [photo] };
+  for (const draft of [{ ...retained, imagesByChannel: { tiktok: [] } }, { ...retained, imagesByChannel: { tiktok: null } },
+    { images: [photo, photo] }, { images: [{ ...photo, id: "different" }] },
+    { images: [{ ...photo, storagePath: "changed.jpg" }] }, { images: [source] }]) {
+    assert.equal(await recoverScheduledAgentImages(account, { retainedPublicationPayload: draft }, request), request);
+  }
+  assert.deepEqual(reads, []);
+  const output = await recoverScheduledAgentImages(account, { retainedPublicationPayload: retained }, request);
+  assert.deepEqual(reads, [photo.storagePath]);
+  assert.deepEqual(output.clientPreflightFailuresByChannel, { instagram: transient });
+});
+
 test("recovery fails closed on removed, unrelated, unavailable, foreign and untrusted images", async () => {
   const { recoverScheduledAgentImages, reads } = fixture();
   for (const tiktok of [[], [{ ...source, storagePath: "users/other/image.jpg" }], [{ ...source, id: "different" }],

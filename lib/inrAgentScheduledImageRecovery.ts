@@ -35,6 +35,21 @@ function deliverable(images: BoosterServerImagePayload[]) {
   });
 }
 
+// Some older single-photo plans have no channel map. Require the exact same
+// object in the approved draft, the dispatch copy and the failed image key.
+// Never infer a selection from the first item of a carousel or a sibling post.
+function sharedSingleImage(accountId: string, retained: Row, body: Row, failure: Row) {
+  if (!Array.isArray(failure.imageKeys) || failure.imageKeys.length !== 1 ||
+      !Array.isArray(retained.images) || retained.images.length !== 1 ||
+      !Array.isArray(body.images) || body.images.length !== 1) return [];
+  const [approved] = checkedImages(accountId, retained.images);
+  const [stored] = checkedImages(accountId, body.images);
+  const key = failure.imageKeys[0];
+  if (typeof key !== "string" || !key || approved.imageKey !== key || stored.imageKey !== key ||
+      approved.bucket !== stored.bucket || approved.storagePath !== stored.storagePath) return [];
+  return [stored];
+}
+
 /** Old schedules could persist transient image errors for weeks. Repair the
  * in-memory dispatch only. The saved plan, copy and idempotency key stay intact. */
 export async function recoverScheduledAgentImages(accountId: string, payload: unknown, body: Row) {
@@ -71,7 +86,10 @@ export async function recoverScheduledAgentImages(accountId: string, payload: un
     if (failure.code !== "workspace_image_preparation_failed" || failure.retryable !== true) continue;
     try {
       const selected = asRecord(placements[channel]);
-      const images = checkedImages(accountId, Object.hasOwn(selected, primary) ? selected[primary] : gallery[channel]);
+      const images = Object.hasOwn(selected, primary) ? checkedImages(accountId, selected[primary])
+        : Object.hasOwn(gallery, channel) ? checkedImages(accountId, gallery[channel])
+        : sharedSingleImage(accountId, retained, body, failure);
+      if (!images.length) continue;
       const keys = new Set(images.map(image => image.imageKey));
       if (keys.size !== images.length || (Array.isArray(failure.imageKeys) && failure.imageKeys.some(key => !keys.has(key)))) continue;
       const result = await prepareInrAgentPublicationImages({
