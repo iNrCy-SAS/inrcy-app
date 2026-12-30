@@ -121,6 +121,31 @@ test("les événements iNr'Send sont prioritaires et les refus et annulations re
   assert.equal(history.filter((item) => item.scheduledActionId === "published-schedule").length, 1);
 });
 
+test("les échecs partiels nomment uniquement les canaux confirmés, sans diagnostic ni donnée brute", () => {
+  const partial = { successCount: 1, failureCount: 2, failedChannels: ["x", "x", "private diagnostic"] };
+  const event = {
+    id: "partial", type: "publish", created_at: "2026-10-03T10:00:00.000Z",
+    payload: { source: "inr_agent", summary: partial, results: {
+      facebook: { ok: true }, "instagram:story": { ok: false, error: "internal message" },
+      "private endpoint": { ok: false }, tiktok: { ok: false, status: "pending" },
+      linkedin: { ok: "false" }, pinterest: { status: "failed" },
+    } },
+  };
+  const history = mergeAgentPublicationHistory({
+    events: [event, { ...event, id: "counts", payload: { source: "inr_agent", summary: { successCount: 1, failureCount: 1 } } }],
+    actions: [action("fallback", "completed", { execution: { summary: partial } })],
+    scheduledActions: [{ ...scheduled("fallback", "done"), payload: {
+      lastExecution: { publishResult: { summary: { successCount: 1, failureCount: 1 }, results: { linkedin: { ok: false } } } },
+    } }],
+    from, to,
+  });
+  assert.deepEqual(history.find(item => item.id === "event-partial")?.failedChannels, ["x", "instagram"]);
+  assert.equal(history.find(item => item.id === "event-counts")?.failedChannels, undefined);
+  assert.deepEqual(history.find(item => item.id === "action-fallback")?.failedChannels, ["x"]);
+  assert.deepEqual(history.find(item => item.id === "scheduled-fallback")?.failedChannels, ["linkedin"]);
+  assert.doesNotMatch(JSON.stringify(history), /private diagnostic|private endpoint|internal message/);
+});
+
 test("la projection n'impose pas de limite de 120 événements et exclut les mois antérieurs", () => {
   const events: AgentHistoryEventRow[] = Array.from({ length: 161 }, (_, index) => ({
     id: `event-${index}`,

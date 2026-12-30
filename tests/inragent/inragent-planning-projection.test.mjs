@@ -222,18 +222,54 @@ test("reprogrammer une exécution liée ne recrée pas le créneau automatique d
   assert.ok(independentRows.some((row) => row.scheduledActionId === "independent"));
 });
 
+test("les avertissements du planning nomment les canaux visibles et précisent le motif", () => {
+  const execution = scheduled("execution-one", null, {
+    channels: ["facebook", "x"],
+    planningWarnings: [
+      { channel: "facebook", reason: "image_retry" },
+      { channel: "x", reason: "post", length: 282, limit: 280 },
+      { channel: "instagram", reason: "image_format" },
+    ],
+  });
+  const [item] = build([], [execution], {
+    translate: (key, values = {}) => (catalog[key] || key).replace(/\{(\w+)\}/g, (_, field) => values[field]),
+  });
+  assert.deepEqual(item.planningWarnings, [
+    "Facebook · Préparation de l’image à vérifier", "X · Texte trop long (282/280)",
+  ]);
+  assert.equal(item.statusKey, "scheduled");
+  assert.equal(item.editable, true);
+});
+
+test("le statut partiel identifie le canal en échec sans rendre la publication modifiable", () => {
+  const [item] = build([], [], {
+    historyPublications: [{ id: "partial", status: "partial", occurredAt: SCHEDULED_AT, title: "Publication",
+      channels: ["facebook"], failedChannels: ["instagram"], themes: [] }],
+    translate: (key, values = {}) => (catalog[key] || key).replace(/\{(\w+)\}/g, (_, field) => values[field]),
+  });
+  assert.equal(item.status, "Partielle · Échec sur Instagram");
+  assert.ok(item.channelLabels.includes("Instagram"));
+  assert.equal(item.source, "history");
+  assert.equal(item.editable, false);
+  assert.equal(item.removable, false);
+});
+
 test("l'historique remplace encore les deux représentations d'une publication terminée", () => {
-  for (const status of ["completed", "cancelled"]) {
+  for (const status of ["completed", "cancelled", "partial"]) {
     const history = {
       id: `history-${status}`, source: "scheduled", status, occurredAt: SCHEDULED_AT,
       title: "Publication terminée", contentTitle: CONTENT_TITLE, channels: ["site_web", "facebook"],
       themes: ["Coulisses"], mediaKind: null, agentActionId: "source-one",
       scheduledActionId: "execution-one", publicationId: null,
     };
-    const rows = build([editorial()], [scheduled()], { historyPublications: [history] });
+    const rows = build([editorial()], [scheduled("execution-one", "source-one", {
+      planningWarnings: [{ channel: "facebook", reason: "image_retry" }],
+    })], { historyPublications: [history] });
     assert.equal(rows.length, 1);
     assert.equal(rows[0].source, "history");
     assert.equal(rows[0].id, history.id);
     assert.equal(rows[0].statusKey, status);
+    assert.equal(rows[0].planningWarnings, undefined);
+    if (status === "partial") assert.equal(rows[0].status, catalog.planning_history_partial);
   }
 });

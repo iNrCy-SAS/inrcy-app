@@ -13,6 +13,7 @@ import {
   type AgentTranslator,
 } from "./agent.i18n";
 import {
+  channelDisplayName,
   computeNextOccurrence,
   scheduleChannelLabelFromAutomation,
   scheduleDateParts,
@@ -55,6 +56,26 @@ type BuildAgentScheduleItemsArgs = {
   timezone?: string;
   translate: AgentTranslator;
 };
+
+function planningWarnings(action: AgentScheduledAction, translate: AgentTranslator) {
+  if (action.status !== "scheduled" || !action.planningWarnings?.length) return [];
+  const visible = new Set(action.channels.map(channelDisplayName));
+  return action.planningWarnings.flatMap(warning => {
+    const label = channelDisplayName(warning.channel);
+    if (visible.size && !visible.has(label)) return [];
+    const channel = agentScheduleChannelLabel(label, translate);
+    if ("length" in warning) {
+      const values = { channel, count: warning.length, limit: warning.limit };
+      if (warning.reason === "title") return translate("planning_warning_title", values);
+      if (warning.reason === "description") return translate("planning_warning_description", values);
+      return translate("planning_warning_post", values);
+    }
+    if (warning.reason === "image_format") return translate("planning_warning_image_format", { channel });
+    if (warning.reason === "image_unavailable") return translate("planning_warning_image_unavailable", { channel });
+    if (warning.reason === "image_retry") return translate("planning_warning_image_retry", { channel });
+    return translate("planning_warning_check_unavailable", { channel });
+  });
+}
 
 function scheduledContentTitle(
   action: AgentPreparedAction,
@@ -319,6 +340,7 @@ export function buildAgentScheduleItems({
       : undefined;
     rows.push({
       id: `manual-${action.id}`,
+      planningWarnings: planningWarnings(action, translate),
       action: action.title || translate("action_programmee_ea2709b8"),
       themeLabel: themeLabel || undefined,
       contentTitle: contentTitle || undefined,
@@ -381,7 +403,11 @@ export function buildAgentScheduleItems({
         timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       }).format(occurredAt),
     };
-    const channels = normalizeUiChannels(publication.channels);
+    const failedLabels = publication.status === "partial"
+      ? normalizeUiChannels(publication.failedChannels).map(channel =>
+          agentScheduleChannelLabel(scheduleChannelLabelFromAutomation("publish", channel), translate))
+      : [];
+    const channels = normalizeUiChannels(publication.channels, publication.failedChannels);
     const channelLabels = channels.map((channel) =>
       agentScheduleChannelLabel(scheduleChannelLabelFromAutomation("publish", channel), translate),
     );
@@ -397,7 +423,11 @@ export function buildAgentScheduleItems({
       channelLabel: channelLabels.join(" · ") || "—",
       channelLabels,
       originLabel: translate("inr_agent_88080b90"),
-      status: historyStatusLabels[publication.status],
+      status: failedLabels.length
+        ? historyStatusLabels.partial + " · " + translate("planning_history_failed_channels", {
+            channels: new Intl.ListFormat(locale, { style: "short", type: "conjunction" }).format(failedLabels),
+          })
+        : historyStatusLabels[publication.status],
       statusKey: publication.status,
       approvalState:
         validationState === "validated"

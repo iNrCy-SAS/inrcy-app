@@ -109,6 +109,38 @@ test("a picker thumbnail can refresh its metadata but never starts playing", () 
   assert.equal(plays, 0);
 });
 
+test("play after a long pause renews unbuffered private media only, respecting each redirect lifetime", t => {
+  let now = 10_000;
+  t.mock.method(Date, "now", () => now);
+  for (const [src, delay, bufferedEnd, controls, shouldRenew] of [
+    [original, 119_000, 10, true, false],
+    [original, 121_000, 10, true, true],
+    [original, 121_000, 60, true, false],
+    [original, 121_000, 10, false, false],
+    [draft, 121_000, 10, true, false],
+    [draft, 601_000, 10, true, true],
+    [original + "&download=1", 601_000, 10, true, false],
+    ["https://external.invalid/test.mp4", 601_000, 10, true, false],
+  ] as const) {
+    const h = harness(src, controls);
+    const video = { currentTime: 9, paused: false, duration: 60, buffered: { length: 1, start: () => 0, end: () => bufferedEnd } };
+    const first = h.render();
+    first.props.onLoadedMetadata({ currentTarget: video });
+    now += delay;
+    first.props.onPlay({ currentTarget: video });
+    const next = h.render();
+    assert.equal(next.props.src !== src, shouldRenew);
+    if (shouldRenew) {
+      const restored = { ...video, currentTime: 0, play: async () => {} };
+      next.props.onLoadedMetadata({ currentTarget: restored });
+      assert.equal(restored.currentTime, 9);
+      now += delay;
+      next.props.onPlay({ currentTarget: restored });
+      assert.equal(h.render().props.src, next.props.src);
+    }
+  }
+});
+
 test("a stalled paused seek renews the stable source once without restarting playback", () => {
   const h = harness(), first = h.render();
   first.props.onPlay({ currentTarget: { currentTime: 18, paused: false } });

@@ -28,22 +28,23 @@ const compile = (file: string) => ts.transpileModule(read(file), { compilerOptio
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- controlled offline module harness
 type Dict = Record<string, any>;
 
-function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?: Dict; profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean } = {}) {
+function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?: Dict; profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean; gallery?: Dict[]; missing?: boolean } = {}) {
   const profile = options.profile === undefined ? { user_id: ACCOUNT, company_legal_name: "Entreprise exemple", first_name: "Jean", last_name: "Durand", phone: PHONE, contact_email: "prive@example.com", hq_address: "15 rue Privée", hq_zip: "75001", hq_city: "Paris", hq_country: "France" } : options.profile;
   const business = options.business ?? { sector: "artisan", business_description: "Appelez le 06 12 34 56 78 ou +33 6 12 34 56 78. Écrivez à prive@example.com au 15 rue Privée 75001.", services: ["Prestation"], intervention_zones: ["Région parisienne"], strengths: ["Expérience"], customer_typologies: ["Particuliers"] };
   const settings = { inrSearch: { enabled: true, slug: "exemple", pageTitle: "Entreprise exemple", ...config } };
   const db = { from(table: string) {
-    const value = table === "pro_tools_configs" ? { user_id: ACCOUNT, settings } : table === "profiles" ? [profile, options.ownerProfile].filter(Boolean) : table === "business_profiles" ? business : [];
+    const value = table === "pro_tools_configs" ? { user_id: ACCOUNT, settings } : table === "profiles" ? [profile, options.ownerProfile].filter(Boolean) : table === "business_profiles" ? business : table === "pro_media_library" ? options.gallery ?? [] : [];
     const result = { data: value, error: table === "profiles" && options.profileError ? new Error("profile read unavailable") : null };
     const query: Dict = {};
     for (const method of ["select", "contains", "eq", "in", "order", "limit"]) query[method] = () => query;
-    query.maybeSingle = async () => result;
+    query.maybeSingle = async () => table === "pro_media_library" ? { data: { user_id: ACCOUNT }, error: null } : result;
     query.then = (resolve: (value: unknown) => void) => Promise.resolve(result).then(resolve);
     return query;
   } };
   const channels: Dict = Object.fromEntries(["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"].map(key => [key, {}]));
   channels.site_web.url = "https://business.example.com";
   channels.gmb.url = "https://maps.example.com/lieu";
+  const signed: unknown[][] = [];
   const deps: Dict = {
     react: { cache: (fn: unknown) => fn }, "next/cache": { unstable_cache: (fn: unknown) => options.cachedPage ? async () => options.cachedPage : fn },
     "@/lib/inrBadgeSocial": { activeSocialProfiles: async (accountId: string) => { assert.equal(accountId, ACCOUNT); return options.profiles ?? {}; } },
@@ -53,7 +54,10 @@ function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?
     "@/lib/nativeChannelActivation": { getNativeChannelMissingFields: () => ({ inr_search: [] }) },
     "@/lib/inrSearchEligibility": { getInrSearchPublicationEligibility: async () => ({ allowed: options.allowed !== false, authUserId: options.ownerProfile?.user_id || ACCOUNT }), filterEligibleInrSearchAccountIds: async () => new Set([ACCOUNT]) },
     "@/lib/profileLogo": { LOGO_BUCKET: "logos", resolveProfileLogoUrl: async () => ({ logoUrl: "https://business.example.com/logo.png", logoPath: "" }) },
-    "@/lib/safeStorageSignedUrl": {}, "@/lib/inrBadge": badge,
+    "@/lib/safeStorageSignedUrl": {
+      probeStorageObject: async () => options.missing ? "missing" : "exists",
+      createSafeStorageSignedUrl: async (...args: unknown[]) => { signed.push(args); return "https://storage.invalid/object?token=" + signed.length; },
+    }, "@/lib/inrBadge": badge,
     "@/lib/frenchGeography": { resolveFrenchGeography: () => null },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/openingSchedule": { combineOpeningSchedule: () => "Lundi 9h–17h" },
@@ -66,8 +70,58 @@ function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?
   new Function("module", "exports", "require", compile("lib/inrSearchPublic.ts"))(loaded, loaded.exports, (name: string) => {
     assert.ok(name in deps, `unexpected public-loader import ${name}`); return deps[name];
   });
-  return { load: () => loaded.exports.loadInrSearchPublicPage("exemple"), status: () => loaded.exports.getInrSearchPublicStatus("exemple"), privateProfile: profile, privateBusiness: business };
+  return { load: () => loaded.exports.loadInrSearchPublicPage("exemple"), status: () => loaded.exports.getInrSearchPublicStatus("exemple"), privateProfile: profile, privateBusiness: business,
+    signed, gallery: loaded.exports.resolveInrSearchGalleryImage, config: settings.inrSearch };
 }
+
+const photo = { id: "10000000-0000-4000-8000-000000000022", user_id: ACCOUNT, media_type: "image", bucket_name: "inrcy-pro-media",
+  storage_path: `users/${ACCOUNT}/ai-generated/image/2026/12/test.jpg`, source: "ai_media_generation", is_active: true, upload_status: "uploaded" };
+
+test("gallery URLs in pages and schemas are stable, and the relay rechecks current visibility before signing", async () => {
+  const fixture = publicLoader({}, { gallery: [photo] });
+  const page = await fixture.load();
+  assert.ok(page.media[0].url.endsWith("/entreprises/exemple/media/" + photo.id));
+  assert.ok(schemas(page).business.image.includes(page.media[0].url));
+  assert.doesNotMatch(JSON.stringify(page.media), /token=|storage_path|ai-generated/);
+  assert.deepEqual(fixture.signed, []);
+  const route = { exports: {} as Dict };
+  new Function("module", "exports", "require", compile("app/entreprises/[slug]/media/[id]/route.ts"))(route, route.exports, () => ({ resolveInrSearchGalleryImage: fixture.gallery }));
+  const request = () => route.exports.GET(new Request(page.media[0].url), { params: Promise.resolve({ slug: "exemple", id: photo.id }) });
+  const result = await request();
+  assert.equal(result.status, 307);
+  assert.match(result.headers.get("cache-control"), /no-store/);
+  assert.deepEqual(fixture.signed, [["inrcy-pro-media", photo.storage_path, 300]]);
+  assert.notEqual((await request()).headers.get("location"), result.headers.get("location"));
+  Object.assign(fixture.config, { sections: { media: false } });
+  assert.equal((await request()).status, 404);
+  assert.deepEqual((await fixture.load()).media, []);
+  assert.equal(fixture.signed.length, 2);
+});
+
+test("gallery relay refuses foreign, inactive, draft, hidden, removed and out-of-gallery media", async () => {
+  const hidden = { ...photo, id: "10000000-0000-4000-8000-000000000033" };
+  for (const fixture of [
+    publicLoader({ enabled: false }, { gallery: [photo] }),
+    publicLoader({ activationVersion: 1, activationRequested: false }, { gallery: [photo] }),
+    publicLoader({}, { allowed: false, gallery: [photo] }),
+    publicLoader({}, { profile: null, gallery: [photo] }),
+    publicLoader({}, { missing: true, gallery: [photo] }),
+    publicLoader({}, { gallery: [...Array(8).fill(hidden), photo] }),
+    ...[{ user_id: "other" }, { media_type: "video" }, { is_active: false }, { bucket_name: "other" },
+      { source: "ai_media_generation_draft" }, { upload_status: "pending" }, { original_deleted_at: "2026-01-01" },
+      { storage_path: "users/other/image/test.jpg" }, { storage_path: `users/${ACCOUNT}/image/../private.jpg` },
+      { storage_path: `users/${ACCOUNT}/studio-identity-reference/image/hidden.jpg` }]
+      .map(change => publicLoader({}, { gallery: [{ ...photo, ...change }] })),
+  ]) {
+    assert.equal(await fixture.gallery("exemple", photo.id), null);
+    assert.deepEqual(fixture.signed, []);
+  }
+  const allowed = publicLoader({}, { gallery: [photo] });
+  assert.equal(await allowed.gallery("another", photo.id), null);
+  assert.equal(await allowed.gallery("exemple", hidden.id), null);
+  assert.equal(await allowed.gallery("exemple", "../" + photo.id), null);
+  assert.deepEqual(allowed.signed, []);
+});
 
 test("an activated Search page is usable without a profile, keeps its URL and enriches from the account's latest data", async () => {
   const config = { activationVersion: 1, activationRequested: true, enabled: false, publicationReady: false,

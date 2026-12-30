@@ -455,7 +455,9 @@ test("une panne SMTP ne coupe plus les expirations et réconciliations du cron",
   assert.match(cron, /catch \(error\) \{/);
   assert.match(cron, /captureApiException\(req, error/);
   assert.match(cron, /if \(!delivered\) continue;/);
-  assert.match(cron, /mailFailures\.record\(error, \{ operation, userId \}\)/);
+  assert.match(cron, /const alreadyReported = domainFailure\s+\? \(await Promise\.all\(\[backoff\.wasDomainAlertReported\(domainFailure\), backoff\.remember\(domainFailure\)\]\)\)\[0\]\s+: false;/);
+  assert.match(cron, /mailFailures\.record\(error, \{ operation, userId \}, alreadyReported\)/);
+  assert.match(cron, /mailSummary\.mail_recipient_repeats/);
   assert.match(cron, /const mailSummary = mailFailures\.summary\(\)/);
   assert.match(cron, /\.\.\.mailSummary/);
   assert.match(cron, /expired_trial_accounts: expiredTrialAccounts/);

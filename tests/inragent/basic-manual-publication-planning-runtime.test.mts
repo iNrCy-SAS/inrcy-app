@@ -25,6 +25,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
   let discardedRevisions = 0;
   const snapshots: Row[] = [], discardedSnapshots: string[] = [];
   const cta = { reads: 0, unavailable: false };
+  const snapchat = { reads: 0 };
   const mediaCheck = {
     workspaces: [] as string[],
     sources: [snapshotSource("image")] as Row[],
@@ -35,6 +36,10 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     "./mediaPipelineLegacyCutoverPolicy.ts": { isLegacyMediaTransportCutoverEnabled: () => mediaCheck.strict },
     "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => ({ authUserId: "actor-distinct-from-account", activeUserId: accountId, errorResponse: null }) },
+    "@/lib/premiumSocialAccess": { async hasSnapchatAccess() {
+      snapchat.reads++;
+      throw new Error("private permissions diagnostic");
+    } },
     "@/lib/boosterCtaDefaultsServer": { async loadBoosterCtaDefaults({ userId }: { userId: string }) {
       assert.equal(userId, accountId);
       cta.reads++;
@@ -104,7 +109,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false, freeze
     } } },
   });
   return {
-    rows, queries, published, revisions, snapshots, discardedSnapshots, mediaCheck, cta, get discardedRevisions() { return discardedRevisions; },
+    rows, queries, published, revisions, snapshots, discardedSnapshots, mediaCheck, cta, snapchat, get discardedRevisions() { return discardedRevisions; },
     collection: load<typeof import("../../app/api/agent/scheduled-actions/route.ts")>("app/api/agent/scheduled-actions/route.ts"),
     detail: load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("app/api/agent/scheduled-actions/[id]/route.ts"),
     execution: load<typeof import("../../app/api/agent/scheduled-actions/[id]/execute/route.ts")>("app/api/agent/scheduled-actions/[id]/execute/route.ts"),
@@ -146,6 +151,70 @@ test("Basic reads only its manual Booster rows, never agent schedules or another
   assert.deepEqual((await response.json()).scheduledActions.map((row: Row) => row.id), ["manual"]);
   assert.equal((await h.detail.GET(request(), context("automatic"))).status, 403);
   assert.equal((await h.detail.GET(request(), context("foreign"))).status, 404);
+});
+
+test("planning checks only active destinations, shares CTA reads per request and never modifies a saved schedule", async () => {
+  const payload = {
+    publicationChannelSelection: { version: 1, excludedChannels: ["instagram"] },
+    publishPayload: {
+      channels: ["facebook", "instagram", "x", "pinterest", "linkedin"],
+      postByChannel: { x: { content: "界".repeat(141) }, pinterest: { title: "t".repeat(101), content: "p".repeat(801) } },
+      clientPreflightFailuresByChannel: {
+        instagram: { code: "agent_image_format_requires_generation", retryable: false },
+        linkedin: { code: "workspace_image_source_unavailable", retryable: false },
+        facebook: { code: "workspace_image_preparation_failed", retryable: true, error: "private diagnostic" },
+      },
+    },
+  };
+  const rows = [
+    manual({ id: "one", channels: ["instagram", "facebook", "x"], payload }),
+    manual({ id: "two", channels: ["linkedin", "pinterest"], payload }),
+    manual({ id: "three", channels: ["instagram"], payload: { publishPayload: payload.publishPayload } }),
+    manual({ id: "done", status: "done", channels: ["x"], payload }),
+  ];
+  const h = harness(rows, "premium");
+  const response = await h.collection.GET(request());
+  assert.equal(response.status, 200);
+  const { scheduledActions } = await response.json();
+  assert.deepEqual(scheduledActions.map((action: Row) => action.planningWarnings), [
+    [{ channel: "facebook", reason: "image_retry" }, { channel: "x", reason: "post", length: 282, limit: 280 }],
+    [{ channel: "linkedin", reason: "image_unavailable" }, { channel: "pinterest", reason: "title", length: 101, limit: 100 },
+      { channel: "pinterest", reason: "description", length: 801, limit: 800 }],
+    [{ channel: "instagram", reason: "image_format" }],
+    undefined,
+  ]);
+  assert.equal(h.cta.reads, 1);
+  h.cta.unavailable = true;
+  const degraded = await h.collection.GET(request());
+  assert.equal(degraded.status, 200);
+  const after = await degraded.json();
+  assert.deepEqual(after.scheduledActions[0].planningWarnings, [
+    { channel: "facebook", reason: "image_retry" }, { channel: "x", reason: "check_unavailable" },
+  ]);
+  assert.equal(h.cta.reads, 2, "one fresh lookup per request, including a failed lookup");
+  assert.deepEqual(h.rows, rows);
+  assert.ok(h.queries.every(query => query.operation === "read"));
+  const imagesOnly = harness([rows[2], rows[3]], "premium");
+  await imagesOnly.collection.GET(request());
+  assert.equal(imagesOnly.cta.reads, 0);
+  assert.equal(imagesOnly.snapchat.reads, 0);
+});
+
+test("a failed Snapchat entitlement check never blocks the planning or other channel warnings", async () => {
+  const h = harness(["one", "two"].map(id => manual({ id, channels: ["snapchat", "instagram"],
+    payload: { publishPayload: { clientPreflightFailuresByChannel: {
+      snapchat: { retryable: false }, instagram: { retryable: false },
+    } } },
+  })), "premium");
+  const response = await h.collection.GET(request());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(h.snapchat.reads, 1);
+  assert.equal(body.scheduledActions.length, 2);
+  for (const action of body.scheduledActions) {
+    assert.deepEqual(action.planningWarnings, [{ channel: "instagram", reason: "image_unavailable" }]);
+  }
+  assert.doesNotMatch(JSON.stringify(body), /private permissions diagnostic/);
 });
 
 test("Basic creates an ordinary manual schedule but refuses automatic/campaign/forged agent rows before writing", async () => {

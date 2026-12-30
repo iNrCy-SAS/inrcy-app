@@ -3,7 +3,7 @@ import "server-only";
 import { normalizeBoosterPublicationChannels } from "@/lib/boosterPublicationPolicy";
 import { filterInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { scheduledPublicationChannels } from "@/lib/inrAgentScheduledPublication";
-import type { scheduledPublicationTextIssues } from "@/lib/inrAgentScheduleTextValidation";
+import type { loadScheduleCtaDefaults, scheduledPublicationTextIssues } from "@/lib/inrAgentScheduleTextValidation";
 import { asRecord } from "@/lib/tsSafe";
 
 export type ScheduledPublicationPreflightError = {
@@ -18,6 +18,7 @@ export async function scheduledPublicationPreflight(
   accountId: string,
   publishPayload: Record<string, unknown>,
   selectedChannels: readonly string[],
+  loadDefaults?: () => ReturnType<typeof loadScheduleCtaDefaults>,
 ): Promise<ScheduledPublicationPreflightError | null> {
   const selected = [...new Set(selectedChannels)];
   const failures = asRecord(publishPayload.clientPreflightFailuresByChannel);
@@ -25,7 +26,7 @@ export async function scheduledPublicationPreflight(
   const format = channels.some(channel => asRecord(failures[channel]).code === "agent_image_format_requires_generation");
   const textChannels = selected.filter(channel => channel === "x" || channel === "pinterest");
   const issues = textChannels.length
-    ? await (await import("@/lib/inrAgentScheduleTextValidation")).scheduledPublicationTextIssues(accountId, publishPayload, textChannels)
+    ? await (await import("@/lib/inrAgentScheduleTextValidation")).scheduledPublicationTextIssues(accountId, publishPayload, textChannels, loadDefaults)
     : [];
   if (!channels.length && !issues.length) return null;
 
@@ -42,6 +43,57 @@ export async function scheduledPublicationPreflight(
     code: format ? "INR_AGENT_SCHEDULE_IMAGE_FORMAT"
       : channels.length ? "INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE" : "INR_AGENT_SCHEDULE_TEXT_TOO_LONG",
     error: messages.join(" "), channels, issues,
+  };
+}
+
+export type ScheduledPublicationWarning =
+  | { channel: string; reason: "image_format" | "image_unavailable" | "image_retry" | "check_unavailable" }
+  | { channel: string; reason: "post" | "title" | "description"; length: number; limit: number };
+
+/** One reader per planning request. No stored payload or dispatch decision is changed. */
+export function createScheduledPublicationWarningReader(accountId: string, actorAuthUserId: string) {
+  let defaults: ReturnType<typeof loadScheduleCtaDefaults> | undefined;
+  const loadDefaults = () => defaults ??= import("@/lib/inrAgentScheduleTextValidation")
+    .then(module => module.loadScheduleCtaDefaults(accountId));
+  let snapchatAccess: Promise<boolean> | undefined;
+  let reported = false;
+  return async (row: { status?: unknown; channels?: unknown; payload?: unknown }): Promise<ScheduledPublicationWarning[]> => {
+    if (row.status !== "scheduled") return [];
+    const publish = asRecord(asRecord(row.payload).publishPayload);
+    if (!Object.keys(publish).length) return [];
+    const candidates = scheduledPublicationChannels({ id: "", channels: row.channels, payload: row.payload });
+    const snapchat = candidates.includes("snapchat") && await (snapchatAccess ??= import("@/lib/premiumSocialAccess")
+      .then(module => module.hasSnapchatAccess(accountId, actorAuthUserId))
+      .catch(() => {
+        console.warn("[inr-agent] planning Snapchat access check unavailable");
+        return false;
+      }));
+    const selected = filterInrAgentPublicationChannels(row.payload, candidates, snapchat);
+    const { channels } = normalizeBoosterPublicationChannels(selected);
+    if (!channels.length) return [];
+
+    const warnings: ScheduledPublicationWarning[] = [];
+    const failures = asRecord(publish.clientPreflightFailuresByChannel);
+    for (const channel of channels) {
+      const failure = asRecord(failures[channel]);
+      if (failure.retryable === true) warnings.push({ channel, reason: "image_retry" });
+      if (failure.retryable === false) warnings.push({
+        channel, reason: failure.code === "agent_image_format_requires_generation" ? "image_format" : "image_unavailable",
+      });
+    }
+    try {
+      const review = await scheduledPublicationPreflight(accountId, publish, channels, loadDefaults);
+      for (const { channel, field, length, limit } of review?.issues ?? []) {
+        warnings.push({ channel, reason: field, length, limit });
+      }
+    } catch {
+      if (!reported) console.warn("[inr-agent] planning text check unavailable");
+      reported = true;
+      for (const channel of channels) {
+        if (channel === "x" || channel === "pinterest") warnings.push({ channel, reason: "check_unavailable" });
+      }
+    }
+    return warnings;
   };
 }
 

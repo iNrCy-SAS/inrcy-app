@@ -20,6 +20,41 @@ function imageKey(clientMediaKey: string | undefined, mediaId: string) {
   return `${name}__${size}__${modified}`;
 }
 
+function signedObject(value: unknown) {
+  try {
+    const url = new URL(text(value));
+    const match = /^\/storage\/v1\/object\/sign\/(.+)$/.exec(url.pathname);
+    if (!match || !url.searchParams.has("token") || !/^https?:$/.test(url.protocol)) return "";
+    return decodeURIComponent(match[1]);
+  } catch { return ""; }
+}
+
+type PreviewSource = { mediaId: string; bucket: string; storagePath: string; url: string; thumbnailUrl?: string | null };
+
+// Old schedules can carry a signed URL even when the channel has a newer
+// workspace snapshot. Only substitute an address from that authorized snapshot.
+// Never infer a replacement by position, filename, or the user's first image.
+function renewSelection(value: unknown, sources: PreviewSource[]) {
+  const media = record(value);
+  const address = typeof value === "string" ? value : media.url || media.publicUrl || media.renderedUrl || media.src;
+  const key = signedObject(address);
+  if (!key) return value;
+  const id = text(media.mediaId || media.media_id || media.id);
+  const bucket = text(media.bucket || media.bucketName || media.bucket_name);
+  const path = text(media.storagePath || media.storage_path || media.path);
+  const source = sources.find(item => (!id || id === item.mediaId) && (!bucket || bucket === item.bucket) &&
+    (!path || path === item.storagePath) && (key === `${item.bucket}/${item.storagePath}` || key === signedObject(item.url)));
+  if (!source) return value;
+  if (typeof value === "string") return source.url;
+  const result = { ...media };
+  for (const field of ["url", "publicUrl", "renderedUrl", "src", "signedUrl", "signed_url"]) {
+    if (signedObject(media[field]) === key) result[field] = source.url;
+  }
+  const posterKey = signedObject(source.thumbnailUrl);
+  if (posterKey && signedObject(media.thumbnailUrl) === posterKey) result.thumbnailUrl = source.thumbnailUrl;
+  return result;
+}
+
 /** Resolve the immutable scheduled workspace for display, without changing its saved payload. */
 export function withScheduledPublicationWorkspacePreview(value: unknown, workspace: MediaWorkspaceSnapshot, channels: readonly string[]) {
   const payload = record(value), publish = record(payload.publishPayload);
@@ -36,11 +71,18 @@ export function withScheduledPublicationWorkspacePreview(value: unknown, workspa
         duration: item.durationSeconds, thumbnailUrl: item.mediaType === "video" ? item.previewUrl : null,
         imageMeta: { width: item.width, height: item.height, ratio: item.width && item.height ? item.width / item.height : undefined } };
     });
-  const images = assets.filter(item => item.kind === "image"), video = assets.find(item => item.kind === "video") || null;
+  const images = assets.filter(item => item.kind === "image"), videos = assets.filter(item => item.kind === "video");
+  const video = videos[0] || null;
   const modes = { ...record(payload.mediaModeByChannel), ...record(publish.mediaModeByChannel) };
   const settings = { ...record(payload.imageSettingsByChannel), ...record(publish.imageSettingsByChannel) };
   const byImages = { ...record(payload.imagesByChannel), ...record(publish.imagesByChannel) };
   const byVideos = { ...record(payload.videoByChannel), ...record(publish.videoByChannel) };
+  for (const [channel, selection] of Object.entries(byImages)) {
+    if (Array.isArray(selection)) byImages[channel] = selection.map(item => renewSelection(item, images));
+  }
+  for (const [channel, selection] of Object.entries(byVideos)) {
+    byVideos[channel] = renewSelection(selection, videos);
+  }
   for (const rawChannel of channels) {
     const channel = channelKey(rawChannel), mode = modes[channel] || modes[rawChannel];
     if (!Object.hasOwn(byImages, channel)) {

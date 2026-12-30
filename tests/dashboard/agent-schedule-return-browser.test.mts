@@ -56,6 +56,8 @@ const modules = {
   "../_hooks/useUnsavedExitGuard": compile(read("app/dashboard/_hooks/useUnsavedExitGuard.ts")),
   "../_components/DashboardUnsavedNavigationProvider": compile(read("app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx")),
   "@/lib/inrAgentPublicationHistory": compile(read("lib/inrAgentPublicationHistory.ts")),
+  "./boosterPublicationPolicy.ts": compile(read("lib/boosterPublicationPolicy.ts")),
+  "./siteWebChannel.ts": compile(read("lib/siteWebChannel.ts")),
   "@/lib/inrAssistantHistoryUiSelection": compile(read("lib/inrAssistantHistoryUiSelection.ts")),
   "@/lib/inrcyDialog": compile(read("lib/inrcyDialog.ts")),
   "@/lib/elementStyleLock": compile(read("lib/elementStyleLock.ts")),
@@ -99,6 +101,9 @@ async function setup(page: Page) {
     const React=require('react'),root=require('react-dom/client').createRoot(document.getElementById('root'));
     window.calls={patches:[],notices:[]};
     window.fixtureItems=Array.from({length:22},(_,index)=>{const date=index===0?new Date('2026-11-15T17:00:00Z'):new Date(Date.UTC(2026,11,index,17));return{id:'publication-'+index,scheduledActionId:'scheduled-'+index,automationKey:'publish',action:'Conseils',contentTitle:'Une publication programmée pour vérifier le retour au même planning',date:date.getDate()+'/'+(date.getMonth()+1)+'/'+date.getFullYear(),time:'18:00',typeLabel:'Publication',channelLabel:'Facebook',channelLabels:['Facebook','Instagram','LinkedIn','TikTok','Pinterest','X','Google Business'],originLabel:'Programmé',source:'manual',status:'Scheduled',statusKey:'scheduled',scheduledAtIso:date.toISOString(),editable:true,removable:true,mediaKind:'image'}});
+    window.fixtureItems[0].planningWarnings=['Facebook · Image indisponible'];
+    window.fixtureItems.push({...window.fixtureItems[0],id:'second-item',scheduledActionId:'second-schedule',
+      planningWarnings:['Facebook · Image indisponible','X · Texte trop long (282/280)']});
     window.fixtureActions=window.fixtureItems.map(item=>({id:item.scheduledActionId,scheduledAt:item.scheduledAtIso,updatedAt:'2026-11-30T12:00:00Z'}));
     root.render(React.createElement(require('harness').default));
   ` });
@@ -115,6 +120,10 @@ for (const [width, touch] of [[320, true], [390, false], [768, true], [1093, fal
       const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: touch, timezoneId: "Europe/Paris" });
       const { messages, errors, requests } = await setup(page);
       const planning = page.getByRole("dialog", { name: messages.agent.actions_programmees_77ae2684 });
+      const warnings = planning.locator('.' + agent.classes.schedulePlanningWarnings);
+      await warnings.waitFor({ state: "visible" });
+      assert.deepEqual(await warnings.locator("li").allTextContents(), ["Facebook · Image indisponible", "X · Texte trop long (282/280)"]);
+      assert.ok(await warnings.evaluate(element => element.scrollWidth <= element.clientWidth));
       await planning.getByRole("button", { name: messages.agent.mois_suivant, exact: true }).click();
       await page.waitForFunction(className => document.querySelectorAll('.' + className).length === 21, agent.classes.scheduleCalendarCard);
       const month = await planning.locator('.' + agent.classes.scheduleMonthNavigation + ' strong').textContent();

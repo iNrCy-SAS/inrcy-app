@@ -20,7 +20,7 @@ import { buildAiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
 import { chooseAiMediaCastingVariation } from "@/lib/aiMediaCastingVariation";
 import { writeAiMediaHeadline } from "@/lib/aiMediaCopywriter";
 import { buildAiMediaFreeBasePlan, prepareAiMediaFreeCreativePlan, writeAiMediaFreeNarration } from "@/lib/aiMediaFreeGenerationPlan";
-import { AI_MEDIA_FREE_PROMPT_VERSION, AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION, buildAiMediaFreeSceneFramePrompt, buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeBrandPolicy, getAiMediaFreeLogoPlacement, getAiMediaFreeImageSize, resolveAiMediaFreeDialogueSequence, resolveAiMediaFreeSpeechLanguage, splitAiMediaFreeNarrationByScene } from "@/lib/aiMediaFreeGenerationPrompt";
+import { AI_MEDIA_FREE_PROMPT_VERSION, AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION, buildAiMediaFreeSceneFramePrompt, buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeLogoPlacement, getAiMediaFreeImageSize, resolveAiMediaFreeDialogueSequence, resolveAiMediaFreeSpeechLanguage, splitAiMediaFreeNarrationByScene } from "@/lib/aiMediaFreeGenerationPrompt";
 import { needsControlledAiMediaFreeFirstFrame, usesSeparateAiMediaFreeVoiceover } from "@/lib/aiMediaFreeVoiceoverPolicy";
 import { splitAiMediaSpokenScript } from "./aiMediaSpokenScript.ts";
 import { prepareAiMediaNarration } from "@/lib/aiMediaNarrationPreparation";
@@ -106,7 +106,7 @@ import {
   getAiMediaVideoMaxDuration,
   type AiMediaVideoDurationLimit,
 } from "@/lib/aiMediaGenerationQuotaPolicy";
-import { resolveAiMediaImageLogoRequest } from "./aiMediaImageLogoPolicy.ts";
+import { resolveAiMediaProfileLogo } from "./aiMediaImageLogoPolicy.ts";
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { getAiMediaVideoSegmentDurations } from "@/lib/aiMediaVideoTimeline";
 import { preflightAiMediaVideoTemporaryImages } from "@/lib/aiMediaVideoTemporaryImages";
@@ -525,18 +525,9 @@ export async function generateAndSaveAiMedia(args: {
     },
   });
   const globalMediaConstraints = buildAiMediaGlobalConstraints(profile);
-  const logoBrief = providerRequest.operation === "modify" ? providerRequest.aiInstruction
-    : isFreeCreation ? providerRequest.freePrompt || "" : `${providerRequest.idea}\n${providerRequest.aiInstruction}`;
-  const freeBrandPolicy = isFreeCreation
-    ? getAiMediaFreeBrandPolicy(logoBrief, profile.business.companyName, providerRequest.useBusinessDna,
-        { hasImageReference: providerRequest.kind === "image" && providerRequest.inspirationImages.length > 0 })
-    : null;
-  const guidedBrandPolicy = !isFreeCreation ? getAiMediaFreeBrandPolicy(logoBrief, profile.business.companyName, true,
-    { hasImageReference: providerRequest.kind === "image" && providerRequest.inspirationImages.length > 0 }) : null;
-  const profileLogoRequested = providerRequest.kind === "image"
-    ? resolveAiMediaImageLogoRequest(providerRequest, profile.business.companyName)
-    : isFreeCreation ? Boolean(freeBrandPolicy?.useLogo) : providerRequest.logoMode !== "none" && Boolean(guidedBrandPolicy?.useLogo);
-  const requireProfileLogo = profileLogoRequested && /\blogo\b/i.test(logoBrief);
+  const { requested: profileLogoRequested, required: requireProfileLogo, policy, brief: logoBrief } =
+    resolveAiMediaProfileLogo(providerRequest, profile.business.companyName);
+  const freeBrandPolicy = isFreeCreation ? policy : null;
   const brandKitTask = measure("brand_kit", () => loadAiMediaBrandKit({
     accountId: args.accountId, profile: generationContext.profile, requireFreshLogo: requireProfileLogo || (providerRequest.kind === "image" && profileLogoRequested),
   }));

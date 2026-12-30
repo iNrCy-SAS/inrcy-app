@@ -18,6 +18,22 @@ const action = {
   scheduledFor: "2030-11-11T17:00:00.000Z", preparedAt: null, createdAt: null,
 } satisfies Parameters<typeof extractPublishMediaPreview>[0];
 
+test("les choix vides et les modes explicites priment sur la galerie et la vidéo partagées", () => {
+  const video = { kind: "video", url: "https://media.test/test.mp4", type: "video/mp4" };
+  for (const payload of [
+    { imagesByChannel: { pinterest: [] } },
+    { imagesByChannel: { facebook: images }, publishPayload: { imagesByChannel: { pinterest: [] } } },
+    { video, imagesByChannel: { pinterest: [] }, mediaModeByChannel: { pinterest: "images" } },
+    { video, videoByChannel: { pinterest: null }, mediaModeByChannel: { pinterest: "video" } },
+    { mediaModeByChannel: { pinterest: "video" } },
+  ]) {
+    const preview = extractPublishMediaPreview({ ...action, payload }, "pinterest");
+    assert.equal(preview.kind, "none");
+    assert.equal(preview.statusTone, "blocked");
+  }
+  assert.equal(extractPublishMediaPreview({ ...action, payload: { video, imagesByChannel: { pinterest: [] } } }, "pinterest").kind, "video");
+});
+
 test("le carrousel consulte chacune des cinq images du canal sans toucher à la publication", () => {
   const before = structuredClone(action);
   for (let index = 0; index < images.length; index += 1) {

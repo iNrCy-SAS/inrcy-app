@@ -513,10 +513,26 @@ test("reservation observability uses the active free prompt version and safe sep
   assert.ok(!JSON.stringify(metadata).includes(spokenScript));
 });
 
-test("an unavailable requested profile logo releases the reservation without paid work or a saved result", async () => {
+test("an unavailable explicit profile logo stops direct submissions before any credit reservation or provider call", async () => {
+  for (const streamed of [false, true]) {
+    const route = loadRoute({ hasLogo: false });
+    const raw = await route.post(body({ freePrompt: "Ajoute le logo du profil sur cette affiche.", useBusinessDna: true }), streamed ? {
+      headers: { "Content-Type": "application/json", Accept: generationTransport.AI_MEDIA_GENERATION_STREAM_TYPE },
+    } : {});
+    const response = await generationTransport.readAiMediaGenerationResponse(raw, () => {});
+    assert.equal(response.status, 400);
+    assert.equal((response.payload as Record<string, unknown>).code, "AI_MEDIA_PROFILE_LOGO_UNAVAILABLE");
+    assert.equal(route.reservationCalls.length, 0);
+    assert.equal(route.generationCalls.length, 0);
+    assert.equal(route.paidCalls(), 0);
+    assert.equal(route.failureCalls.length, 0);
+  }
+});
+
+test("a profile logo lost after preflight releases the reservation without paid work or a saved result", async () => {
   const message = "Le logo enregistré dans votre Profil est absent ou illisible. Ajoutez-le à nouveau dans votre Profil, puis relancez la création. Aucun logo de remplacement ne sera inventé.";
   for (const streamed of [false, true]) {
-    const route = loadRoute({ preparationError: new contracts.AiMediaRequestValidationError(message) });
+    const route = loadRoute({ hasLogo: true, preparationError: new contracts.AiMediaRequestValidationError(message) });
     const raw = await route.post(body({ freePrompt: "Ajoute le logo du profil sur cette affiche.", useBusinessDna: true }), streamed ? {
       headers: { "Content-Type": "application/json", Accept: generationTransport.AI_MEDIA_GENERATION_STREAM_TYPE },
     } : {});

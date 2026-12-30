@@ -26,6 +26,7 @@ function Playback({ src, unavailableLabel, onError, onStalled, onLoadedMetadata,
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const retryCount = useRef(0);
+  const metadataAt = useRef(0);
   const playback = useRef({ time: 0, playing: false });
   const renewed = renewedPlaybackUrl(src);
   const renewPlayback = (video: HTMLVideoElement, playing: boolean) => {
@@ -45,6 +46,16 @@ function Playback({ src, unavailableLabel, onError, onStalled, onLoadedMetadata,
       if (attempt !== retryCount.current) return;
       playback.current.playing = true;
       onPlay?.(event);
+      // The browser can retain the final Storage URL across a long pause.
+      // On an explicit play, renew once before it requests another byte range.
+      const video = event.currentTarget;
+      if (!props.controls || !renewed || attempt || !metadataAt.current || video.paused || video.ended ||
+          video.error || window.navigator?.onLine === false || !Number.isFinite(video.duration) ||
+          Date.now() - metadataAt.current < (renewed.includes("previewRetry=") ? 600_000 : 120_000)) return;
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= video.currentTime && video.buffered.end(i) >= video.duration) return;
+      }
+      renewPlayback(video, true);
     }}
     onPause={event => {
       if (attempt !== retryCount.current) return;
@@ -53,6 +64,7 @@ function Playback({ src, unavailableLabel, onError, onStalled, onLoadedMetadata,
     }}
     onLoadedMetadata={event => {
       if (attempt !== retryCount.current) return;
+      metadataAt.current = Date.now();
       if (attempt) {
         const video = event.currentTarget;
         try { if (playback.current.time > 0) video.currentTime = Number.isFinite(video.duration) ? Math.min(playback.current.time, video.duration) : playback.current.time; } catch { /* Some streams do not support seeking. */ }

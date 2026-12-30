@@ -29,6 +29,8 @@ const sources = {
   scheduler: packageSource("scheduler", "scheduler.development.js"),
   subject: compile("app/dashboard/agent/_components/AgentActionModals.tsx"),
   "@/lib/inrAgentPublicationHistory": compile("lib/inrAgentPublicationHistory.ts"),
+  "./boosterPublicationPolicy.ts": compile("lib/boosterPublicationPolicy.ts"),
+  "./siteWebChannel.ts": compile("lib/siteWebChannel.ts"),
   "@/lib/publicationScheduleTime": compile("lib/publicationScheduleTime.ts"),
   "@/lib/inrAssistantHistoryUiSelection": compile("lib/inrAssistantHistoryUiSelection.ts"),
 };

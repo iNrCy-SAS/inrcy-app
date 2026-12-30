@@ -78,6 +78,18 @@ test("the schedule builder preserves source-specific exclusions through per-date
   assert.deepEqual(request?.body.channels, ["facebook"]);
   const removed = { ...action, payload: { ...preflight, video: null } };
   await assert.rejects(buildScheduledPayload(removed, "account"), /au moins un canal/);
+  const mixed = { ...action, imageAssets: [], payload: {
+    selectedChannels: ["facebook", "instagram", "pinterest"], imagesByChannel: { instagram: [], pinterest: [] },
+    postByChannel: { facebook: { title: "Atelier", content: "Visite" } },
+  } };
+  await assert.rejects(buildScheduledPayload(mixed, "account"), { code: "INR_AGENT_SCHEDULE_MEDIA_REQUIRED" });
+  const subset = await buildScheduledPayload(mixed, "account", null, "actor", ["facebook"]);
+  assert.equal(subset.actionType, "publication");
+  assert.deepEqual(subset.omittedBlockedChannels, ["instagram", "pinterest"]);
+  assert.deepEqual(subset.channels, ["facebook"]);
+  assert.deepEqual(subset.payload.retainedPublicationPayload, mixed.payload);
+  await assert.rejects(buildScheduledPayload(mixed, "account", null, "actor", ["facebook", "linkedin"]),
+    { code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" });
 });
 
 test("the channel confirmation endpoint checks the stored, account-scoped video before the atomic selection RPC", async () => {

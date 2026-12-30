@@ -20,13 +20,18 @@ type TextIssue = {
   limit: number;
 };
 
+export function loadScheduleCtaDefaults(accountId: string) {
+  return loadBoosterCtaDefaults({ supabase: supabaseAdmin, userId: accountId });
+}
+
 /** Validate the same fallback fields and CTA as dispatch, without shortening an approved post. */
 export async function scheduledPublicationTextIssues(
   accountId: string,
   payload: JsonRecord,
   channels: Channel[],
+  loadDefaults = () => loadScheduleCtaDefaults(accountId),
 ): Promise<TextIssue[]> {
-  const defaults = await loadBoosterCtaDefaults({ supabase: supabaseAdmin, userId: accountId });
+  const defaults = await loadDefaults();
   const post = (asRecord(payload.post) || {}) as PostPayload;
   const resolvePost = createPublishNowPostResolver({
     post, postByChannel: (asRecord(payload.postByChannel) || {}) as PostByChannel,

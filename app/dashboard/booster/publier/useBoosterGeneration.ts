@@ -597,10 +597,8 @@ export function useBoosterGeneration({ i18nT, runtimeT, readContext }: {
             workspaceId: generationWorkspaceId,
             requestId: generationRequestId,
             channels: generationChannels,
-            maxWaitMs: Math.max(
-              20_000,
-              Math.min(70_000, generationDeadlineAt - Date.now() + 8_000),
-            ),
+            // An early disconnect does not stop the original server work.
+            maxWaitMs: Math.max(20_000, generationDeadlineAt - Date.now() + 8_000),
           });
           const recovered = recovery.status === "ready";
           reportBoosterGenerationResponseLoss({
@@ -608,6 +606,7 @@ export function useBoosterGeneration({ i18nT, runtimeT, readContext }: {
             recovered,
             attempts: recovery.attempts,
             elapsedMs: recovery.elapsedMs,
+            lastHttpStatus: recovered ? null : recovery.lastHttpStatus,
             channelCount: generationChannels.length,
             mediaType: hasVideoForGeneration ? "video" : "images",
             engine,

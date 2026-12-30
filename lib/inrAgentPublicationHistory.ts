@@ -1,3 +1,5 @@
+import { isBoosterPublicationChannel } from "./boosterPublicationPolicy.ts";
+
 export type AgentPublicationHistoryStatus =
   | "completed"
   | "partial"
@@ -14,6 +16,7 @@ export type AgentPublicationHistoryItem = {
   title: string;
   contentTitle: string | null;
   channels: string[];
+  failedChannels?: string[];
   themes: string[];
   mediaKind: "image" | "video" | "mixed" | null;
   agentActionId: string | null;
@@ -95,6 +98,26 @@ function mediaKind(payload: Record<string, unknown>): AgentPublicationHistoryIte
   const hasImage = mediaType.includes("image") || kinds.some((value) => value.includes("image")) ||
     (Array.isArray(payload.images) && payload.images.length > 0);
   return hasVideo && hasImage ? "mixed" : hasVideo ? "video" : hasImage ? "image" : null;
+}
+
+/** Return known channel names only. Counts alone never identify a failed destination. */
+function partialFailures(status: AgentPublicationHistoryStatus, payload: Record<string, unknown>) {
+  if (status !== "partial") return {};
+  const failed = new Set<string>();
+  const add = (key: string) => {
+    const channel = key.replace(/:(classic|story|reel)$/, "");
+    if (isBoosterPublicationChannel(channel)) failed.add(channel);
+  };
+  strings(record(payload.summary).failedChannels).forEach(add);
+  for (const [key, value] of Object.entries(record(payload.results))) {
+    const result = record(value);
+    if (result.ok !== false || result.warning_kind === "pending") continue;
+    if ([result.status, result.technicalStatus].some(value =>
+      ["pending", "queued", "processing", "preparing", "finalizing", "awaiting_platform", "dispatching", "skipped"].includes(string(value).toLowerCase())
+    )) continue;
+    add(key);
+  }
+  return failed.size ? { failedChannels: [...failed] } : {};
 }
 
 function eventStatus(payload: Record<string, unknown>): AgentPublicationHistoryStatus {
@@ -234,10 +257,12 @@ export function mergeAgentPublicationHistory({
     if (agentActionId) eventAgentActionIds.add(agentActionId);
     if (scheduledActionId) eventScheduledActionIds.add(scheduledActionId);
     if (publicationId) eventPublicationIds.add(publicationId);
+    const status = eventStatus(payload);
     result.push({
       id: `event-${row.id}`,
       source: "event",
-      status: eventStatus(payload),
+      status,
+      ...partialFailures(status, payload),
       occurredAt: row.created_at,
       title: "Publication iNr’Agent",
       contentTitle: firstString(post.title, payload.title, post.content, post.text).slice(0, 180) || null,
@@ -287,6 +312,7 @@ export function mergeAgentPublicationHistory({
       id: `scheduled-${row.id}`,
       source: "scheduled",
       status,
+      ...partialFailures(status, publishResult),
       occurredAt,
       title: firstString(row.title) || "Publication iNr’Agent",
       contentTitle: firstString(post.title, post.content, post.text).slice(0, 180) || null,
@@ -326,6 +352,7 @@ export function mergeAgentPublicationHistory({
       id: `action-${row.id}`,
       source: "action",
       status,
+      ...partialFailures(status, execution),
       occurredAt,
       title: firstString(row.title) || "Publication iNr’Agent",
       contentTitle: firstString(post.title, post.content, post.text).slice(0, 180) || null,

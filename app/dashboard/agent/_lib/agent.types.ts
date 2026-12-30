@@ -1,6 +1,7 @@
 import type { BoosterCtaMode } from "../../booster/publier/publishModal.shared";
 import type { ImageInteractions } from "@/lib/imageInteractions";
 import type { InrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
+import type { ScheduledPublicationWarning } from "@/lib/inrAgentSchedulePreflight";
 import type { InrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import type {
   InrAgentFrequency,
@@ -332,6 +333,7 @@ export type AgentActionsResponse = {
 
 export type AgentScheduledAction = {
   id: string;
+  planningWarnings?: ScheduledPublicationWarning[];
   automationKey: AutomationKey | null;
   actionType: string;
   targetTool: string;
@@ -393,6 +395,7 @@ export type ScheduledActionsResponse = {
 };
 
 export type ScheduleListItem = {
+  planningWarnings?: string[];
   id: string;
   timezone?: string;
   action: string;

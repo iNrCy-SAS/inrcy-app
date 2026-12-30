@@ -7,6 +7,7 @@ import { ACTIVE_INRCY_ACCOUNT_EVENT } from "@/lib/multicompte/constants";
 import { quoteAiMediaCredits } from "@/lib/aiMediaCreditsPricing";
 import { AI_MEDIA_VIDEO_MODELS, normalizeAiMediaVideoEngine } from "@/lib/aiMediaModelCatalog";
 import { usesHeygenAvatarRoute } from "@/lib/aiMediaHeygenRoute";
+import { resolveAiMediaProfileLogo } from "@/lib/aiMediaImageLogoPolicy";
 import type { MediaGenerationQuota, MediaGenerationRequest } from "./useMediaGeneration";
 
 export type MediaCreditQuoteInput = Pick<MediaGenerationRequest,
@@ -35,23 +36,26 @@ export default function useMediaCreditQuote(input: MediaCreditQuoteInput, quota:
   const inlineSpeechAffectsPrice = input.kind === "video" &&
     AI_MEDIA_VIDEO_MODELS.find(model => model.id === normalizeAiMediaVideoEngine(input.videoEngine ?? "omni"))?.transport === "heygen-direct" &&
     usesHeygenAvatarRoute(input) && input.spokenScript === undefined && !input.exactDialogue?.length;
+  const requiresProfileLogo = resolveAiMediaProfileLogo(input, quota?.imageBranding?.companyName).required;
   const quoteInput = { ...input };
-  if (input.kind !== "image" && !inlineSpeechAffectsPrice) delete quoteInput.freePrompt;
+  if (input.kind !== "image" && !requiresProfileLogo) {
+    if (!inlineSpeechAffectsPrice) delete quoteInput.freePrompt;
+    delete quoteInput.idea;
+    delete quoteInput.aiInstruction;
+  }
   const requestBody = JSON.stringify(quoteInput);
   const requestBodyRef = useRef(requestBody);
   useEffect(() => {
     requestBodyRef.current = requestBody;
   }, [requestBody]);
   const quoteIdentity = { ...quoteInput };
-  if (input.kind === "image") {
-    // Image wording changes neither price nor native-input capacity. Its shared
-    // logo decision is the compatibility parameter that invalidates a quote.
-    delete quoteIdentity.freePrompt;
-    delete quoteIdentity.idea;
-    delete quoteIdentity.aiInstruction;
-  }
+  // Keep the visual wording out of the key, but invalidate even if the quota
+  // reports no logo and officialLogoIncluded therefore stays false.
+  if (!inlineSpeechAffectsPrice) delete quoteIdentity.freePrompt;
+  delete quoteIdentity.idea;
+  delete quoteIdentity.aiInstruction;
   const accountId = quota?.accountId;
-  const key = JSON.stringify({ accountId: quota?.accountId, accountEpoch, eligible, availableCredits: quota?.credits.remaining, reservedCredits: quota?.credits.reserved, ...quoteIdentity });
+  const key = JSON.stringify({ accountId: quota?.accountId, accountEpoch, eligible, requiresProfileLogo, availableCredits: quota?.credits.remaining, reservedCredits: quota?.credits.reserved, ...quoteIdentity });
   const [state, setState] = useState<{ key: string; quote: ConfirmedMediaCreditQuote | null; error: string; loading: boolean; remaining?: number | null }>({ key: "", quote: null, error: "", loading: false });
   const [retryEpoch, setRetryEpoch] = useState(0);
   const previousQuota = useRef(quota);

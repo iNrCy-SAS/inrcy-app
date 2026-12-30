@@ -197,8 +197,10 @@ export async function GET(req: Request) {
       return true;
     } catch (error) {
       const domainFailure = recipientDomainFailureKind(error);
-      if (domainFailure) await backoff.remember(domainFailure);
-      mailFailures.record(error, { operation, userId });
+      const alreadyReported = domainFailure
+        ? (await Promise.all([backoff.wasDomainAlertReported(domainFailure), backoff.remember(domainFailure)]))[0]
+        : false;
+      mailFailures.record(error, { operation, userId }, alreadyReported);
       return false;
     }
   }
@@ -677,6 +679,9 @@ export async function GET(req: Request) {
   }
 
   const mailSummary = mailFailures.summary();
+  if (mailSummary.mail_recipient_repeats) {
+    log.warn("billing_recipient_domain_repeated", { area: "billing", count: mailSummary.mail_recipient_repeats });
+  }
   if (mailSummary.smtp_auth_blocked) {
     log.warn("billing_mail_auth_blocked", { area: "billing", ...mailSummary });
   }

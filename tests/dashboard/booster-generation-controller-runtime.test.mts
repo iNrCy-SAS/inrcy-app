@@ -116,11 +116,12 @@ test("a lost generation response recovers the same operation without another req
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await page.waitForFunction("window.commits.length === 1 && !window.state().busy || window.state().error");
     assert.equal(await page.evaluate("window.state().error"), "");
-    const result = await page.evaluate<{ calls: { payload: { generationRequestId: string } }[]; recoveries: { requestId: string; workspaceId: string }[]; reports: { recovered: boolean }[]; commits: { account: string }[]; state: { posts: { facebook: { title: string } }; progress: number } }>("({calls:window.calls,recoveries:window.recoveries,reports:window.reports,commits:window.commits,state:window.state()})");
+    const result = await page.evaluate<{ calls: { payload: { generationRequestId: string } }[]; recoveries: { requestId: string; workspaceId: string; maxWaitMs: number }[]; reports: { recovered: boolean }[]; commits: { account: string }[]; state: { posts: { facebook: { title: string } }; progress: number } }>("({calls:window.calls,recoveries:window.recoveries,reports:window.reports,commits:window.commits,state:window.state()})");
     assert.equal(result.calls.length, 1);
     assert.equal(result.recoveries.length, 1);
     assert.equal(result.recoveries[0].requestId, result.calls[0].payload.generationRequestId);
     assert.equal(result.recoveries[0].workspaceId, "workspace-a");
+    assert.ok(result.recoveries[0].maxWaitMs > 105_000 && result.recoveries[0].maxWaitMs <= 113_000);
     assert.equal(result.reports[0].recovered, true);
     assert.equal(result.commits[0].account, "account-a");
     assert.equal(result.state.posts.facebook.title, "Recovered");

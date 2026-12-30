@@ -305,6 +305,7 @@ export function channelRequiresMedia(channelKey: ChannelKey | null): boolean {
     channelKey === "snapchat" ||
     channelKey === "dailymotion" ||
     channelKey === "instagram" ||
+    channelKey === "pinterest" ||
     channelKey === "tiktok" ||
     channelKey === "youtube"
   );
@@ -391,14 +392,20 @@ export function publishMediaItemFromRecord(
   return { record, name, url, kind, posterUrl };
 }
 
+function mediaChannelValue(action: AgentPreparedAction, channel: ChannelKey | null, field: string) {
+  if (!channel) return undefined;
+  return recordValueForUiChannel({
+    ...asRecord(publishPayloadRecord(action)[field]),
+    ...asRecord(action.payload?.[field]),
+  }, channel);
+}
+
 export function publishChannelImages(
   action: AgentPreparedAction,
   channelKey: ChannelKey | null,
 ): Record<string, unknown>[] {
   if (!channelKey) return [];
-  const imagesByChannel =
-    asRecord(publishPayloadValue(action, "imagesByChannel")) || {};
-  const raw = recordValueForUiChannel(imagesByChannel, channelKey);
+  const raw = mediaChannelValue(action, channelKey, "imagesByChannel");
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => publishMediaRecord(item))
@@ -411,9 +418,7 @@ export function publishChannelMediaMode(
 ): string {
   if (!channelKey) return "";
   if (channelKey === "threads" && readInrAgentThreadsPublicationSettings(action.payload).mode === "ghost") return "none";
-  const mediaModeByChannel =
-    asRecord(publishPayloadValue(action, "mediaModeByChannel")) || {};
-  return String(recordValueForUiChannel(mediaModeByChannel, channelKey) || "")
+  return String(mediaChannelValue(action, channelKey, "mediaModeByChannel") || "")
     .trim()
     .toLowerCase();
 }
@@ -432,15 +437,11 @@ export function publishChannelVideo(
   action: AgentPreparedAction,
   channelKey: ChannelKey | null,
 ): Record<string, unknown> | null {
-  const videoByChannel =
-    asRecord(publishPayloadValue(action, "videoByChannel")) || {};
-  const channelVideo = channelKey
-    ? publishMediaRecord(recordValueForUiChannel(videoByChannel, channelKey))
-    : null;
-  const baseVideo =
-    channelVideo ||
-    publishMediaRecord(publishPayloadValue(action, "video")) ||
-    publishMediaRecord(publishPayloadValue(action, "videoAsset"));
+  const videoOverride = mediaChannelValue(action, channelKey, "videoByChannel");
+  const baseVideo = videoOverride !== undefined
+    ? publishMediaRecord(videoOverride)
+    : publishMediaRecord(publishPayloadValue(action, "video")) ||
+      publishMediaRecord(publishPayloadValue(action, "videoAsset"));
   if (!baseVideo) return null;
 
   const transformedVariants = Array.isArray(baseVideo.transformedVariants)
@@ -488,19 +489,11 @@ function readPublishMediaRecords(
   const channelImages = publishChannelImages(action, channelKey);
   const video = publishChannelVideo(action, channelKey);
 
-  if (channelKey === "dailymotion") return video && mode !== "images" ? [video] : [];
-  if (mode === "video" && video) return [video];
-  if (mode === "images" && channelImages.length) return channelImages;
-
-  // An explicit channel selection (including an empty one) overrides shared workspace media.
-  const canonicalChannel = channelKey === "siteWeb" ? "site_web" : channelKey === "inrSearch" ? "inr_search" : channelKey === "youtube" ? "youtube_shorts" : channelKey || "";
-  const channelSelection = (field: string) => {
-    const byChannel = asRecord(publishPayloadValue(action, field)) || {};
-    return Object.hasOwn(byChannel, canonicalChannel) ? byChannel[canonicalChannel] : byChannel[channelKey || ""];
-  };
-  if (mode === "images" && channelSelection("imagesByChannel") !== undefined) return channelImages;
+  if (channelKey === "dailymotion" || mode === "video") return video && mode !== "images" ? [video] : [];
+  if (!mode && video && mediaChannelValue(action, channelKey, "videoByChannel")) return [video];
   if (channelImages.length) return channelImages;
-  if (video) return [video];
+  if (mode !== "images" && video) return [video];
+  if (mediaChannelValue(action, channelKey, "imagesByChannel") !== undefined) return [];
 
   const payload = action.payload || {};
   const genericImages = [
@@ -607,8 +600,8 @@ export function extractPublishMediaPreview(
     ? Math.min(Math.max(0, requestedIndex), items.length - 1)
     : 0;
   const selected = items[activeIndex] || null;
-  const needsVideo = channelRequiresVideo(channelKey);
-  const needsMedia = channelRequiresMedia(channelKey);
+  const needsVideo = channelRequiresVideo(channelKey) || publishChannelMediaMode(action, channelKey) === "video";
+  const needsMedia = needsVideo || channelRequiresMedia(channelKey);
   const readiness = channelReadinessRecord(action, channelKey);
   const readinessBlocks = channelReadinessIsBlocking(readiness);
   const readinessReason = channelReadinessReason(readiness);
@@ -664,7 +657,7 @@ export function extractPublishMediaPreview(
       note:
         readinessReason ||
         (channelKey === "dailymotion" ? "Dailymotion nécessite une vidéo avant publication." : needsVideo
-          ? "YouTube nécessite une vidéo avant publication."
+          ? "Ce canal nécessite une vidéo avant publication."
           : "Ce canal nécessite un média avant publication."),
       items: emptyItems,
       count: 0,

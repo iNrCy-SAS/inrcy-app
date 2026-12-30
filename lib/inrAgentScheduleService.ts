@@ -7,7 +7,6 @@ import { rowToInrAgentScheduledAction, scheduledActionToDbRow } from "@/lib/inrA
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { findSimilarScheduledPublication } from "@/lib/scheduledPublicationDedupe";
 import { findSimilarScheduledCampaign } from "@/lib/scheduledCampaignDedupe";
-import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 import { type JsonRecord, type BoosterChannel, type NormalizedScheduleSelection, type ScheduledPublicationSnapshotRow, type InrAgentScheduleContext, type InrAgentScheduleResult } from "@/lib/inrAgentScheduleTypes";
@@ -122,6 +121,7 @@ export async function scheduleValidatedInrAgentAction(args: {
       activeUserId,
       body?.tiktokPublicationSettings,
       context.actorAuthUserId,
+      scheduleSelections.map(({ channel }) => channel),
     );
     const trustedPayload = scheduledPayload.payload as JsonRecord;
     if (automaticExecution) trustedPayload.adminAutomaticPublish = args.adminAutomaticPublish;
@@ -163,7 +163,7 @@ export async function scheduleValidatedInrAgentAction(args: {
             ? scheduledPayload.channels.map((channel) => ({ channel, scheduledAt }))
             : []);
 
-      if (!requestedSelections.length) {
+      if (!requestedSelections.length || (scheduleSelections.length && requestedSelections.length !== scheduleSelections.length)) {
         return scheduleResult(
           {
             error:
@@ -178,6 +178,15 @@ export async function scheduleValidatedInrAgentAction(args: {
         scheduledPayload.payload.publishPayload,
       ) || {};
       const selected = [...new Set(requestedSelections.map(({ channel }) => channel))];
+      if (!automaticExecution && !confirmingRevisionPlan && scheduledPayload.omittedBlockedChannels?.length) {
+        const prior = asRecord(trustedPayload.publicationChannelSelection) || {};
+        const pending = Array.isArray(prior.unvalidatedChannels) ? prior.unvalidatedChannels : [];
+        pendingSelection = {
+          availableChannels: [...selected, ...scheduledPayload.omittedBlockedChannels], excludedChannels: [], ...prior, version: 1,
+          unvalidatedChannels: [...new Set([...pending, ...scheduledPayload.omittedBlockedChannels])],
+        };
+        trustedPayload.publicationChannelSelection = pendingSelection;
+      }
       const refusal = await scheduledPublicationPreflight(activeUserId, scheduledPublishPayload, selected);
       if (refusal) {
         if (!automaticExecution) return scheduleResult(refusal, { status: 400 });
@@ -766,21 +775,15 @@ export async function scheduleValidatedInrAgentAction(args: {
     });
   } catch (error) {
     await releaseScheduleClaims();
-    if (automaticExecution && error instanceof InrAgentScheduleValidationError) {
-      return scheduleResult({ error: error.message, code: error.code }, { status: 400 });
+    if (error instanceof InrAgentScheduleValidationError) {
+      return scheduleResult({ error: error.message, code: error.code }, {
+        status: error.code === "INR_AGENT_IMAGE_PREPARATION_UNAVAILABLE" ? 503 : 400,
+      });
     }
     args.onError(error);
-    if (automaticExecution) {
-      return scheduleResult({
-        error: "La programmation est temporairement indisponible.",
-        code: "INR_AGENT_SCHEDULE_UNAVAILABLE",
-      }, { status: 500 });
-    }
-    return scheduleResult(
-      {
-        error: getSimpleFrenchErrorMessage(error, "Programmation de l’action impossible."),
-      },
-      { status: 400 },
-    );
+    return scheduleResult({
+      error: "La programmation est temporairement indisponible.",
+      code: "INR_AGENT_SCHEDULE_UNAVAILABLE",
+    }, { status: 500 });
   }
 }

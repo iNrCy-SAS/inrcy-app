@@ -48,6 +48,23 @@ function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited
 }
 const fourSeconds={kind:"video",videoEngine:"grok-lite",durationSeconds:4,withNarration:false};
 
+test("an explicitly required logo is validated against the profile before the wallet is queried", async () => {
+  for (const input of [
+    { kind: "image", creationMode: "free", freePrompt: "Ajoute mon logo." },
+    { kind: "image", operation: "modify", aiInstruction: "Remplace la marque par le logo du profil." },
+    { ...fourSeconds, creationMode: "free", freePrompt: "Utilise mon logo." },
+    { ...fourSeconds, creationMode: "guided", idea: "Ajoute le logo du profil." },
+  ]) {
+    const f = fixture({ hasLogo: false });
+    const response = await f.post({ ...input, officialLogoIncluded: true });
+    const data = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(data.code, "AI_MEDIA_PROFILE_LOGO_UNAVAILABLE");
+    assert.equal(data.quote, undefined);
+    assert.equal(f.calls.some(call => call.type === "wallet"), false);
+  }
+});
+
 test("image quotes resolve the actual account logo and preserve all three photos through a compatible selected engine", async () => {
   const image = { kind: "image", source: "studio", operation: "generate", creationMode: "free", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier.", inspirationImagesCount: 3 };
   for (const imageEngine of ["openai", "gemini", "flux", "grok", "recraft"] as const) {

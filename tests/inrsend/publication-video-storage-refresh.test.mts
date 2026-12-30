@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 import { authorizeStoredVideoProbeSource } from "../../lib/boosterStoredVideoProbePolicy.ts";
 import {
@@ -52,6 +53,32 @@ function uploadedPrivateVideoRow(
     ...overrides,
   };
 }
+
+test("a private video receives a durable history link only for its active verified registry row", async () => {
+  const signedUrl = "https://storage.example.test/transient.mp4";
+  const id = "30000000-0000-4000-8000-000000000022";
+  let row = uploadedPrivateVideoRow({ id, is_active: true });
+  const query = {
+    select: () => query, eq: () => query, order: () => query, limit: () => query,
+    maybeSingle: async () => ({ data: row, error: null }),
+  };
+  const load = runtimeModules({
+    "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } },
+    "@/lib/safeStorageSignedUrl": { createSafeStorageSignedUrl: async () => signedUrl },
+    "@/lib/mediaLibraryContentUrl": { buildMediaLibraryContentUrl: (key: string) => "/authenticated/" + key },
+  });
+  const { refreshInrSendPublicationVideoUrl } = load<typeof import("../../lib/inrsend/publicationVideoStorage.ts")>("lib/inrsend/publicationVideoStorage.ts");
+  const refresh = () => refreshInrSendPublicationVideoUrl({ accountId, bucket: privateBucket, storagePath: privatePath });
+  const delivery = await refresh();
+  assert.equal(delivery.url, signedUrl);
+  assert.equal(delivery.historyUrl, "/authenticated/" + id);
+  row = { ...row, source: "ai_media_generation_draft" };
+  assert.equal((await refresh()).historyUrl, null);
+  row = { ...row, is_active: false };
+  await assert.rejects(refresh(), /video_fallback_storage_reference_untrusted/);
+  row = uploadedPrivateVideoRow({ id, is_active: true, user_id: "other" });
+  await assert.rejects(refresh(), /video_fallback_storage_reference_untrusted/);
+});
 
 test("une URL externe sans référence Storage est conservée sans service role", async () => {
   const calls: string[] = [];

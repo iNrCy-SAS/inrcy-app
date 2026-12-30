@@ -281,6 +281,10 @@ async function executeBoosterPublicationNow(row: any, userId: string, actorAuthU
   let publishPayload: Record<string, unknown> = {};
   let responseText = "";
   try {
+    if (publicationRequest.body.source === "inr_agent" && Object.keys(publicationRequest.body.clientPreflightFailuresByChannel || {}).length) {
+      const { recoverScheduledAgentImages } = await import("@/lib/inrAgentScheduledImageRecovery");
+      publicationRequest.body = await recoverScheduledAgentImages(userId, row.payload, publicationRequest.body);
+    }
     publishResponse = await publishNowBooster(
       new Request("http://inrcy.local/api/booster/publish-now", {
         method: "POST",

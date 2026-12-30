@@ -27,11 +27,27 @@ export function billingRecipientBackoff(userId: string, operation: string, marke
   // J-1 gets an independent attempt. Annual reminders retain their marker.
   const end = operation === "trial_reminder" && trial ? trial.endAt.getTime() : 0;
   const scope = end ? [end, trial?.isFinal] : marker;
-  const digest = createHash("sha256")
-    .update(JSON.stringify([userId, operation, scope, to.trim().toLowerCase()])).digest("hex");
-  const key = "billing:recipient-backoff:" + digest;
+  const digest = (period: unknown) => createHash("sha256")
+    .update(JSON.stringify([userId, operation, period, to.trim().toLowerCase()])).digest("hex");
+  const key = "billing:recipient-backoff:" + digest(scope);
+  // The annual marker is YYYYMMDD followed by the two-digit reminder step.
+  // Share only the alert across steps. Delivery still has its own schedule.
+  const period = end || (operation === "annual_renewal_reminder" ? Math.trunc(marker / 100) : marker);
+  const alertKey = (kind: RecipientDomainFailure) => "billing:recipient-alert:" + digest([period, kind]);
   let state: TrialState | null = null;
   return {
+    async wasDomainAlertReported(kind: RecipientDomainFailure) {
+      try {
+        const ttl = end ? Math.ceil((end - Date.now()) / 1000) : 31 * 86400;
+        if (ttl <= 0) return false;
+        const claimed = await redis()?.set(alertKey(kind), "1", { nx: true, ex: ttl });
+        // Only a confirmed existing key suppresses an alert. Missing Redis
+        // configuration, outages and ambiguous responses must leave it visible.
+        return claimed === null;
+      } catch {
+        return false;
+      }
+    },
     async active() {
       try {
         if (!end) return (await redis()?.exists(key)) === 1;
@@ -60,9 +76,8 @@ export function billingRecipientBackoff(userId: string, operation: string, marke
       }
     },
     async clearAfterDelivery() {
-      if (!state) return;
       try {
-        await redis()?.del(key);
+        await redis()?.del(key, alertKey("temporary"), alertKey("permanent"));
         state = null;
       } catch {
         // A successful delivery must still advance the subscription marker.

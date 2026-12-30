@@ -1,6 +1,7 @@
 import "server-only";
 
 import { authorizeStoredVideoProbeSource } from "@/lib/boosterStoredVideoProbePolicy";
+import { buildMediaLibraryContentUrl } from "@/lib/mediaLibraryContentUrl";
 import { createSafeStorageSignedUrl } from "@/lib/safeStorageSignedUrl";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
@@ -17,7 +18,7 @@ async function loadOwnedUploadedVideoRegistryRow(params: {
 }) {
   const { data, error } = await supabaseAdmin
     .from("pro_media_library")
-    .select("user_id,bucket_name,storage_path,media_type,upload_status")
+    .select("id,user_id,bucket_name,storage_path,media_type,upload_status,is_active,source")
     .eq("user_id", params.accountId)
     .eq("bucket_name", params.bucket)
     .eq("storage_path", params.storagePath)
@@ -36,7 +37,7 @@ export async function refreshInrSendPublicationVideoUrl(params: {
   storagePath?: unknown;
   currentUrl?: unknown;
 }) {
-  return resolveInrSendVideoDeliveryUrl(params, {
+  const delivery = await resolveInrSendVideoDeliveryUrl(params, {
     loadRegistryRow: loadOwnedUploadedVideoRegistryRow,
     authorizeSource: authorizeStoredVideoProbeSource,
     signAuthorizedUrl: (bucket, storagePath) =>
@@ -48,4 +49,8 @@ export async function refreshInrSendPublicationVideoUrl(params: {
     getPublicUrl: (bucket, storagePath) =>
       supabaseAdmin.storage.from(bucket).getPublicUrl(storagePath).data.publicUrl || null,
   });
+  return {
+    ...delivery,
+    historyUrl: delivery.libraryMediaId ? buildMediaLibraryContentUrl(delivery.libraryMediaId) : null,
+  };
 }

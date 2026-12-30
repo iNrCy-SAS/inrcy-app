@@ -98,6 +98,9 @@ test("l'état reflète le contenu préparé, la validation manuelle historique e
   assert.deepEqual(publicationReviewStates({ status: "failed", payload: queued }), ["failed"]);
   assert.deepEqual(publicationReviewStates({ status: "draft", payload: ready }), ["pending"]);
   assert.deepEqual(publicationReviewStates({ status: "prepared", payload: ready, validationRequired: false }), ["validated"]);
+  for (const lastError of ["INR_AGENT_SCHEDULE_MEDIA_REQUIRED", "INR_AGENT_CHANNEL_REVIEW_REQUIRED"]) {
+    assert.deepEqual(publicationReviewStates({ status: "prepared", payload: ready, validationRequired: false, lastError }), ["pending"]);
+  }
   assert.deepEqual(publicationReviewStates({ status: "refused", payload: ready }), ["refused"]);
   const legacy = { id: "ancienne-publication", status: "prepared", executionPolicy: "automatic_after_settings", targetChannels: ["facebook", "tiktok"],
     lastError: "TikTok attend la validation de ses paramètres avant programmation." };

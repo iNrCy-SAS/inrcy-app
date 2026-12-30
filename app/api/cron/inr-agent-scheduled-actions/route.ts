@@ -731,6 +731,10 @@ async function executePublication(row: ScheduledActionCronRow, origin: string, t
   }
 
   try {
+    if (publicationRequest.body.source === "inr_agent" && Object.keys(publicationRequest.body.clientPreflightFailuresByChannel || {}).length) {
+      const { recoverScheduledAgentImages } = await import("@/lib/inrAgentScheduledImageRecovery");
+      publicationRequest.body = await recoverScheduledAgentImages(row.user_id, row.payload, publicationRequest.body);
+    }
     const { response, responseText, payload: responsePayload } = await postInternalJson({
       origin,
       userId: row.user_id,

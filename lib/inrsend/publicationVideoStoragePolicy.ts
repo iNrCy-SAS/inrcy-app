@@ -1,4 +1,7 @@
 export type InrSendVideoRegistryIdentity = {
+  id?: unknown;
+  is_active?: unknown;
+  source?: unknown;
   user_id?: unknown;
   bucket_name?: unknown;
   storage_path?: unknown;
@@ -33,6 +36,7 @@ export type InrSendVideoStorageDependencies = {
 };
 
 export type ResolvedInrSendVideoDelivery = {
+  libraryMediaId?: string;
   url: string;
   bucket: string | null;
   storagePath: string | null;
@@ -175,5 +179,9 @@ export async function resolveInrSendVideoDeliveryUrl(
     bucket: authorization.bucket,
     storagePath: authorization.storagePath,
     refreshed: true,
+    ...(authorization.registryAuthorized && authorization.bucket === "inrcy-pro-media" &&
+        authorization.storagePath.startsWith(`users/${accountId}/`) && registryRow?.is_active === true &&
+        registryRow.source !== "ai_media_generation_draft" && typeof registryRow.id === "string" && registryRow.id
+      ? { libraryMediaId: registryRow.id } : {}),
   };
 }

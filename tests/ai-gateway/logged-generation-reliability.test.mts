@@ -31,7 +31,8 @@ function runtime(options: {
   const accounting = { reserved: 0, committed: 0, rolledBack: 0 };
   const cache = new Map<string, Row>();
   const diagnostics: unknown[][] = [];
-  const quiet = { info() {}, warn(...args: unknown[]) { diagnostics.push(args); }, error(...args: unknown[]) { diagnostics.push(args); } };
+  const errors: unknown[][] = [];
+  const quiet = { info() {}, warn(...args: unknown[]) { diagnostics.push(args); }, error(...args: unknown[]) { errors.push(args); diagnostics.push(args); } };
   const payload = { versions: { facebook: {
     title: "Préparez votre projet avec nous",
     content: "Un projet commence par un échange concret. Prenez le temps de préciser vos besoins et vos attentes pour préparer chaque étape avec notre équipe.",
@@ -145,7 +146,7 @@ function runtime(options: {
     cache.set(file, moduleRecord.exports);
     return moduleRecord.exports;
   }
-  return { load, requests, attempts, accounting, diagnostics, elapsed: () => now - startedAt, payload };
+  return { load, requests, attempts, accounting, diagnostics, errors, elapsed: () => now - startedAt, payload };
 }
 
 const completeMail = {
@@ -810,9 +811,20 @@ for (const direct of [true, false]) test(`Agent preserves a writing fallback aft
   assert.match(h.requests[0].model, /mistral/i);
   assert.equal(h.requests.length, 2);
   assert.ok(h.requests[1].timeoutMs >= 17_000);
+  assert.match(JSON.stringify(h.diagnostics), /transport failed/);
+  assert.deepEqual(h.errors, []);
   assert.ok(h.elapsed() < 28_000);
   assert.equal(budget.calls, 1);
   assert.deepEqual(h.accounting, { reserved: 2, committed: 1, rolledBack: 1 });
+});
+
+test("a terminal provider timeout keeps an error without logging the raw transport detail", async () => {
+  const h = runtime({ http: () => ({ durationMs: 200, error: new Error("Request timed out confidential-test") }) });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await assert.rejects(gateway.aiGenerateJSON({ feature: "agent.publish", engine: "mistral",
+    system: "JSON", input: "Projet", allowProviderFallback: false, retries: 0 }), /timed out/);
+  assert.match(JSON.stringify(h.errors), /transport unavailable after attempts/);
+  assert.doesNotMatch(JSON.stringify(h.diagnostics), /confidential-test/);
 });
 
 function repairFailureScenario(options: { unsafe?: "missing" | "meta" | "language"; errorCode?: string; errorMessage?: string } = {}) {

@@ -337,9 +337,14 @@ export async function buildScheduledPayload(
   accountId: string,
   requestedTiktokPublicationSettings?: unknown,
   actorAuthUserId?: string,
+  requestedChannels: readonly string[] = [],
 ) {
   let payload = action.payload || {};
-  const candidates = normalizeBoosterChannels(payload.selectedChannels || payload.channels || action.targetChannels);
+  // Only a dated subset can narrow the saved selection. Whole-plan confirmation
+  // uses the complete trusted list, including channels still missing media.
+  const requested = new Set(requestedChannels);
+  const savedChannels = normalizeBoosterChannels(payload.selectedChannels || payload.channels || action.targetChannels);
+  const candidates = savedChannels.filter(channel => !requested.size || requested.has(channel));
   const snapchatAccess = candidates.includes("snapchat") &&
     await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(accountId, actorAuthUserId);
   if (payload.mediaFormatVariants && isManualEditorialPublicationAction(action)) {
@@ -382,11 +387,11 @@ export async function buildScheduledPayload(
     const attachments = normalizeCampaignAttachments(payload.attachments);
 
     if (!accountId)
-      throw new Error("Boîte d’envoi manquante pour cette campagne.");
+      throw new InrAgentScheduleValidationError("Boîte d’envoi manquante pour cette campagne.");
     if (!subject || !text)
-      throw new Error("La campagne préparée est incomplète.");
+      throw new InrAgentScheduleValidationError("La campagne préparée est incomplète.");
     if (!recipients.length)
-      throw new Error("Aucun destinataire valide pour cette campagne.");
+      throw new InrAgentScheduleValidationError("Aucun destinataire valide pour cette campagne.");
 
     return {
       actionType: "campaign" as const,
@@ -457,9 +462,10 @@ export async function buildScheduledPayload(
     const sourceMediaPipelineCutoverV1 =
       !hasNativeFormatGroups && (payload.mediaPipelineCutoverV1 === true ||
       nestedPublishPayload.mediaPipelineCutoverV1 === true);
-    const selectedChannels = filterInrAgentPublicationChannels(payload, normalizeBoosterChannels(
-      payload.selectedChannels || payload.channels || action.targetChannels,
-    ), snapchatAccess);
+    const selectedChannels = filterInrAgentPublicationChannels(payload, candidates, snapchatAccess);
+    if (requested.size && selectedChannels.length !== requested.size) {
+      throw new InrAgentScheduleValidationError("La sélection a changé. Vérifiez les canaux et leurs médias avant de programmer.", "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
+    }
     if (!selectedChannels.length) throw new InrAgentScheduleValidationError("Choisissez au moins un canal avant de valider.", "INR_AGENT_CHANNEL_REVIEW_REQUIRED");
     if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, actorAuthUserId)) {
       throw new InrAgentScheduleValidationError("X nécessite le pack Premium pour les nouveaux inscrits.");
@@ -499,6 +505,18 @@ export async function buildScheduledPayload(
       : null;
     const channelMedia = inrAgentChannelMediaSelection({ payload, hasImages: hasImagePayload,
       hasVideo: hasVideoPayload, ghostThreads: threadsPublicationSettings?.mode === "ghost" });
+    // A dated subset may coexist with a separate immediate send. Only mark
+    // omitted channels that actually need review, never every unscheduled one.
+    const omittedBlockedChannels = requested.size ? filterInrAgentPublicationChannels(payload, savedChannels, snapchatAccess)
+      .filter(channel => {
+        if (requested.has(channel)) return false;
+        const readiness = asRecord(asRecord(payload.mediaReadinessByChannel)?.[channel]);
+        if (readiness?.status === "blocked" || readiness?.ready === false || readiness?.publishable === false ||
+            (Array.isArray(readiness?.blockers) && readiness.blockers.some(Boolean))) return true;
+        const explicit = inrAgentChannelImages(payload, channel);
+        const media = channelMedia(channel);
+        return isImageRequiredChannel(channel) && explicit?.length === 0 && !media.video;
+      }) : [];
     const videoPolicy = inrAgentPublicationVideoPolicy(payload);
     const publishChannels = selectedChannels.filter((channel) => {
       const { mode, video, images: hasChannelImagePayload } = channelMedia(channel);
@@ -600,10 +618,17 @@ export async function buildScheduledPayload(
             failuresByChannel: {},
             imagesByPlacement: {},
           };
+    if (Object.values(preparedImages.failuresByChannel).some(failure => failure?.retryable)) {
+      throw new InrAgentScheduleValidationError(
+        "La préparation des images est temporairement indisponible. Réessayez avant de programmer.",
+        "INR_AGENT_IMAGE_PREPARATION_UNAVAILABLE",
+      );
+    }
     return {
       actionType: "publication" as const,
       targetTool: "booster" as const,
       channels: publishChannels,
+      omittedBlockedChannels,
       payload: {
         kind: "manual_publish_schedule",
         sourceActionId: action.id,
