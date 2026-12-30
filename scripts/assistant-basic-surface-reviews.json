@@ -598,7 +598,7 @@
     "app/dashboard/booster/publier/components/PublishScheduleModal.tsx": "800ec16a316bb08b574eca0f4e4e6c081af540f458cca933de626aaedd99139d",
     "app/dashboard/booster/publier/components/PublishStepTitle.tsx": "9b621e7f018b48612060b135fb725f7bb02ad811ae132cd09250b2dfdd1643ee",
     "app/dashboard/booster/publier/components/PublishValidationBoard.module.css": "865d6275fc38ed26e5b0748fe9c98a4b29500b0e7ad544ae1752b711dfa46385",
-    "app/dashboard/booster/publier/components/PublishValidationBoard.tsx": "3c7a3f53feae9ea5a5f8fcce08dff03c5eea0d1f80019bdae4ebfe0af0c497aa",
+    "app/dashboard/booster/publier/components/PublishValidationBoard.tsx": "087a61cc8865c940389375a29ed5d83e60cb53d8f9b24f194f024bdcca4ad06d",
     "app/dashboard/booster/publier/components/PublishValidationChannelOptions.module.css": "b8c796ec5b5fdee13ca51383df4aca26ea44bd4b04dee5ee368a0d7da1df050b",
     "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": "2ee8da702a6d295d050e71e43d74003c118b42e6edf9044418e49241d3422b4b",
     "app/dashboard/booster/publier/components/PublishVideoAdapterPanel.tsx": "a04df86374c4bfc488ef3fb9f250ccf486fb255cdebef32f65c79014d1c55b75",
@@ -1533,7 +1533,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "cb96f8ad8c6492768c30c1b02177ec9505397f1edf8675d97cd0987e98772ff6",
+    "lib/inrAssistantCodeIndex.generated.ts": "e24b90353e3c33b7899ed9ef26787578722d6f43803e5a1e1bfbdd2ddb54b4eb",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -8047,7 +8047,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "3c7a3f53feae9ea5a5f8fcce08dff03c5eea0d1f80019bdae4ebfe0af0c497aa",
+      "sourceDigest": "087a61cc8865c940389375a29ed5d83e60cb53d8f9b24f194f024bdcca4ad06d",
       "controlIds": [
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:61517f245208ecb2:1",
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:48241e12d2d2c941:1",
@@ -8064,7 +8064,7 @@
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#PublicationPreviewDeviceTabs:0e9a705fc5e35705:1",
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:fe39dc4df3360b18:1",
         "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:6c3a12e1f70af16d:1",
-        "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:7c63f9fcdb1ff44d:1"
+        "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:a492cf42115a9971:1"
       ]
     },
     "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx": {
