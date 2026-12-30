@@ -230,7 +230,8 @@ test("Retoucher distingue un travail non enregistré d'une opération réellemen
   assert.match(videoRetoucher, /onDirtyChange\?\.\(Boolean\(source\) && !saved\)/);
   assert.match(videoRetoucher, /finally \{\s*saveLock\.current = false;\s*if \(saveState\.current\.mounted\) setSaving\(false\);\s*\}/);
   assert.match(modal, /const \[retoucherDirty, setRetoucherDirty\] = useState\(false\)/);
-  assert.match(modal, /const hasPendingWork = hasResult \|\| retoucherDirty/);
+  assert.match(modal, /const pendingResult = Boolean\(currentResult && \(currentResult\.draft \|\| acceptMode === "insert"\)\)/);
+  assert.match(modal, /const hasPendingWork = pendingResult \|\| retoucherDirty/);
   assert.equal((modal.match(/onDirtyChange=\{setRetoucherDirty\}/g) || []).length, 2);
 });
 

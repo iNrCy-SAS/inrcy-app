@@ -68,6 +68,12 @@
 .previewBrand > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .dialog > header > button { justify-self: end; height: 31px; width: 31px; display: grid; place-items: center; border: 1px solid #b7c4e339; border-radius: 50%; background: #526a941c; color: #d6e7fb; font-size: 22px; cursor: pointer; }
 .dialogBody { display: flex; padding: 18px; min-height: 0; flex: 1; overflow: hidden; }
+.placementBar, .placementBar > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.placementBar { gap: 8px 18px; padding: 10px 8px 0; }
+.placementBar > div { padding: 3px; border-radius: 12px; background: #0510209c; }
+.placementBar button { min-height: 34px; padding: 6px 11px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: #c1cfe3; cursor: pointer; font-size: 13px; font-weight: 600; }
+.placementBar button[aria-pressed="true"] { border-color: #85d5ff78; color: white; background: #2681cc4d; }
+.placementBar button:disabled { opacity: .6; cursor: default; }
 .dialogBody > section { padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
 .dialogBody :global([data-preview-heading]), .dialogBody :global([data-preview-note]) { display: none; }
 .board button:focus-visible, .dialog button:focus-visible { outline: 2px solid #88d5f4; outline-offset: 3px; }

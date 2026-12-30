@@ -136,7 +136,12 @@ function useGeneration(){
   switchAccount(account){window.activeAccount=account;window.dispatchEvent(new Event('fixture-account-change'));setState({...hookBase,quota:{...hookBase.quota,accountId:account}})},
  };
  },[setState]);
- return state;
+ return {...state,async acceptDraft(result){
+  window.saveCalls=(window.saveCalls||0)+1;
+  const accepted={...result,draft:false};
+  setState(current=>({...current,result:accepted}));
+  return accepted;
+ }};
 }
 function require(name){
  if(name.endsWith('usePaidMediaAction'))return {__esModule:true,default:()=>({paidActionsLocked:false,subscriptionLabel:'Mon abonnement',openSubscription:()=>{throw Error('Subscribed fixture must not open subscription')}})};
@@ -195,6 +200,43 @@ async function swipe(page: Page, fromY: number, toY: number) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(180); await cdp.detach();
 }
+
+test("standalone Studio saves from the real controls and only opens the library on explicit request", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const kind of ["image", "video", "modify"]) {
+      const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+      const errors = await mountNative(page, kind);
+      const prompt = page.locator("textarea:visible").first();
+      const brief = "Une création à reprendre après enregistrement";
+      if (kind !== "modify") await prompt.fill(brief);
+      await page.evaluate(kind => (window as unknown as FixtureWindow).studioFixture.complete(kind), kind);
+      await page.getByRole("button", { name: catalogs.media.ai_generator_open_library, exact: true }).click();
+      const saved = page.getByRole("button", { name: catalogs.media.ai_generator_saved_to_library });
+      await saved.waitFor();
+      assert.equal(await saved.isDisabled(), true);
+      assert.ok(await page.locator("[data-media-preview]").isVisible());
+      assert.equal(await page.locator("[data-media-reset]").isEnabled(), true);
+      if (kind !== "modify") assert.equal(await prompt.inputValue(), brief);
+      const receipts = () => page.evaluate(() => {
+        const state = window as Window & { fixtureNavigations?: string[]; saveCalls?: number };
+        return { calls: state.saveCalls, destinations: state.fixtureNavigations ?? [] };
+      });
+      assert.deepEqual(await receipts(), { calls: 1, destinations: [] });
+      if (kind !== "modify") {
+        await page.getByRole("button", { name: catalogs.media.mediatheque_inrcy_a885e19e }).click();
+        const review = page.getByRole("alertdialog", { name: catalogs.media.ai_studio_working_exit_title });
+        await review.getByRole("button", { name: catalogs.media.ai_studio_working_exit_leave }).click();
+        await page.waitForFunction(() => Boolean((window as Window & { fixtureNavigations?: string[] }).fixtureNavigations?.length));
+        assert.deepEqual(await receipts(), { calls: 1, destinations: ["/dashboard/mediatheque"] });
+        await mountNative(page, kind);
+        assert.equal(await prompt.inputValue(), brief);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
 
 test("Studio Back closes the inspiration picker first and confirms any exit with an imported image", async () => {
   const browser = await chromium.launch({ headless: true });

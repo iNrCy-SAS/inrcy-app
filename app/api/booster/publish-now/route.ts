@@ -47,9 +47,9 @@ import {
   parseInstagramVideoPublishCheckpoint,
   type InstagramVideoPhaseResult,
 } from "@/lib/instagramVideoPublishPhases";
-import { createInstagramImageMotionVideo, prepareMetaImageStoryPhotos } from "@/lib/instagramImageMotionVideo";
+import { createInstagramImageMotionVideo, prepareMetaImageStoryPhotos, type MetaVerticalFrame } from "@/lib/instagramImageMotionVideo";
 import { createFacebookImageMotionVideo } from "@/lib/facebookImageMotionVideo";
-import { publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
+import { hasPriorMetaStoryDispatch, publishPersistedMetaStorySequence } from "@/lib/metaStorySequenceStorage";
 import { assertBoosterSoundtrackAccess, normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel, resolveBoosterSoundtrackByChannel, type BoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { findAiMediaSoundtrack, selectAiMediaSoundtrack } from "@/lib/aiMediaSoundtrackCatalog";
 import { normalizeSoundtrackStarts, selectedSoundtrackStarts, type SoundtrackStartMsByChannel } from "@/lib/publicationSoundtrackStart";
@@ -187,6 +187,7 @@ import {
 import { prepareWorkspaceMediaForPublication } from "@/lib/mediaWorkspacePublicationPreparation";
 import { isLegacyMediaTransportCutoverEnabled } from "@/lib/mediaPipelineLegacyCutoverPolicy";
 import { prepareBoosterImagesByChannelOnServer } from "@/lib/boosterImageServerPreparation";
+import { boosterVerticalFit, legacyBoosterVerticalImages, planBoosterVerticalImages } from "@/lib/boosterVerticalImageSources";
 import {
   prepareBoosterVideoVariantsOnServer,
   probeStoredBoosterVideoForPublication,
@@ -1635,6 +1636,11 @@ async function publishNowHandler(req: Request) {
     let imageSettingsByChannel = hasAnyImageChannel
       ? ((body.imageSettingsByChannel || {}) as Record<string, unknown>)
       : {};
+    const verticalPlan = planBoosterVerticalImages(requestedOriginSource, {
+      instagram: requestedInstagramPlacements,
+      facebook: requestedFacebookPlacements,
+    });
+    const separateStoryImages: ImagesByChannel = {};
 
     if (
       strictMediaCutover &&
@@ -1659,6 +1665,7 @@ async function publishNowHandler(req: Request) {
           accountId: userId,
           workspaceId: mediaWorkspaceId,
           channels: imageChannels,
+          verticalSourceChannels: verticalPlan.verticalOnly,
           images: workspaceConsumption.images,
           settingsByChannel: imageSettingsByChannel as any,
         });
@@ -1682,6 +1689,7 @@ async function publishNowHandler(req: Request) {
                   accountId: userId,
                   workspaceId: mediaWorkspaceId,
                   channels: [channel],
+                  verticalSourceChannels: verticalPlan.verticalOnly,
                   images: workspaceConsumption.images,
                   settingsByChannel: imageSettingsByChannel as any,
                 }),
@@ -1719,35 +1727,63 @@ async function publishNowHandler(req: Request) {
           };
         }
       }
+      // The mixed Classic + Story request needs a second set, in the same
+      // selected order, prepared from the workspace before the durable split.
+      // A failure here belongs to the Story only. Deferred channels enter
+      // this block on their own preparation attempt.
+      const workspaceImages = workspaceConsumption.images;
+      await Promise.all(verticalPlan.separateStory.map(async channel => {
+        const key = `${channel}:story`;
+        if (!imageChannels.includes(channel) || preflightFailuresByChannel[channel] || clientPreflightFailuresByTarget[key]) return;
+        try {
+          const vertical = await prepareBoosterImagesByChannelOnServer({
+            accountId: userId, workspaceId: mediaWorkspaceId, channels: [channel],
+            images: workspaceImages, settingsByChannel: imageSettingsByChannel,
+            verticalSourceChannels: [channel],
+          });
+          const failure = vertical.failuresByChannel[channel];
+          const prepared = vertical.imagesByChannel[channel];
+          if (failure) {
+            clientPreflightFailuresByTarget[key] = { ok: false, ...failure };
+          } else if (prepared?.length && prepared.every(image => image.publicationReady && image.storagePath && image.publicUrl)) {
+            separateStoryImages[channel] = prepared as ImagePayload[];
+            preparedImageSettingsByChannel[channel] = vertical.imageSettingsByChannel[channel] || imageSettingsByChannel[channel];
+          } else {
+            throw new Error("meta_story_sources_unavailable");
+          }
+        } catch {
+          clientPreflightFailuresByTarget[key] = {
+            ok: false, code: "workspace_image_preparation_failed", retryable: true,
+            error: "Les photos originales de la Story n’ont pas pu être préparées. Réessayez cette Story.",
+          };
+        }
+      }));
       imageChannels.forEach((channel) => {
         if (!imagePreparation) return;
         const preparationFailure = imagePreparation.failuresByChannel[channel];
-        if (preparationFailure) {
-          setPreflightFailure(channel, {
-            code: preparationFailure.code,
-            error: preparationFailure.error,
-            imageKeys: preparationFailure.imageKeys,
-            retryable: preparationFailure.retryable,
+        const primary = imagePreparation.imagesByChannel[channel] as ImagePayload[] | undefined;
+        if (preparationFailure || !primary?.length) {
+          const failure = {
+            code: preparationFailure?.code || "workspace_image_preparation_failed",
+            error: preparationFailure?.error || "Les images du workspace n'ont pas pu être préparées pour ce canal.",
+            imageKeys: preparationFailure?.imageKeys,
+            retryable: preparationFailure?.retryable,
             warnings: imagePreparation.warnings.filter(
               (warning) => warning.channel === channel,
             ),
-          });
+          };
+          if (separateStoryImages[channel]?.length) {
+            clientPreflightFailuresByTarget[`${channel}:classic`] = { ok: false, ...failure };
+            preparedImagesByChannel[channel] = separateStoryImages[channel];
+          } else {
+            setPreflightFailure(channel, failure);
+          }
           return;
         }
-        preparedImagesByChannel[channel] =
-          (imagePreparation.imagesByChannel[channel] as unknown as ImagePayload[]) || [];
+        preparedImagesByChannel[channel] = primary;
         preparedImageSettingsByChannel[channel] =
           imagePreparation.imageSettingsByChannel[channel] ||
           imageSettingsByChannel[channel];
-        if (!preparedImagesByChannel[channel]?.length) {
-          setPreflightFailure(channel, {
-            code: "workspace_image_preparation_failed",
-            error: "Les images du workspace n'ont pas pu être préparées pour ce canal.",
-            warnings: imagePreparation.warnings.filter(
-              (warning) => warning.channel === channel,
-            ),
-          });
-        }
       });
       imagesByChannel = preparedImagesByChannel;
       imageSettingsByChannel = preparedImageSettingsByChannel;
@@ -3183,9 +3219,15 @@ async function publishNowHandler(req: Request) {
 
         const channelRows = publicationTargets.map((target) => {
           const channel = target.channel;
-          const targetImages = inrAgentImagesForPlacement<ImagePayload>({ source: requestedOriginSource,
+          const agentImages = inrAgentImagesForPlacement<ImagePayload>({ source: requestedOriginSource,
             imagesByPlacement: body.imagesByPlacement, channel, placement: target.placement,
             fallback: preparedImagesByChannel[channel] || [] });
+          const verticalBooster = (channel === "instagram" || channel === "facebook") &&
+            (target.placement === "reel" || target.placement === "story") && !requestedOriginSource.startsWith("inr_agent");
+          const targetImages = !verticalBooster ? agentImages : strictMediaCutover
+            ? separateStoryImages[channel] || agentImages
+            : legacyBoosterVerticalImages(userId, agentImages, asRecord(imageSettingsByChannel[channel]),
+                path => supabaseAdmin.storage.from("booster").getPublicUrl(path).data.publicUrl);
           let preflightFailure: JsonRecord | null = clientPreflightFailuresByTarget[`${channel}:${target.placement}`] || preflightFailuresByChannel[channel] || null;
           const preparationDeferred =
             deferredPreparationChannels.has(channel);
@@ -3254,7 +3296,10 @@ async function publishNowHandler(req: Request) {
                   : [],
             },
             imageSettingsByChannel: {
-              [channel]: targetImages !== preparedImagesByChannel[channel] ? {
+              [channel]: verticalBooster ? {
+                ...asRecord(imageSettingsByChannel[channel]),
+                verticalFit: boosterVerticalFit(asRecord(imageSettingsByChannel[channel]), targetImages),
+              } : targetImages !== preparedImagesByChannel[channel] ? {
                 imageKeys: targetImages.map((image) => image.imageKey || image.mediaId),
                 transforms: Object.fromEntries(targetImages.map((image) => [image.imageKey || image.mediaId || "", image.transform || {}])),
                 customizedImageKeys: [], policy: "inr_agent_native_format_v1",
@@ -3688,13 +3733,22 @@ async function publishNowHandler(req: Request) {
       expectedImageCountByChannel,
     });
 
-    async function publishImageStorySequence(channel: "facebook" | "instagram", remoteAccountId: string, accessToken: string, authMode?: "facebook_login" | "instagram_login", tokenCandidates?: readonly { source?: string; accessToken: string }[]) {
+    const verticalFitForChannel = async (channel: "facebook" | "instagram", placement: "story" | "reel"): Promise<MetaVerticalFrame> => {
+      const settings = asRecord(imageSettingsByChannel[channel]);
+      if (internalAsyncDispatch && !requestedOriginSource.startsWith("inr_agent") && !Object.hasOwn(settings, "verticalFit")) {
+        if (placement === "reel" && channel === "instagram" && parseInstagramVideoPublishCheckpoint(asRecord(body._instagramVideoCheckpoint))) return "resume-existing";
+        if (placement === "story" && await hasPriorMetaStoryDispatch(userId, publicationId, channel)) return "resume-existing";
+      }
+      return boosterVerticalFit(settings, imagesByChannel[channel] || []);
+    };
+
+    async function publishImageStorySequence(channel: "facebook" | "instagram", remoteAccountId: string, accessToken: string, authMode?: "facebook_login" | "instagram_login", tokenCandidates?: readonly { source?: string; accessToken: string }[], verticalFit?: MetaVerticalFrame) {
       const imageSet = getChannelImageSet(channel);
       const sourcePaths = (channel === "facebook" && imageSet.socialFeedStoragePaths.length ? imageSet.socialFeedStoragePaths : imageSet.publishableStoragePaths.length ? imageSet.publishableStoragePaths : imageSet.storagePaths).map(value => String(value || "").trim()).filter(Boolean);
       const expected = getExpectedChannelImageCount(channel);
       if (!sourcePaths.length || sourcePaths.length > 5 || expected > 0 && sourcePaths.length !== expected) return { ok: false, code: "meta_story_incomplete_sources", retryable: true, error: "Toutes les photos choisies doivent être préparées avant de commencer la séquence de Stories.", image_count: 0, expected_image_count: expected };
       try {
-        const photos = await prepareMetaImageStoryPhotos({ accountId: userId, publicationId, imageStoragePaths: sourcePaths, preserveComposition: requestedOriginSource.startsWith("inr_agent") });
+        const photos = await prepareMetaImageStoryPhotos({ accountId: userId, publicationId, imageStoragePaths: sourcePaths, preserveComposition: requestedOriginSource.startsWith("inr_agent"), verticalFit });
         return await publishPersistedMetaStorySequence({ accountId: userId, publicationId, channel, remoteAccountId, accessToken, authMode, tokenCandidates, photos, soundtrackPrompt: idea, soundtrackId: publicationSoundtrackByChannel[channel], soundtrackStartMs: soundtrackStartMsByChannel[channel],
           explicitLocalSoundtrack: hasExplicitLocalStorySoundtrack(channel),
           resumeRef: storyResumeByChannel[channel], deadlineAt: storyWorkerDeadlineAt, signal: req.signal });
@@ -4638,7 +4692,7 @@ async function publishNowHandler(req: Request) {
           let facebookWarning: { code: string; message: string } | null =
             facebookStoryLinkWarning;
           if (facebookPublicationSettings?.placement === "story" && mediaModeByChannel[ch] === "images") {
-            const sequence = await publishImageStorySequence("facebook", pageId, pageToken);
+            const sequence = await publishImageStorySequence("facebook", pageId, pageToken, undefined, undefined, await verticalFitForChannel("facebook", "story"));
             await setDelivery(ch, { status: sequence.ok ? "delivered" : "failed", error: sequence.ok ? null : sequence.error });
             results[ch] = { ...sequence, ...(sequence.ok && facebookStoryLinkWarning ? { warning: facebookStoryLinkWarning.code, warning_message: facebookStoryLinkWarning.message } : {}) };
             continue;
@@ -4666,6 +4720,7 @@ async function publishNowHandler(req: Request) {
                 imageStoragePaths: facebookSourceStoragePaths,
                 placement: facebookPublicationSettings.placement,
                 preserveComposition: requestedOriginSource.startsWith("inr_agent"),
+                verticalFit: await verticalFitForChannel("facebook", "reel"),
                 soundtrackId: publicationSoundtrackByChannel.facebook,
                 soundtrackStartMs: soundtrackStartMsByChannel.facebook,
                 soundtrackPrompt: [
@@ -5004,7 +5059,7 @@ async function publishNowHandler(req: Request) {
             fbRow,
           );
           if (instagramPublicationSettings?.placement === "story" && mediaModeByChannel[ch] === "images") {
-            const sequence = await publishImageStorySequence("instagram", igUserId, igToken, igAuthMode, instagramTokenCandidates);
+            const sequence = await publishImageStorySequence("instagram", igUserId, igToken, igAuthMode, instagramTokenCandidates, await verticalFitForChannel("instagram", "story"));
             await setDelivery(ch, { status: sequence.ok ? "delivered" : "failed", error: sequence.ok ? null : sequence.error });
             results[ch] = { ...sequence, instagram_media_type: "STORIES" };
             continue;
@@ -5031,6 +5086,7 @@ async function publishNowHandler(req: Request) {
                 imageStoragePaths: instagramSourceStoragePaths,
                 placement: instagramPublicationSettings.placement,
                 preserveComposition: requestedOriginSource.startsWith("inr_agent"),
+                verticalFit: await verticalFitForChannel("instagram", "reel"),
                 soundtrackId: publicationSoundtrackByChannel.instagram,
                 soundtrackStartMs: soundtrackStartMsByChannel.instagram,
                 soundtrackPrompt: [

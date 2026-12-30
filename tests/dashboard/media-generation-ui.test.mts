@@ -436,7 +436,8 @@ test("iNrStudio reçoit le handoff et retourne le média avec son contexte", () 
   assert.match(studio, /buildInrStudioAbandonHref\(handoff\)/);
   assert.match(studio, /handoffOriginLabel=\{getInrStudioOriginLabel\(handoff\?\.origin\)\}/);
   assert.match(studio, /onAbandonHandoff=\{abandonStudio\}/);
-  assert.match(studio, /router\.replace\("\/dashboard\/mediatheque"\)/);
+  assert.doesNotMatch(studio, /router\.replace\("\/dashboard\/mediatheque"\)/);
+  assert.match(read("app/dashboard/_components/MediaGeneratorModal.tsx"), /href="\/dashboard\/mediatheque"/);
   assert.doesNotMatch(studio, /heroTop|heroBottom|ai_studio_quota_badge/);
   assert.doesNotMatch(studioStyles, /\.heroTop|\.heroBottom|\.sideCard/);
   assert.doesNotMatch(edition, /dashboard\/generer-media/);

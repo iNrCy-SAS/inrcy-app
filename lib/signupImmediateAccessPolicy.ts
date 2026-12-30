@@ -1,11 +1,10 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { getTemporaryPasswordMetadata } from "./temporaryPasswordPolicy.ts";
 
-export const SIGNUP_ACCESS_COOKIE = "inrcy_signup_access";
 export const SIGNUP_ACCESS_TTL_SECONDS = 60 * 60;
 const AAD = "inrcy-signup-access-v1";
 export type SignupAccessClaims = {
-  v: 1; userId: string; email: string; welcomeId: string; password: string;
+  v: 1; userId: string; email: string; welcomeId: string;
   tokenHash: string; language: string; issuedAt: number; expiresAt: number;
 };
 function key(secret: string) {
@@ -28,13 +27,14 @@ export function openSignupAccess(raw: unknown, secret: string, now = Date.now())
     const c = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8")) as SignupAccessClaims;
     if (c.v !== 1 || !/^[0-9a-f-]{36}$/i.test(c.userId) || !/^[0-9a-f-]{36}$/i.test(c.welcomeId)
       || typeof c.email !== "string" || c.email.length > 254 || !c.email.includes("@")
-      || typeof c.password !== "string" || c.password.length < 12 || c.password.length > 128
       || typeof c.tokenHash !== "string" || !/^[a-zA-Z0-9_-]{20,256}$/.test(c.tokenHash)
       || typeof c.language !== "string" || !/^[a-z]{2}$/.test(c.language)
       || !Number.isSafeInteger(c.issuedAt) || !Number.isSafeInteger(c.expiresAt)
       || c.issuedAt > now + 60_000 || c.expiresAt <= now || c.expiresAt <= c.issuedAt
       || c.expiresAt - c.issuedAt > SIGNUP_ACCESS_TTL_SECONDS * 1000) return null;
-    return c;
+    // Older, still-valid signup tickets can also contain a password. Discard it.
+    const { v, userId, email, welcomeId, tokenHash, language, issuedAt, expiresAt } = c;
+    return { v, userId, email, welcomeId, tokenHash, language, issuedAt, expiresAt };
   } catch { return null; }
 }
 export function signupAccessMatchesUser(claims: SignupAccessClaims, user: { id: string; email?: string; app_metadata?: unknown }, now = Date.now()) {

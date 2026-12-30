@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -66,8 +67,9 @@ export type MediaRetoucherSavedValue = MediaRetoucherSourceValue & {
   renderSourceFile: File;
   transform: MediaRetoucherTransform;
 };
-export type MediaRetoucherSaveOptions = { keepOpen?: boolean; isCurrent?: () => boolean };
+export type MediaRetoucherSaveOptions = { keepOpen?: boolean; isCurrent?: () => boolean; saveId?: string };
 export type MediaRetoucherSaveReceipt = { savedMediaId: string };
+type RetouchSaveAttempt = { id: string; receipt?: string };
 
 export type MediaStudioInitialPreview = {
   url: string;
@@ -505,32 +507,70 @@ export default function MediaRetoucher({
   };
 
   const savedCopy = useRef<string | null>(null);
+  const saveLock = useRef(false);
+  const saveState = useRef<{ source: RetouchSource | null; transform: MediaRetoucherTransform } | null>(null);
+  const savedEdits = useRef(new WeakMap<RetouchSource, Map<string, RetouchSaveAttempt>>());
+  useLayoutEffect(() => {
+    saveState.current = { source, transform };
+    return () => { saveState.current = null; };
+  }, [source, transform]);
+
   const saveEditor = async (options?: MediaRetoucherSaveOptions) => {
-    if (!source || saving || options?.isCurrent?.() === false) return false;
+    if (!source || saving || saveLock.current || !onSaved) return false;
+    const isCurrent = () => saveState.current?.source === source && saveState.current.transform === transform
+      && options?.isCurrent?.() !== false;
+    if (!isCurrent()) return false;
+    const keepOpen = acceptMode === "library" || options?.keepOpen;
+    saveLock.current = true;
     setSaving(true);
     setError("");
     try {
-      const receipt = await onSaved?.({
+      // Only a retry of the same source and settings may reuse a previous save ID.
+      let attempt: RetouchSaveAttempt | undefined;
+      if (keepOpen) {
+        const settings = JSON.stringify(transform);
+        const edits = savedEdits.current.get(source) ?? new Map<string, RetouchSaveAttempt>();
+        attempt = edits.get(settings);
+        if (!attempt) {
+          attempt = { id: crypto.randomUUID() };
+          edits.set(settings, attempt);
+          savedEdits.current.set(source, edits);
+        } else if (attempt.receipt) {
+          savedCopy.current = attempt.receipt;
+          baselineRef.current = cloneTransform(transform);
+          setSaved(true);
+          return true;
+        }
+      }
+      const receipt = await onSaved({
         sourceFile: source.file,
         renderSourceFile: source.renderFile,
         width: source.width,
         height: source.height,
         sourceMetadata: source.metadata,
         transform: cloneTransform(transform),
-      }, options);
-      if (options?.isCurrent?.() === false) return false;
-      if (options?.keepOpen && (!receipt || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(receipt.savedMediaId))) return false;
+      }, { keepOpen, isCurrent, saveId: attempt?.id });
+      if (!isCurrent()) return false;
+      if (keepOpen) {
+        if (!receipt || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(receipt.savedMediaId)) {
+          setError(i18nT("media_ui_157738c871"));
+          return false;
+        }
+        if (attempt) attempt.receipt = receipt.savedMediaId;
+      }
       savedCopy.current = receipt?.savedMediaId ?? null;
       baselineRef.current = cloneTransform(transform);
       setSaved(true);
       return true;
     } catch (saveError) {
+      if (!isCurrent()) return false;
       setError(
         getSafeClientErrorMessage(saveError, i18nT("media_ui_157738c871")),
       );
       return false;
     } finally {
-      setSaving(false);
+      saveLock.current = false;
+      if (saveState.current) setSaving(false);
     }
   };
 
@@ -948,7 +988,7 @@ export default function MediaRetoucher({
           onClick={() => {
             if (source) void saveEditor();
           }}
-          disabled={!source || sourcePreparing || saving}
+          disabled={!source || sourcePreparing || saving || (acceptMode === "library" && saved)}
         >
           <span aria-hidden="true">✎</span>
           {saving

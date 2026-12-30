@@ -42,6 +42,19 @@ function sequenceId(accountId: string, publicationId: string, channel: string) {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
+/** Only an in-flight job from before vertical source selection can need the
+ * previous JPEG cache. The normal sequencer still compares every fingerprint
+ * and remote account before publishing anything. */
+export async function hasPriorMetaStoryDispatch(accountId: string, publicationId: string, channel: "facebook" | "instagram") {
+  const ref = sequenceId(accountId, publicationId, channel);
+  const previous = await supabaseAdmin.from("app_events").select("id,payload").eq("id", ref)
+    .eq("user_id", accountId).eq("type", META_STORY_SEQUENCE_EVENT_TYPE).maybeSingle();
+  if (previous.error) throw previous.error;
+  const payload = object(previous.data?.payload);
+  return previous.data?.id === ref && payload.channel === channel && payload.publicationId === publicationId &&
+    payload.nativeStageVersion === 1 && Array.isArray(payload.sources) && payload.sources.length > 0;
+}
+
 /** Dedicated retained app_event: publication finalization may remove technical
  * child events, while a partial Story sequence must remain safely resumable. */
 export async function publishPersistedMetaStorySequence(args: {

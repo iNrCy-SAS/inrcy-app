@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { evaluatePassword } from "@/lib/passwordPolicy";
 import styles from "./TemporaryPasswordWelcomeGate.module.css";
 import { isBasicNavigation, withBasicNavigation } from "@/lib/basicNavigation";
@@ -17,14 +17,14 @@ type Props = {
 /** The assistant's durable first-arrival claim starts only after this welcome. */
 export default function TemporaryPasswordWelcomeGate(props: Props) {
   if (!props.temporaryPasswordWelcomeId) return <>{props.children}</>;
-  return <TemporaryPasswordWelcomeScope key={`${props.actorUserId}:${props.temporaryPasswordWelcomeId}`} email={props.email} navigationEntry={props.navigationEntry}>{props.children}</TemporaryPasswordWelcomeScope>;
+  return <TemporaryPasswordWelcomeScope key={`${props.actorUserId}:${props.temporaryPasswordWelcomeId}`} welcomeId={props.temporaryPasswordWelcomeId} email={props.email} navigationEntry={props.navigationEntry}>{props.children}</TemporaryPasswordWelcomeScope>;
 }
 
-function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pick<Props, "email" | "children" | "navigationEntry">) {
+function TemporaryPasswordWelcomeScope({ email, children, navigationEntry, welcomeId }: Pick<Props, "email" | "children" | "navigationEntry"> & { welcomeId: string }) {
   const t = useTranslations("auth.password");
+  const locale = useLocale();
   const [phase, setPhase] = useState<"checking" | "open" | "done">("checking");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [prefilledCurrent, setPrefilledCurrent] = useState(false);
+  const [step, setStep] = useState<"form" | "email" | "sent" | "mfa">("form");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -40,8 +40,7 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
   useEffect(() => {
     activeRef.current = true;
     let cancelled = false;
-    // The endpoint consumes its handoff cookie. Strict Mode subscribers must
-    // observe the same request rather than consuming it a second time.
+    // Share the read-only status check across Strict Mode subscribers.
     if (!checkRequestRef.current) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -57,15 +56,11 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
       checkRequestRef.current = null;
       if (!value || typeof value !== "object" || !("required" in value) || typeof value.required !== "boolean") throw new Error("password_welcome_invalid");
       if (!value.required) { checkRequestRef.current = null; setPhase("done"); return; }
-      if ("currentPassword" in value && typeof value.currentPassword === "string" && value.currentPassword.length > 0 && value.currentPassword.length <= 512) {
-        setCurrentPassword(value.currentPassword);
-        setPrefilledCurrent(true);
-      }
+      if ("code" in value && value.code === "mfa_required") setStep("mfa");
+      else if (!("canChange" in value) || value.canChange !== true) setStep("email");
       setPhase("open");
     }).catch(() => {
-      // The authenticated server layout already confirmed a temporary password.
-      // A handoff failure leaves a manual current-password field and Later.
-      if (!cancelled) { checkRequestRef.current = null; setPhase("open"); }
+      if (!cancelled) { checkRequestRef.current = null; setStep("email"); setPhase("open"); }
     });
     return () => {
       cancelled = true;
@@ -83,7 +78,6 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
 
   function finish() {
     if (submittingRef.current) return;
-    setCurrentPassword("");
     setPassword("");
     setConfirmation("");
     setError("");
@@ -93,27 +87,41 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || (step !== "form" && step !== "email")) return;
     setError("");
-    if (!currentPassword) { setError(t("currentRequired")); return; }
-    if (!strength.isAcceptable) { setError(t("tooWeak")); return; }
-    if (password !== confirmation) { setError(t("mismatch")); return; }
+    const sendingLink = step === "email";
+    if (!sendingLink && !strength.isAcceptable) { setError(t("tooWeak")); return; }
+    if (!sendingLink && password !== confirmation) { setError(t("mismatch")); return; }
     submittingRef.current = true;
     setBusy(true);
     const controller = new AbortController();
     requestRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const response = await fetch("/api/auth/change-password", {
+      const response = await fetch(sendingLink ? "/api/auth/resend-link" : "/api/auth/signup-access/password", {
         method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword, password }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sendingLink ? { email, mode: "reset", locale, entry: navigationEntry } : { welcomeId, password }),
       });
       const result = await response.json();
       if (!activeRef.current) return;
+      if (sendingLink) {
+        if (response.ok && result?.ok === true) setStep("sent");
+        else setError(t(response.status === 429 ? "resendRateLimited" : "sendFailed"));
+        return;
+      }
       if (!response.ok || result?.ok !== true) {
-        if (result?.code === "current_password_incorrect") { setPrefilledCurrent(false); setCurrentPassword(""); }
+        if (result?.code === "not_temporary") {
+          setPassword(""); setConfirmation(""); setPhase("done");
+          return;
+        }
+        if (response.status === 401 || result?.code === "reauth_required" || result?.code === "mfa_required") {
+          setPassword(""); setConfirmation(""); setShowPassword(false);
+          setStep(result?.code === "mfa_required" ? "mfa" : "email");
+          return;
+        }
         switch (result?.code) {
-          case "current_password_incorrect": setError(t("currentIncorrect")); break;
+          case "account_mismatch": setError(t("accountMismatch")); break;
           case "same_password": setError(t("welcomeDifferent")); break;
           case "password_compromised": setError(t("passwordCompromised")); break;
           case "password_rejected": setError(t("passwordNotAccepted")); break;
@@ -122,7 +130,7 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
         return;
       }
       // Clear the credential before either navigation or mounting normal onboarding.
-      setCurrentPassword(""); setPassword(""); setConfirmation("");
+      setPassword(""); setConfirmation("");
       checkRequestRef.current = null;
       if (result.requires_login === true) {
         window.location.assign(withBasicNavigation(`/login?email=${encodeURIComponent(email)}`, isBasicNavigation(navigationEntry)));
@@ -132,7 +140,7 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
       // Another Auth request could stall the completed welcome and its assistant.
       if (activeRef.current) setPhase("done");
     } catch {
-      if (activeRef.current) setError(t("updateFailed"));
+      if (activeRef.current) setError(t(sendingLink ? "sendFailed" : "updateFailed"));
     } finally {
       window.clearTimeout(timeout);
       if (requestRef.current === controller) requestRef.current = null;
@@ -148,12 +156,11 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
       <form className={styles.form} onSubmit={submit} aria-busy={busy}>
         <p className={styles.eyebrow}>iNrCy</p>
         <h1 id="temporary-password-welcome-title">{t("welcomeTitle")}</h1>
-        <p id="temporary-password-welcome-description" className={styles.description}>{t("welcomeBody")}</p>
-        <p className={styles.email}>{email}</p>
-        {!prefilledCurrent ? <label className={styles.field}>
-          <span>{t("welcomeCurrent")}</span>
-          <input type="password" autoComplete="current-password" maxLength={512} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} disabled={busy} required />
-        </label> : null}
+        <p id="temporary-password-welcome-description" className={styles.description} role="status">
+          {step === "sent" ? t("resendResetSuccess", { email }) : step === "email" ? t("welcomeReauth") : step === "mfa" ? t("welcomeMfa") : t("welcomeBody")}
+        </p>
+        {step !== "sent" ? <p className={styles.email}>{email}</p> : null}
+        {step === "form" ? <>
         <label className={styles.field}>
           <span>{t("newPassword")}</span>
           <input name="new-password" type={showPassword ? "text" : "password"} autoComplete="new-password" maxLength={128} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} required />
@@ -166,9 +173,11 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
         <ul className={styles.rules}>
           {([ ["minLen", "minLength"], ["hasLetter", "letter"], ["hasNumber", "number"], ["hasUpper", "uppercase"], ["hasSymbol", "symbol"] ] as const).map(([rule, label]) => <li key={rule} data-satisfied={strength.rules[rule]}><span aria-hidden="true">{strength.rules[rule] ? "✓" : "○"}</span>{t(label)}</li>)}
         </ul>
+        </> : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
         <div className={styles.actions}>
-          <button className={styles.primary} type="submit" disabled={busy}>{t(busy ? "saving" : "welcomeSave")}</button>
+          {step === "form" ? <button className={styles.primary} type="submit" disabled={busy}>{t(busy ? "saving" : "welcomeSave")}</button> : null}
+          {step === "email" ? <button className={styles.primary} type="submit" disabled={busy}>{t(busy ? "sending" : "welcomeSendLink")}</button> : null}
           <button className={styles.secondary} type="button" onClick={finish} disabled={busy}>{t("welcomeLater")}</button>
         </div>
       </form>

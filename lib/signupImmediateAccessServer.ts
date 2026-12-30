@@ -23,7 +23,7 @@ export async function createSignupImmediateAccess(input: { userId: string; email
       }),
     ]);
     if (result.error || result.data.user?.id !== input.userId || !result.data.properties?.hashed_token) throw new Error("signup_access_link_unavailable");
-    ticket = sealSignupAccess({ v: 1, userId: input.userId, email: input.email, password: input.password,
+    ticket = sealSignupAccess({ v: 1, userId: input.userId, email: input.email,
       welcomeId: input.metadata.welcome_id, language: input.language, tokenHash: result.data.properties.hashed_token,
       issuedAt, expiresAt }, signupAccessSecret());
   } catch {

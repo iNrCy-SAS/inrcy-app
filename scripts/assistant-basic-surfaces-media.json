@@ -2597,18 +2597,18 @@
   },
   {
     "id": "basic.media.0099",
-    "label": "Action button",
+    "label": "Utiliser ce média",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx"
     ],
-    "sourceAnchor": "<button\n              type=\"button\"\n              className={styles.confirmButton}\n              onClick={() => void handleConfirm()}\n              disabled={operationLocked}\n            >\n              {finishing\n                ? t(\n                    acceptMode === \"insert\"\n                      ? \"ai_generator_inserting\"\n                      : \"ai_generator_finishing_library\"\n                  )\n                : t(\n                    acceptMode === \"insert\"\n                      ? \"ai_generator_confirm_insert\"\n                      : \"ai_generator_open_library\"\n                  )}\n            </button>",
+    "sourceAnchor": "<button\n                type=\"button\"\n                className={styles.confirmButton}\n                onClick={() => void handleConfirm()}\n                disabled={operationLocked}\n              >\n                {t(finishing && !savingToLibrary ? \"ai_generator_inserting\" : \"ai_generator_confirm_insert\")}\n              </button>",
     "capabilityId": "studio.preview",
     "toolNames": [
       "acceptMediaGeneration"
     ],
     "mode": "execute",
-    "notes": "Enregistrer l’aperçu exact du job déjà créé ; relecture native et protection contre les doubles enregistrements. Aucun nouveau média généré. Contraintes UI : generationResult. Le résultat HeyGen Avatar affiche la durée réelle du fichier et, si elle a été conservée à la soumission, l’estimation de lancement distincte. Un ancien résultat sans estimation n’en invente pas une depuis le formulaire courant.",
+    "notes": "L’utilisateur renvoie le résultat validé au module d’origine. L’acceptation vérifie le média demandé sans relancer la génération.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
@@ -2626,25 +2626,31 @@
   },
   {
     "id": "basic.media.0100",
-    "label": "Enregistrement dans la Médiathèque…",
+    "label": "Enregistrer dans la Médiathèque",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                className={styles.saveToLibraryButton}\n                onClick={() => void handleSaveToLibrary()}\n                disabled={operationLocked || resultSavedToLibrary}\n              >\n                {savingToLibrary\n                  ? t(\"ai_generator_finishing_library\")\n                  : resultSavedToLibrary\n                  ? `✓ ${t(\"ai_generator_saved_to_library\")}`\n                  : t(\"ai_generator_open_library\")}\n              </button>",
+    "sourceAnchor": "<button\n                type=\"button\"\n                className={libraryOnly ? styles.confirmButton : styles.saveToLibraryButton}\n                onClick={() => void saveToLibrary()}\n                disabled={operationLocked || resultSavedToLibrary}\n              >\n                {savingToLibrary || (libraryOnly && finishing)\n                  ? t(\"ai_generator_finishing_library\")\n                  : resultSavedToLibrary\n                  ? `✓ ${t(\"ai_generator_saved_to_library\")}`\n                  : t(\"ai_generator_open_library\")}\n              </button>",
     "capabilityId": "studio.preview",
     "toolNames": [
       "acceptMediaGeneration"
     ],
     "mode": "execute",
-    "notes": "Enregistrer l’aperçu exact du job déjà créé ; relecture native et protection contre les doubles enregistrements. Aucun nouveau média généré. Contraintes UI : acceptMode === \"insert\" && handleSaveToLibrary ; generationResult.",
+    "notes": "Sauvegarder le résultat dans la médiathèque conserve l’aperçu, la consigne et les réglages. La version déjà enregistrée ne peut pas être dupliquée par un second clic.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "explicit draft acceptance binds exact job/media, verifies native readback and remains idempotent",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx#button:fb75a0446ca3136a:1"
+      "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx#button:aab8924e6d09feaa:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/studio-shared-prompt-runtime.test.mts",
+        "testAnchor": "standalone saving preserves both the working brief and its settings, then exits without discarding a saved result"
+      }
     ]
   },
   {
@@ -4174,7 +4180,7 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaGeneratorModal.tsx"
     ],
-    "sourceAnchor": "<Link\n              href=\"/dashboard/mediatheque\"\n              className={styles.mediaLibraryLink}\n              aria-label={t(\"mediatheque_inrcy_a885e19e\")}\n              title={t(\"mediatheque_inrcy_a885e19e\")}\n              aria-disabled={locked || undefined}\n              tabIndex={locked ? -1 : undefined}\n              onClick={(event) => {\n                if (locked || requiresCloseConfirmation) {\n                  event.preventDefault();\n                }\n                if (!locked && requiresCloseConfirmation) {\n                  requestClose();\n                }\n              }}\n            >\n              <svg aria-hidden=\"true\" viewBox=\"0 0 24 24\">\n                <path d=\"M4.75 5.75h14.5v12.5H4.75z\" />\n                <path d=\"m7.25 15 3.15-3.15 2.35 2.35 1.65-1.65 2.35 2.45\" />\n                <circle cx=\"15.5\" cy=\"9\" r=\"1.35\" />\n              </svg>\n              <span>{t(\"mediatheque_e4fa8e31\")}</span>\n            </Link>",
+    "sourceAnchor": "<Link href=\"/dashboard/mediatheque\" {...libraryProps}>{libraryControl}</Link>",
     "capabilityId": "navigation.screen",
     "toolNames": [
       "navigateApplication"
@@ -4187,7 +4193,8 @@
     "testAnchor": "the actual Studio global navigation guard preserves its native draft review and rejects a stale session callback",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaGeneratorModal.tsx#Link:ff219a77e11397e2:1"
+      "app/dashboard/_components/MediaGeneratorModal.tsx#Link:d8a7e4e7788cf039:1",
+      "app/dashboard/_components/MediaGeneratorModal.tsx#button:038253390c1968c6:1"
     ]
   },
   {
@@ -4304,7 +4311,7 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaGeneratorModal.tsx"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                className={styles.closeConfirmLeave}\n                disabled={locked}\n                onClick={() => void (resetRequested ? confirmReset() : confirmClose())}\n              >\n                {resetRequested\n                  ? t(\"ai_generator_workspace_reset_action\")\n                  : hasExternalHandoff\n                  ? t(\"ai_studio_origin_return\", {\n                      origin: handoffOriginLabel || \"iNrCy\",\n                    })\n                  : isEditingExit\n                  ? t(\"ai_studio_working_exit_leave\")\n                  : t(\n                      acceptMode === \"insert\"\n                        ? \"ai_generator_close_confirm_leave\"\n                        : \"ai_generator_close_library_leave\"\n                    )}\n              </button>",
+    "sourceAnchor": "<button\n                type=\"button\"\n                className={styles.closeConfirmLeave}\n                disabled={locked}\n                onClick={() => void (resetRequested ? confirmReset() : confirmClose(exitReview === \"library\" ? \"library\" : undefined))}\n              >\n                {resetRequested\n                  ? t(\"ai_generator_workspace_reset_action\")\n                  : hasExternalHandoff\n                  ? t(\"ai_studio_origin_return\", {\n                      origin: handoffOriginLabel || \"iNrCy\",\n                    })\n                  : isEditingExit\n                  ? t(\"ai_studio_working_exit_leave\")\n                  : t(\n                      acceptMode === \"insert\"\n                        ? \"ai_generator_close_confirm_leave\"\n                        : \"ai_generator_close_library_leave\"\n                    )}\n              </button>",
     "capabilityId": "studio.draft-review",
     "toolNames": [
       "prepareStudioDraftReview"
@@ -4318,7 +4325,7 @@
     "coverageStatus": "human_required",
     "handoffReason": "Le professionnel choisit personnellement la confirmation finale affichée (réinitialiser, quitter ou abandonner le retour de publication). prepareStudioDraftReview ouvre uniquement ce dialogue exact avec révision/compte/acteur ; il ne supprime aucun job, n’annule aucune tentative et ne promet aucun remboursement.",
     "controlIds": [
-      "app/dashboard/_components/MediaGeneratorModal.tsx#button:2f11b769381524ed:1"
+      "app/dashboard/_components/MediaGeneratorModal.tsx#button:fb85f0b4a67787b7:1"
     ]
   },
   {
@@ -5543,7 +5550,7 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaRetoucher.tsx"
     ],
-    "sourceAnchor": "<button\n          type=\"button\"\n          className={styles.primaryButton}\n          onClick={() => {\n            if (source) void saveEditor();\n          }}\n          disabled={!source || sourcePreparing || saving}\n    ",
+    "sourceAnchor": "<button\n          type=\"button\"\n          className={styles.primaryButton}\n          onClick={() => {\n            if (source) void saveEditor();\n          }}\n          disabled={!source || sourcePreparing || saving || (acceptMode === \"library\" && saved)}\n        >\n          <span aria-hidden=\"true\">✎</span>\n          {saving\n            ? acceptMode === \"insert\"\n              ? i18nT(\"utilisation_du_media_4e6bf473\")\n              : i18nT(\"enregistrement_e7d5f232\")\n            : acceptMode === \"insert\"\n              ? i18nT(\"utiliser_ce_media_5cc61021\")\n              : i18nT(\"enregistrer_dans_la_mediatheque_113a0c12\")}\n        </button>",
     "capabilityId": "studio.image-native",
     "toolNames": [
       "runScreenCommand"
@@ -5556,7 +5563,13 @@
     "testAnchor": "image assistant bridge changes the actual native transform and saves a copy through the native Studio callback",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaRetoucher.tsx#button:1a4921bfdd57efa6:1"
+      "app/dashboard/_components/MediaRetoucher.tsx#button:5fb2dc9077e7c4a5:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/media-pipeline/studio-image-save-runtime.test.mts",
+        "testAnchor": "a lost response for the same Studio image adjustment returns the original owned ID and cleans only the unregistered retry"
+      }
     ]
   },
   {
@@ -11204,6 +11217,39 @@
     "coverageStatus": "server_equivalent",
     "controlIds": [
       "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#PublicationPreviewDeviceTabs:0e9a705fc5e35705:1"
+    ]
+  },
+  {
+    "id": "basic.media.placement-preview",
+    "label": "Aperçu et cadrage des Stories et Reels",
+    "domain": "publication",
+    "sourceFiles": [
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx",
+      "app/dashboard/booster/publier/metaImagePreviews.ts",
+      "app/dashboard/booster/publier/PublishModal.tsx"
+    ],
+    "sourceAnchor": "onClick={() => onVerticalFitChange(previewChannel, fit)}",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "notes": "L’aperçu du canal sépare le fil et les formats verticaux. Le professionnel peut choisir le recadrage centré des images sans composition manuelle. Aucune publication ne part depuis cet aperçu.",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le professionnel doit vérifier visuellement les bords, textes et logos avant de choisir de les recadrer.",
+    "controlIds": [
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:6c3a12e1f70af16d:1",
+      "app/dashboard/booster/publier/components/PublishValidationBoard.tsx#button:7c63f9fcdb1ff44d:1"
+    ],
+    "testFiles": [
+      "tests/dashboard/booster-validation-layout-browser.test.mts"
+    ],
+    "testAnchor": "the preview switches between feed and Story without changing the feed or another channel's crop",
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/booster-validation-media-runtime.test.mts",
+        "testAnchor": "Instagram and Facebook previews separate the feed, native 9:16, safe fit, explicit crop and manual compositions"
+      }
     ]
   },
   {

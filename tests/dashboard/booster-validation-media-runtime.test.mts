@@ -5,6 +5,35 @@ import ts from "typescript";
 import { applyReferenceImageOrder, moveImageKeyToTarget, setImageKeysForChannel } from "../../app/dashboard/booster/publier/imageChannelAssignment.ts";
 import { getActionablePublicationWarningCodes, getPublicationMediaPoolDefaults } from "../../app/dashboard/booster/publier/publicationMediaPool.ts";
 import { getMetaMusicPreviewDuration } from "../../lib/metaImageMotionTiming.ts";
+import { metaImagePreviews } from "../../app/dashboard/booster/publier/metaImagePreviews.ts";
+
+test("Instagram and Facebook previews separate the feed, native 9:16, safe fit, explicit crop and manual compositions", () => {
+  const urls = { portrait: "native.png", square: "square.jpg" };
+  const meta = { portrait: { width: 1080, height: 1920, ratio: 9/16 }, square: { width: 1200, height: 1200, ratio: 1 } };
+  const editor = { imageKeys: ["portrait", "square"], transforms: {} };
+  for (const channel of ["instagram", "facebook"] as const) {
+    const preset = { width: 1080, height: channel === "instagram" ? 1350 : 1080 };
+    const automatic = metaImagePreviews(channel, editor, urls, meta, preset);
+    assert.equal(automatic.images[0].preset?.height, channel === "instagram" ? 1350 : 1920);
+    assert.deepEqual(automatic.verticalImages[0].preset, { width: 1080, height: 1920 });
+    assert.equal(automatic.verticalImages[0].verticalBackdrop, false);
+    assert.equal(automatic.verticalImages[0].previewUrl, urls.portrait);
+    assert.equal(automatic.verticalImages[1].verticalBackdrop, true);
+    assert.equal(automatic.verticalFit, "contain");
+    const crop = metaImagePreviews(channel, { ...editor, verticalFit: "cover" }, urls, meta, preset);
+    assert.deepEqual(automatic.images, crop.images);
+    assert.equal(crop.verticalImages[1].transform?.fit, "cover");
+    assert.equal(crop.verticalImages[1].verticalBackdrop, false);
+    const manual = metaImagePreviews(channel, { ...editor, verticalFit: "cover", customizedImageKeys: ["square"],
+      transforms: { square: { fit: "cover", zoom: 1.2, offsetX: 2, offsetY: 3, blurBackground: false } } }, urls, meta, preset);
+    assert.equal(manual.verticalFit, undefined);
+    assert.equal(manual.verticalImages[1].composedSource?.transform?.zoom, 1.2);
+    assert.equal(manual.verticalImages[0].composedSource, undefined);
+    const native = metaImagePreviews(channel, { ...editor, imageKeys: ["portrait"] }, urls, meta, preset);
+    assert.equal(native.verticalFit, undefined);
+    assert.equal(native.verticalImages[0].verticalBackdrop, false);
+  }
+});
 
 const parse = (path: string) => ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
 const modal = parse("app/dashboard/booster/publier/PublishModal.tsx");

@@ -38,7 +38,7 @@ function require(name){
  if(name.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>(name.includes('MediaSoundtrackSelector')?'music-':name.includes('PublishValidationChannelOptions')?'opts-':'')+String(key)})};
  if(name==='next-intl')return {useTranslations:()=> (key,args={})=>{const text=Object.entries(args).reduce((text,[name,value])=>text.replaceAll('{'+name+'}',String(value)),messages[key]||key);if(key==='wizard_summary_ready')return args.count+' '+(args.count===1?'prêt':'prêts');if(key==='wizard_summary_alerts')return 'dont '+args.count+' '+(args.count===1?'alerte':'alertes');return text;}};
  if(name==='../publishModal.shared')return {channelSupportsImages:channel=>!['youtube_shorts','dailymotion'].includes(channel),getBoosterMaxImageCountForChannel:channel=>channel==='snapchat'?1:channel==='bluesky'?4:5};
- if(name==='@/app/dashboard/_components/ChannelImageAdapterTool')return {ChannelPublicationPreview:({preview})=>require('react').createElement('section',{'data-native-preview':true,style:{overflow:'auto',width:'100%'}},preview.channelLabel+' — contenu complet de la publication')};
+ if(name==='@/app/dashboard/_components/ChannelImageAdapterTool')return {ChannelPublicationPreview:({preview})=>require('react').createElement('section',{'data-native-preview':true,'data-placement':preview.placement||'classic','data-ratio':preview.image?.preset.height,style:{overflow:'auto',width:'100%'}},preview.channelLabel+' — contenu complet de la publication')};
  if(name==='@/app/dashboard/_components/channel-image-adapter/native-publication-preview')return {PublicationPreviewDeviceTabs:()=>null};
  if(loaded[name])return loaded[name].exports;
  if(!sources[name])throw Error('Unexpected validation layout fixture module '+name);
@@ -58,7 +58,7 @@ function Fixture({count,modes,eligible,optionValues,blocked,reviewItems,videoPre
  const optionProps={dailymotionForKids:undefined,onDailymotionAudienceChange:value=>change('dailymotionForKids',value),snapchatMode:'story',snapchatMediaMode:'images',onSnapchatModeChange:value=>change('snapchatMode',value),facebookPublicationPlacement:'reel',facebookStoryEnabled:true,facebookPublicationPreferences:{reelsEnabled:true,storiesEnabled:true},facebookMediaMode:modes.facebook||'images',facebookImageCount:1,instagramPublicationPlacement:'classic',instagramStoryEnabled:false,instagramPublicationPreferences:{reelsEnabled:true,storiesEnabled:true},instagramMediaMode:modes.instagram||'images',instagramImageCount:1,pinterestBoards:[{id:'board-one',name:'Mon tableau Pinterest avec une très longue description de mon activité professionnelle'},{id:'board-two',name:'Autre tableau'}],pinterestBoardId:'board-one',pinterestBoardsLoading:false,pinterestBoardsError:'',threadsPublicationMode:'classic',threadsPublicationPreferences:{ghostEnabled:true},threadsPreferencesLoading:false,threadsPreferencesFailed:false,...optionValues,...settings,onFacebookPublicationPlacementChange:value=>change('facebookPublicationPlacement',value),onFacebookStoryEnabledChange:value=>change('facebookStoryEnabled',value),onInstagramPublicationPlacementChange:value=>change('instagramPublicationPlacement',value),onInstagramStoryEnabledChange:value=>change('instagramStoryEnabled',value),onPinterestBoardChange:value=>change('pinterestBoardId',value),onThreadsPublicationModeChange:value=>change('threadsPublicationMode',value)};
  window.contentsValues={...optionProps,soundtrackByChannel:selection};
  const items=reviewItems||channels.slice(0,count).map(channel=>({channel,label:labels[channel],hasText:!blocked,blockers:[],warnings:[],contentBlockers:blocked?['Le contenu doit être complété avant de pouvoir publier sur ce canal.']:[],contentWarnings:[],mediaBlockers:channel==='youtube_shorts'?['Ajoutez une vidéo pour ce canal.']:[],mediaWarnings:[],mediaBlockerCodes:channel==='youtube_shorts'?['youtube_video_required']:[]}));
- return React.createElement(Board,{summaryContainer:summaryVisible?document.getElementById("validation-summary"):null,items,imageKeys:['first','second'],previewByKey:{first:image,second:image},videoPreviewUrl,getMode:channel=>modes[channel]||(['youtube_shorts','dailymotion'].includes(channel)?'none':'images'),getSelectedImageKeys:()=>['first'],onModeChange(){},onToggleImage(){},onAddImage(){},onReorderImage(){},onOpenMediaPool(){},onSelectChannel:setActive,activePreview:{channelKey:active,channelLabel:labels[active]},disabled,optionWarningsByChannel,renderChannelOptions:channel=>React.createElement(ChannelOptions,{channel,...optionProps,disabled}),soundtrackByChannel:selection,soundtrackScopeKey,canSelectSoundtrack:channel=>eligible[channel]??(channel==='facebook'?optionProps.facebookPublicationPlacement!=='classic'||optionProps.facebookStoryEnabled:channel==='instagram'?optionProps.instagramPublicationPlacement!=='classic'||optionProps.instagramStoryEnabled:false),onSoundtrackChange:(channel,id)=>setSelection(previous=>({...previous,[channel]:id})),isSoundtrackLocked:()=>false});
+ return React.createElement(Board,{summaryContainer:summaryVisible?document.getElementById("validation-summary"):null,items,imageKeys:['first','second'],previewByKey:{first:image,second:image},videoPreviewUrl,getMode:channel=>modes[channel]||(['youtube_shorts','dailymotion'].includes(channel)?'none':'images'),getSelectedImageKeys:()=>['first'],onModeChange(){},onToggleImage(){},onAddImage(){},onReorderImage(){},onOpenMediaPool(){},onSelectChannel:setActive,activePreview:{channelKey:active,channelLabel:labels[active],image:{preset:{height:1350}},verticalImages:[{preset:{height:1920}}],verticalFit:settings[active+'Fit']||'contain'},onVerticalFitChange:(channel,fit)=>change(channel+'Fit',fit),disabled,optionWarningsByChannel,renderChannelOptions:channel=>React.createElement(ChannelOptions,{channel,...optionProps,disabled}),soundtrackByChannel:selection,soundtrackScopeKey,canSelectSoundtrack:channel=>eligible[channel]??(channel==='facebook'?optionProps.facebookPublicationPlacement!=='classic'||optionProps.facebookStoryEnabled:channel==='instagram'?optionProps.instagramPublicationPlacement!=='classic'||optionProps.instagramStoryEnabled:false),onSoundtrackChange:(channel,id)=>setSelection(previous=>({...previous,[channel]:id})),isSoundtrackLocked:()=>false});
 }
 window.renderFixture=(count,patch={})=>{fixtureConfig={...fixtureConfig,...patch,count};root.render(React.createElement(Fixture,fixtureConfig))};
 window.renderFixture(13);
@@ -185,6 +185,39 @@ test("the single header blocker clears when the actual video duration policy rea
   assert.equal(await status.locator('.state').count(), 1, "One ready status replaces the blocker");
   await expect(status).toHaveText(messages.wizard_ready);
   assert.equal(await page.locator('[data-channel="gmb"] .statusLine .state').count(), 0);
+ } finally { await browser.close(); }
+});
+
+test("the preview switches between feed and Story without changing the feed or another channel's crop", async () => {
+ const browser = await chromium.launch({headless: true});
+ try {
+  const page = await browser.newPage({viewport: {width: 390, height: 844}});
+  await openFixture(page);
+  const items = ['instagram','facebook'].map(channel => ({
+   channel, label: channel, hasText: true, blockers: [], warnings: [], publishable: true,
+   placementReviews: ['classic','story'].map(placement => ({
+    targetKey: channel+':'+placement, placement, label: channel+' '+placement, blockers: [], warnings: [],
+   })),
+  }));
+  await page.evaluate(reviewItems => (window as unknown as FixtureWindow).renderFixture(2, {reviewItems}), items);
+  const dialog = page.getByRole('dialog');
+  const preview = dialog.locator('[data-native-preview]');
+  for (const channel of ['instagram', 'facebook']) {
+   await page.locator('[data-channel="'+channel+'"] header .cardActions > button').click();
+   await expect(preview).toHaveAttribute('data-ratio', '1350');
+   await dialog.getByRole('button', {name: channel+' story'}).click();
+   await expect(preview).toHaveAttribute('data-placement', 'story');
+   await expect(preview).toHaveAttribute('data-ratio', '1920');
+   const crop = dialog.getByRole('button', {name: messages.video_adaptation_cover_crop});
+   await expect(crop).toHaveAttribute('aria-pressed','false');
+   await crop.click();
+   await expect(crop).toHaveAttribute('aria-pressed','true');
+   await dialog.getByRole('button', {name: channel+' classic'}).click();
+   await expect(crop).toHaveCount(0);
+   await expect(preview).toHaveAttribute('data-ratio', '1350');
+   await page.keyboard.press('Escape');
+  }
+  assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).nativeCalls), 0);
  } finally { await browser.close(); }
 });
 

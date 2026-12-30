@@ -232,6 +232,8 @@ export default function MediaGenerationCreationWorkspace({
       })
     : format;
   const resultSavedToLibrary = Boolean(generationResult && !generationResult.draft);
+  const libraryOnly = acceptMode === "library";
+  const saveToLibrary = handleSaveToLibrary ?? (libraryOnly ? handleConfirm : undefined);
   const actualDuration = generationResult?.item.duration_seconds;
   const showAvatarDuration = previewKind === "video" && generationResult?.videoEngineResult === "heygen-avatar" &&
     typeof actualDuration === "number" && Number.isFinite(actualDuration) && actualDuration > 0;
@@ -494,32 +496,24 @@ export default function MediaGenerationCreationWorkspace({
               consents={regenerationConsents}
               disabled={operationLocked}
             /> : null}
-            <button
-              type="button"
-              className={styles.confirmButton}
-              onClick={() => void handleConfirm()}
-              disabled={operationLocked}
-            >
-              {finishing
-                ? t(
-                    acceptMode === "insert"
-                      ? "ai_generator_inserting"
-                      : "ai_generator_finishing_library"
-                  )
-                : t(
-                    acceptMode === "insert"
-                      ? "ai_generator_confirm_insert"
-                      : "ai_generator_open_library"
-                  )}
-            </button>
-            {acceptMode === "insert" && handleSaveToLibrary ? (
+            {!libraryOnly ? (
               <button
                 type="button"
-                className={styles.saveToLibraryButton}
-                onClick={() => void handleSaveToLibrary()}
+                className={styles.confirmButton}
+                onClick={() => void handleConfirm()}
+                disabled={operationLocked}
+              >
+                {t(finishing && !savingToLibrary ? "ai_generator_inserting" : "ai_generator_confirm_insert")}
+              </button>
+            ) : null}
+            {saveToLibrary ? (
+              <button
+                type="button"
+                className={libraryOnly ? styles.confirmButton : styles.saveToLibraryButton}
+                onClick={() => void saveToLibrary()}
                 disabled={operationLocked || resultSavedToLibrary}
               >
-                {savingToLibrary
+                {savingToLibrary || (libraryOnly && finishing)
                   ? t("ai_generator_finishing_library")
                   : resultSavedToLibrary
                   ? `✓ ${t("ai_generator_saved_to_library")}`

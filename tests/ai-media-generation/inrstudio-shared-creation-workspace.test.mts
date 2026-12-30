@@ -531,14 +531,18 @@ test("image et vidéo regroupent Enregistrer, Réajuster, Régénérer et Réini
     for (const draft of [true, false]) {
       const actions: string[] = [];
       const props = { variant: "embedded", kind, generationResult: { ...mediaResult(kind), draft },
-        editLabel: "Réajuster", handleConfirm: () => actions.push("save"),
+        editLabel: "Réajuster", handleConfirm: () => assert.fail("Un enregistrement ne doit pas quitter le Studio"),
+        handleSaveToLibrary: () => actions.push("save"),
         handleEditCriteria: () => actions.push("edit"), handleGenerate: () => actions.push("regenerate"),
         handleReset: () => actions.push("reset"), disabled: false };
       const tree = render(props);
       const buttons = elements(byClass(tree, "resultActions")).filter((node) => node.type === "button");
-      assert.deepEqual(buttons.map(text), ["ai_generator_open_library", "Réajuster", "↻ ai_generator_regenerate", "↺ ai_generator_workspace_reset_action"]);
-      for (const node of buttons) click(node);
-      assert.deepEqual(actions, ["save", "edit", "regenerate", "reset"]);
+      const saveLabel = draft ? "ai_generator_open_library" : "✓ ai_generator_saved_to_library";
+      assert.deepEqual(buttons.map(text), [saveLabel, "Réajuster", "↻ ai_generator_regenerate", "↺ ai_generator_workspace_reset_action"]);
+      assert.equal(buttons[0].props.disabled, !draft);
+      for (const node of buttons.slice(draft ? 0 : 1)) click(node);
+      assert.deepEqual(actions, [...(draft ? ["save"] : []), "edit", "regenerate", "reset"]);
+      assert.ok(byClass(tree, "previewViewport"));
       for (const disabled of [false, true]) {
         const locked = render({ ...props, operationLocked: true, disabled });
         assert.equal(button(locked, "ai_generator_regenerate").props.disabled, true);
@@ -546,7 +550,7 @@ test("image et vidéo regroupent Enregistrer, Réajuster, Régénérer et Réini
       }
       const unavailable = render({ ...props, disabled: true });
       assert.equal(button(unavailable, "ai_generator_regenerate").props.disabled, true);
-      assert.equal(button(unavailable, "ai_generator_open_library").props.disabled, false);
+      assert.equal(button(unavailable, saveLabel).props.disabled, !draft);
     }
   }
 });

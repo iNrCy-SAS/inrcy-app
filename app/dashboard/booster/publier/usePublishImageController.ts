@@ -864,6 +864,7 @@ export default function usePublishImageController({
           imageKeys.includes(key),
         );
         acc[channel] = {
+          ...(editor.verticalFit === "cover" ? { verticalFit: "cover" as const } : {}),
           imageKeys: !channelSupportsImages(channel)
             ? []
             : imageKeysForChannel.slice(
@@ -1573,6 +1574,7 @@ export default function usePublishImageController({
       }
 
       channelSettings[channel] = {
+        ...(editor.verticalFit === "cover" ? { verticalFit: "cover" as const } : {}),
         imageKeys: [...imageKeysToRender],
         transforms,
         customizedImageKeys,
@@ -1732,6 +1734,7 @@ export default function usePublishImageController({
 
       channelImages[channel] = renderList;
       channelSettings[channel] = {
+        ...(editor.verticalFit === "cover" ? { verticalFit: "cover" as const } : {}),
         imageKeys: [...imageKeysToRender],
         transforms: actualTransforms,
         customizedImageKeys: actualCustomizedImageKeys,

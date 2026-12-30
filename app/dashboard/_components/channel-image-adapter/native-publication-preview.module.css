@@ -48,7 +48,7 @@
 .scene[data-device="mobile"] .post { border-left: 0; border-right: 0; border-radius: 0; }
 .scene[data-channel="linkedin"] .post { border-radius: 7px; }
 .scene[data-channel="linkedin"] .avatar { border-radius: 5px; }
-.scene[data-channel="instagram"][data-device="desktop"] .post { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); max-width: 850px; border-radius: 5px; }
+.scene[data-channel="instagram"][data-device="desktop"] .post:not([data-vertical="true"]) { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); max-width: 850px; border-radius: 5px; }
 .instagramMedia { min-width: 0; background: black; align-content: center; }
 .instagramDetails { display: flex; flex-direction: column; min-width: 0; }
 .instagramDetails .accountHeader { border-bottom: 1px solid #eee; padding-bottom: 15px; }
@@ -81,6 +81,9 @@
 .scene[data-device="mobile"] .siteArticle { grid-template-columns: minmax(0,1fr); }
 .post[data-vertical="true"] { width: 100%; background: black; border: 0; border-radius: 14px; color: white; }
 .verticalStage { position: relative; min-height: 330px; background: linear-gradient(145deg,#172337,#090b12); aspect-ratio: 9/16; }
+.post[data-placement="story"] .verticalCaption { top: 16px; bottom: auto; }
+.post[data-placement="story"] .verticalStage::after { display: none; }
+.post[data-vertical="true"] .mediaPrevious, .post[data-vertical="true"] .mediaNext, .post[data-vertical="true"] .mediaDots { z-index: 3; }
 .verticalStage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; z-index: 1; background: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.2) 30%,rgba(0,0,0,.78) 100%); pointer-events: none; }
 .verticalCaption { position: absolute; left: 13px; right: 46px; bottom: 22px; z-index: 2; pointer-events: none; text-shadow: 0 1px 6px #0009; }
 .verticalCaption .avatar { width: 30px; height: 30px; display: none; }

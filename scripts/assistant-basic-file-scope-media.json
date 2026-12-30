@@ -95,7 +95,7 @@
   },
   "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": {
     "disposition": "basic",
-    "reason": "Révision explicite : barre déterminée conservée, pourcentage vidéo marqué approximatif et libellé d’attente neutre ; arrêt, confirmation et récupération gardent leurs actions natives. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. Aperçu Avatar : durée réelle mesurée sur le fichier distincte de l’estimation de lancement enregistrée ; ni reprise ni historique ne l’infèrent des critères courants.",
+    "reason": "Révision explicite : barre déterminée conservée, pourcentage vidéo marqué approximatif et libellé d’attente neutre ; arrêt, confirmation et récupération gardent leurs actions natives. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. Aperçu Avatar : durée réelle mesurée sur le fichier distincte de l’estimation de lancement enregistrée ; ni reprise ni historique ne l’infèrent des critères courants. Enregistrer conserve l’aperçu et les réglages. Utiliser renvoie le résultat dans son contexte.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -183,7 +183,7 @@
   },
   "app/dashboard/_components/MediaRetoucher.tsx": {
     "disposition": "basic",
-    "reason": "Révision explicite : l’atelier déjà ouvert explique directement les ajustements et l’enregistrement ; aucune seconde ouverture n’est demandée. Actions et verrous natifs inchangés.",
+    "reason": "Révision explicite : l’atelier déjà ouvert explique directement les ajustements et l’enregistrement ; aucune seconde ouverture n’est demandée. Actions et verrous natifs inchangés. Une version enregistrée reste visible et ne déclenche pas de seconde copie en cas de réponse perdue.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -207,7 +207,7 @@
   },
   "app/dashboard/_components/MediaVideoRetoucher.tsx": {
     "disposition": "basic",
-    "reason": "Révision explicite : le choix appareil redondant interne à l’éditeur vidéo est retiré ; remplacement, suppression et import initial restent accessibles par les actions natives prévues.",
+    "reason": "Révision explicite : le choix appareil redondant interne à l’éditeur vidéo est retiré ; remplacement, suppression et import initial restent accessibles par les actions natives prévues. La copie enregistrée reste disponible dans le Studio ouvert.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -411,7 +411,7 @@
   },
   "app/dashboard/booster/publier/components/PublishValidationBoard.tsx": {
     "disposition": "basic",
-    "reason": "Validation Basique : un statut global par canal regroupe les alertes ; contenu, options et médias restent distincts. Les options Facebook/Instagram/Threads/Pinterest et la musique sont directement visibles, avec mêmes callbacks, disponibilité et verrouillage de reprise. Aperçu et actions média restent locaux au brouillon.",
+    "reason": "Validation Basique : un statut global par canal regroupe les alertes ; contenu, options et médias restent distincts. Les options Facebook/Instagram/Threads/Pinterest et la musique sont directement visibles, avec mêmes callbacks, disponibilité et verrouillage de reprise. Aperçu et actions média restent locaux au brouillon. La prévisualisation distingue le fil, les Stories et les Reels. Le professionnel contrôle le cadrage vertical du canal sur l’aperçu.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

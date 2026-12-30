@@ -366,7 +366,8 @@ test("ordered Instagram Reel images become one vertical MP4 while Reels retain t
   assert.doesNotMatch(instagramBranch, /caption:\s*(?:canonMessage|channelPost\.content|buildBoosterInstagramCaption\()/);
   assert.match(motion, /imageStoragePaths[\s\S]*?\.slice\(0, 5\)/);
   assert.match(motion, /const startMs = soundtrack\?\.startMs \?\? 0/);
-  assert.match(motion, /buildMotionFilter\(framePaths\.length, durationSeconds, args\.preserveComposition, position, startMs\)/);
+  assert.match(motion, /buildMotionFilter\(framePaths\.length, durationSeconds, position, startMs\)/);
+  assert.doesNotMatch(motion, /zoompan=/, "The video must preserve the approved vertical frame throughout the clip");
   assert.match(motion, /const startSeconds = startMs \/ 1000 \+ \(position\?\.index \?\? 0\) \* outputDurationSeconds/);
   assert.match(motion, /const OUTPUT_WIDTH = 1_080/);
   assert.match(motion, /const OUTPUT_HEIGHT = 1_920/);

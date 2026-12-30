@@ -43,7 +43,7 @@ function NativeMedia({ images, video, channel, vertical, onOpen }: { images: Pre
   const currentIndex = Math.min(index, Math.max(0, images.length - 1));
   if (video) return <div className={css.media}><VideoPreviewFrame video={video} aspectRatio={vertical ? "9 / 16" : video.aspectRatio || "16 / 9"} dark badge="" showMetadata={false} /></div>;
   if (!images.length) return null;
-  const collage = ["facebook", "linkedin", "x"].includes(channel) && images.length > 1;
+  const collage = !vertical && ["facebook", "linkedin", "x"].includes(channel) && images.length > 1;
   const current = images[currentIndex];
   const dimensions = current.preset || current.imageMeta;
   const ratio = vertical ? "9 / 16" : dimensions?.width && dimensions.height ? `${dimensions.width} / ${dimensions.height}` : "1 / 1";
@@ -89,7 +89,8 @@ export default function NativePublicationPreview({ preview, title, content, cta,
   const channel = preview.channelKey;
   const [videoWidth, videoHeight] = String(video?.aspectRatio || "").split("/").map(Number);
   const isYoutubeShort = channel === "youtube_shorts" && Boolean(video) && videoWidth > 0 && videoHeight >= videoWidth && Number(video?.duration || 0) <= 180;
-  const isVertical = channel === "snapchat" || channel === "tiktok" || isYoutubeShort;
+  const isStory = preview.placement === "story";
+  const isVertical = isStory || preview.placement === "reel" || channel === "snapchat" || channel === "tiktok" || isYoutubeShort;
   const isDailymotion = channel === "dailymotion";
   const isSite = channel === "site_web" || channel === "inr_search";
   const isInstagram = channel === "instagram";
@@ -139,9 +140,13 @@ export default function NativePublicationPreview({ preview, title, content, cta,
     <div className={css.devicePanel} ref={panelRef} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${device}`} tabIndex={0}>
       <div className={css.scaleFrame} style={{ width: fit.width, height: fit.height }}>
       <div className={css.scene} ref={sceneRef} data-channel={channel} data-device={device} style={{ width: naturalWidth, transform: `scale(${fit.scale})`, visibility: fit.height ? "visible" : "hidden" }}>
-          <article className={css.post} data-vertical={isVertical}>
+          <article className={css.post} data-vertical={isVertical} data-placement={preview.placement}>
             {isVertical ? <>
-              <div className={css.verticalStage}>{media}<div className={css.verticalCaption}>{avatar}<strong>{handle}</strong>{copy}</div><div className={css.verticalActions} aria-hidden="true"><Icon name="heart" size={27} /><Icon name="comment" size={25} /><Icon name="share" size={25} /><Icon name="save" size={25} /></div></div>
+              <div className={css.verticalStage}>
+                {media}
+                <div className={css.verticalCaption}>{avatar}<strong>{handle}</strong>{isStory ? null : copy}</div>
+                {!isStory && <div className={css.verticalActions} aria-hidden="true"><Icon name="heart" size={27} /><Icon name="comment" size={25} /><Icon name="share" size={25} /><Icon name="save" size={25} /></div>}
+              </div>
               {channel === "youtube_shorts" ? <div className={css.youtubeTitle}><span>{account}</span><span className={css.subscribe}>{boosterT("wizard_preview_subscribe")}</span></div> : null}
             </> : channel === "youtube_shorts" ? <>
               {media}{copy}<div className={css.youtubeAccount}>{accountHeader}<span className={css.subscribe}>{boosterT("wizard_preview_subscribe")}</span></div>{actions}

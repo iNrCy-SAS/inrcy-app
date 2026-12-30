@@ -33,7 +33,7 @@ const shellTranslator = catalogTranslator("shell");
 function bind<Result>(source: string, deps: Row): Result {
   const defaults: Row = { i18nT: shellTranslator, getSafeClientErrorMessage: (input: unknown, fallback?: string) => userFacingErrorsFixture.getLocalizedErrorMessage(input, "fr-FR", fallback, { allowUnknownMessage: false }) };
   for (const [key, value] of Object.entries(defaults)) if (!Object.hasOwn(deps, key)) deps[key] = value;
-  return vm.runInNewContext(`(function(deps){with(deps){return (${source});}})`, { File, Blob, URL, Request, Response, AbortSignal })(deps) as Result;
+  return vm.runInNewContext(`(function(deps){with(deps){return (${source});}})`, { File, Blob, URL, Request, Response, AbortSignal, crypto })(deps) as Result;
 }
 const component = "app/dashboard/_components/MediaRetoucher.tsx", studio = "app/dashboard/generer-media/MediaGeneratorStudioClient.tsx";
 const saveSource = expression(component, "saveEditor"), importSource = expression(component, "importLibraryImage"), bridgeSource = expression(component, "useInrAssistantImageCommands", true), persistenceSource = expression(studio, "saveRetouchedMedia");
@@ -49,6 +49,7 @@ function nativeFixture() {
   const editor: EditorFixture = { source: { file: new File(["source"], "source.jpg", { type: "image/jpeg" }), renderFile: new File(["decoded"], "decoded.png"), width: 800, height: 600, metadata: { mediaLibraryId: MEDIA }, preserveAlpha: false }, transform, saved: false, saving: false, loadingSource: false, initialSourceLoading: false, acceptMode: "library", savedCopy: { current: null }, baselineRef: { current: null }, cloneTransform: (value: MediaRetoucherTransform) => JSON.parse(JSON.stringify(value)) as MediaRetoucherTransform, onSaved: persist, saveEditor: async () => false,
     setSaving: (value: boolean) => { editor.saving = value; }, setSaved: (value: boolean) => { editor.saved = value; }, setError: (value: string) => { editor.error = value; }, setTransform: update => { editor.transform = typeof update === "function" ? update(editor.transform) : update; }, resetTransform: () => { editor.transform = { ...transform, zoom: 1 }; }, loadInrAssistantLibraryImage,
   };
+  Object.assign(editor, { saveLock: { current: false }, savedEdits: { current: new WeakMap() }, saveState: { get current() { return editor; } } });
   editor.saveEditor = bind<NativeSave>(saveSource, editor);
   return { calls, deps, editor, persist, bridge: () => bind<NativeBridge>(bridgeSource, editor) };
 }
@@ -157,6 +158,50 @@ test("image assistant bridge changes the actual native transform and saves a cop
   assert.equal(await h.bridge().apply(configure, () => true, () => true), true); assert.equal(h.editor.transform.offsetX, 10); assert.equal(h.editor.transform.backgroundMode, "black"); assert.equal(h.calls.length, 0); assert.equal(h.bridge().isApplied(configure), true);
   const save = { ...target, command: "save_image_retouch" }; assert.equal(await h.bridge().apply(save, () => true, () => true), true); assert.deepEqual(h.calls, ["render", "upload"]); assert.equal(h.editor.savedCopy.current, SAVED); assert.equal(h.bridge().isApplied(save), true); assert.equal(h.editor.source.metadata.mediaLibraryId, MEDIA);
 });
+test("manual Studio image save stays open, locks double clicks and reuses a failed save ID until the next edit", async () => {
+  const { editor, calls } = nativeFixture();
+  const ids: string[] = [];
+  const persist = editor.onSaved;
+  editor.onSaved = async (value, options) => {
+    assert.equal(options?.keepOpen, true);
+    assert.ok(options?.saveId);
+    ids.push(options.saveId);
+    if (ids.length === 1) throw new Error("missing acknowledgement");
+    return persist(value, options);
+  };
+  const first = editor.saveEditor();
+  assert.equal(await editor.saveEditor(), false);
+  assert.equal(await first, false);
+  assert.equal(editor.saved, false);
+  assert.equal(editor.saving, false);
+  assert.equal(await editor.saveEditor(), true);
+  assert.equal(await editor.saveEditor(), true);
+  assert.equal(ids.length, 2);
+  assert.equal(ids[0], ids[1]);
+  assert.deepEqual(calls, ["render", "upload"]);
+  editor.transform = { ...editor.transform, offsetX: 4 };
+  editor.saved = false;
+  assert.equal(await editor.saveEditor(), true);
+  assert.notEqual(ids[1], ids[2]);
+  assert.deepEqual(calls, ["render", "upload", "render", "upload"]);
+  editor.transform = { ...editor.transform, offsetX: 0 };
+  editor.saved = false;
+  assert.equal(await editor.saveEditor(), true);
+  assert.equal(ids.length, 3, "Restoring the original edit reuses its receipt");
+  editor.source = { ...editor.source, file: new File(["another"], "source.jpg") };
+  editor.saved = false;
+  assert.equal(await editor.saveEditor(), true);
+  assert.notEqual(ids[0], ids[3], "A replaced source with the same name is a new image");
+  assert.equal(ids.length, 4);
+});
+
+test("a retouch in insertion mode still returns the source to the calling module", async () => {
+  const { editor, calls } = nativeFixture();
+  editor.acceptMode = "insert";
+  assert.equal(await editor.saveEditor(), true);
+  assert.deepEqual(calls, ["render", "upload", "return"]);
+});
+
 test("native image save refuses stale scope and malformed save receipt instead of reporting a saved copy", async () => {
   const stale = nativeFixture(); assert.equal(await stale.editor.saveEditor({ keepOpen: true, isCurrent: () => false }), false); assert.equal(stale.calls.length, 0);
   const lost = nativeFixture(); lost.editor.onSaved = async () => undefined; assert.equal(await lost.editor.saveEditor({ keepOpen: true, isCurrent: () => true }), false); assert.equal(lost.editor.saved, false);

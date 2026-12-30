@@ -39,7 +39,7 @@
   },
   "app/dashboard/_components/TemporaryPasswordWelcomeGate.tsx": {
     "disposition": "infrastructure",
-    "reason": "Accueil personnel de sécurité du titulaire : le remplacement du mot de passe provisoire, sa saisie, son affichage et le choix Plus tard appartiennent au professionnel. Ce composant suspend le montage de DashboardAssistantProvider jusqu’à la fin ou au report de la fenêtre ; aucun mot de passe, ticket de session ou contrôle de cette fenêtre ne devient une action iNrAssistant. La vérification du mot de passe actuel, de la session et de la double authentification reste dans le parcours natif.",
+    "reason": "Accueil personnel de sécurité du titulaire. Le professionnel saisit le nouveau mot de passe et sa confirmation ou choisit Plus tard. Le serveur vérifie la connexion récente, le statut provisoire et la double authentification. La récupération se fait par e-mail si nécessaire. DashboardAssistantProvider reste suspendu pendant cette étape personnelle et aucun secret n’est confié à iNrAssistant.",
     "gateFiles": [
       "app/dashboard/layout.tsx",
       "app/dashboard/_components/TemporaryPasswordWelcomeGate.tsx",
