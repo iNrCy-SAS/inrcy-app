@@ -285,7 +285,7 @@
       }
     },
     "basic-booster": {
-      "guideDigest": "9a91d4b3c9ceef057371a9c8b295715035021b48e01f5c3b5fe8f4eeb4e44650",
+      "guideDigest": "f8ae18fad1068d583cba9c718ff0bc63c7fe3d5fb19db4838954e113713c998d",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "c66226843c6182cff38dc8e0b2574ca43b0f79ba255dd9925641fa2b03b1d091",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
@@ -575,7 +575,7 @@
       }
     },
     "booster": {
-      "guideDigest": "da06111cb4fde4381a8002f8cd960aa5fee4023148674bd7bdc327ed1330d8c7",
+      "guideDigest": "5c443fdcd93071540421d6c7eb4d105df1a48d708958f25fd93a8e544b388b59",
       "sources": {
         "app/api/agent/scheduled-actions/[id]/route.ts": "c66226843c6182cff38dc8e0b2574ca43b0f79ba255dd9925641fa2b03b1d091",
         "app/api/agent/scheduled-actions/verify-batch/route.ts": "1896081f482300e0e9f4af7ce7fd45f9a5754e36dc8ea0d5a5957c09360993c3",
