@@ -8,7 +8,9 @@ import { loadPublicationDraft, savePublicationDraft } from "./publicationDraftSe
 import { shouldProtectPublicationExit } from "./publicationExitProtection";
 import { useBoosterGeneration } from "./useBoosterGeneration";
 import { fitGeneratedInstagramPost } from "@/lib/instagramGeneratedCaption";
-import { getPrimaryImageInteractionLink } from "@/lib/boosterImageInteractionCta";
+import { applyImageInteractionCtaFallback, getPrimaryImageInteractionLink } from "@/lib/boosterImageInteractionCta";
+import { publicationTextIssues } from "@/lib/boosterPublicationTextLimits";
+import { publicationTextMessage } from "./publicationTextReview";
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { useInrAssistantScreen } from "../../_components/DashboardAssistantScreenContext";
 import { useInrAssistantLocalInterface } from "../../_hooks/useInrAssistantLocalInterface";
@@ -4534,8 +4536,16 @@ export default function PublishModal({
     return channelsToReview.map((channel) => {
       const mode = resolveChannelMediaMode(channel);
       const threadsModeIssue = channel === "threads" ? getThreadsPublicationModeIssue(threadsPublicationMode, threadsPublicationPreferences, threadsPreferencesLoading, threadsPreferencesFailed) : null;
-      const post = getReviewPostForChannel(channel, preparedPostsByChannel);
+      const preparedPost = getReviewPostForChannel(channel, preparedPostsByChannel);
       const imageKeysToPublish = mode === "images" ? getPublishImageKeysForChannel(channel) : [];
+      const post = imageKeysToPublish.length && (channel === "x" || channel === "pinterest" || channel === "instagram" || channel === "tiktok")
+        ? applyImageInteractionCtaFallback(channel, preparedPost, getPrimaryImageInteractionLink(
+            imageKeysToPublish.map(key => ({
+              transform: channelImageEditors[channel]?.transforms?.[key] || getOptimizedTransform(channel, imageMetaByKey[key]),
+              imageMeta: imageMetaByKey[key],
+            })),
+          ))
+        : preparedPost;
       const hasTitle = !!String(post?.title || "").trim();
       const hasContent = !!String(post?.content || "").trim();
       const instagramStoryAlsoPublished =
@@ -4580,6 +4590,14 @@ export default function PublishModal({
             })
           : [];
       const threadsTextTooLong = channel === "threads" && getBoosterPublicationTextPreview("threads", post, { websiteUrl: getWebsiteUrlForChannel(channel, ctaDefaults), phone: ctaDefaults?.phone || "" }).count > 500;
+      const textIssues = channel === "pinterest" || channel === "tiktok" || (channel === "instagram" && !instagramStoryOnlyPublished)
+        ? publicationTextIssues(channel, post, {
+            websiteUrl: getWebsiteUrlForChannel(channel, ctaDefaults), phone: ctaDefaults?.phone || "",
+          }, mode)
+        : [];
+      const textBlockers = new Map(textIssues.map(issue => [
+        `${issue.channel}_${issue.field}_too_long`, publicationTextMessage(issue, i18nT),
+      ]));
       const requirements = getChannelPublicationRequirements({
         channel,
         connected: connected[channel],
@@ -4642,10 +4660,22 @@ export default function PublishModal({
         source: videoSourceMetadata, sizeBytes: videoFile?.size, format: requestedVideoFormat,
         placementLabels: { classic: i18nT("instagram_classic"), reel: i18nT("instagram_reels"), story: i18nT("instagram_stories") },
       });
+      // On immediate delivery, a combined Instagram Story can succeed even
+      // if the caption blocks its Reel/feed. Scheduling requires reviewing
+      // the selected combination before persisting it.
+      if (purpose === "publish" && instagramStoryAlsoPublished && textBlockers.size) {
+        for (const review of placementReviews) {
+          if (review.placement === "story") continue;
+          review.blockerCodes.push(...textBlockers.keys());
+          review.blockers.push(...textBlockers.values());
+        }
+        textBlockers.clear();
+      }
       const targetFailures = getPublicationTargetFailures(placementReviews);
       const allPlacementsBlocked = placementReviews.length > 0 && placementReviews.every((review) => review.blockers.length > 0);
       const placementBlockers = allPlacementsBlocked ? placementReviews.flatMap((review) => review.blockers) : [];
       const blockingChecks = [
+        ...textBlockers.keys(),
         ...(threadsModeIssue ? [threadsModeIssue] : []),
         ...(threadsTextTooLong ? ["threads_text_too_long"] : []),
         ...requirements.blockerCodes,
@@ -4668,15 +4698,17 @@ export default function PublishModal({
         ...(hasVideoPreparationBlocker ? ["video_conversion_failed"] : []),
         ...(hasMediaUploadBlocker ? ["media_upload_pending"] : []),
       ];
-      const localizeRequirement = (code: string) =>
-        code === "threads_ghost_preferences_loading" || code === "threads_ghost_preferences_error" || code === "threads_ghost_disabled" || code === "threads_text_too_long"
+      const localizeRequirement = (code: string) => textBlockers.get(code) ?? (
+        code === "x_text_too_long" && xTextMetrics
+          ? publicationTextMessage({ channel: "x", field: "post", length: xTextMetrics.weightedLength, limit: X_POST_WEIGHTED_LENGTH_MAX }, i18nT)
+          : code === "threads_ghost_preferences_loading" || code === "threads_ghost_preferences_error" || code === "threads_ghost_disabled" || code === "threads_text_too_long"
           ? i18nT(code)
           : code === "x_url_forbidden"
           ? getBoosterXUrlBlockerMessage(xForbiddenUrlFields)
           : getLocalizedChannelPublicationRequirement(
               { code, channel, imageCount: imageKeysToPublish.length },
               runtimeT,
-            );
+            ));
       const channelBlockers = blockerCodes.map(localizeRequirement);
       const blockers = [...channelBlockers, ...placementBlockers];
       const actionableWarningCodes = getActionablePublicationWarningCodes(requirements.warningCodes);
@@ -4732,7 +4764,7 @@ export default function PublishModal({
               ]
             : channel === "x" && xTextMetrics
               ? [
-                  `Post X : ${xTextMetrics.weightedLength}/${X_POST_WEIGHTED_LENGTH_MAX} caractères pondérés.`,
+                  `X · ${xTextMetrics.weightedLength}/${X_POST_WEIGHTED_LENGTH_MAX}`,
                   ...(xGifCount > 0 ? ["GIF X : publié seul, conformément aux règles du canal."] : []),
                   ...(post.ctaMode && post.ctaMode !== "none"
                     ? ["X n’affiche pas de bouton natif : le CTA et son éventuel lien sont intégrés au texte du post."]

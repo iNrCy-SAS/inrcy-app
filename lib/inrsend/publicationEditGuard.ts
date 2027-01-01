@@ -1,6 +1,7 @@
 import "server-only";
 import { assistantActionFingerprint } from "../inrAssistantActionPreview.ts";
 import { parsePublicationEditPrecondition } from "./publicationEditVersion.ts";
+import { FACEBOOK_PAGE_QUOTA_MIN_SECONDS, FACEBOOK_PAGE_QUOTA_MAX_SECONDS } from "../metaGraphErrorClassification.ts";
 
 type Row = Record<string, unknown>;
 type LockResult = { state: string; lock: { id: string; result?: Row | null; metadata?: Row | null } | null };
@@ -15,6 +16,7 @@ export async function guardPublishedPublicationEdit(options: {
   acquire: (key: string, fingerprint: string) => Promise<LockResult>;
   /** Read-only validation must finish before a source version is consumed. */
   validate?: () => Promise<Response | null>;
+  facebookPageQuota?: boolean;
   seal: (lockId: string, result: Row) => Promise<void>; mutate: () => Promise<Response>;
 }): Promise<Response> {
   const condition = parsePublicationEditPrecondition(options.body);
@@ -30,8 +32,28 @@ export async function guardPublishedPublicationEdit(options: {
     if (!await options.currentScope()) return Response.json({ ok: false, code: "publication_edit_scope_changed", error: "La session ou l’établissement actif a changé." }, { status: 409 });
     if (invalid) return invalid;
   }
-  const lock = await options.acquire(expectedState, fingerprint);
+  let lock = await options.acquire(expectedState, fingerprint);
   if (!await options.currentScope()) return Response.json({ ok: false, code: "publication_edit_scope_changed", error: "La session ou l’établissement actif a changé." }, { status: 409 });
+  // Only an explicit Page refusal can open a fresh attempt. Keep the original
+  // receipt intact. Every window derives the SAME next lock from it, regardless
+  // of the request key or edited text. Bound lookups if the store malfunctions.
+  const operation = options.facebookPageQuota ? assistantActionFingerprint(condition.operationKey) : null;
+  for (let depth = 0; operation && lock.state === "completed" && lock.lock?.id && depth < 8; depth++) {
+    const receipt = row(lock.lock.result);
+    if (receipt.httpStatus !== 429 || row(receipt.body).code !== "facebook_page_rate_limited" ||
+        typeof receipt.refusedOperation !== "string" || !receipt.refusedOperation ||
+        typeof receipt.retryAt !== "number" || !Number.isSafeInteger(receipt.retryAt) || receipt.retryAt <= 0) break;
+    const seconds = Math.ceil((receipt.retryAt - Date.now()) / 1000);
+    if (seconds > 0) return Response.json({
+      ok: false, code: "facebook_page_rate_limited", retryable: false, retryAfterSeconds: seconds,
+    }, { status: 429, headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" } });
+    if (receipt.refusedOperation === operation) return Response.json({
+      ok: false, code: "publication_edit_precondition_required", error: "Rouvrez le détail de la publication avant de réessayer.",
+    }, { status: 428 });
+    const nextKey = assistantActionFingerprint({ expectedState, refusedLockId: lock.lock.id });
+    lock = await options.acquire(nextKey, fingerprint);
+    if (!await options.currentScope()) return Response.json({ ok: false, code: "publication_edit_scope_changed" }, { status: 409 });
+  }
   if (lock.state === "completed") {
     const saved = row(lock.lock?.result);
     if (saved.requestFingerprint !== fingerprint) return Response.json({ ...UNKNOWN, code: "publication_edit_version_already_attempted" }, { status: 409 });
@@ -50,7 +72,14 @@ export async function guardPublishedPublicationEdit(options: {
     const receiptBody: Row = response.ok && body.ok === true
       ? { ok: true, publication_id: body.publication_id, channel: body.channel, cachedReceipt: true, ...(body.pending === true ? { pending: true, queued: true } : {}) }
       : { ...UNKNOWN, code: typeof body.code === "string" ? body.code : UNKNOWN.code };
-    try { await options.seal(lock.lock.id, { requestFingerprint: fingerprint, httpStatus: response.status, body: receiptBody }); }
+    const confirmedQuota = operation && response.status === 429 && body.ok === false &&
+      body.code === "facebook_page_rate_limited" && body.retryable === false &&
+      typeof body.retryAfterSeconds === "number" && Number.isSafeInteger(body.retryAfterSeconds) &&
+      body.retryAfterSeconds >= FACEBOOK_PAGE_QUOTA_MIN_SECONDS && body.retryAfterSeconds <= FACEBOOK_PAGE_QUOTA_MAX_SECONDS;
+    try { await options.seal(lock.lock.id, {
+      requestFingerprint: fingerprint, httpStatus: response.status, body: receiptBody,
+      ...(confirmedQuota ? { refusedOperation: operation, retryAt: Date.now() + Number(body.retryAfterSeconds) * 1000 } : {}),
+    }); }
     catch { return Response.json(UNKNOWN, { status: 409 }); }
     return response;
   } catch { return Response.json(UNKNOWN, { status: 409 }); }

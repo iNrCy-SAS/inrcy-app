@@ -68,6 +68,7 @@ function planningWarnings(action: AgentScheduledAction, translate: AgentTranslat
       const values = { channel, count: warning.length, limit: warning.limit };
       if (warning.reason === "title") return translate("planning_warning_title", values);
       if (warning.reason === "description") return translate("planning_warning_description", values);
+      if (warning.reason === "caption") return translate("planning_warning_caption", values);
       return translate("planning_warning_post", values);
     }
     if (warning.reason === "image_format") return translate("planning_warning_image_format", { channel });

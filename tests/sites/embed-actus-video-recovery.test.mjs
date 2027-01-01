@@ -9,10 +9,27 @@ const expired = storage + "/storage/v1/object/sign/booster/publications/movie.mp
 const article = { video_url: expired, video_mime: "video/mp4" };
 const render = modules()("app/embed/actus/_lib/render.ts").renderEmbedHtml;
 
+function publishedWidgetMedia(path) {
+  const signedUrl = storage + "/storage/v1/object/sign/inrcy-pro-media/" + path + "?token=temporary";
+  return {
+    "@/lib/supabaseAdmin": { supabaseAdmin: {} },
+    "@/lib/widgets/siteWebArticles": { loadSiteWebWidgetArticles: async (_db, userId) => {
+      assert.equal(userId, "account");
+      return path.endsWith(".mp4") ? [{ video_url: signedUrl }] : [{ images: [signedUrl] }];
+    } },
+    "@/lib/publicationMediaStream": { streamPublishedMedia: async (_request, media) => {
+      assert.equal(media.storagePath, path);
+      assert.equal(media.signedUrl, storage + "/fresh");
+      return new Response("media", { headers: { "cache-control": "private, no-store, max-age=0" } });
+    } },
+  };
+}
+
 test("published Booster images keep durable public targets, private images require a valid relay", async t => {
   setup(t);
   const signed = [];
   const load = modules({
+    ...publishedWidgetMedia("users/account/image/private.jpg"),
     "@/lib/safeStorageSignedUrl": {
       probeStorageObject: async (_bucket, path) => path.endsWith("gone.jpg") ? "missing" : "exists",
       createSafeStorageSignedUrl: async (...args) => { signed.push(args); return storage + "/fresh"; },
@@ -30,7 +47,9 @@ test("published Booster images keep durable public targets, private images requi
   const privateLink = buildEmbedActusMediaUrl("inrcy-pro-media", "users/account/image/private.jpg");
   assert.equal((await request(privateLink.replace("account", "other"))).status, 400);
   assert.deepEqual(signed, []);
-  assert.equal((await request(privateLink)).headers.get("location"), storage + "/fresh");
+  const media = await request(privateLink);
+  assert.equal(media.headers.has("location"), false);
+  assert.equal(await media.text(), "media");
   assert.deepEqual(signed, [["inrcy-pro-media", "users/account/image/private.jpg", 3600]]);
 });
 
@@ -168,12 +187,15 @@ test("a paused private video waits for play and preserves the exact authorized p
 
   const signed = [];
   const { GET } = modules({
+    ...publishedWidgetMedia("users/account/clip.mp4"),
     "@/lib/safeStorageSignedUrl": { createSafeStorageSignedUrl: async (...args) => { signed.push(args); return storage + "/fresh"; } },
   })("app/embed/actus/media/route.ts");
   const url = new URL(f.requests[0]);
   const result = await GET(new Request(url));
-  assert.equal(result.status, 302);
-  assert.equal(result.headers.get("cache-control"), "private, max-age=300, must-revalidate");
+  assert.equal(result.status, 200);
+  assert.equal(await result.text(), "media");
+  assert.equal(result.headers.has("location"), false);
+  assert.match(result.headers.get("cache-control"), /no-store/);
   url.searchParams.set("path", "users/other/private.mp4");
   assert.equal((await GET(new Request(url))).status, 400);
   assert.deepEqual(signed, [["inrcy-pro-media", "users/account/clip.mp4", 3600]]);

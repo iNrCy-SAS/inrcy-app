@@ -157,6 +157,8 @@ type AiGenerateJsonBaseOptions = {
   returnInvalidOutputToCaller?: boolean;
   /** A Booster quality repair continues on the transport that recovered its writer. */
   fallbackContinuation?: AiGenerationFallbackInfo;
+  /** Server-side publication orchestration only. A repair has its own time budget. */
+  publicationPass?: "primary" | "repair";
   maxOutputTokens?: number;
   temperature?: number;
   retries?: number;
@@ -508,6 +510,9 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
 
   const attemptReservations = new Map<number, AiGatewayAccountAttemptReservation | null>();
   const strictSite = opts.feature === "sites.generate" && opts.allowProviderFallback === false && target.retries === 0;
+  const publicationJson = (opts.feature === "booster.publish" || opts.feature === "agent.publish")
+    && Boolean(opts.publicationPass) && target.retries === 0;
+  let interruptedAcceptedResponse = false;
   const estimatedUsage = { inputTokens: estimatedInputTokens, outputTokens: args.policyMaxOutputTokens,
     totalTokens: estimatedInputTokens + args.policyMaxOutputTokens };
   let successfulReservation: AiGatewayAccountAttemptReservation | null = null;
@@ -542,7 +547,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       retries: target.retries,
       timeoutMs: target.timeoutMs,
       deadlineAt: target.deadlineAt,
-      bufferResponseBody: strictSite,
+      // Receiving headers alone does not mean that the draft has arrived.
+      bufferResponseBody: strictSite || publicationJson,
       callerReportsFailure: true,
       onDispatch: () => { httpAttempts++; },
       // Un 404 indique généralement un modèle ou un endpoint indisponible :
@@ -560,7 +566,8 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       onAttemptSettled: async ({ attempt, dispatched, response, error }) => {
         const reservation = attemptReservations.get(attempt) || null;
         if (strictSite && dispatched === false && httpAttempts === 0) markSiteNonDispatch(error);
-        if (strictSite && dispatched && error && (!response || response.ok)) {
+        if (publicationJson && dispatched && error && response?.ok) interruptedAcceptedResponse = true;
+        if (interruptedAcceptedResponse || (strictSite && dispatched && error && (!response || response.ok))) {
           // A paid request may have completed remotely. Settle this one reservation
           // conservatively, without another attempt or a second functional quota.
           await commitAiGatewayAccountAttempt({ reservation, feature: opts.feature,
@@ -598,13 +605,13 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       transport: target.transport,
       fallbackStage: target.stage,
       status: "failure",
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
+      inputTokens: interruptedAcceptedResponse ? estimatedUsage.inputTokens : 0,
+      outputTokens: interruptedAcceptedResponse ? estimatedUsage.outputTokens : 0,
+      totalTokens: interruptedAcceptedResponse ? estimatedUsage.totalTokens : 0,
       reservedOutputTokens: args.policyMaxOutputTokens,
-      costMicroUsd: 0,
+      costMicroUsd: interruptedAcceptedResponse ? estimatedCostMicroUsd : 0,
       pricingSource: resolveAiGatewayGuardPricing(target.accountingModel).source,
-      usageEstimated: false,
+      usageEstimated: interruptedAcceptedResponse,
       durationMs: failedDurationMs,
       hasImages,
       httpAttempts,
@@ -879,9 +886,12 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   const boosterContinuation = publicationWriter && opts.allowProviderFallback !== false
     ? opts.fallbackContinuation
     : undefined;
+  const recoverableDraft = publicationWriter && opts.publicationPass === "primary"
+    && directFallbackAvailable && !boosterContinuation;
   const boosterStageTimeout = (stage: AiGenerationAttemptStage) => {
     const timeout = resolveBoosterStageTimeoutMs({
       stage, hardDeadlineAt, requestedTimeoutMs,
+      draftEngine: recoverableDraft ? primaryEngine : undefined,
       preserveDirectFallback: !boosterContinuation && (directFallbackAvailable ||
         stage === "primary" && opts.feature === "agent.publish" && gatewayFallbackAvailable),
     });
@@ -988,7 +998,12 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       // to finish. Keep the existing direct recovery and operation deadline.
       const shortAgentWindow = opts.feature === "agent.publish" && hasImages && directFallbackAvailable &&
         boosterGatewayTimeoutMs !== undefined && boosterGatewayTimeoutMs < 10_000;
-      const gatewayFallback = classification.skipGatewayModelFallback || boosterGatewayTimeoutMs === 0 || shortAgentWindow
+      // After a full transport timeout, spend the saved time on the independent
+      // recovery, not another request through the same slow Gateway.
+      const draftTimedOut = recoverableDraft && classification.reason === "transport_error"
+        && (Date.now() - generationStartedAt >= primaryTimeoutMs ||
+          (error instanceof Error && "code" in error && error.code === "fetch_timeout"));
+      const gatewayFallback = classification.skipGatewayModelFallback || boosterGatewayTimeoutMs === 0 || shortAgentWindow || draftTimedOut
         ? null
         : resolveGatewayFallbackRouting(primaryModel);
 
@@ -1100,15 +1115,18 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
           maxStageMs: 28_000,
         });
 
-    // A recovery attempt has started. Its outcome is recorded by executeAiJsonAttempt.
-    console.warn("[ai-fallback] OpenAI direct emergency fallback", {
-      feature: opts.feature,
-      accountId: opts.accountId || undefined,
-      primaryEngine,
-      primaryModel,
-      directModel,
-      reason: fallbackReason,
-    });
+    // A targeted quality pass on the recovered writer is not another outage.
+    // Its outcome and usage are still recorded by executeAiJsonAttempt.
+    if (boosterContinuation?.transport !== "openai_direct") {
+      console.warn("[ai-fallback] OpenAI direct emergency fallback", {
+        feature: opts.feature,
+        accountId: opts.accountId || undefined,
+        primaryEngine,
+        primaryModel,
+        directModel,
+        reason: fallbackReason,
+      });
+    }
 
     markStage("openai_direct");
     const result = await executeAiJsonAttempt<T>({

@@ -1,6 +1,7 @@
 import { log } from "@/lib/observability/logger";
 import { buildMetaGraphUrl } from "@/lib/metaGraphApi";
 import { getProviderCreateFailureSafety } from "@/lib/providerMediaFallbackPolicy";
+import { facebookQuotaRejection, type facebookQuotaFailure } from "@/lib/facebookPageQuota";
 
 type PublishOk = {
   ok: true;
@@ -14,6 +15,8 @@ type PublishOk = {
 type PublishKo = {
   ok: false;
   error: string;
+  code?: "facebook_page_rate_limited";
+  retryAfterSeconds?: number;
   /** True only when no provider-side post creation could have succeeded. */
   safeTextFallback?: boolean;
   /** A timeout/ambiguous response happened after the create request was sent. */
@@ -60,7 +63,7 @@ async function uploadUnpublishedPhoto(params: {
   pageId: string;
   pageAccessToken: string;
   imageUrl: string;
-}): Promise<{ ok: true; mediaFbid: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; mediaFbid: string } | { ok: false; error: string; code?: never } | ReturnType<typeof facebookQuotaFailure>> {
   const { pageId, pageAccessToken, imageUrl } = params;
 
   try {
@@ -99,6 +102,8 @@ async function uploadUnpublishedPhoto(params: {
 
     const uploadJson: any = await uploadRes.json().catch(() => ({}));
     if (!uploadRes.ok) {
+      const quota = facebookQuotaRejection(uploadRes, uploadJson);
+      if (quota) return quota;
       return { ok: false, error: uploadJson?.error?.message || "Impossible d'envoyer la photo pour le moment." };
     }
 
@@ -123,19 +128,20 @@ export async function facebookPublishToPage(params: {
     const attachedMedia: any[] = [];
     const photoErrors: Array<{ url: string; error: string }> = [];
 
+    let quota: ReturnType<typeof facebookQuotaFailure> | null = null;
     const uploads = await mapWithConcurrency(
       imageUrls,
       FACEBOOK_IMAGE_UPLOAD_CONCURRENCY,
-      async (url) => ({
-        url,
-        result: await uploadUnpublishedPhoto({
-          pageId,
-          pageAccessToken,
-          imageUrl: url,
-        }),
-      }),
+      async (url) => {
+        const result = quota ?? await uploadUnpublishedPhoto({ pageId, pageAccessToken, imageUrl: url });
+        if (!result.ok && result.code === "facebook_page_rate_limited") quota = result;
+        return { url, result };
+      },
     );
 
+    // A Page quota is not a broken photo. Do not send an incomplete carousel
+    // or create a text-only post after it, even if a sibling upload succeeded.
+    if (quota) return quota;
     for (const upload of uploads) {
       const { url, result: up } = upload;
       if (!up.ok) {
@@ -163,10 +169,13 @@ export async function facebookPublishToPage(params: {
     );
 
     const feedJson: any = await feedRes.json().catch(() => ({}));
-    if (!feedRes.ok) {
+    if (!feedRes.ok || feedJson?.error || !feedJson?.id) {
+      const quota = facebookQuotaRejection(feedRes, feedJson);
+      if (quota) return quota;
       return {
         ok: false,
         error: feedJson?.error?.message || "Impossible de publier sur Facebook pour le moment.",
+        requestMayHaveSucceeded: feedRes.ok || feedRes.status === 408 || feedRes.status >= 500 || !!feedJson?.id,
         uploadedImages: attachedMedia.length,
         failedImages: photoErrors.length,
         photoErrors: photoErrors.length ? photoErrors : undefined,
@@ -184,6 +193,7 @@ export async function facebookPublishToPage(params: {
     return {
       ok: false,
       error: e?.message || "Impossible de publier sur Facebook pour le moment.",
+      requestMayHaveSucceeded: true,
     };
   }
 }
@@ -249,6 +259,8 @@ export async function facebookPublishVideoToPage(params: {
 
     const uploadJson: any = await uploadRes.json().catch(() => ({}));
     if (!uploadRes.ok) {
+      const quota = facebookQuotaRejection(uploadRes, uploadJson);
+      if (quota) return quota;
       const safety = getProviderCreateFailureSafety({
         httpStatus: uploadRes.status,
       });
@@ -330,6 +342,8 @@ export async function facebookPublishVerticalVideoToPage(params: {
     const startResponse = await fetch(endpoint, { method: "POST", body: start });
     const startJson: any = await startResponse.json().catch(() => ({}));
     if (!startResponse.ok) {
+      const quota = facebookQuotaRejection(startResponse, startJson);
+      if (quota) return quota;
       return {
         ok: false,
         error:
@@ -358,6 +372,8 @@ export async function facebookPublishVerticalVideoToPage(params: {
     });
     const transferJson: any = await transferResponse.json().catch(() => ({}));
     if (!transferResponse.ok || transferJson?.success !== true) {
+      const quota = facebookQuotaRejection(transferResponse, transferJson);
+      if (quota) return quota;
       return {
         ok: false,
         error:
@@ -384,6 +400,8 @@ export async function facebookPublishVerticalVideoToPage(params: {
     });
     const finishJson: any = await finishResponse.json().catch(() => ({}));
     if (!finishResponse.ok || finishJson?.success === false) {
+      const quota = facebookQuotaRejection(finishResponse, finishJson);
+      if (quota) return quota;
       return {
         ok: false,
         error:

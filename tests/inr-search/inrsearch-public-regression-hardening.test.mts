@@ -95,8 +95,10 @@ test("iNrSearch news renews publication media from durable storage before histor
   assert.match(publicData, /collectVideoStorageCandidates/);
   assert.match(publicData, /collectThumbnailStorageCandidates/);
   assert.match(publicData, /createSafeStorageSignedUrl\([\s\S]*MEDIA_SIGNED_URL_TTL_SECONDS/);
-  assert.match(publicData, /const storageUrl = await resolveStorageMediaUrl/);
-  assert.match(publicData, /normalizeBoosterPublicationEvents\(boosterEventsRes\.data, userId\)/);
+  assert.match(publicData, /const storageUrl = await resolveInrSearchStorageMediaUrl\(collectVideoStorageCandidates\(videoRecords\), media\.storage\)/);
+  assert.match(publicData, /normalizeBoosterPublicationEvents\(events\.filter\([\s\S]*?scope\)/);
+  assert.match(publicData, /newsStorageDependencies\(storageMediaDependencies, scope, id\)/);
+  assert.match(publicData, /loadPublishedNews\(\{ accountId, pageUrl, requestedMedia \}\)/);
   assert.match(publicData, /normalizeDurableInrSearchPublications/);
   assert.match(publicData, /"inr-search-public-page-v7"/);
   assert.match(publicData, /if \(cachedPage\) return cachedPage/);

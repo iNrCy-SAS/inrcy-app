@@ -2,6 +2,7 @@ import { normalizeAppLanguage, type AppLanguageCode } from "@/lib/appLanguage";
 import {
   CHANNEL_PUBLICATION_ERRORS_FR,
   FACEBOOK_IDENTITY_CONFIRMATION_USER_MESSAGE,
+  FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE,
   INSTAGRAM_ACCOUNT_RESTRICTED_USER_MESSAGE,
   getProviderPublicationErrorMessage,
   looksLikeEnglishErrorMessage,
@@ -56,12 +57,16 @@ type UserFacingErrorKey =
   | "facebook_reconnect"
   | "instagram_reconnect"
   | "facebook_identity_confirmation_required"
+  | "facebook_page_rate_limited"
+  | "instagram_facebook_session_invalid"
   | "instagram_account_restricted"
   | "linkedin_reconnect"
   | "google_business_reconnect";
 
 const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, string>> = {
   fr: {
+    facebook_page_rate_limited: FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE,
+    instagram_facebook_session_invalid: "La session Facebook utilisée pour Instagram a expiré. Dans Canaux, reconnectez Instagram avec Facebook pour retrouver vos profils.",
     generic: "Cette action n’a pas pu aboutir. Merci de réessayer.",
     action_failed: "L’action demandée n’a pas pu être finalisée. Merci de réessayer.",
     rate_limit: "Le service est très sollicité. Merci de réessayer dans quelques minutes.",
@@ -105,6 +110,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     ...CHANNEL_PUBLICATION_ERRORS_FR,
   },
   en: {
+    facebook_page_rate_limited: "Facebook is temporarily limiting requests for this Page. Wait at least 15 minutes and check the post on Facebook before trying again.",
+    instagram_facebook_session_invalid: "Your Facebook session for Instagram has expired. In Channels, reconnect Instagram through Facebook to see your profiles again.",
     generic: "This action could not be completed. Please try again.",
     action_failed: "The requested action could not be completed. Please try again.",
     rate_limit: "The service is busy right now. Please try again in a few minutes.",
@@ -154,6 +161,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "This channel is unavailable.",
   },
   es: {
+    facebook_page_rate_limited: "Facebook limita temporalmente las solicitudes para esta página. Espera al menos 15 minutos y comprueba la publicación en Facebook antes de volver a intentarlo.",
+    instagram_facebook_session_invalid: "La sesión de Facebook que usas para Instagram ha caducado. En Canales, vuelve a conectar Instagram a través de Facebook para ver tus perfiles.",
     generic: "No se ha podido completar esta acción. Inténtalo de nuevo.",
     action_failed: "No se ha podido completar la acción solicitada. Inténtalo de nuevo.",
     rate_limit: "El servicio está muy solicitado. Inténtalo de nuevo en unos minutos.",
@@ -203,6 +212,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Este canal no está disponible.",
   },
   it: {
+    facebook_page_rate_limited: "Facebook sta limitando temporaneamente le richieste per questa Pagina. Attendi almeno 15 minuti e controlla il post su Facebook prima di riprovare.",
+    instagram_facebook_session_invalid: "La sessione Facebook per Instagram è scaduta. In Canali, ricollega Instagram tramite Facebook per ritrovare i tuoi profili.",
     generic: "Non è stato possibile completare questa azione. Riprova.",
     action_failed: "Non è stato possibile completare l’azione richiesta. Riprova.",
     rate_limit: "Il servizio è molto richiesto. Riprova tra qualche minuto.",
@@ -252,6 +263,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Questo canale non è disponibile.",
   },
   de: {
+    facebook_page_rate_limited: "Facebook beschränkt vorübergehend die Anfragen für diese Seite. Warten Sie mindestens 15 Minuten und prüfen Sie den Beitrag auf Facebook, bevor Sie es erneut versuchen.",
+    instagram_facebook_session_invalid: "Ihre Facebook-Sitzung für Instagram ist abgelaufen. Verbinden Sie Instagram unter Kanäle erneut über Facebook, um Ihre Profile wieder anzuzeigen.",
     generic: "Diese Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
     action_failed: "Die angeforderte Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
     rate_limit: "Der Dienst ist gerade stark ausgelastet. Bitte versuchen Sie es in einigen Minuten erneut.",
@@ -301,6 +314,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Dieser Kanal ist nicht verfügbar.",
   },
   nl: {
+    facebook_page_rate_limited: "Facebook beperkt tijdelijk het aantal verzoeken voor deze pagina. Wacht minstens 15 minuten en controleer het bericht op Facebook voordat je het opnieuw probeert.",
+    instagram_facebook_session_invalid: "Je Facebook-sessie voor Instagram is verlopen. Koppel Instagram onder Kanalen opnieuw via Facebook om je profielen weer te zien.",
     generic: "Deze actie kon niet worden voltooid. Probeer het opnieuw.",
     action_failed: "De gevraagde actie kon niet worden voltooid. Probeer het opnieuw.",
     rate_limit: "De dienst is momenteel druk. Probeer het over enkele minuten opnieuw.",
@@ -350,6 +365,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Dit kanaal is niet beschikbaar.",
   },
   pt: {
+    facebook_page_rate_limited: "O Facebook está a limitar temporariamente os pedidos para esta Página. Aguarde pelo menos 15 minutos e verifique a publicação no Facebook antes de tentar novamente.",
+    instagram_facebook_session_invalid: "A sessão do Facebook para o Instagram expirou. Em Canais, volte a ligar o Instagram através do Facebook para ver os seus perfis.",
     generic: "Não foi possível concluir esta ação. Tente novamente.",
     action_failed: "Não foi possível concluir a ação solicitada. Tente novamente.",
     rate_limit: "O serviço está muito solicitado. Tente novamente dentro de alguns minutos.",
@@ -399,6 +416,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Este canal está indisponível.",
   },
   th: {
+    facebook_page_rate_limited: "Facebook จำกัดคำขอสำหรับเพจนี้ชั่วคราว โปรดรออย่างน้อย 15 นาทีและตรวจสอบโพสต์บน Facebook ก่อนลองอีกครั้ง",
+    instagram_facebook_session_invalid: "เซสชัน Facebook สำหรับ Instagram หมดอายุแล้ว ไปที่ช่องทางแล้วเชื่อมต่อ Instagram ผ่าน Facebook อีกครั้งเพื่อดูโปรไฟล์ของคุณ",
     generic: "ไม่สามารถดำเนินการนี้ให้เสร็จสิ้นได้ โปรดลองอีกครั้ง",
     action_failed: "ไม่สามารถดำเนินการตามที่ขอให้เสร็จสิ้นได้ โปรดลองอีกครั้ง",
     rate_limit: "ขณะนี้มีผู้ใช้บริการจำนวนมาก โปรดลองอีกครั้งในอีกไม่กี่นาที",
@@ -448,6 +467,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "ช่องทางนี้ไม่พร้อมใช้งาน",
   },
   tr: {
+    facebook_page_rate_limited: "Facebook bu sayfa için istekleri geçici olarak sınırlıyor. Yeniden denemeden önce en az 15 dakika bekleyin ve gönderiyi Facebook’ta kontrol edin.",
+    instagram_facebook_session_invalid: "Instagram için kullandığınız Facebook oturumunun süresi doldu. Profillerinizi görmek için Kanallar bölümünde Instagram’ı Facebook üzerinden yeniden bağlayın.",
     generic: "Bu işlem tamamlanamadı. Lütfen tekrar deneyin.",
     action_failed: "İstediğiniz işlem tamamlanamadı. Lütfen tekrar deneyin.",
     rate_limit: "Hizmet şu anda yoğun. Birkaç dakika sonra tekrar deneyin.",
@@ -497,6 +518,8 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     bubble_access_disabled: "Bu kanal kullanılamıyor.",
   },
   zh: {
+    facebook_page_rate_limited: "Facebook 暂时限制了此主页的请求次数。请至少等待 15 分钟，并在 Facebook 上检查帖子后再试。",
+    instagram_facebook_session_invalid: "用于 Instagram 的 Facebook 登录会话已过期。请在“渠道”中通过 Facebook 重新连接 Instagram，以便再次查看你的个人资料。",
     generic: "无法完成此操作，请重试。",
     action_failed: "无法完成所请求的操作，请重试。",
     rate_limit: "服务当前繁忙，请几分钟后重试。",
@@ -998,6 +1021,7 @@ function resolveStructuredErrorKey(input: unknown, preserveReadableMessage = tru
   const raw = original.toLowerCase();
   const signal = `${code} ${raw}`;
   if (code === "publication_edit_version_already_attempted") return "publication_edit_result_unknown";
+  if (code === "facebook_page_rate_limited" || code === "instagram_facebook_session_invalid") return code;
   // Several providers share this code. Without a channel, only match the exact
   // public copy. A saved edit receipt can instead carry the no-retry warning.
   if (code === "provider_status_unknown") {

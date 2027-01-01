@@ -10,6 +10,8 @@ export function resolveBoosterStageTimeoutMs(args: {
   hardDeadlineAt: number;
   requestedTimeoutMs: number;
   preserveDirectFallback: boolean;
+  /** Only the first multichannel draft, when an independent recovery is enabled. */
+  draftEngine?: string;
   now?: number;
 }) {
   const remaining = args.hardDeadlineAt - (args.now ?? Date.now());
@@ -22,8 +24,13 @@ export function resolveBoosterStageTimeoutMs(args: {
   // A second Gateway request must never consume the independent recovery's
   // reservation. After a slow primary, go straight to the direct transport.
   if (args.stage === "gateway_model" && available < MINIMUM_ATTEMPT_MS) return 0;
+  // Keep the 53s Claude text path viable. Avoid waiting 54–64s for a
+  // stalled first draft and never shorten the recovery or the quality pass.
   const stageCap = args.stage === "gateway_model" ? 30_000
-    : args.stage === "openai_direct" ? 45_000 : args.requestedTimeoutMs;
+    : args.stage === "openai_direct" ? 45_000
+    : args.draftEngine === "mistral" ? 42_000
+    : args.draftEngine === "anthropic" ? 54_250
+    : args.requestedTimeoutMs;
   return Math.min(
     args.requestedTimeoutMs,
     stageCap,

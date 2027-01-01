@@ -10,6 +10,7 @@ import { parseThreadsPublicationSettings, hasSelectedThreadsPublicationMedia, ty
 import { getThreadsPublicationPreflightFailure } from "@/lib/threadsPublicationPreferencesServer";
 import { getMetaPreparedVideoFailure } from "@/lib/metaPlacementPreparedVideo";
 import { classifyMetaPublicationRestriction, normalizeMetaPublicationRestrictionResult } from "@/lib/metaGraphErrorClassification";
+import { facebookPageQuota, facebookQuotaFailure } from "@/lib/facebookPageQuota";
 import { getPublicationTargetPredecessor, runPublicationJobsInChannelOrder } from "@/lib/boosterPublicationSequence";
 import { NextResponse, after } from "next/server";
 import { inrAgentImagesForPlacement } from "@/lib/inrAgentMediaFormats";
@@ -4691,8 +4692,22 @@ async function publishNowHandler(req: Request) {
           }
           let facebookWarning: { code: string; message: string } | null =
             facebookStoryLinkWarning;
+          const pageQuota = facebookPageQuota(userId, pageId);
+          const cooldown = await pageQuota.remaining();
+          if (cooldown > 0) {
+            const refusal = facebookQuotaFailure(cooldown);
+            await setDelivery(ch, { status: "failed", error: refusal.error });
+            results[ch] = facebookPublicationSettings?.placement === "story" && storyResumeByChannel.facebook
+              ? { ...refusal, story_sequence_resume_ref: storyResumeByChannel.facebook }
+              : refusal;
+            continue;
+          }
           if (facebookPublicationSettings?.placement === "story" && mediaModeByChannel[ch] === "images") {
             const sequence = await publishImageStorySequence("facebook", pageId, pageToken, undefined, undefined, await verticalFitForChannel("facebook", "story"));
+            if (!sequence.ok && sequence.code === "facebook_page_rate_limited") {
+              await pageQuota.remember("retryAfterSeconds" in sequence && typeof sequence.retryAfterSeconds === "number"
+                ? sequence.retryAfterSeconds : undefined);
+            }
             await setDelivery(ch, { status: sequence.ok ? "delivered" : "failed", error: sequence.ok ? null : sequence.error });
             results[ch] = { ...sequence, ...(sequence.ok && facebookStoryLinkWarning ? { warning: facebookStoryLinkWarning.code, warning_message: facebookStoryLinkWarning.message } : {}) };
             continue;
@@ -4798,6 +4813,17 @@ async function publishNowHandler(req: Request) {
                 });
 
           if (!resp.ok) {
+            if (resp.code === "facebook_page_rate_limited") {
+              await pageQuota.remember(resp.retryAfterSeconds);
+              logPublishChannelFailure({
+                route: "booster_publish_now", channel: "facebook", userId, publicationId,
+                stage: "publish", error: resp.code, userMessage: resp.error,
+                diagnostics: { provider_code: 80001, retryAfterSeconds: resp.retryAfterSeconds, retryable: false },
+              });
+              await setDelivery(ch, { status: "failed", error: resp.error });
+              results[ch] = resp;
+              continue;
+            }
             const facebookUserError = getPublishChannelUserMessage(
               "facebook",
               resp.error,

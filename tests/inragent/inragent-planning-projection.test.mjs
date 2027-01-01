@@ -224,11 +224,13 @@ test("reprogrammer une exécution liée ne recrée pas le créneau automatique d
 
 test("les avertissements du planning nomment les canaux visibles et précisent le motif", () => {
   const execution = scheduled("execution-one", null, {
-    channels: ["facebook", "x"],
+    channels: ["facebook", "x", "instagram", "tiktok"],
     planningWarnings: [
       { channel: "facebook", reason: "image_retry" },
       { channel: "x", reason: "post", length: 282, limit: 280 },
-      { channel: "instagram", reason: "image_format" },
+      { channel: "instagram", reason: "caption", length: 2210, limit: 2200 },
+      { channel: "tiktok", reason: "title", length: 91, limit: 90 },
+      { channel: "linkedin", reason: "image_format" },
     ],
   });
   const [item] = build([], [execution], {
@@ -236,6 +238,7 @@ test("les avertissements du planning nomment les canaux visibles et précisent l
   });
   assert.deepEqual(item.planningWarnings, [
     "Facebook · Préparation de l’image à vérifier", "X · Texte trop long (282/280)",
+    "Instagram · Légende trop longue (2210/2200)", "TikTok · Titre trop long (91/90)",
   ]);
   assert.equal(item.statusKey, "scheduled");
   assert.equal(item.editable, true);

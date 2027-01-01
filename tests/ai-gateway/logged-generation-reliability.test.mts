@@ -8,8 +8,8 @@ import * as dashboardEdition from "../../lib/dashboardEdition.ts";
 
 type Row = Record<string, unknown>;
 type GatewayRequest = { url: string; model: string; body: { model: string; reasoning?: { effort: string }; max_output_tokens: number; input: Array<{ content: Row[] }>; text?: { format?: { schema?: { properties?: { versions?: { properties?: Row } } } } } }; attempt: number; timeoutMs: number; deadlineAt: number };
-type HttpPlan = { durationMs: number; value?: unknown; envelope?: Row; error?: Error; status?: number };
-type HttpOptions = { body: string; retries: number; timeoutMs: number; deadlineAt: number; onAttempt?: (attempt: number) => Promise<void>; onAttemptSettled?: (result: { attempt: number; error?: Error; response?: Response; willRetry: boolean }) => Promise<void> };
+type HttpPlan = { durationMs: number; value?: unknown; envelope?: Row; error?: Error; status?: number; acceptedBeforeTimeout?: boolean };
+type HttpOptions = { body: string; retries: number; timeoutMs: number; deadlineAt: number; bufferResponseBody?: boolean; onAttempt?: (attempt: number) => Promise<void>; onAttemptSettled?: (result: { attempt: number; dispatched?: boolean; error?: Error; response?: Response; willRetry: boolean }) => Promise<void> };
 const root = path.resolve(import.meta.dirname, "../..");
 const nativeRequire = createRequire(import.meta.url);
 
@@ -69,7 +69,10 @@ function runtime(options: {
             now += Math.min(plan.durationMs, available);
             const error = plan.durationMs > available ? Object.assign(new Error(`Request timed out after ${available} ms.`), { code: "fetch_timeout" }) : plan.error;
             if (error) {
-              await httpOptions.onAttemptSettled?.({ attempt, error, willRetry: attempt < httpOptions.retries });
+              if (plan.acceptedBeforeTimeout) assert.equal(httpOptions.bufferResponseBody, true);
+              await httpOptions.onAttemptSettled?.({ attempt, dispatched: true, error,
+                response: plan.acceptedBeforeTimeout ? new Response(null, { status: 200 }) : undefined,
+                willRetry: attempt < httpOptions.retries });
               if (attempt < httpOptions.retries) continue;
               throw error;
             }
@@ -554,6 +557,67 @@ for (const calibration of [1, 1.35]) test(`five-image nine-channel Booster keeps
   assert.ok(h.elapsed() < 100_000, `whole generation including repair took ${h.elapsed()}ms`);
   assert.equal(result.performance?.repairMs, 8_200);
   assert.deepEqual(h.accounting, { reserved: 3, committed: 2, rolledBack: 1 });
+});
+
+for (const [aiFeature, engine, withImages, limit] of [
+  ["agent.publish", "mistral", true, 42_000],
+  ["agent.publish", "anthropic", true, 54_250],
+  ["booster.publish", "mistral", false, 42_000],
+  ["booster.publish", "mistral", true, 42_000],
+] as const) test(`${aiFeature} recovers a slow ${engine} draft (images=${withImages}) directly, then repairs only the weak channel`, async () => {
+  const h = runtime({ direct: true, http: (request, index) => {
+    if (index === 0) return { durationMs: 65_000 };
+    assert.match(request.url, /^https:\/\/api\.openai\.com\//);
+    if (index === 1) return { durationMs: 22_300, value: publicationPayload(requestedChannels(request), true) };
+    assert.equal(index, 2);
+    assert.deepEqual(requestedChannels(request), ["facebook"]);
+    return { durationMs: 12_200, value: publicationPayload(["facebook"]) };
+  } });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec des conseils concrets et adaptés à chaque besoin.",
+    theme: "conseil", style: "equilibre", channels: [...NINE_CHANNELS], preferredEngine: engine, aiFeature,
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none", ai_length: "long" },
+    imagesForAI: withImages ? FIVE_IMAGES : undefined,
+  });
+  assert.equal(h.requests.length, 3);
+  assert.ok(h.requests[0].model.startsWith(engine + "/"));
+  assert.equal(h.requests[0].timeoutMs, limit);
+  assert.ok(h.requests[1].timeoutMs >= 35_000);
+  assert.equal(h.elapsed(), limit + 34_500);
+  assert.deepEqual(result.recoveredChannels, ["facebook"]);
+  assert.equal(Object.keys(result.versions).length, NINE_CHANNELS.length);
+  assert.equal(result.aiFallback?.stage, "openai_direct");
+  assert.equal(result.aiFallback?.primaryEngine, engine);
+  assert.equal(h.diagnostics.filter(([message]) => String(message).includes("OpenAI direct emergency fallback")).length, 1);
+  assert.deepEqual(h.accounting, { reserved: 3, committed: 2, rolledBack: 1 });
+});
+
+test("a response stalling after HTTP 200 remains bounded and settles its accepted reservation once", async () => {
+  const h = runtime({ direct: true, http: (_, index) => index === 0
+    ? { durationMs: 64_000, acceptedBeforeTimeout: true } : { durationMs: 14_000 } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("agent.publish");
+  await gateway.aiGenerateJSON({ feature: "agent.publish", publicationPass: "primary", engine: "mistral",
+    system: "JSON", input: "Projet", timeoutMs: 64_000, maxOutputTokens: 700, budget });
+  assert.equal(h.elapsed(), 56_000);
+  assert.equal(budget.calls, 1);
+  assert.deepEqual(h.attempts.map(call => [call.status, call.outputTokens]), [["failure", 700], ["success", 100]]);
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 2, rolledBack: 0 });
+});
+
+test("the shorter draft limit requires an allowed independent transport and leaves repairs alone", async () => {
+  for (const [direct, allowProviderFallback, publicationPass] of [
+    [true, false, "primary"], [false, true, "primary"], [true, true, "repair"],
+  ] as const) {
+    const h = runtime({ direct, http: () => ({ durationMs: 52_000 }) });
+    const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+    await gateway.aiGenerateJSON({ feature: "agent.publish", publicationPass, engine: "mistral",
+      system: "JSON", input: "Projet", timeoutMs: 64_000, allowProviderFallback });
+    assert.equal(h.requests.length, 1);
+    assert.equal(h.requests[0].timeoutMs, 64_000);
+  }
 });
 
 test("a 53s Claude text batch finishes without a duplicate request or a longer operation", async () => {

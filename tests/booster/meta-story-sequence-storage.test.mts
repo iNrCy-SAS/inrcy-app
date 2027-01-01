@@ -9,7 +9,7 @@ const publication = "22222222-2222-4222-8222-222222222222";
 const nextPublication = "33333333-3333-4333-8333-333333333333";
 const copy = <T,>(value: T): T => structuredClone(value);
 
-function harness() {
+function harness(quotaAt = -1) {
   const rows = new Map<string, Row>(); const nativeCalls: Array<{ index: number; preparedId?: string }> = [];
   const renderCalls: Array<Record<string, unknown>> = []; const soundtrackCalls: Array<{ prompt: string; soundtrackId?: string; selectionKey?: string }> = [];
   const leases: Array<Record<string, unknown>> = [];
@@ -54,6 +54,10 @@ function harness() {
       const index = Number(input.videoUrl.match(/-(\d)\.mp4$/)![1]); nativeCalls.push({ index, preparedId: input.preparedId });
       if (!input.preparedId) await input.onPrepared(`container-${index}`);
       await input.onPublishStarting();
+      if (index === quotaAt) {
+        quotaAt = -1;
+        return { ok: false, code: "facebook_page_rate_limited", retryAfterSeconds: 1800, certainty: "not_published", retryable: false, error: "Quota" };
+      }
       if (index === failAt) return { ok: false, certainty: ambiguous ? "unknown" : "not_published", retryable: !ambiguous, error: "fixture refusal" };
       return { ok: true, remoteId: `story-${index}` };
     } },
@@ -61,12 +65,26 @@ function harness() {
   const api = load<typeof import("../../lib/metaStorySequenceStorage.ts")>("lib/metaStorySequenceStorage.ts");
   const args = { accountId: account, publicationId: publication, channel: "instagram" as const, remoteAccountId: "12345", accessToken: "fixture-private-token", authMode: "facebook_login" as const, soundtrackPrompt: "Un atelier vivant", soundtrackId: null, photos: [0, 1, 2, 3, 4].map(index => ({ url: `https://storage.example/${index}.jpg`, storagePath: `${account}/photo-${index}.jpg`, sourceIdentity: `jpeg-sha256:${String(index + 1).repeat(64)}` })) };
   return { rows, args, nativeCalls, renderCalls, soundtrackCalls, leases,
-    run(overrides: Partial<typeof args> & { resumeRef?: unknown; deadlineAt?: number } = {}) { return api.publishPersistedMetaStorySequence({ ...args, ...overrides }); },
+    run(overrides: Partial<Omit<typeof args, "channel">> & { channel?: "facebook" | "instagram"; resumeRef?: unknown; deadlineAt?: number } = {}) { return api.publishPersistedMetaStorySequence({ ...args, ...overrides }); },
     fail(index: number, unknown = false) { failAt = index; ambiguous = unknown; }, clearFailure() { failAt = -1; },
     failRead() { failRead = true; }, failWriteAt(at: number) { failWriteAt = at; }, busy() { busy = true; },
     beforeUpdate(callback: () => void) { beforeUpdate = callback; },
   };
 }
+
+test("a confirmed Page quota blocks immediate automation but preserves the first Story and the next prepared ID on later resume", async () => {
+  const h = harness(1);
+  const first = await h.run({ channel: "facebook" });
+  assert.equal(first.code, "facebook_page_rate_limited");
+  assert.equal(first.retryAfterSeconds, 1800);
+  assert.equal(first.retryable, false);
+  assert.equal(first.published_image_count, 1);
+  assert.ok(first.story_sequence_resume_ref);
+  const second = await h.run({ channel: "facebook", resumeRef: first.story_sequence_resume_ref, publicationId: nextPublication });
+  assert.equal(second.ok, true);
+  assert.deepEqual(h.nativeCalls.map(call => call.index), [0, 1, 1, 2, 3, 4]);
+  assert.equal(h.nativeCalls[2].preparedId, "container-1");
+});
 
 test("five Story videos persist every commit, share one saved track and replay confirmed IDs across a new parent", async () => {
   const h = harness(); const first = await h.run();

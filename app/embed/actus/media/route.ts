@@ -1,13 +1,34 @@
 import { NextResponse } from "next/server";
 import {
+  buildEmbedActusMediaUrl,
   extractEmbedActusStorageReference,
   normalizeEmbedActusStorageReference,
+  stabilizeEmbedActusArticleMedia,
   verifyEmbedActusMediaToken,
 } from "@/lib/embedActusMedia";
 import { buildBoosterPublicHistoryUrl } from "@/lib/inrsend/historyStorageUrls";
 import { createSafeStorageSignedUrl, probeStorageObject } from "@/lib/safeStorageSignedUrl";
+import { streamPublishedMedia } from "@/lib/publicationMediaStream";
+import { canAccountUseStorageReference } from "@/lib/storageDeliveryPolicy";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { loadSiteWebWidgetArticles } from "@/lib/widgets/siteWebArticles";
 
 export const runtime = "nodejs";
+
+/** A widget signature can outlive an article. Require the exact signed media
+ * reference in the owner's current feed, using the JSON widget's maximum. */
+async function stillPublished(path: string) {
+  const accountId = /^users\/([a-zA-Z0-9_-]+)\//.exec(path)?.[1];
+  if (!accountId || !canAccountUseStorageReference("inrcy-pro-media", path, accountId)) return false;
+  const expected = buildEmbedActusMediaUrl("inrcy-pro-media", path);
+  if (!expected) return false;
+  const rows = await loadSiteWebWidgetArticles(supabaseAdmin, accountId, 20);
+  return rows.some(row => {
+    const article = stabilizeEmbedActusArticleMedia(row);
+    return article.video_url === expected || article.video_thumbnail_url === expected ||
+      (Array.isArray(article.images) && article.images.includes(expected));
+  });
+}
 
 function mediaError(status: number) {
   const cacheControl = status === 404
@@ -51,6 +72,12 @@ export async function GET(req: Request) {
   const reference = signedReference || legacyReference;
   if (!reference) return mediaError(400);
 
+  if (reference.bucket === "inrcy-pro-media") {
+    try {
+      if (!await stillPublished(reference.storagePath)) return mediaError(404);
+    } catch { return mediaError(503); }
+  }
+
   // Published Booster images already have a durable public address. A browser
   // or crawler retaining the final redirect must not inherit a temporary JWT.
   if (reference.bucket === "booster" && /\.(?:jpe?g|png|webp|gif|avif)$/i.test(reference.storagePath)) {
@@ -71,6 +98,9 @@ export async function GET(req: Request) {
     60 * 60,
   );
   if (!target) return mediaError(404);
+  if (reference.bucket === "inrcy-pro-media") {
+    return streamPublishedMedia(req, { storagePath: reference.storagePath, signedUrl: target });
+  }
 
   return NextResponse.redirect(target, {
     status: 302,
@@ -83,3 +113,5 @@ export async function GET(req: Request) {
     },
   });
 }
+
+export const HEAD = GET;

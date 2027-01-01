@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as graph from "../../lib/metaGraphApi.ts";
 import * as classification from "../../lib/metaGraphErrorClassification.ts";
+import * as copy from "../../lib/publicationErrorFrench.ts";
 import type * as Publisher from "../../lib/metaPhotoStoryPublisher.ts";
 
 type Reply={status?:number;body?:unknown;raw?:string;advance?:number}|Error;
@@ -17,7 +18,7 @@ function load(file:string,dependencies:Record<string,unknown>,clock:{now:number}
 function harness(replies:Reply[]){
  const clock={now:Date.now()},calls:Array<{url:URL;method:string;body:URLSearchParams;signal:AbortSignal|undefined}>=[],sleeps:number[]=[];
  const auth=load("instagramAuthMode.ts",{"@/lib/metaGraphApi":graph},clock);
- const runtime=load("metaPhotoStoryPublisher.ts",{"server-only":{},"@/lib/metaGraphApi":graph,"@/lib/instagramAuthMode":auth,"@/lib/metaGraphErrorClassification":classification},clock) as typeof Publisher;
+ const runtime=load("metaPhotoStoryPublisher.ts",{"server-only":{},"@/lib/metaGraphApi":graph,"@/lib/instagramAuthMode":auth,"@/lib/metaGraphErrorClassification":classification,"@/lib/publicationErrorFrench":copy},clock) as typeof Publisher;
  const fetchImpl:typeof fetch=async(input,init)=>{
   const url=new URL(String(input)),method=String(init?.method||"GET");
   assert.ok(["graph.facebook.com","graph.instagram.com"].includes(url.hostname));
@@ -37,6 +38,20 @@ const base={remoteAccountId:"12345",accessToken:"synthetic-token",imageUrl:"http
 const error={message:"Synthetic Meta rejection",code:100};
 const path=(suffix:string)=>`/${graph.META_GRAPH_API_VERSION}/${suffix}`;
 const resultId=(channel:"facebook"|"instagram")=>channel==="facebook"?{post_id:"remote-story-1",success:true}:{id:"remote-story-1"};
+
+test("Facebook quota stops native photo preparation or final publication without exposing provider text",async()=>{
+ const quota={status:400,body:{error:{code:80001,message:"private diagnostic"}}};
+ for(const queue of [[quota],[{body:{id:"photo-1"}},quota]]){
+  const expected=queue.length;
+  const h=harness(queue);
+  const result=await h.publish({...base,channel:"facebook"});
+  assert.equal(result.ok,false); assert.equal(h.calls.length,expected);
+  if(!result.ok){
+   assert.equal(result.code,"facebook_page_rate_limited"); assert.equal(result.retryable,false);
+   assert.equal(result.error,copy.FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE);
+  }
+ }
+});
 
 test("Facebook uploads an unpublished photo then publishes exactly one native photo Story",async()=>{
  const h=harness([{body:{id:"photo-1"}},{body:resultId("facebook")}]);

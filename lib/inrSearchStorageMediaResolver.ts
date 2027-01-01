@@ -1,7 +1,49 @@
+import { createHash } from "node:crypto";
+import { canAccountUseStorageReference } from "./storageDeliveryPolicy.ts";
+
 export type InrSearchStorageMediaCandidate = {
   bucket: string;
   storagePath: string;
 };
+
+export type InrSearchNewsScope = {
+  accountId: string;
+  pageUrl: string;
+  requestedMedia?: { id: string; storagePath?: string };
+};
+
+function mediaKey(...values: string[]) {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex").slice(0, 32);
+}
+
+/** The opaque identifier locates a file, it never grants access. Reconstruct it
+ * from the account's current public feed on each GET/HEAD. Unrelated posts
+ * still participate in ordering but do not trigger any Storage probes. */
+export function newsStorageDependencies(
+  base: InrSearchStorageMediaResolverDependencies,
+  scope: InrSearchNewsScope,
+  publicationId: string,
+): InrSearchStorageMediaResolverDependencies | null {
+  const { accountId, pageUrl, requestedMedia } = scope;
+  const prefix = "news-" + mediaKey(accountId, publicationId) + "-";
+  if (requestedMedia && !requestedMedia.id.startsWith(prefix)) return null;
+  return {
+    ...base,
+    async signAuthorizedUrl(bucket, path) {
+      if (bucket !== "inrcy-pro-media") {
+        return (bucket === "booster" || bucket === "inrcy-image-bank") && canAccountUseStorageReference(bucket, path, accountId)
+          ? base.signAuthorizedUrl(bucket, path) : null;
+      }
+      if (!canAccountUseStorageReference(bucket, path, accountId) || /[%?#]|\/\//.test(path) ||
+          !/^(?:image|video|(?:ai-generated|workspace-source|library-source|mediatheque)\/(?:image|video))\//.test(
+            path.slice(("users/" + accountId + "/").length),
+          ) || await base.probeStorageObject(bucket, path) !== "exists") return null;
+      const id = prefix + mediaKey(path);
+      if (requestedMedia?.id === id) requestedMedia.storagePath = path;
+      return pageUrl + "/media/" + id;
+    },
+  };
+}
 
 export type InrSearchStorageObjectState = "exists" | "missing" | "unknown";
 

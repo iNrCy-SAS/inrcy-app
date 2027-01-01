@@ -22,12 +22,13 @@ const loadCopy = runtimeModules({
   },
 });
 
-function harness(options: Options & { refusalCode?: string; omittedBlockedChannels?: string[] } = {}) {
+function harness(options: Options & { refusalCode?: string; omittedBlockedChannels?: string[]; automatic?: boolean; selected?: string[] } = {}) {
   const events: string[] = [], queries: Array<{ table: string; op: string; filters: Row; patch: unknown }> = [];
   const deletedWorkspaces: string[] = [], reported: unknown[] = [], payloadScopes: unknown[][] = [];
   let snapshotCount = 0, rows: Row[] = [], claimToken: unknown;
   let actionRow: Row = { id: actionId, automation_key: "publish", action_type: "publication", target_tool: "booster", title: "Publication", summary: "Préparée", payload: {}, status: "pending_validation", scheduled_for: scheduledAt, updated_at: "2099-01-01T00:00:00Z", execution_policy: "manual_validation", validation_required: true };
-  const channels = options.scheduledCopy ? ["facebook", "x", "pinterest"] : options.preflight ? ["facebook", "instagram"] : ["facebook"];
+  if (options.automatic) Object.assign(actionRow, { status: "prepared", execution_policy: "automatic_after_settings", validation_required: false });
+  const channels = options.selected ?? (options.scheduledCopy ? ["facebook", "x", "pinterest"] : options.preflight ? ["facebook", "instagram"] : ["facebook"]);
   const preparedPayload = { kind: "manual_publish_schedule", mediaWorkspaceId: "source-workspace", publishPayload: { channels, clientPreflightFailuresByChannel: options.preflight, postByChannel: { facebook: { title: "Préparée", content: "Contenu validé" } }, mediaModeByChannel: { facebook: "images" }, ...options.scheduledCopy } };
   const admin = {
     async rpc(name: string, args: Row) {
@@ -52,13 +53,13 @@ function harness(options: Options & { refusalCode?: string; omittedBlockedChanne
           const value = patch as Row;
           if (op === "read") return { data: { ...actionRow }, error: null };
           if (value.status === "executing") {
-            events.push("claim"); assert.equal(filters.status, "pending_validation"); assert.equal(filters.updated_at, actionRow.updated_at);
+            events.push("claim"); assert.equal(filters.status, options.automatic ? "prepared" : "pending_validation"); assert.equal(filters.updated_at, actionRow.updated_at);
             if (options.claimRefused) return { data: null, error: null };
             claimToken = value.validated_at || value.updated_at; actionRow = { ...actionRow, ...value }; return { data: { ...actionRow }, error: null };
           }
           if (value.status === "refused" && options.claimRefused) return { data: null, error: null };
           if (value.status === "scheduled") {
-            events.push("finalize"); assert.equal(filters.status, "executing"); assert.equal(options.manual ? filters.updated_at : filters.validated_at, claimToken);
+            events.push("finalize"); assert.equal(filters.status, "executing"); assert.equal(options.manual || options.automatic ? filters.updated_at : filters.validated_at, claimToken);
             if (options.finalizeFailed) return { data: null, error: { message: "finalize_failed" } };
           } else {
             events.push("release"); assert.equal(filters.status, options.rpc === "success" ? "scheduled" : "executing");
@@ -88,7 +89,10 @@ function harness(options: Options & { refusalCode?: string; omittedBlockedChanne
     },
   };
   const dependencies: Record<string, unknown> = {
-    "@/lib/inrAgentAdminPublishServer": { isInrAgentAdminAutomaticPublicationAuthorized() { throw new Error("Manual scheduling must not invoke privileged automatic authorization"); } },
+    "@/lib/inrAgentAdminPublishServer": { isInrAgentAdminAutomaticPublicationAuthorized() {
+      if (options.automatic) return true;
+      throw new Error("Manual scheduling must not invoke privileged automatic authorization");
+    } },
     "server-only": {}, "@/lib/supabaseAdmin": { supabaseAdmin: admin },
     "./inrAgentPublicationFailureMessage.ts": failureMessages,
     "@/lib/inrAgentSettings": settings, "./siteWebChannel.ts": siteWeb, "@/lib/siteWebChannel": siteWeb, "@/lib/inrAgentScheduledPayload": compactPayload,
@@ -133,9 +137,10 @@ function harness(options: Options & { refusalCode?: string; omittedBlockedChanne
   const actions = load("inrAgentActions") as typeof import("../../lib/inrAgentActions.ts");
   const service = load("inrAgentScheduleService") as typeof import("../../lib/inrAgentScheduleService.ts");
   return { events, queries, deletedWorkspaces, reported, payloadScopes, get actionRow() { return actionRow; }, run: (only?: "facebook" | "instagram" | "x" | "pinterest") => service.scheduleValidatedInrAgentAction({
-    context: { accountId, actorAuthUserId, isCron: false }, action: actions.rowToInrAgentAction(actionRow), scheduledAt,
+    context: { accountId, actorAuthUserId, isCron: !!options.automatic }, action: actions.rowToInrAgentAction(actionRow), scheduledAt,
     scheduleSelections: only ? [{ channel: only, scheduledAt }] : options.multipleRows ? [{ channel: "facebook", scheduledAt }, { channel: "facebook", scheduledAt: "2099-04-04T09:00:00Z" }] : [],
-    automaticExecution: false, confirmingEditorialPlan: !options.manual, confirmingRevisionPlan: false,
+    automaticExecution: !!options.automatic, confirmingEditorialPlan: !options.manual && !options.automatic, confirmingRevisionPlan: false,
+    adminAutomaticPublish: options.automatic ? { version: 1, accountId, optInId: "opt-in", preparedAt: "2099-01-01T00:00:00Z" } : undefined,
     preferences: {}, onError: error => { reported.push(error); },
   }) };
 }
@@ -208,6 +213,33 @@ test("X uses weighted characters and Pinterest counts hashtags while exact limit
   postByChannel.x.content = "界".repeat(140);
   postByChannel.pinterest.hashtags = [];
   assert.equal((await harness({ rpc: "success", scheduledCopy }).run()).status, 200);
+});
+
+test("manual and automatic scheduling check inherited captions before copying media or asking for TikTok consent", async () => {
+  const scheduledCopy = { post: { content: "a".repeat(2201) }, postByChannel: {
+    facebook: { content: "Complete" }, instagram: { content: "" }, tiktok: { content: "" },
+  } };
+  const original = structuredClone(scheduledCopy);
+  for (const automatic of [false, true]) {
+    const h = harness({ selected: ["instagram", "tiktok"], automatic, scheduledCopy });
+    const result = await h.run();
+    assert.equal(result.status, 400);
+    assert.equal((result.body as Row).code, "INR_AGENT_SCHEDULE_TEXT_TOO_LONG");
+    assert.deepEqual((result.body as Row).issues, [
+      { channel: "instagram", field: "caption", length: 2201, limit: 2200 },
+      { channel: "tiktok", field: "caption", length: 2201, limit: 2200 },
+    ]);
+    assert.deepEqual(h.events, ["payload"]);
+    assert.deepEqual(h.queries, []);
+  }
+  const h = harness({ selected: ["facebook", "instagram", "tiktok"], automatic: true, scheduledCopy });
+  const result = await h.run();
+  assert.equal(result.status, 200);
+  const rows = h.queries.find(query => query.op === "insert")?.patch as Row[];
+  assert.deepEqual(rows.map(row => row.channels), [["facebook"]]);
+  const selection = (h.actionRow.payload as Row).publicationChannelSelection as Row;
+  assert.deepEqual(selection.unvalidatedChannels, ["instagram", "tiktok"]);
+  assert.deepEqual(scheduledCopy, original);
 });
 
 test("manual and editorial approval reject a permanent image failure before any claim, snapshot or write", async () => {

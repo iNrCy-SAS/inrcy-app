@@ -28,6 +28,15 @@ const translate = (key: string, args: Record<string, unknown> = {}) => Object.en
 export function durationReviewItems(durationSeconds: number | null, overrides: Record<string, unknown> = {}, purpose: "publish" | "schedule" = "publish") {
   const scope = {
     ...placementReview,
+    ...load<typeof import("../../lib/boosterPublicationTextPreview.ts")>("lib/boosterPublicationTextPreview.ts"),
+    ...load<typeof import("../../lib/boosterXUrlPolicy.ts")>("lib/boosterXUrlPolicy.ts"),
+    ...load<typeof import("../../lib/xChannel.ts")>("lib/xChannel.ts"),
+    xHashtagsInput: "",
+    ...load<typeof import("../../lib/boosterPublicationTextLimits.ts")>("lib/boosterPublicationTextLimits.ts"),
+    ...load<typeof import("../../lib/boosterImageInteractionCta.ts")>("lib/boosterImageInteractionCta.ts"),
+    ...load<typeof import("../../app/dashboard/booster/publier/publicationTextReview.ts")>("app/dashboard/booster/publier/publicationTextReview.ts"),
+    ctaDefaults: { phone: "", siteWebUrl: "https://example.test" }, getWebsiteUrlForChannel: shared.getWebsiteUrlForChannel,
+    channelImageEditors: {}, imageMetaByKey: {}, getOptimizedTransform: shared.getOptimizedTransform,
     selectedChannels: ["facebook", "gmb"], connected: { facebook: true, gmb: true },
     resolveChannelMediaMode: (channel: string) => channel === "gmb" ? "video" : "none",
     getReviewPostForChannel: () => ({ title: "Fixture", content: "Ready" }),
@@ -45,6 +54,7 @@ export function durationReviewItems(durationSeconds: number | null, overrides: R
   };
   return new Function(...Object.keys(scope), `${compiled}\nreturn build({}, undefined, undefined, purpose);`)(...Object.values(scope)) as Array<{
     channel: string; label: string; blockers: string[]; blockerCodes: string[];
+    targetFailures: Record<string, { code: string; error: string }>;
     mediaBlockers: string[]; mediaBlockerCodes: string[]; publishable: boolean;
     durationVerificationPending: boolean; mediaWarnings: string[];
   }>;

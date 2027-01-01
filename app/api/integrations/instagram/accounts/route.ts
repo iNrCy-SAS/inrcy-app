@@ -114,9 +114,26 @@ export async function GET() {
     });
   }
 
-  const permissionChecks = await Promise.all(userTokens.map((token) => inspectFacebookUserTokenPermissions(token)));
+  const invalidSessions = new Set(discovery.diagnostics.invalid_session_indexes);
+  const remainingTokens = userTokens.filter((_, index) => !invalidSessions.has(index));
+  if (!remainingTokens.length && !discovery.pages.length && discovery.diagnostics.successful_token_count === 0) {
+    log.info("instagram_account_discovery_reconnect_required", {
+      user_id: activeUserId,
+      token_count: userTokens.length,
+      meta_error_code: 190,
+      meta_error_subcode: 460,
+      handled: true,
+    });
+    return jsonNoStore({
+      code: "instagram_facebook_session_invalid",
+      user_message: "La session Facebook utilisée pour Instagram a expiré. Dans Canaux, reconnectez Instagram avec Facebook pour retrouver vos profils.",
+      can_retry: false,
+      can_reauthorize: true,
+    }, 409);
+  }
+  const permissionChecks = await Promise.all(remainingTokens.map((token) => inspectFacebookUserTokenPermissions(token)));
   const successfulPermissionChecks = permissionChecks.filter((check) => !check.issue);
-  const allPermissionChecksSucceeded = successfulPermissionChecks.length === userTokens.length;
+  const allPermissionChecksSucceeded = successfulPermissionChecks.length > 0 && successfulPermissionChecks.length === remainingTokens.length;
   const completePermissionCheck = successfulPermissionChecks.find((check) =>
     REQUIRED_DISCOVERY_PERMISSIONS.every((permission) => check.permissions[permission] === "granted"),
   );

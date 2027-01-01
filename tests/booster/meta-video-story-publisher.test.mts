@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as graph from "../../lib/metaGraphApi.ts";
 import * as classification from "../../lib/metaGraphErrorClassification.ts";
+import * as copy from "../../lib/publicationErrorFrench.ts";
 import type * as Publisher from "../../lib/metaPhotoStoryPublisher.ts";
 
 type Reply={status?:number;body?:unknown;raw?:string;advance?:number}|Error;
@@ -25,7 +26,7 @@ function harness(queue:Reply[],allowedTokens=[base.accessToken]){
  const clock={now:Date.now()},events:string[]=[],prepared:Array<string|null>=[],sleeps:number[]=[];
  const calls:Array<{url:URL;method:string;body:URLSearchParams;headers:Headers}>=[];
  const auth=load("instagramAuthMode.ts",{"@/lib/metaGraphApi":graph},clock);
- const runtime=load("metaPhotoStoryPublisher.ts",{"server-only":{},"@/lib/metaGraphApi":graph,"@/lib/instagramAuthMode":auth,"@/lib/metaGraphErrorClassification":classification},clock) as typeof Publisher;
+ const runtime=load("metaPhotoStoryPublisher.ts",{"server-only":{},"@/lib/metaGraphApi":graph,"@/lib/instagramAuthMode":auth,"@/lib/metaGraphErrorClassification":classification,"@/lib/publicationErrorFrench":copy},clock) as typeof Publisher;
  const fetchImpl:typeof fetch=async(input,init)=>{
   const url=new URL(String(input)),method=String(init?.method||"GET"),body=method==="GET"?url.searchParams:new URLSearchParams(String(init?.body||"")),headers=new Headers(init?.headers);
   assert.ok(["graph.facebook.com","graph.instagram.com","rupload.facebook.com"].includes(url.hostname));assert.equal(url.protocol,"https:");
@@ -42,6 +43,26 @@ function harness(queue:Reply[],allowedTokens=[base.accessToken]){
  return {runtime,clock,calls,events,prepared,sleeps,queue,publish:(override:Partial<Args>={})=>runtime.publishMetaVideoStory({...defaults,...override},dependencies)};
 }
 const commitCalls=(h:ReturnType<typeof harness>)=>h.calls.filter(call=>call.url.pathname.endsWith("media_publish")||call.body.get("upload_phase")==="finish");
+
+test("Facebook Page quota pauses Stories at any staging step and never reopens an ambiguous commit", async()=>{
+ const error={code:"80001",message:"private diagnostic"};
+ const quota={status:400,body:{error}};
+ for(const queue of [[quota],[start,quota],[start,transfer,quota]]){
+  const expected=queue.length;
+  const h=harness(queue); const result=await h.publish();
+  assert.equal(result.ok,false); assert.equal(h.calls.length,expected);
+  if(!result.ok){
+   assert.equal(result.certainty,"not_published"); assert.equal(result.code,"facebook_page_rate_limited");
+   assert.equal(result.retryAfterSeconds,900);
+   assert.equal(result.retryable,false); assert.equal(result.error,copy.FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE);
+  }
+ }
+ for(const reply of [{status:500,body:{error}},{status:400,body:{error,post_id:"possible"}},{status:408,body:{error}},{status:200,body:{error}}]){
+  const h=harness([start,transfer,reply]); const result=await h.publish();
+  assert.equal(result.ok,false); assert.equal(commitCalls(h).length,1);
+  if(!result.ok){ assert.equal(result.certainty,"unknown"); assert.equal(result.retryable,false); assert.equal(result.code,undefined); }
+ }
+});
 
 test("Facebook stages a video, persists its real ID and durable commit marker before one native finish",async()=>{
  const h=harness([start,transfer,{body:{success:true}}]);const result=await h.publish();

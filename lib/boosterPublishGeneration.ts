@@ -1176,6 +1176,7 @@ async function generateVersions(args: {
 
   return aiGenerateJSON<BoosterGenResponse>({
     feature: args.aiFeature,
+    publicationPass: mode,
     accountId: args.accountId,
     budget: args.budget,
     ...(args.fallbackContinuation?.transport === "vercel_ai_gateway"

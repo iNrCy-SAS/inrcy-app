@@ -89,11 +89,14 @@ test("manual scheduling renders only trusted local image and text advice in noti
       });
     }
     const ui = create(
-      (key: string, values?: { count: number; limit: number }) => catalog[key].replace("{count}", String(values?.count)).replace("{limit}", String(values?.limit)),
+      (key: string, values?: { count: number; limit: number; channel?: string }) => catalog[key].replace("{count}", String(values?.count)).replace("{limit}", String(values?.limit)).replace("{channel}", String(values?.channel)),
       async () => ({ code: "INR_AGENT_SCHEDULE_TEXT_TOO_LONG", error: "private diagnostic", issues: [
         { channel: "x", field: "post", length: 1820, limit: 280 },
         { channel: "pinterest", field: "title", length: 101, limit: 100 },
         { channel: "pinterest", field: "description", length: 1756, limit: 800 },
+        { channel: "instagram", field: "caption", length: 2301, limit: 2200 },
+        { channel: "tiktok", field: "title", length: 91, limit: 90 },
+        { channel: "tiktok", field: "caption", length: 2238, limit: 2200 },
       ] }),
       async () => ({ ok: false }), {}, null, null,
     );
@@ -102,6 +105,11 @@ test("manual scheduling renders only trusted local image and text advice in noti
       assert.match(notice, /1820\/280/);
       assert.match(notice, /101\/100/);
       assert.match(notice, /1756\/800/);
+      assert.match(notice, /Instagram/);
+      assert.match(notice, /2301\/2200/);
+      assert.match(notice, /TikTok/);
+      assert.match(notice, /91\/90/);
+      assert.match(notice, /2238\/2200/);
       assert.doesNotMatch(notice, /private|diagnostic/);
       assert.equal(ui.modal(failure), notice);
       return true;
