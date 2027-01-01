@@ -1272,6 +1272,7 @@ export async function PATCH(request: Request) {
     scheduledFor?: unknown;
     channels?: unknown;
     expectedUpdatedAt?: unknown;
+    allowIncompleteReview?: unknown;
     tiktokPublicationSettings?: unknown;
     confirmPending?: boolean;
   } | null;
@@ -1309,7 +1310,8 @@ export async function PATCH(request: Request) {
     if (!isInrAgentActionId(actionId)) return NextResponse.json({ error: "Action invalide" }, { status: 400 });
     try {
       const result = await restoreEditorialPreparation({ accountId: activeUserId, actionId,
-        expectedUpdatedAt: requestBody?.expectedUpdatedAt, select: ACTION_SELECT });
+        expectedUpdatedAt: requestBody?.expectedUpdatedAt, select: ACTION_SELECT,
+        allowIncompleteReview: requestBody?.allowIncompleteReview === true });
       if (result.incomplete) return NextResponse.json({
         code: "INR_AGENT_EDITORIAL_INCOMPLETE", channels: result.incomplete,
       }, { status: 409 });

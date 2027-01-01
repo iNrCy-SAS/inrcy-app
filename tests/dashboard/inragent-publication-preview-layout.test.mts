@@ -33,6 +33,7 @@ const channelMap = configSource.statements.filter(ts.isVariableStatement).flatMa
 assert.ok(channelMap);
 const bindings = new Map<string, ts.VariableDeclaration>();
 let article: ts.JsxElement | undefined;
+let reviewFooter: ts.JsxElement | undefined;
 let filterEmpty: ts.JsxElement | undefined;
 let failureNotice: ts.FunctionDeclaration | undefined;
 let workingIndicator: ts.FunctionDeclaration | undefined;
@@ -45,10 +46,12 @@ function visit(node: ts.Node) {
   if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "article" &&
       node.openingElement.attributes.getText(source).includes("className={styles.publishPostCard}")) article = node;
   if (ts.isJsxElement(node) && node.openingElement.attributes.getText(source) === "className={styles.publicationFilterEmpty}") filterEmpty = node;
+  if (ts.isJsxElement(node) && node.openingElement.attributes.getText(source).includes("styles.publishReviewFooter")) reviewFooter = node;
   ts.forEachChild(node, visit);
 }
 visit(source);
 assert.ok(article, "render the production article and its real content branches");
+assert.ok(reviewFooter, "render the production footer with all its sibling controls");
 assert.ok(filterEmpty);
 assert.ok(failureNotice);
 assert.ok(workingIndicator);
@@ -137,7 +140,26 @@ function renderPublication(state: State & { loadState?: string; testNowKey?: str
   }));
 }
 
-function fixture(state: State) {
+const footerCode = ts.transpileModule(`function Footer({ messages, showFooterDate, canRestoreEditorialPreparation }) {
+  const i18nT = key => messages[key], selected = { key: "publish" }, isPublishView = true, isCampaignView = false;
+  const hasPreparedAction = true, selectedPreparedAction = {}, canEditSelectedPublication = true;
+  const canReviewSelectedAction = !canRestoreEditorialPreparation, activePublicationReviewState = canRestoreEditorialPreparation ? "failed" : "pending";
+  const publishValidationLabel = canRestoreEditorialPreparation ? messages.publication_status_failed : messages.publication_validation_pending;
+  const selectedPublicationUsesTiktok = false, canReopenPublicationValidation = () => false, publicationVisibilityNow = 0;
+  const scheduledEditSession = null, displayedPublicationScheduleItem = {}, selectedPublicationRegenerating = false;
+  const canConfirmAdditionalChannels = false, selectedPublishChannels = ["facebook"], pendingPublicationChannels = [];
+  const scheduleMutationState = "idle", actionMutationState = "idle", campaignDraftSaveState = "idle", validationScheduleState = "idle";
+  const publicationRestoreState = "idle", tiktokSessionCheckState = "idle", publishMediaUploadState = "idle", publishSaveState = "idle";
+  const publishRegeneration = null, savingDailymotionAudience = false, savingSnapchatMode = false, footerDateLabel = "24/11/2030 · 14:00";
+  const CalendarMetaIcon = Icon, PencilActionIcon = Icon, SaveActionIcon = Icon, ShieldLineIcon = Icon, ValidateActionIcon = Icon, RefuseActionIcon = Icon;
+  return (${reviewFooter.getText(source)});
+}`, { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
+const Footer = new Function("React", "styles", "Icon", footerCode + "; return Footer;")(
+  { createElement, Fragment }, new Proxy({}, { get: (_, name) => String(name) }),
+  () => createElement("svg", { width: 20, height: 20, "aria-hidden": true }),
+);
+
+function fixture(state: State, reviewMarkup?: string) {
   const header = renderToStaticMarkup(createElement(Header, { workspace: "publications", enabled: true, busy: false, preparing: false, prepareDisabled: false }));
   const cards = ["Liste des canaux", "Canal consulté", "Contenu", "Média", "Options"].map((label, index) =>
     `<article class="campaignInfoCard ${index === 4 ? "publicationFormatCard" : ""}"><small class="publicationCardHeading">${label}</small><span class="campaignInfoIcon">✦</span><span><strong>${index === 1 ? "Site web" : "Publication"}</strong></span></article>`).join("");
@@ -148,9 +170,76 @@ function fixture(state: State) {
   <div class="publishInfoGrid publishInfoGridWithFormat">${cards}</div>
   <div class="publishPostCarousel"><div class="publishPostStack">${renderPublication(state)}
   <div class="publishCtaStandalone"><div class="publishCtaLine"><span>CTA</span><strong>—</strong></div></div></div></div></div></div>
-  <footer class="previewMeta previewMetaPublish publishReviewFooter"><div class="dateItem"><strong>24 novembre à 14 h</strong></div><div class="publishFooterStatus"><strong>À valider</strong></div><div class="previewActions"><button>Valider</button></div></footer>
+  ${reviewMarkup ?? '<footer class="previewMeta previewMetaPublish publishReviewFooter"><div class="dateItem"><strong>24 novembre à 14 h</strong></div><div class="publishFooterStatus"><strong>À valider</strong></div><div class="previewActions"><button>Valider</button></div></footer>'}
   </section></div></div></section></main></body></html>`;
 }
+
+test("the complete review label and neighbouring actions fit the publication footer in every language", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const languages = ["fr-FR", "nl-NL", "it-IT", "pt-PT", "de-DE", "en-GB", "es-ES", "tr-TR", "th-TH", "zh-CN"];
+    const variants = languages.map(locale => {
+      const messages = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
+      return { locale, label: messages.publication_preparation_restore, markup: renderToStaticMarkup(createElement(Footer, {
+        messages, canRestoreEditorialPreparation: true, showFooterDate: true,
+      })) };
+    });
+    variants.push({ locale: "fr-FR", label: catalog.valider_be4220f7, markup: renderToStaticMarkup(createElement(Footer, {
+      messages: catalog, canRestoreEditorialPreparation: false, showFooterDate: false,
+    })) });
+    await page.setContent(fixture({ name: "ready" }, variants[0].markup));
+    for (const [width, height] of [[1707, 905], [2560, 1358], [1440, 900], [1280, 650], [1024, 768],
+      [768, 1024], [761, 900], [760, 900], [501, 800], [390, 844], [320, 640]]) {
+      await page.setViewportSize({ width, height });
+      for (const { locale, markup, label } of variants) {
+        const footer = page.locator(".publishReviewFooter");
+        await footer.evaluate((element, next) => {
+          document.documentElement.lang = next.locale;
+          element.outerHTML = next.markup;
+        }, { locale, markup });
+        const primary = footer.getByRole("button", { name: label, exact: true });
+        assert.equal(await primary.count(), 1, `${locale} at ${width}px — missing primary label`);
+        const problems = await footer.evaluate(element => {
+          const errors: string[] = [];
+          const controls = [...element.querySelectorAll<HTMLElement>("button, .publishFooterStatus, .scheduledDateLabel")]
+            .filter(control => control.getBoundingClientRect().width > 0);
+          for (const [index, control] of controls.entries()) {
+            const bounds = element.getBoundingClientRect();
+            const box = control.getBoundingClientRect();
+            if (box.left < Math.max(bounds.left, 0) - 1 || box.right > Math.min(bounds.right, innerWidth) + 1
+                || box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1) errors.push(control.className + " outside the footer");
+            if (controls.slice(index + 1).some(other => {
+              const next = other.getBoundingClientRect();
+              return Math.min(box.right, next.right) - Math.max(box.left, next.left) > 1 &&
+                Math.min(box.bottom, next.bottom) - Math.max(box.top, next.top) > 1;
+            })) errors.push(control.className + " overlaps another control");
+            if (control.matches("button:enabled")) {
+              control.scrollIntoView({ block: "nearest", behavior: "instant" });
+              const target = control.getBoundingClientRect();
+              if (!control.contains(document.elementFromPoint(target.left + target.width / 2, target.top + target.height / 2))) {
+                errors.push(control.className + " unreachable");
+              }
+            }
+          }
+          for (const button of element.querySelectorAll<HTMLButtonElement>(".previewActions > button")) {
+            const box = button.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            if (innerWidth >= 1280 && button.classList.contains("publicationPreparationRestoreButton") &&
+                range.getClientRects().length > 1) errors.push("unnecessary desktop wrapping");
+            if ([...range.getClientRects()].some(r => r.left < box.left + 2 || r.right > box.right - 2 ||
+                r.top < box.top || r.bottom > box.bottom)) errors.push(button.textContent + " overflows its button");
+            if (box.height < 44 || parseFloat(getComputedStyle(button).fontSize) < 13) errors.push("unreadable action");
+          }
+          return errors;
+        });
+        assert.deepEqual(problems, [], `${locale} at ${width}px — ${problems.join(", ")}`);
+        if (locale === "fr-FR") await primary.click({ trial: true, timeout: 2_000 });
+      }
+    }
+  } finally { await browser.close(); }
+});
 
 test("the selected publication owns its messages and replaces the provisional content until prepared", () => {
   const cached = renderPublication({ name: "cached", loadState: "loading", hasCachedSettings: true });

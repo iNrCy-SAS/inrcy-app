@@ -21992,6 +21992,39 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   .previewMeta.previewMetaPublish.publishReviewFooter .publishMobilePager { display: none !important; }
 }
 
+/* The review action can be a sentence. Size it to its label on a wide bar,
+   then allow the entire group to grow vertically as the available width drops. */
+.publishReviewFooter.previewMetaPublish .previewActions:has(> .publicationPreparationRestoreButton) {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible;
+}
+
+.previewMeta.previewMetaPublish.publishReviewFooter .previewActions > .publicationPreparationRestoreButton {
+  height: auto !important;
+  min-height: 50px !important;
+  max-height: none !important;
+  padding: 6px 14px !important;
+  line-height: 1.25;
+  white-space: normal !important;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .previewMeta.previewMetaPublish.publishReviewFooter .previewActions > .publicationPreparationRestoreButton {
+    width: max-content !important;
+    min-width: clamp(150px, 13vw, 220px) !important;
+    max-width: clamp(185px, 24vw, 360px) !important;
+  }
+}
+
+@media (max-width: 500px) {
+  .previewMeta.previewMetaPublish.publishReviewFooter .previewActions:has(> .publicationPreparationRestoreButton) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 /* Three focused workspaces share the existing review components and runtime. */
 .agentWorkspace {
   position: relative;

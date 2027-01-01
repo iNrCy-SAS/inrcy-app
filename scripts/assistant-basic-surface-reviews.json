@@ -17,8 +17,8 @@
     "app/api/ads/campaigns/route.ts": "fcd42a936e4e397978d406f7e93066603a5143d67e858ad9999465263e1e5576",
     "app/api/agent/actions/actionPublishDraft.foundations.ts": "f334e5de2b19d8673d5ba888e95e1c8193a5b307a15d929aacd1599032fee33d",
     "app/api/agent/actions/execute/route.ts": "2353c59d706e5d0871148cbace53fc675f9e3b426bdbc41f701d8179263f809f",
-    "app/api/agent/actions/restoreEditorialPreparation.ts": "786895e49a74b60d20c081cd1eeb89fe8967f1b7077ff99f3c7ab92e7b017b0c",
-    "app/api/agent/actions/route.ts": "15680516b1408e77a6152d04e93334fe085064f07ca7291e8e5ba01750a177c7",
+    "app/api/agent/actions/restoreEditorialPreparation.ts": "806febb9b2a1a315b0d7a66ddd759bdbb31f9d430293e40b2ef4ff124829c301",
+    "app/api/agent/actions/route.ts": "29097393e029ab9b970ea56a8c874cfe7ec96a00c14b786684ab7bc418fbc449",
     "app/api/agent/actions/send-stats-report/route.ts": "6ba473abd8d39066c499eab20af667cd5cbcb4031d60fbcf855d742cc2e3b506",
     "app/api/agent/publication-ideas/route.ts": "b8be09259dc71dfbed09884a2f30df177f84bc076e64e5e7eb2ea5a46e8c7684",
     "app/api/agent/scheduled-actions/[id]/execute/route.ts": "972d28505f76c034c9b28ffd4fce120e2eea5f8de55cc7570fd41f2b304299c0",
@@ -511,7 +511,7 @@
     "app/dashboard/ads/useAdsErrorMessage.ts": "69aaeed2e595a018bb34bb9c7b4e8387281ecca28a7cae11a0cdb311b6b16c93",
     "app/dashboard/ads/useAdsExternalConnections.ts": "ce3fc058844a8dbf8529210b3a51a739a407330b37d8ba07bd5199412049cdd0",
     "app/dashboard/agenda/agenda.shared.ts": "1ec7e04f3bcd33e326a96051664bc2f4d5a58276595e6bb1316f517d0b7d6b79",
-    "app/dashboard/agent/AgentClient.tsx": "079721ed0aba8359893f9717d97d84deeec37c7a5cc9168c72116c610fe76e1c",
+    "app/dashboard/agent/AgentClient.tsx": "98f2f5f862b60a630b49189c43d7a4b774eaedc2d30d826633993911d137128d",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "0cad8303f49a988718bf31676cfa299d4264d4f91bc4f784e9873c1dc541e4d2",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
     "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "2c07f811cfae1db37fa85164094e7d7350de9e42b4af0fae33199bba5922dddd",
@@ -567,7 +567,7 @@
     "app/dashboard/agent/_lib/agent.types.ts": "f53f90a1a13dfcc872bd4addad36c0c31c9f456cc7afad26842b485f074ee533",
     "app/dashboard/agent/_lib/agent.utils.ts": "806b2e2ddfe1e1802aad22dc20b705af9e167589f1bc6ecceb33ee15a9a2d87b",
     "app/dashboard/agent/_lib/agent.workspace-messages.ts": "9d3627308c0172d6116c8242a8d1611465e21f7ea66d9e7b91b1d69e966e9ecd",
-    "app/dashboard/agent/agent.module.css": "98e8d3434acc592c68355bb2e92288333e9df6eb49b558a578c2984a20f0dfbe",
+    "app/dashboard/agent/agent.module.css": "11081339c56ef520a8166b6e86f50fae3db42167800ecefa05abf8a9d239729e",
     "app/dashboard/booster/booster.module.css": "24fc46135ec97d1aa4f04667ff6440fdb594e758b26c75e4673d38e2a146cc83",
     "app/dashboard/booster/publier/PublishModal.tsx": "065cb75e20ce3b3a0898cc1860dc88ffe43ab46ebd39794fe15dc8472934c53d",
     "app/dashboard/booster/publier/boosterGenerationContext.ts": "ebfbad27ed306f6aa1e020fd0be35ea2bb8c90f610b63353af6a741ec0e2be35",
@@ -1411,8 +1411,9 @@
     "lib/inrAgentDailyOptionPayment.ts": "234cfbcee093f8cba33b0a0bd153951bfb537bd7969366d2d59726f28eb33a91",
     "lib/inrAgentDailyOptionPrices.ts": "f3ed591bb6548c474d5219aeb85a884e2dc12b4fd1f5f95815ea0b2da594ec20",
     "lib/inrAgentDailySchedule.ts": "baf812b790f40dc80e9654a2cd9d58a030436b2b7dbe45cf6260aaa4367f74ba",
+    "lib/inrAgentEditorialChannelRequirements.ts": "1059c425dd0013d58cd879afa437b20438c5cd491587e5676be0c2099a0d65aa",
     "lib/inrAgentEditorialGenerationLease.ts": "e45f2228cc39668eb2865036247e343d078e662a9500193bdfe63bf46328a42d",
-    "lib/inrAgentEditorialManualReview.ts": "55e10f30f287f1459c96eb959f677b0c044419864aa983ff7bef8851a7458d0e",
+    "lib/inrAgentEditorialManualReview.ts": "0886ea667f511c82093feed17ea77982e2e41fcf671a440fde88206ddd1fddac",
     "lib/inrAgentEditorialMediaPolicy.ts": "25fb4f4653871092a71dfaa210a19918409560ca8e5155b37aa1d4b6f3da38d3",
     "lib/inrAgentEditorialPlanServer.ts": "cbaa7884ac9fdadef2909e87012bb19fe07c733803b03db6e13651ae1cae9b88",
     "lib/inrAgentEditorialPlanning.ts": "5b09838403e04a58df2a9a387022e38fdc0e1d10fad72888ef8f917c3fe36169",
@@ -1443,7 +1444,7 @@
     "lib/inrAgentPinterestBoard.ts": "8c624decaa8c9993799a9c0da20a19d0f35fa49004f33b1568af593f2c5850e3",
     "lib/inrAgentPreviousMediaJob.ts": "df83ee73e0080eccba1c1758abd9fdaad76811eb2cbb1aee37d27f7e1c160227",
     "lib/inrAgentPublicationChannelSelection.ts": "c5dd1c68ba0d47f2b438599d3ae92dfd13a92532eb7086b5b6634a540f2630ed",
-    "lib/inrAgentPublicationChannelSelectionServer.ts": "12e5297ee727f29fddae7cee34b9abbe4aa2b79c8e2a8f441aa706c3570aed8b",
+    "lib/inrAgentPublicationChannelSelectionServer.ts": "04912459116bbc608178c3093ccf338f4b646fc25530b78d56fe121fa39e1495",
     "lib/inrAgentPublicationFailureMessage.ts": "0d6e21d69dd624b65839219f508afaf52de1ec5f8e5cf54731f89be51fd3861b",
     "lib/inrAgentPublicationHistory.ts": "2003806feba5f64ecd69295ad31f4d000d7c143912b24a87a9bd6e4e5a9bcedd",
     "lib/inrAgentPublicationIdeaLifecycle.ts": "395b822da0a3c2c68da06271cb5480be01153296105254bfa7adda4880f59a4d",
@@ -1534,7 +1535,7 @@
     "lib/inrAssistantClientContext.ts": "c8b005ad7195a19adc49939a5e45f7d062a663d5f1167868552672965cad802e",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "028cd9e87ef1ff5a2982080c00bd3196c19d565dbafe1fcac04fcf29a276dd8b",
+    "lib/inrAssistantCodeIndex.generated.ts": "b00f97bc5c92eec98b26a740818ac6fc499d370c5b7a0384109717bfbe37c716",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "ffa6ffa97727b1ea6f82f51d90ca0cf69994bce498ab38d0d313a033bcc7462e",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1568,7 +1569,7 @@
     "lib/inrAssistantGuidesAccount.ts": "52fef59f5c526237363ad55b63d1a7773362235dbefbed7de5a4d215144a43a2",
     "lib/inrAssistantGuidesBasic.ts": "663b4706de878e7d7c3b96e042f761b52532c554c518d70d1ba277f9672b2a59",
     "lib/inrAssistantGuidesContentLimits.ts": "882ef3391328b926790ba7165a5f1be3bca008dba9dd23130f28ed888acc9e8b",
-    "lib/inrAssistantGuidesCreation.ts": "a36bd7838e83b54f4a9aa58e7d5b17cc6f4e4e3526c9721ddc35d3740852947a",
+    "lib/inrAssistantGuidesCreation.ts": "8921499b75460015e9bb0b6f050b1138fb9766db1449df552cb1a1cd7ba113bd",
     "lib/inrAssistantGuidesManagement.ts": "46bdfedcca92f10accfb481e673d251c3027f68fd320dbedb586aecf5391cde0",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
@@ -6219,7 +6220,7 @@
             "app/dashboard/agent/AgentClient.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:9132f4bc1466b5e0:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:2422a42cbabb1553:1": {
           "reason": "La reprise d’une préparation éditoriale corrigée appartient aux automatisations iNr’Agent. Le planning manuel Basique masque cette commande et la route refuse explicitement la reprise pour cette édition. La reprise demande une nouvelle validation humaine.",
           "gateAnchor": "if (editType === \"restore_failed_editorial_publication\") {\n    if (edition === \"basic\") return premiumRequiredApiResponse();",
           "gateFiles": [
@@ -6911,7 +6912,7 @@
           ]
         }
       },
-      "sourceDigest": "079721ed0aba8359893f9717d97d84deeec37c7a5cc9168c72116c610fe76e1c",
+      "sourceDigest": "98f2f5f862b60a630b49189c43d7a4b774eaedc2d30d826633993911d137128d",
       "controlIds": [
         "app/dashboard/agent/AgentClient.tsx#button:380930998349ff4d:1",
         "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1",
@@ -6962,7 +6963,7 @@
         "app/dashboard/agent/AgentClient.tsx#button:275d933b45a964a0:1",
         "app/dashboard/agent/AgentClient.tsx#TiktokReviewCheckbox:d2a85458ab51c131:1",
         "app/dashboard/agent/AgentClient.tsx#button:20234b5723ec8793:1",
-        "app/dashboard/agent/AgentClient.tsx#button:9132f4bc1466b5e0:1",
+        "app/dashboard/agent/AgentClient.tsx#button:2422a42cbabb1553:1",
         "app/dashboard/agent/AgentClient.tsx#button:2a75b3e0b9401858:1",
         "app/dashboard/agent/AgentClient.tsx#button:5243f498462316dd:1",
         "app/dashboard/agent/AgentClient.tsx#button:b196d5848a7a9a30:1",

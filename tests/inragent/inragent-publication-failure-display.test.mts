@@ -40,8 +40,19 @@ const { message, Notice, canReview } = new Function("getLocalizedErrorMessage", 
   Notice: (props: { message: string | null }) => ReturnType<typeof createElement> | null;
   canReview: (action: ErrorAction & { validationRequired: boolean; payload: Record<string, unknown> }) => boolean;
 };
-const visible = new Function("isPublishView", "selectedPreparedAction", "locale", "publicationFailureMessage", "i18nT", "return (" + failureBinding.getText(source) + ");") as
-  (view: boolean, action: ErrorAction | null, locale: string, format: typeof message) => string | null;
+const visible = new Function("isPublishView", "selectedPreparedAction", "locale", "publicationFailureMessage", "i18nT",
+  "editorialRestoreError", "reviewHint", "canRestoreEditorialPreparation", "return (" + failureBinding.getText(source) + ");") as
+  (view: boolean, action: ErrorAction | null, locale: string, format: typeof message, translate?: unknown,
+    restoreError?: unknown, hint?: string, canRestore?: boolean) => string | null;
+
+test("la reprise remplace le diagnostic de génération par une indication à jour et respecte les changements de version", () => {
+  const action = { id: "a", updatedAt: "v2", status: "failed" };
+  const failure = { id: "a", version: "v2", message: "Vérifiez les connexions." };
+  const old = () => "Tentatives épuisées.";
+  assert.equal(visible(true, action, "fr-FR", old, undefined, failure, "Ajoutez un média.", true), failure.message);
+  assert.equal(visible(true, action, "fr-FR", old, undefined, { ...failure, version: "v1" }, "Ajoutez un média.", true), "Ajoutez un média.");
+  assert.equal(visible(true, action, "fr-FR", old, undefined, { ...failure, id: "b" }, undefined, true), null);
+});
 const mediaFailure = "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.";
 function render(value: string | null) { return renderToStaticMarkup(createElement(Notice, { message: value })); }
 const editorialDraft = { automationKey: "publish", actionType: "publication", status: "draft", payload: { editorialPlan: { state: "draft" } } };
@@ -59,14 +70,16 @@ test("manual scheduling renders only trusted local image and text advice in noti
     ";return {save:persistScheduledPreparedAction, notice:publicationScheduleFailure, modal:PublicationScheduleValidationError.localizedMessage};");
   for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
-    for (const reason of ["FORMAT", "UNAVAILABLE"]) {
+    for (const reason of ["FORMAT", "UNAVAILABLE", "INCOMPLETE"]) {
       const ui = create(
         (key: string, values?: { channels: string }) => catalog[key].replace("{channels}", values?.channels || ""),
-        async () => ({ code: "INR_AGENT_SCHEDULE_IMAGE_" + reason, error: "private diagnostic", channels: ["instagram", "private path", "__proto__"] }),
+        async () => ({ code: reason === "INCOMPLETE" ? "INR_AGENT_EDITORIAL_INCOMPLETE" : "INR_AGENT_SCHEDULE_IMAGE_" + reason,
+          error: "private diagnostic", channels: ["instagram", "private path", "__proto__"] }),
         async () => ({ ok: false }), { instagram: "instagram" }, (key: string) => key === "instagram" ? "Instagram" : key, null,
       );
       await assert.rejects(ui.save({}), (failure: unknown) => {
-        const expected = catalog["publication_schedule_image_" + reason.toLowerCase()].replace("{channels}", "Instagram");
+        const expected = catalog[reason === "INCOMPLETE" ? "publication_preparation_incomplete"
+          : "publication_schedule_image_" + reason.toLowerCase()].replace("{channels}", "Instagram");
         assert.match(expected, /Instagram/);
         if (reason === "FORMAT") assert.match(expected, /4:5.*9:16/);
         assert.equal(ui.notice(failure), expected);

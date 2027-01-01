@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { isInrAgentActionId } from "../../lib/inrAgentActionId.ts";
+import { canReviewCorrectedEditorialPreparation } from "../../lib/inrAgentEditorialManualReview.ts";
 import { canReopenPublicationValidation } from "../../app/dashboard/agent/_lib/agent.publication-visibility.ts";
 import type { InrAgentAction } from "../../lib/inrAgentActions.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
@@ -174,7 +175,7 @@ test("une course après suspension échoue en sécurité sans reprendre les anci
   assert.ok((h.source.payload as Record<string, unknown>).postByChannel);
 });
 
-function clientUndoHarness(response: { ok: boolean; action?: unknown; error?: string }) {
+function clientUndoHarness(response: { ok: boolean; action?: unknown; error?: string }, failed = false) {
   const text = readFileSync(new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url), "utf8");
   const source = ts.createSourceFile("AgentClient.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let declaration: ts.FunctionDeclaration | undefined;
@@ -184,10 +185,15 @@ function clientUndoHarness(response: { ok: boolean; action?: unknown; error?: st
   }
   visit(source); assert.ok(declaration);
   const code = ts.transpileModule(`${declaration.getText(source)}; return restorePublicationReview;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  const selected = { ...base, id: editorialId, updatedAt };
+  const selected = { ...base, id: editorialId, updatedAt, ...(failed ? { status: "failed", payload: {
+    editorialPlan: { state: "queued" }, lastManualEdit: { editType: "regenerate_publish_global_content", editedAt: updatedAt },
+  } } : {}) };
   const state = { actions: [selected], filters: { pending: false }, reviews: { [editorialId]: { signature: "old-consent" } }, session: { settings: true } as unknown, notice: "", refreshedSchedules: 0, refreshedActions: 0, selected: editorialId };
   const requests: Record<string, unknown>[] = [];
+  const restoreErrors: unknown[] = [];
   const dependencies = {
+    canReviewCorrectedEditorialPreparation, canRestoreEditorialPreparation: failed,
+    setEditorialRestoreError: (value: unknown) => restoreErrors.push(value),
     selectedPreparedAction: selected, publicationRestoreInFlightRef: { current: false }, actionMutationState: "idle", validationScheduleState: "idle",
     tiktokSessionCheckInFlightRef: { current: false }, publishRegeneration: null, canReopenPublicationValidation,
     setPublicationRestoreState: () => {},
@@ -199,8 +205,32 @@ function clientUndoHarness(response: { ok: boolean; action?: unknown; error?: st
     showNotice: (text: string) => { state.notice = text; }, refreshScheduledActions: async () => { state.refreshedSchedules++; }, refreshActions: async () => { state.refreshedActions++; },
   };
   const run = new Function(...Object.keys(dependencies), code)(...Object.values(dependencies));
-  return { run, state, requests };
+  return { run, state, requests, restoreErrors };
 }
+
+test("deux clics sur la reprise du texte régénéré font une seule demande et rouvrent le filtre À valider", async () => {
+  const restored = { ...base, id: editorialId, updatedAt, status: "pending_validation" };
+  const h = clientUndoHarness({ ok: true, action: restored }, true);
+  await Promise.all([h.run(), h.run()]);
+  assert.deepEqual(h.requests, [{ actionId: editorialId, editType: "restore_failed_editorial_publication",
+    expectedUpdatedAt: updatedAt, allowIncompleteReview: true }]);
+  assert.equal(h.state.actions[0].status, "pending_validation");
+  assert.equal(h.state.selected, editorialId);
+  assert.equal(h.state.filters.pending, true);
+  assert.equal(h.state.session, null);
+  assert.deepEqual(h.state.reviews, {});
+  assert.equal(h.state.refreshedSchedules, 1);
+});
+
+test("une reprise refusée conserve le motif sur la seule version affichée et ne simule pas de succès", async () => {
+  const error = "La publication a changé. Actualisez puis réessayez.";
+  const h = clientUndoHarness({ ok: false, error }, true);
+  await h.run();
+  assert.deepEqual(h.restoreErrors.at(-1), { id: editorialId, version: updatedAt, message: error });
+  assert.equal(h.state.actions[0].status, "failed");
+  assert.equal(h.state.filters.pending, false);
+  assert.equal(h.state.refreshedActions, 1);
+});
 
 test("le client montre l'attente restaurée, invalide le consentement TikTok et actualise les jobs", async () => {
   const restored = { ...base, id: editorialId, updatedAt, status: "pending_validation" };

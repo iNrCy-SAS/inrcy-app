@@ -83,8 +83,11 @@ async function scheduleAgentActionHandler(request: Request) {
     );
 
   const action = rowToInrAgentAction(actionRow as any);
-  const adminAutomaticPublish = readInrAgentAdminAutomaticPublish(asRecord((actionRow as any).metadata)?.adminAutomaticPublish);
-  if (automaticExecution && ((actionRow as any).metadata?.adminAutomaticPublishManualReview === true
+  const metadata = asRecord((actionRow as any).metadata);
+  const editorialPlan = asRecord(action.payload?.editorialPlan);
+  const manuallyRestored = editorialPlan?.manualReview === true || Boolean(metadata?.editorialManuallyPreparedAt);
+  const adminAutomaticPublish = readInrAgentAdminAutomaticPublish(metadata?.adminAutomaticPublish);
+  if (automaticExecution && (manuallyRestored || metadata?.adminAutomaticPublishManualReview === true
     || !adminAutomaticPublish || JSON.stringify(adminAutomaticPublish) !== JSON.stringify(readInrAgentAdminAutomaticPublish(action.payload.adminAutomaticPublish))
     || !await isInrAgentAdminAutomaticPublicationAuthorized({ supabase: supabaseAdmin, accountId: activeUserId, isCron: true, marker: adminAutomaticPublish }))) {
     return NextResponse.json({ error: "Cette publication attend une validation manuelle.", code: "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" }, { status: 403 });
@@ -262,6 +265,23 @@ async function scheduleAgentActionHandler(request: Request) {
     );
   }
 
+  // Check the saved variants before the builder can supply a summary or another
+  // channel's media. A failed preparation must first explicitly return to review.
+  if (action.automationKey === "publish" && action.actionType === "publication" && action.targetTool === "booster") {
+    const failedPreparation = action.status === "failed" && !action.validatedAt
+      && (manuallyRestored || metadata?.editorialState === "failed" || (editorialPlan && editorialPlan.state !== "ready"));
+    if (failedPreparation || manuallyRestored) {
+      const channels = failedPreparation ? selectedForSchedule
+        : (await import("@/lib/inrAgentEditorialChannelRequirements"))
+            .incompleteEditorialChannels(action.payload, selectedForSchedule, activeUserId);
+      if (failedPreparation || channels.length) {
+        return NextResponse.json({
+          error: "Vérifiez la préparation de la publication avant de la valider.",
+          code: "INR_AGENT_EDITORIAL_INCOMPLETE", channels,
+        }, { status: 409 });
+      }
+    }
+  }
   const result = await scheduleValidatedInrAgentAction({
     context: Object.freeze({ accountId: activeUserId, actorAuthUserId: context.authUserId, isCron }),
     action, scheduledAt, scheduleSelections, automaticExecution, confirmingEditorialPlan, confirmingRevisionPlan, adminAutomaticPublish: adminAutomaticPublish ?? undefined,
