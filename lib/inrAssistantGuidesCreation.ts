@@ -152,13 +152,14 @@ Une erreur temporaire permet une reprise limitée. Vérifiez droits, réglages o
 2. Auto → Idée, références, « ✨ Générer avec iNrCy ». Sur mobile, après une coupure, gardez Booster ouvert et reconnectez-vous sans relancer l’IA. Réessayez si la récupération échoue. Manuel → Contenus (titre, texte, hashtags, CTA). « Ajuster la génération » → consigne et canaux → « Adapter les contenus ». Autres canaux et médias conservés. Annuler ne change rien.
 « Insérer un lien » (cliquable selon réseau). Aa règle police/taille du site. « Listes et symboles » ajoute puces et tirets.
 3. Médias → importer, Médiathèque ou iNrStudio. « Modifier » utilise l’IA image, « Retoucher » est manuel. Stories de 4 s/photo, Reel de 3 s/photo. Reprise avec musique et Stories validées conservées.
-4. Validation → canal à gauche, Prêt vert, alerte orange ou Refus rouge (cliquez pour les motifs), aperçu à droite. Vérifiez contenu, médias, miniatures, tableau Pinterest, mode Threads et chaque format Facebook/Instagram. Story/Reel 9:16 plein écran, sinon « Image entière » ou « Recadrer en plein écran » (bords coupés, fil inchangé). Story/Reel photo → Auto (30 pistes iNrCy), piste ou Aucune. Epidemic Sound visible, écoute et usage Premium après accord. Son vidéo conservé. TikTok gère la musique photo.
-Sans vidéo, YouTube est ignoré avant envoi. Les autres canaux prêts restent disponibles. Ajoutez la vidéo ou retirez YouTube. « Publier » → « Confirmer la publication ? » → « Publier ». Une durée en vérification peut encore bloquer la vidéo. Validez TikTok si demandé. « 🕒 Programmer » → dates par canal, fuseau affiché, heures ambiguës ou inexistantes refusées.
-5. Bilan par canal et format. « J’ai résolu le problème, réessayer » reprend les échecs confirmés, sans renvoyer les succès. Facebook → identité du gestionnaire. Instagram → Statut du compte. Reconnecter ne suffit pas. « Enregistrer le brouillon publication » → Brouillons.
+4. Validation → canaux à gauche, aperçu à droite. Cliquez sur l’alerte ou le refus. Raccourcissez le texte signalé. Vérifiez médias, miniatures, tableau Pinterest, mode Threads et formats Facebook/Instagram. Story/Reel 9:16 plein écran, sinon « Image entière » ou « Recadrer en plein écran » (bords coupés, fil inchangé). Story/Reel photo → Auto (30 pistes iNrCy), piste ou Aucune. Epidemic Sound visible, écoute et usage Premium après accord. Son vidéo conservé. TikTok gère la musique photo.
+Sans vidéo, YouTube est ignoré avant envoi. Les autres canaux prêts restent disponibles. « Publier » → « Confirmer la publication ? » → « Publier ». Une durée en vérification peut encore bloquer la vidéo. Validez TikTok si demandé. « 🕒 Programmer » → dates par canal, fuseau affiché, heures ambiguës ou inexistantes refusées.
+5. Bilan par canal et format. « J’ai résolu le problème, réessayer » reprend les seuls échecs confirmés. Quota Facebook ? Attendez au moins 15 min et vérifiez la Page. Identité → profil gestionnaire. Instagram restreint → Statut du compte. Session expirée → reconnectez le compte. « Enregistrer le brouillon publication » → Brouillons.
 Reprise partielle à choix identiques vérifiés, sinon Planning. Adaptations même écran fermé. Médias programmés protégés. Planning manuel en Basique hors automatisation IA. Studio gratuit à ouvrir. Import, retouche manuelle et texte sans crédits IA.`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/boosterScheduleClient.ts", "app/dashboard/_components/PublishScheduleModal.tsx", "app/dashboard/booster/publier/publicationSubmission.ts", "lib/scheduledPublicationMediaRevision.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "lib/inrAssistantPublicationTools.ts", "lib/inrAssistantScheduledPublicationTools.ts", "lib/inrAssistantScheduledPublicationEdit.ts", "lib/productNavigation.ts", "app/api/booster/connected-channels/route.ts", "lib/googleBusinessPublicationGate.ts",
       "app/dashboard/booster/publier/useBoosterGeneration.ts",
       "lib/boosterGenerationRecoveryClient.ts",
+      "lib/boosterPublicationTextLimits.ts", "lib/facebookPageQuota.ts", "lib/metaGraphErrorClassification.ts",
       "lib/boosterWorkspaceVideoDuration.ts",
       "app/dashboard/_components/dashboardMobileMenuModel.ts",
       "app/dashboard/booster/publier/PublishModal.tsx",
@@ -456,15 +457,15 @@ L’activation ne sélectionne pas trois, n’enregistre pas les réglages et ne
     title: "Agents IA : Publications, Emailings et Stats",
     keywords: ["agent", "agents", "automatisation", "automatique", "planning", "réglages", "contenu privilégié", "répartition", "pourcentages", "formats", "idées", "publications", "emailings", "stats", "bilan", "premium", "standard"],
     content: `[Publications](/dashboard/agent/publications), [Emailings](/dashboard/agent/campagnes-mails), [Stats](/dashboard/agent/stats). Standard et essai incluent Publications et Stats. Premium ajoute Emailings et Stats mails. Le chat ne lance aucune automatisation.
-Basique → Planning de Booster → « Publications programmées » pour modifier, annuler ou publier un envoi manuel éligible. Idées, Générer, Réglages et activation Agent sont exclus.
-Synchronisation en cours, Idées et Réglages en lecture seule. L’éclair vérifie les crédits et prépare sans diffuser. Calendrier → crayon ou Planning → Agir. Heures absentes ou ambiguës refusées, ignorées en récurrence.
+Basique → Booster → Planning → « Publications programmées » → modifier, annuler ou publier si éligible. Idées, Générer, Réglages et activation Agent sont exclus.
+Pendant la synchronisation, Idées et Réglages en lecture seule. L’éclair vérifie les crédits et prépare sans diffuser. Calendrier → crayon ou Planning → Agir. Heures absentes ou ambiguës refusées, ignorées en récurrence.
 Modifier contenu recharge textes et médias. Texte, médiathèque et retouche manuelle sans crédits IA. Devis Studio. Story/Reel photo → Musique par canal.
-🔗 ajoute une URL visible ou un lien nommé par mail. Aa règle police et taille des mails et du corps Site web.
-« Ajouter » garde l’existant. « Remplacer » cible un média ou change une vidéo en photo. Les suppressions préservent la médiathèque. Vérifiez les canaux ignorés.
-Avant de programmer, limitez X à 280 caractères pondérés, le titre Pinterest à 100 et la description à 800, hashtags compris. Remplacez l’image refusée (fil 4:5, Story/Reel 9:16) ou décochez le canal.
-Modifier après validation annule les envois prévus. Revalidez aux dates conservées par canal. « À reprogrammer » exige de nouvelles dates. Conflit ? Actualisez. Reprenez les groupes restants à choix identiques. Reprogrammez après réabonnement.
-Contenu privilégié répartit IA, Banque iNrCy et Médiathèque (imports seuls). Sans média compatible, un secours IA utilise vos crédits même si les formats IA sont décochés, jamais en texte seul explicite. Références obligatoires et autorisations conservées. Personne avec produit → « 1 image IA » et deux références autorisées obligatoires. Google Business accepte 30 s maximum.
-Créneau ou délai (7, 15 jours ou 1 mois) dès maintenant ou au prochain cycle. Sans cycle, report au lancement automatique. Seule une reprise réellement prévue est annoncée.
+🔗 ajoute une URL ou un lien nommé par mail. Aa règle police et taille (mails et corps Site web).
+« Ajouter » garde l’existant. « Remplacer » permet aussi de passer de vidéo à photo. Supprimer préserve la médiathèque. Vérifiez les canaux ignorés.
+Avant de programmer, limitez X à 280 caractères pondérés, le titre Pinterest à 100 et la description à 800, hashtags compris. Légendes Instagram et TikTok limitées à 2 200, CTA inclus. Titre photo TikTok limité à 90. Remplacez l’image refusée (fil 4:5, Story/Reel 9:16) ou décochez le canal.
+Modifier annule les envois validés. Revalidez aux dates conservées par canal. « À reprogrammer » exige de nouvelles dates. Conflit ? Actualisez. Reprenez les groupes restants à choix identiques. Reprogrammez après réabonnement.
+Contenu privilégié répartit IA, Banque iNrCy et Médiathèque (imports). Sans média compatible, un secours IA utilise vos crédits même si les formats IA sont décochés, jamais en texte seul explicite. Références obligatoires et autorisations conservées. Personne avec produit → « 1 image IA » et deux références autorisées requises. Google Business accepte 30 s maximum.
+Créneau ou délai (7, 15 jours ou 1 mois) maintenant ou au cycle suivant. Sans cycle, au lancement automatique. Seule une reprise réellement prévue est annoncée.
 Date future bloquée ? Corrigez ou régénérez texte ou média puis « Remettre en attente de validation ». Complétez chaque canal avant de valider.
 Validation manuelle par défaut. Dès Standard, « Publier sans validation préalable » selon quotas et crédits. Validez TikTok si demandé. Premium inclut 5 fois/semaine ou quotidien.
 Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possible).`,
@@ -517,6 +518,7 @@ Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possibl
       "lib/inrAgentPublicationMediaSelection.ts", "lib/inrAgentPublicationMediaAnalysis.ts",
       "app/api/agent/actions/prepare-publish/route.ts",
       "lib/inrAgentScheduleService.ts", "lib/inrAgentScheduleTextValidation.ts",
+      "lib/boosterPublicationTextLimits.ts", "lib/inrAgentSchedulePreflight.ts",
       "lib/inrAgentSchedulePreflight.ts", "lib/inrAgentGeneratedPublicationText.ts",
       "lib/inrAgentInstagramImagePreview.ts", "lib/inrAgentPublicationChannelSelectionServer.ts",
       "messages/fr-FR/agent.json",

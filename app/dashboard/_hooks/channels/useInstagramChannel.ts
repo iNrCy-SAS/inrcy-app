@@ -354,6 +354,14 @@ export function useInstagramChannel({
     const accountScope = getActiveBrowserUserId();
     try {
       const r = await fetch("/api/integrations/instagram/accounts", { cache: "no-store" });
+      if (r.status === 409 && (await r.clone().json().catch(() => null))?.code === "instagram_facebook_session_invalid") {
+        const message = await getSimpleFrenchApiError(r, "Reconnectez Instagram avec Facebook dans Canaux.");
+        if (revision !== connectionRevisionRef.current || accountScope !== getActiveBrowserUserId()) return;
+        // A previous list can no longer be selected with this authorization.
+        setIgAccounts([]);
+        setIgAccountsError(message);
+        return false;
+      }
       if (!r.ok) throw new Error(await getSimpleFrenchApiError(r, "Impossible de charger vos comptes Instagram."));
       const j = await r.json().catch(() => ({}));
       if (revision !== connectionRevisionRef.current || accountScope !== getActiveBrowserUserId()) return;

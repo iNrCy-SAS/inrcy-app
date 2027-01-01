@@ -23,6 +23,8 @@ import {
   mergeInrSearchPublicationFeeds,
 } from "@/lib/inrSearchPublicationFeed";
 import {
+  newsStorageDependencies,
+  type InrSearchNewsScope,
   resolveInrSearchHistoricalMediaUrls,
   resolveInrSearchStorageMediaUrl,
   resolveInrSearchStorageMediaUrls,
@@ -517,25 +519,12 @@ const storageMediaDependencies: InrSearchStorageMediaResolverDependencies = {
   ) || null,
 };
 
-async function resolveStorageMediaUrl(candidates: StorageMediaCandidate[]) {
-  return resolveInrSearchStorageMediaUrl(candidates, storageMediaDependencies);
-}
+type PublicationMedia = { accountId: string; storage: InrSearchStorageMediaResolverDependencies };
 
-async function resolveStorageMediaUrls(
-  candidates: StorageMediaCandidate[],
-  limit = 5,
-) {
-  return resolveInrSearchStorageMediaUrls(
-    candidates,
-    storageMediaDependencies,
-    limit,
-  );
-}
-
-async function resolveHistoricalMediaUrls(urls: string[], accountId: string, limit = 5) {
-  return resolveInrSearchHistoricalMediaUrls(urls, storageMediaDependencies, {
+async function resolveHistoricalMediaUrls(urls: string[], media: PublicationMedia, limit = 5) {
+  return resolveInrSearchHistoricalMediaUrls(urls, media.storage, {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-    accountId,
+    accountId: media.accountId,
   }, limit);
 }
 
@@ -553,10 +542,10 @@ async function loadRowsInBatches<T>(buildQuery: () => any, pageSize = 1000) {
 async function publicationImageUrls(
   payload: Record<string, unknown>,
   post: Record<string, unknown>,
-  accountId: string,
+  media: PublicationMedia,
 ) {
-  const storageUrls = await resolveStorageMediaUrls(
-    collectImageStorageCandidates(payload, post),
+  const storageUrls = await resolveInrSearchStorageMediaUrls(
+    collectImageStorageCandidates(payload, post), media.storage,
   );
   if (storageUrls.length) return storageUrls;
 
@@ -574,12 +563,12 @@ async function publicationImageUrls(
     ...arrayFromUnknown(payload.attachments).filter((item) => !isVideoLikeRecord(item)),
     ...videoRecords.flatMap((video) => [video.thumbnailUrl, video.thumbnail_url, video.video_thumbnail_url]),
   ].filter(Boolean);
-  return resolveHistoricalMediaUrls(imageUrlsFromUnknown(candidates, candidates.length), accountId);
+  return resolveHistoricalMediaUrls(imageUrlsFromUnknown(candidates, candidates.length), media);
 }
 
-async function publicationVideoUrl(payload: Record<string, unknown>, post: Record<string, unknown>, accountId: string) {
+async function publicationVideoUrl(payload: Record<string, unknown>, post: Record<string, unknown>, media: PublicationMedia) {
   const videoRecords = collectVideoRecords(payload, post);
-  const storageUrl = await resolveStorageMediaUrl(collectVideoStorageCandidates(videoRecords));
+  const storageUrl = await resolveInrSearchStorageMediaUrl(collectVideoStorageCandidates(videoRecords), media.storage);
   if (storageUrl) return storageUrl;
 
   const candidates = [
@@ -593,7 +582,7 @@ async function publicationVideoUrl(payload: Record<string, unknown>, post: Recor
     payload.videoUrl,
     payload.video_url,
   ];
-  const urls = await resolveHistoricalMediaUrls(candidates.map(normalizeExternalUrl).filter(Boolean), accountId, 1);
+  const urls = await resolveHistoricalMediaUrls(candidates.map(normalizeExternalUrl).filter(Boolean), media, 1);
   return urls[0] || null;
 }
 
@@ -609,9 +598,9 @@ function publicationVideoMime(payload: Record<string, unknown>, post: Record<str
   return clean(payload.video_mime || "video/mp4", 120) || "video/mp4";
 }
 
-async function publicationVideoThumbnailUrl(payload: Record<string, unknown>, post: Record<string, unknown>, accountId: string) {
+async function publicationVideoThumbnailUrl(payload: Record<string, unknown>, post: Record<string, unknown>, media: PublicationMedia) {
   const videoRecords = collectVideoRecords(payload, post);
-  const storageUrl = await resolveStorageMediaUrl(collectThumbnailStorageCandidates(videoRecords));
+  const storageUrl = await resolveInrSearchStorageMediaUrl(collectThumbnailStorageCandidates(videoRecords), media.storage);
   if (storageUrl) return storageUrl;
 
   const candidates = [
@@ -622,7 +611,7 @@ async function publicationVideoThumbnailUrl(payload: Record<string, unknown>, po
     ]),
     payload.video_thumbnail_url,
   ];
-  const urls = await resolveHistoricalMediaUrls(imageUrlsFromUnknown(candidates, candidates.length), accountId, 1);
+  const urls = await resolveHistoricalMediaUrls(imageUrlsFromUnknown(candidates, candidates.length), media, 1);
   return urls[0] || null;
 }
 
@@ -630,7 +619,19 @@ function hasLivePublicationChannel(payload: Record<string, unknown>) {
   return hasSuccessfulInrSearchChannel(payload);
 }
 
-async function normalizeBoosterPublicationEvents(value: unknown, accountId: string): Promise<InrSearchPublication[]> {
+async function publicationMedia(scope: InrSearchNewsScope, id: string, payload: Record<string, unknown>, post: Record<string, unknown>) {
+  const storage = newsStorageDependencies(storageMediaDependencies, scope, id);
+  if (!storage) return { imageUrls: [], videoUrl: null, videoThumbnailUrl: null };
+  const media = { accountId: scope.accountId, storage };
+  const [imageUrls, videoUrl, videoThumbnailUrl] = await Promise.all([
+    publicationImageUrls(payload, post, media),
+    publicationVideoUrl(payload, post, media),
+    publicationVideoThumbnailUrl(payload, post, media),
+  ]);
+  return { imageUrls, videoUrl, videoThumbnailUrl };
+}
+
+async function normalizeBoosterPublicationEvents(value: unknown, scope: InrSearchNewsScope): Promise<InrSearchPublication[]> {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const publications: InrSearchPublication[] = [];
@@ -650,11 +651,7 @@ async function normalizeBoosterPublicationEvents(value: unknown, accountId: stri
     const content = clean(preferredPost.content || preferredPost.text || fallbackPost.content || fallbackPost.text, 2400);
     if (!title && !content) continue;
 
-    const [imageUrls, videoUrl, videoThumbnailUrl] = await Promise.all([
-      publicationImageUrls(payload, preferredPost, accountId),
-      publicationVideoUrl(payload, preferredPost, accountId),
-      publicationVideoThumbnailUrl(payload, preferredPost, accountId),
-    ]);
+    const { imageUrls, videoUrl, videoThumbnailUrl } = await publicationMedia(scope, publicationId, payload, preferredPost);
 
     seen.add(publicationId);
     publications.push({
@@ -676,7 +673,7 @@ async function normalizeBoosterPublicationEvents(value: unknown, accountId: stri
 
 async function normalizeDurableInrSearchPublications(
   value: unknown,
-  accountId: string,
+  scope: InrSearchNewsScope,
 ): Promise<InrSearchPublication[]> {
   if (!Array.isArray(value)) return [];
   const publications: InrSearchPublication[] = [];
@@ -783,11 +780,7 @@ async function normalizeDurableInrSearchPublications(
     );
     if (!title && !content) continue;
 
-    const [imageUrls, videoUrl, videoThumbnailUrl] = await Promise.all([
-      publicationImageUrls(durablePayload, durablePost, accountId),
-      publicationVideoUrl(durablePayload, durablePost, accountId),
-      publicationVideoThumbnailUrl(durablePayload, durablePost, accountId),
-    ]);
+    const { imageUrls, videoUrl, videoThumbnailUrl } = await publicationMedia(scope, publicationId, durablePayload, durablePost);
 
     publications.push({
       id: publicationId,
@@ -810,6 +803,58 @@ async function normalizeDurableInrSearchPublications(
 
 function hasSearchActivation(config: Record<string, unknown>) {
   return config.activationVersion === 1 ? config.activationRequested === true : config.enabled === true;
+}
+
+/** Rebuild the same ten public entries for the page and its media endpoint.
+ * A removed delivery must not be resurrected by an older Booster event. */
+async function loadPublishedNews(scope: InrSearchNewsScope) {
+  const { accountId: userId } = scope;
+  const [boosterEventsRes, inrSearchDeliveriesRes] = await Promise.all([
+    supabaseAdmin.from("app_events")
+      .select("id,payload,created_at")
+      .eq("user_id", userId)
+      .eq("module", "booster")
+      .eq("type", "publish")
+      .order("created_at", { ascending: false })
+      .limit(120),
+    supabaseAdmin.from("publication_deliveries")
+      .select("publication_id,status,created_at")
+      .eq("user_id", userId)
+      .eq("channel", "inr_search")
+      .order("created_at", { ascending: false })
+      .limit(120),
+  ]);
+  if (scope.requestedMedia && (boosterEventsRes.error || inrSearchDeliveriesRes.error)) return [];
+  const events = Array.isArray(boosterEventsRes.data) ? boosterEventsRes.data : [];
+  const deliveries = new Map<string, string>();
+  for (const row of inrSearchDeliveriesRes.data || []) {
+    const id = clean(row.publication_id, 120);
+    if (id && !deliveries.has(id)) deliveries.set(id, clean(row.status, 32).toLowerCase());
+  }
+  const removed = new Set<string>();
+  for (const event of events) {
+    const payload = asRecord(event.payload);
+    const result = asRecord(asRecord(payload.results).inr_search);
+    if (result.deleted === true || ["deleted", "cancelled", "canceled"].includes(clean(result.status, 32).toLowerCase())) {
+      removed.add(clean(payload.publication_id || event.id, 120));
+    }
+  }
+  const visible = (id: string) => !removed.has(id) && (!deliveries.has(id)
+    || ["delivered", "published", "completed"].includes(deliveries.get(id)!));
+  const deliveredPublicationIds = [...deliveries.keys()].filter(visible);
+  const durablePublicationsRes = deliveredPublicationIds.length
+    ? await supabaseAdmin.from("publications")
+        .select("id,title,content,idea,images,created_at,media_type,video_url,video_path,video_mime,video_thumbnail_url,media_metadata")
+        .eq("user_id", userId)
+        .in("id", deliveredPublicationIds)
+        .order("created_at", { ascending: false })
+    : { data: [], error: null };
+  if (scope.requestedMedia && durablePublicationsRes.error) return [];
+  const [eventPublications, durablePublications] = await Promise.all([
+    normalizeBoosterPublicationEvents(events.filter(event => visible(clean(asRecord(event.payload).publication_id || event.id, 120))), scope),
+    normalizeDurableInrSearchPublications(durablePublicationsRes.data, scope),
+  ]);
+  return mergeInrSearchPublicationFeeds(eventPublications, durablePublications, 10);
 }
 
 function configuredIdentity(config: Record<string, unknown>) {
@@ -885,8 +930,27 @@ async function loadMedia(userId: string, slug: string): Promise<InrSearchMedia[]
   return media.filter((item): item is InrSearchMedia => Boolean(item));
 }
 
-/** Do not authorize an old public link using the five-minute page cache.
- * The request cannot supply a bucket, path or account. */
+/** Do not authorize an old public link using the five-minute page cache. */
+async function mediaVisible(userId: string, settings: unknown, slug: string, section: "media" | "news") {
+  const config = asRecord(asRecord(settings).inrSearch);
+  if (normalizeInrSearchDirectorySlug(config.slug) !== slug ||
+      !hasSearchActivation(config) || !normalizeInrSearchSections(config.sections)[section]) return false;
+  const eligibility = await getInrSearchPublicationEligibility(userId);
+  if (!eligibility.allowed) return false;
+  if (config.activationVersion !== 1) {
+    const profile = await supabaseAdmin.from("profiles").select("user_id")
+      .in("user_id", [userId, eligibility.authUserId].filter(Boolean)).limit(1);
+    if (profile.error || !profile.data?.length) return false;
+  }
+  return true;
+}
+
+async function signedPageMedia(storagePath: string) {
+  const signedUrl = await createSafeStorageSignedUrl("inrcy-pro-media", storagePath, 300);
+  return signedUrl ? { storagePath, signedUrl } : null;
+}
+
+/** The request cannot supply a bucket, path or account. */
 export async function resolveInrSearchGalleryImage(slug: string, id: string) {
   if (!GALLERY_ID.test(id) || !slug || slug !== normalizeInrSearchDirectorySlug(slug)) return null;
   const owner = await supabaseAdmin.from("pro_media_library").select("user_id")
@@ -894,19 +958,25 @@ export async function resolveInrSearchGalleryImage(slug: string, id: string) {
   const userId = owner.data?.user_id;
   if (owner.error || !userId) return null;
   const settings = await supabaseAdmin.from("pro_tools_configs").select("settings").eq("user_id", userId).maybeSingle();
-  const config = asRecord(asRecord(settings.data?.settings).inrSearch);
-  if (settings.error || normalizeInrSearchDirectorySlug(config.slug) !== slug ||
-      !hasSearchActivation(config) || !normalizeInrSearchSections(config.sections).media) return null;
-  const eligibility = await getInrSearchPublicationEligibility(userId);
-  if (!eligibility.allowed) return null;
-  if (config.activationVersion !== 1) {
-    const profile = await supabaseAdmin.from("profiles").select("user_id")
-      .in("user_id", [userId, eligibility.authUserId].filter(Boolean)).limit(1);
-    if (profile.error || !profile.data?.length) return null;
-  }
+  if (settings.error || !await mediaVisible(userId, settings.data?.settings, slug, "media")) return null;
   const image = (await galleryRows(userId)).find(item => item.id === id);
   if (!image || await probeStorageObject("inrcy-pro-media", image.path) !== "exists") return null;
-  return createSafeStorageSignedUrl("inrcy-pro-media", image.path, 300);
+  return signedPageMedia(image.path);
+}
+
+export async function resolveInrSearchNewsMedia(slug: string, id: string) {
+  if (!/^news-[a-f0-9]{32}-[a-f0-9]{32}$/.test(id) || !slug || slug !== normalizeInrSearchDirectorySlug(slug)) return null;
+  const owner = await supabaseAdmin.from("pro_tools_configs").select("user_id,settings")
+    .contains("settings", { inrSearch: { slug } }).maybeSingle();
+  const accountId = owner.data?.user_id;
+  if (owner.error || !accountId || !await mediaVisible(accountId, owner.data?.settings, slug, "news")) return null;
+  const requestedMedia: NonNullable<InrSearchNewsScope["requestedMedia"]> = { id };
+  const pageUrl = buildInrSearchPublicUrl(slug);
+  const publications = await loadPublishedNews({ accountId, pageUrl, requestedMedia });
+  const url = pageUrl + "/media/" + id;
+  if (!requestedMedia.storagePath || !publications.some(item =>
+    item.videoUrl === url || item.videoThumbnailUrl === url || item.imageUrl === url || item.imageUrls.includes(url))) return null;
+  return signedPageMedia(requestedMedia.storagePath);
 }
 
 function buildFaq(input: {
@@ -1066,8 +1136,7 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
     profileRes,
     businessRes,
     integrationsRes,
-    boosterEventsRes,
-    inrSearchDeliveriesRes,
+    publications,
     media,
   ] = await Promise.all([
     supabaseAdmin
@@ -1086,22 +1155,8 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
       .from("integrations")
       .select("provider,source,product,category,account_email,settings,status,resource_id,resource_label,display_name,email_address,expires_at,access_token_enc,refresh_token_enc,meta,updated_at,created_at")
       .eq("user_id", userId),
-    supabaseAdmin
-      .from("app_events")
-      .select("id,payload,created_at")
-      .eq("user_id", userId)
-      .eq("module", "booster")
-      .eq("type", "publish")
-      .order("created_at", { ascending: false })
-      .limit(120),
-    supabaseAdmin
-      .from("publication_deliveries")
-      .select("publication_id,status,created_at")
-      .eq("user_id", userId)
-      .eq("channel", "inr_search")
-      .in("status", ["delivered", "published", "completed"])
-      .order("created_at", { ascending: false })
-      .limit(120),
+    normalizeInrSearchSections(config.sections).news
+      ? loadPublishedNews({ accountId: userId, pageUrl: buildInrSearchPublicUrl(normalizedSlug) }) : [],
     normalizeInrSearchSections(config.sections).media ? loadMedia(userId, normalizedSlug) : [],
   ]);
 
@@ -1121,23 +1176,6 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
 
   const profile = selectedProfile || {};
   const business = asRecord(businessRes.data);
-  const deliveredPublicationIds = Array.from(
-    new Set(
-      (Array.isArray(inrSearchDeliveriesRes.data)
-        ? inrSearchDeliveriesRes.data
-        : [])
-        .map((row) => clean(asRecord(row).publication_id, 120))
-        .filter(Boolean),
-    ),
-  );
-  const durablePublicationsRes = deliveredPublicationIds.length
-    ? await supabaseAdmin
-        .from("publications")
-        .select("id,title,content,idea,images,created_at,media_type,video_url,video_path,video_mime,video_thumbnail_url,media_metadata")
-        .eq("user_id", userId)
-        .in("id", deliveredPublicationIds)
-        .order("created_at", { ascending: false })
-    : { data: [], error: null };
 
   // The active professional account remains the source of business identity,
   // but its logo may still live on the authenticated owner profile after a
@@ -1242,15 +1280,6 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
     { key: "pinterest", label: "Pinterest", url: normalizeExternalUrl(channelStates.pinterest.profile_url) },
   ].filter((item) => Boolean(item.url));
 
-  const [eventPublications, durablePublications] = await Promise.all([
-    normalizeBoosterPublicationEvents(boosterEventsRes.data, userId),
-    normalizeDurableInrSearchPublications(durablePublicationsRes.data, userId),
-  ]);
-  const publications = mergeInrSearchPublicationFeeds(
-    eventPublications,
-    durablePublications,
-    10,
-  );
   const updatedAt = latestIsoDate([
     config.updatedAt,
     profile.updated_at,
@@ -1313,7 +1342,7 @@ const loadInrSearchPublicPageCached = cache(async (slugValue: string) => {
   if (!slug) return null;
   const readCachedPage = unstable_cache(
     async () => loadInrSearchPublicPageRequestCached(slug),
-    ["inr-search-public-page-v7", "gallery-relay-v1", slug],
+    ["inr-search-public-page-v7", "published-media-relay-v2", slug],
     { revalidate: 300, tags: [getInrSearchPublicPageCacheTag(slug)] },
   );
   const cachedPage = await readCachedPage();

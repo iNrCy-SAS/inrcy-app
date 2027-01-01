@@ -1,7 +1,9 @@
 import "server-only";
 
 import { normalizeBoosterPublicationChannels } from "@/lib/boosterPublicationPolicy";
+import type { PublicationTextChannel, PublicationTextIssue } from "@/lib/boosterPublicationTextLimits";
 import { filterInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
+import { isMetaStoryOnlySelection } from "@/lib/metaPublicationTargets";
 import { scheduledPublicationChannels } from "@/lib/inrAgentScheduledPublication";
 import type { loadScheduleCtaDefaults, scheduledPublicationTextIssues } from "@/lib/inrAgentScheduleTextValidation";
 import { asRecord } from "@/lib/tsSafe";
@@ -12,6 +14,17 @@ export type ScheduledPublicationPreflightError = {
   channels: string[];
   issues: Awaited<ReturnType<typeof scheduledPublicationTextIssues>>;
 };
+
+function publicationTextChannels(payload: Record<string, unknown>, selected: readonly string[]) {
+  return selected.filter((channel): channel is PublicationTextChannel => {
+    if (channel !== "instagram") return channel === "x" || channel === "pinterest" || channel === "tiktok";
+    if (isMetaStoryOnlySelection(payload.instagramPublicationSettings)) return false;
+    // A targeted retry can request just the missing Story of a combined post.
+    const targets = Array.isArray(payload.publicationTargets)
+      ? payload.publicationTargets.map(asRecord).filter(target => target.channel === "instagram") : [];
+    return !targets.length || !targets.every(target => target.placement === "story");
+  });
+}
 
 /** Use the final dispatch payload, never other channels retained for later edits. */
 export async function scheduledPublicationPreflight(
@@ -24,14 +37,17 @@ export async function scheduledPublicationPreflight(
   const failures = asRecord(publishPayload.clientPreflightFailuresByChannel);
   const channels = selected.filter(channel => asRecord(failures[channel]).retryable === false);
   const format = channels.some(channel => asRecord(failures[channel]).code === "agent_image_format_requires_generation");
-  const textChannels = selected.filter(channel => channel === "x" || channel === "pinterest");
+  const textChannels = publicationTextChannels(publishPayload, selected);
   const issues = textChannels.length
     ? await (await import("@/lib/inrAgentScheduleTextValidation")).scheduledPublicationTextIssues(accountId, publishPayload, textChannels, loadDefaults)
     : [];
   if (!channels.length && !issues.length) return null;
 
   const messages = issues.map(({ channel, field, length, limit }) => {
-    const label = channel === "x" ? "le texte X" : field === "title" ? "le titre Pinterest" : "la description Pinterest";
+    const label = channel === "x" ? "le texte X"
+      : channel === "instagram" ? "la légende Instagram"
+      : channel === "tiktok" ? (field === "title" ? "le titre photo TikTok" : "la légende TikTok")
+      : field === "title" ? "le titre Pinterest" : "la description Pinterest";
     return `Raccourcissez ${label} (${length}/${limit}) ou décochez ce canal avant de programmer.`;
   });
   if (channels.length) {
@@ -48,7 +64,7 @@ export async function scheduledPublicationPreflight(
 
 export type ScheduledPublicationWarning =
   | { channel: string; reason: "image_format" | "image_unavailable" | "image_retry" | "check_unavailable" }
-  | { channel: string; reason: "post" | "title" | "description"; length: number; limit: number };
+  | { channel: string; reason: PublicationTextIssue["field"]; length: number; limit: number };
 
 /** One reader per planning request. No stored payload or dispatch decision is changed. */
 export function createScheduledPublicationWarningReader(accountId: string, actorAuthUserId: string) {
@@ -89,8 +105,8 @@ export function createScheduledPublicationWarningReader(accountId: string, actor
     } catch {
       if (!reported) console.warn("[inr-agent] planning text check unavailable");
       reported = true;
-      for (const channel of channels) {
-        if (channel === "x" || channel === "pinterest") warnings.push({ channel, reason: "check_unavailable" });
+      for (const channel of publicationTextChannels(publish, channels)) {
+        warnings.push({ channel, reason: "check_unavailable" });
       }
     }
     return warnings;

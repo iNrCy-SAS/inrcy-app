@@ -6,6 +6,8 @@ import * as policy from "../../lib/inrSearchDisplaySettings.ts";
 import * as identity from "../../lib/professionalBusinessIdentity.ts";
 import * as badge from "../../lib/inrBadge.ts";
 import * as ctaPhones from "../../lib/ctaPhoneNumbers.ts";
+import * as feed from "../../lib/inrSearchPublicationFeed.ts";
+import * as resolver from "../../lib/inrSearchStorageMediaResolver.ts";
 
 const ACCOUNT = "00000000-0000-4000-8000-000000000011";
 
@@ -28,12 +30,12 @@ const compile = (file: string) => ts.transpileModule(read(file), { compilerOptio
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- controlled offline module harness
 type Dict = Record<string, any>;
 
-function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?: Dict; profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean; gallery?: Dict[]; missing?: boolean } = {}) {
+function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?: Dict; profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean; gallery?: Dict[]; missing?: boolean; news?: Dict } = {}) {
   const profile = options.profile === undefined ? { user_id: ACCOUNT, company_legal_name: "Entreprise exemple", first_name: "Jean", last_name: "Durand", phone: PHONE, contact_email: "prive@example.com", hq_address: "15 rue Privée", hq_zip: "75001", hq_city: "Paris", hq_country: "France" } : options.profile;
   const business = options.business ?? { sector: "artisan", business_description: "Appelez le 06 12 34 56 78 ou +33 6 12 34 56 78. Écrivez à prive@example.com au 15 rue Privée 75001.", services: ["Prestation"], intervention_zones: ["Région parisienne"], strengths: ["Expérience"], customer_typologies: ["Particuliers"] };
   const settings = { inrSearch: { enabled: true, slug: "exemple", pageTitle: "Entreprise exemple", ...config } };
   const db = { from(table: string) {
-    const value = table === "pro_tools_configs" ? { user_id: ACCOUNT, settings } : table === "profiles" ? [profile, options.ownerProfile].filter(Boolean) : table === "business_profiles" ? business : table === "pro_media_library" ? options.gallery ?? [] : [];
+    const value = table === "pro_tools_configs" ? { user_id: ACCOUNT, settings } : table === "profiles" ? [profile, options.ownerProfile].filter(Boolean) : table === "business_profiles" ? business : table === "pro_media_library" ? options.gallery ?? [] : options.news?.[table] || [];
     const result = { data: value, error: table === "profiles" && options.profileError ? new Error("profile read unavailable") : null };
     const query: Dict = {};
     for (const method of ["select", "contains", "eq", "in", "order", "limit"]) query[method] = () => query;
@@ -61,8 +63,8 @@ function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?
     "@/lib/frenchGeography": { resolveFrenchGeography: () => null },
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/openingSchedule": { combineOpeningSchedule: () => "Lundi 9h–17h" },
-    "@/lib/inrSearchPublicationFeed": { hasSuccessfulInrSearchChannel: () => true, mergeInrSearchPublicationFeeds: () => [] },
-    "@/lib/inrSearchStorageMediaResolver": {},
+    "@/lib/inrSearchPublicationFeed": feed,
+    "@/lib/inrSearchStorageMediaResolver": resolver,
     "@/lib/professionalBusinessIdentity": identity,
     "@/lib/ctaPhoneNumbers": ctaPhones,
   };
@@ -71,7 +73,7 @@ function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?
     assert.ok(name in deps, `unexpected public-loader import ${name}`); return deps[name];
   });
   return { load: () => loaded.exports.loadInrSearchPublicPage("exemple"), status: () => loaded.exports.getInrSearchPublicStatus("exemple"), privateProfile: profile, privateBusiness: business,
-    signed, gallery: loaded.exports.resolveInrSearchGalleryImage, config: settings.inrSearch };
+    signed, gallery: loaded.exports.resolveInrSearchGalleryImage, news: loaded.exports.resolveInrSearchNewsMedia, config: settings.inrSearch };
 }
 
 const photo = { id: "10000000-0000-4000-8000-000000000022", user_id: ACCOUNT, media_type: "image", bucket_name: "inrcy-pro-media",
@@ -85,17 +87,105 @@ test("gallery URLs in pages and schemas are stable, and the relay rechecks curre
   assert.doesNotMatch(JSON.stringify(page.media), /token=|storage_path|ai-generated/);
   assert.deepEqual(fixture.signed, []);
   const route = { exports: {} as Dict };
-  new Function("module", "exports", "require", compile("app/entreprises/[slug]/media/[id]/route.ts"))(route, route.exports, () => ({ resolveInrSearchGalleryImage: fixture.gallery }));
+  const targets: string[] = [];
+  new Function("module", "exports", "require", compile("app/entreprises/[slug]/media/[id]/route.ts"))(route, route.exports, () => ({
+    resolveInrSearchGalleryImage: fixture.gallery,
+    streamPublishedMedia: (_request: Request, media: Dict) => {
+      assert.equal(media.storagePath, photo.storage_path);
+      targets.push(media.signedUrl);
+      return new Response("photo", { headers: { "cache-control": "private, no-store" } });
+    },
+  }));
   const request = () => route.exports.GET(new Request(page.media[0].url), { params: Promise.resolve({ slug: "exemple", id: photo.id }) });
   const result = await request();
-  assert.equal(result.status, 307);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.has("location"), false);
   assert.match(result.headers.get("cache-control"), /no-store/);
   assert.deepEqual(fixture.signed, [["inrcy-pro-media", photo.storage_path, 300]]);
-  assert.notEqual((await request()).headers.get("location"), result.headers.get("location"));
+  assert.equal(await (await request()).text(), "photo");
+  assert.equal(targets.length, 2);
+  assert.notEqual(targets[0], targets[1]);
   Object.assign(fixture.config, { sections: { media: false } });
   assert.equal((await request()).status, 404);
   assert.deepEqual((await fixture.load()).media, []);
   assert.equal(fixture.signed.length, 2);
+});
+
+test("news URLs survive JWT expiry but not a hidden section, deletion, replacement or displacement from the public feed", async () => {
+  const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://storage.invalid";
+  try {
+    const videoPath = "users/" + ACCOUNT + "/workspace-source/video/example.mp4";
+    const stored = { bucket: "inrcy-pro-media", storagePath: videoPath, thumbnailStoragePath: photo.storage_path, type: "video/mp4" };
+    const event = { id: "event", created_at: "2026-01-01", payload: { publication_id: "post", channels: ["inr_search"],
+      postByChannel: { inr_search: { title: "Test", video: stored } } } };
+    const news: Dict = { app_events: [event], publication_deliveries: [{ publication_id: "post", status: "published" }] };
+    const options = { news, allowed: true, missing: false };
+    const fixture = publicLoader({}, options);
+    const [post] = (await fixture.load()).publications;
+    assert.match(post.videoUrl, /\/entreprises\/exemple\/media\/news-[a-f0-9]{32}-[a-f0-9]{32}$/);
+    assert.match(post.videoThumbnailUrl, /\/media\/news-/);
+    assert.doesNotMatch(JSON.stringify(post), /workspace-source|ai-generated|token=|storage.invalid/);
+    assert.deepEqual(fixture.signed, []);
+    const id = post.videoUrl.split("/").pop();
+    assert.equal((await fixture.news("exemple", id)).storagePath, videoPath);
+    assert.equal((await fixture.news("exemple", post.videoThumbnailUrl.split("/").pop())).storagePath, photo.storage_path);
+    assert.equal(await fixture.news("other", id), null);
+    assert.equal(await fixture.news("exemple", id + "?path=private"), null);
+    options.allowed = false;
+    assert.equal(await fixture.news("exemple", id), null);
+    options.allowed = true;
+    options.missing = true;
+    assert.equal(await fixture.news("exemple", id), null);
+    options.missing = false;
+    Object.assign(fixture.config, { sections: { news: false } });
+    assert.equal(await fixture.news("exemple", id), null);
+    assert.deepEqual((await fixture.load()).publications, []);
+    Object.assign(fixture.config, { sections: { news: true } });
+    news.publication_deliveries[0].status = "deleted";
+    assert.equal(await fixture.news("exemple", id), null);
+    news.publication_deliveries[0].status = "published";
+    stored.storagePath = "users/" + ACCOUNT + "/video/other.mp4";
+    assert.equal(await fixture.news("exemple", id), null);
+    stored.storagePath = videoPath;
+    news.app_events.unshift(...Array.from({ length: 10 }, (_, index) => ({
+      id: String(index), created_at: "2026-02-01", payload: { channels: ["inr_search"], post: { title: "New" } },
+    })));
+    assert.equal(await fixture.news("exemple", id), null);
+    assert.equal(fixture.signed.length, 2);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = previous;
+  }
+});
+
+test("durable news and legacy URLs accept only this account's published pro-media assets", async () => {
+  const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://storage.invalid";
+  try {
+    const images = [{ url: "https://storage.invalid/storage/v1/object/sign/inrcy-pro-media/" + photo.storage_path + "?token=expired" }];
+    const publication = { id: "post", title: "Test", media_metadata: { inrSearch: { mediaMode: "images", images } } };
+    const news: Dict = { publications: [publication], publication_deliveries: [{ publication_id: "post", status: "delivered" }] };
+    const fixture = publicLoader({}, { news });
+    const [item] = (await fixture.load()).publications;
+    assert.match(item.imageUrl, /\/media\/news-/);
+    assert.deepEqual(fixture.signed, []);
+    const id = item.imageUrl.split("/").pop();
+    assert.equal((await fixture.news("exemple", id)).storagePath, photo.storage_path);
+    for (const path of ["users/other/image/private.jpg", "users/" + ACCOUNT + "/studio-identity-reference/image/private.jpg",
+      "users/" + ACCOUNT + "/image/%252e%252e/secret.jpg", "users/" + ACCOUNT + "/image/_composition-recovery/draft.jpg"]) {
+      Object.assign(images[0], { bucket: "inrcy-pro-media", storagePath: path, url: "" });
+      assert.deepEqual((await fixture.load()).publications[0].imageUrls, []);
+      assert.equal(await fixture.news("exemple", id), null);
+    }
+    Object.assign(images[0], { storagePath: photo.storage_path });
+    news.app_events = [{ id: "event", payload: { publication_id: "post", results: { inr_search: { deleted: true } } } }];
+    assert.equal(await fixture.news("exemple", id), null);
+    assert.equal(fixture.signed.length, 1);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = previous;
+  }
 });
 
 test("gallery relay refuses foreign, inactive, draft, hidden, removed and out-of-gallery media", async () => {

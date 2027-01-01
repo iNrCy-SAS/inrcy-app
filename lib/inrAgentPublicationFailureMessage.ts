@@ -28,6 +28,7 @@ const PUBLIC_PREPARATION_MESSAGES = new Map([
   ["INR_AGENT_SCHEDULE_IMAGE_UNAVAILABLE", "publication_scheduling_image_review"],
   ["Remplacez les images indisponibles avant de programmer la publication.", "publication_scheduling_image_review"],
   ["INR_AGENT_SCHEDULE_TEXT_TOO_LONG", "publication_scheduling_text_review"],
+  ["Raccourcissez les textes trop longs des canaux sélectionnés avant de programmer la publication.", "publication_scheduling_text_review"],
   ["Vérifiez la longueur des textes X et Pinterest avant de programmer la publication.", "publication_scheduling_text_review"],
   ["INR_AGENT_SCHEDULE_MEDIA_REQUIRED", "publication_scheduling_media_required"],
   ["Vérifiez les médias requis par les canaux sélectionnés avant de programmer la publication.", "publication_scheduling_media_required"],

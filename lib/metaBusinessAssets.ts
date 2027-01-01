@@ -62,6 +62,8 @@ export type FacebookPageTokenDiscoveryResult = {
     token_count: number;
     successful_token_count: number;
     recovered_token_count: number;
+    /** Positions in this request only. Never return credentials in diagnostics. */
+    invalid_session_indexes?: number[];
     issues: MetaDiscoveryIssue[];
   };
 };
@@ -393,6 +395,10 @@ async function recoverGrantedFacebookPages(userToken: string, issues: MetaDiscov
   return recovered;
 }
 
+function invalidFacebookSession(issue: MetaDiscoveryIssue) {
+  return issue.code === 190 && issue.subcode === 460 && [400, 401, 403].includes(issue.status ?? 0);
+}
+
 export async function listAccessibleFacebookPagesDetailed(userToken: string): Promise<FacebookPageDiscoveryResult> {
   const merged = new Map<string, FacebookPageAsset>();
   const issues: MetaDiscoveryIssue[] = [];
@@ -415,6 +421,11 @@ export async function listAccessibleFacebookPagesDetailed(userToken: string): Pr
     );
   } catch (error) {
     issues.push(toDiscoveryIssue(error, "me_accounts_enriched", false));
+    // Changing the requested fields or querying a business cannot renew a
+    // revoked session. The caller still probes any other authorized tokens.
+    if (invalidFacebookSession(issues[0])) {
+      return { pages: [], diagnostics: { primary_request_succeeded: false, primary_fallback_used: false, issues } };
+    }
   }
 
   // Renfort sans rupture : si Meta refuse le champ Instagram imbriqué ou renvoie vide,
@@ -435,6 +446,9 @@ export async function listAccessibleFacebookPagesDetailed(userToken: string): Pr
       );
     } catch (error) {
       issues.push(toDiscoveryIssue(error, "me_accounts_basic", false));
+      if (invalidFacebookSession(issues[issues.length - 1])) {
+        return { pages: [], diagnostics: { primary_request_succeeded: false, primary_fallback_used: true, issues } };
+      }
     }
   }
 
@@ -569,11 +583,15 @@ export async function listAccessibleFacebookPagesFromTokensDetailed(
   const issues: MetaDiscoveryIssue[] = [];
   let successfulTokenCount = 0;
   let recoveredTokenCount = 0;
+  const invalidSessionIndexes: number[] = [];
 
-  for (const token of userTokens) {
+  for (const [index, token] of userTokens.entries()) {
     if (!token) continue;
     try {
       const result = await listAccessibleFacebookPagesDetailed(token);
+      if (!result.diagnostics.primary_request_succeeded && result.diagnostics.issues.some(issue => !issue.optional && invalidFacebookSession(issue))) {
+        invalidSessionIndexes.push(index);
+      }
       if (result.diagnostics.primary_request_succeeded) successfulTokenCount += 1;
       if (result.diagnostics.primary_fallback_used && result.pages.length > 0) recoveredTokenCount += 1;
       issues.push(...result.diagnostics.issues);
@@ -589,6 +607,7 @@ export async function listAccessibleFacebookPagesFromTokensDetailed(
       token_count: userTokens.filter(Boolean).length,
       successful_token_count: successfulTokenCount,
       recovered_token_count: recoveredTokenCount,
+      ...(invalidSessionIndexes.length ? { invalid_session_indexes: invalidSessionIndexes } : {}),
       issues,
     },
   };

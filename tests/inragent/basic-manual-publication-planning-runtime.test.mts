@@ -200,6 +200,46 @@ test("planning checks only active destinations, shares CTA reads per request and
   assert.equal(imagesOnly.snapchat.reads, 0);
 });
 
+test("legacy schedules keep their stored copy and surface the exact Instagram and TikTok issues on read, creation and date edits", async () => {
+  const channels = ["instagram", "tiktok"];
+  const payload = { kind: "manual_publish_schedule", publishPayload: {
+    channels, source: "booster_scheduled", post: { content: "q".repeat(2201) },
+    postByChannel: { instagram: { content: "" }, tiktok: { title: "t".repeat(91), content: "" } },
+  } };
+  const rows = [manual({ channels, payload }), manual({ id: "story", channels: ["instagram"], payload: {
+    ...payload, publishPayload: { ...payload.publishPayload, instagramPublicationSettings: { placement: "story" } },
+  } })];
+  const h = harness(rows, "premium");
+  const issues = [
+    { channel: "instagram", field: "caption", length: 2201, limit: 2200 },
+    { channel: "tiktok", field: "title", length: 91, limit: 90 },
+    { channel: "tiktok", field: "caption", length: 2294, limit: 2200 },
+  ];
+  const list = await (await h.collection.GET(request())).json();
+  assert.deepEqual(list.scheduledActions.map((row: Row) => row.planningWarnings), [
+    issues.map(({ field, ...issue }) => ({ ...issue, reason: field })), undefined,
+  ]);
+  assert.equal(h.cta.reads, 1);
+  for (const response of [
+    await h.collection.POST(request("POST", { source: "manual", automationKey: "publish", actionType: "publication", targetTool: "booster", scheduledAt, channels, payload })),
+    await h.detail.PATCH(request("PATCH", { scheduledAt }), context()),
+  ]) {
+    assert.equal(response.status, 400);
+    const data = await response.json();
+    assert.equal(data.scheduleRejectedBeforeMutation, true);
+    assert.deepEqual(data.issues, issues);
+    assert.doesNotMatch(JSON.stringify(data), /qqqq|tttt/);
+  }
+  h.cta.unavailable = true;
+  const degraded = await (await h.collection.GET(request())).json();
+  assert.deepEqual(degraded.scheduledActions.map((row: Row) => row.planningWarnings), [
+    channels.map(channel => ({ channel, reason: "check_unavailable" })), undefined,
+  ]);
+  assert.ok(h.queries.every(query => query.operation === "read"));
+  assert.deepEqual(h.rows, rows);
+  assert.deepEqual(h.snapshots, []);
+});
+
 test("a failed Snapchat entitlement check never blocks the planning or other channel warnings", async () => {
   const h = harness(["one", "two"].map(id => manual({ id, channels: ["snapchat", "instagram"],
     payload: { publishPayload: { clientPreflightFailuresByChannel: {
@@ -519,7 +559,7 @@ test("date and channel edits check the effective saved post, preserve cancellati
   }
   assert.equal(h.queries.some(q => q.operation === "update"), false);
   assert.equal((await h.detail.PATCH(request("PATCH", { status: "cancelled" }), context())).status, 200);
-  assert.equal(h.cta.reads, 2);
+  assert.equal(h.cta.reads, 3, "the inherited text is checked on X, Pinterest and Instagram, never on cancellation");
   const selected = harness([manual({ payload })], "premium");
   const accepted = await selected.detail.PATCH(request("PATCH", { channels: ["facebook", "x"], payload: {
     ...payload, publicationChannelSelection: { version: 1, excludedChannels: ["x"] },

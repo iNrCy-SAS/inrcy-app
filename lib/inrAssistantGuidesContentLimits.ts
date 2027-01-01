@@ -24,7 +24,8 @@ export const INR_ASSISTANT_CONTENT_LIMIT_GUIDES: readonly InrAssistantAppGuide[]
     `Instagram : corps généré au plus ${BOOSTER_CHANNEL_CONTENT_RULES.instagram.max}, puis ajusté au budget réel avant revue. La légende finale ne dépasse pas ${INSTAGRAM_CAPTION_MAX_LENGTH} caractères, titre, CTA, URL ou téléphone, séparateurs et hashtags compris. Le compteur est conservateur et identique au contrôle serveur. Les photos sélectionnées et leur éventuel lien sont pris en compte.`,
     `Pinterest : titre au plus ${PINTEREST_TITLE_MAX_LENGTH} ; description finale au plus ${PINTEREST_DESCRIPTION_MAX_LENGTH}, CTA et hashtags compris. La création garde le titre séparé ; l’édition publiée conserve son assemblage existant avec titre dans la description.`,
     ranges,
+    "Avant programmation, vérifiez X (280 caractères pondérés) et TikTok (légende de 2200, CTA inclus, titre photo de 90). Instagram Story seule ne diffuse pas de légende.",
     "Pour Instagram et Pinterest, une saisie manuelle ou déjà validée n’est pas raccourcie automatiquement à la sauvegarde ; afficher le dépassement et demander sa correction. Le refus de longueur arrive avant le verrou d’édition et l’envoi, donc reste corrigible. Un résultat externe réellement incertain interdit toute relance automatique. Ne pas déduire les autres plafonds API de ce tableau.",
   ].join("\n"),
-  sourceFiles: ["lib/boosterChannelRules.ts", "lib/boosterCta.ts", "lib/instagramCaptionLimits.ts", "lib/instagramGeneratedCaption.ts", "lib/pinterestTextLimits.ts", "lib/pinterestTextRules.ts", "lib/inrsend/publicationChannelActions.ts"],
+  sourceFiles: ["lib/boosterPublicationTextLimits.ts", "lib/boosterPublicationTextPreview.ts", "lib/boosterChannelRules.ts", "lib/boosterCta.ts", "lib/instagramCaptionLimits.ts", "lib/instagramGeneratedCaption.ts", "lib/pinterestTextLimits.ts", "lib/pinterestTextRules.ts", "lib/inrsend/publicationChannelActions.ts"],
 }];

@@ -76,6 +76,7 @@ function fixture(scheduleFailure?: (payload: Json) => void, server: { rows: Map<
   const window = { setTimeout: (callback: () => void, delay: number) => { if (delay < 1_000) queueMicrotask(callback); return ++timerId; }, clearTimeout: () => {} };
   function load(file: string) { const exported: Json = {}; const code = ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText; new Function("exports", "require", "window", "fetch", code)(exported, (name: string) => { assert.ok(modules[name], `Unexpected dependency ${name}`); return modules[name]; }, window, () => { throw new Error("Unexpected fetch"); }); return exported; }
   modules["./publicationSubmissionPayload"] = load("publicationSubmissionPayload.ts");
+  modules["./publicationTextReview"] = load("publicationTextReview.ts");
   const factory = load("publicationSubmission.ts").createPublicationSubmission as (read: () => PublicationSubmissionContext) => Submission;
   const api = factory(() => ({ state, media, preparation, actions }) as unknown as PublicationSubmissionContext);
   return { api, state, media, preparation, actionValues, posts, requests, scheduled, successes, writes, server, setWorkspaceWait: (fn: typeof waitForIdle) => { waitForIdle = fn; } };

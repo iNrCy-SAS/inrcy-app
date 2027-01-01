@@ -1221,14 +1221,18 @@ async function finalizeClaimedAsyncPublication(params: {
   // An HTTP 202 can still lead to rejections before any provider is called.
   if (aggregate.summary.failureCount > 0) {
     const { entries, successCount, failureCount, pendingCount } = aggregate.summary;
-    const report = aggregate.summary.allFailed ? console.error : console.warn;
+    const failed = entries.filter(entry => !entry.ok);
+    const onlyPageQuota = failed.length === failureCount && failed.every(
+      entry => entry.channel === "facebook" && entry.code === "facebook_page_rate_limited",
+    );
+    const report = aggregate.summary.allFailed && !onlyPageQuota ? console.error : console.warn;
     report("[booster-async] publication_delivery_incomplete", {
       publicationId: params.publicationId,
       outcome: aggregate.outcome,
       successCount,
       failureCount,
       pendingCount,
-      failures: entries.filter((entry) => !entry.ok).map(({ channel, placement, code, retryable }) => ({
+      failures: failed.map(({ channel, placement, code, retryable }) => ({
         channel,
         placement: placement === "story" || placement === "classic" ? placement : null,
         code: code && /^[a-z0-9_]{1,80}$/i.test(code) ? code : "unknown",

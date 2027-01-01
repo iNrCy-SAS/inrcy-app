@@ -106,6 +106,7 @@ export async function publishPersistedMetaStorySequence(args: {
     if (lease.state === "running") return { ...blocked("meta_story_sequence_running", "Cette séquence est déjà en cours. Patientez avant de reprendre.", true), story_sequence_resume_ref: ref };
   const deadlineAt = Math.min(args.deadlineAt || Infinity, Date.now() + 140_000);
   try {
+    let quotaWaitSeconds: number | undefined;
     const result = await runMetaStorySequence({
       scopeKey: `${args.accountId}:${ref}:${args.channel}:${args.remoteAccountId}:${authMode}`,
       sources: identities,
@@ -182,13 +183,24 @@ export async function publishPersistedMetaStorySequence(args: {
             ...(soundtrack?.license === "epidemic-sound-scale" || soundtrack?.startMs || storedMetadata.continuousLocalSoundtrack === true ? { storyAudioPosition: { index, count: args.photos.length } } : {}),
             signal: args.signal });
         } catch { return { ok: false, certainty: "not_published", retryable: true, error: "La courte vidéo de cette Story n’a pas pu être préparée. La séquence peut être reprise." }; }
-        return publishMetaVideoStory({ channel: args.channel, remoteAccountId: args.remoteAccountId, accessToken: args.accessToken, authMode: args.authMode, tokenCandidates: args.tokenCandidates, videoUrl: video.publicUrl, preparedId: nativePreparations[index].preparedId || undefined, deadlineAt, signal: args.signal,
+        const native = await publishMetaVideoStory({ channel: args.channel, remoteAccountId: args.remoteAccountId, accessToken: args.accessToken, authMode: args.authMode, tokenCandidates: args.tokenCandidates, videoUrl: video.publicUrl, preparedId: nativePreparations[index].preparedId || undefined, deadlineAt, signal: args.signal,
           onPrepared: async id => { nativePreparations[index] = { preparedId: id, publishStarted: false }; await persistState(currentState as MetaStorySequenceState); },
           onPublishStarting: async () => { nativePreparations[index] = { ...nativePreparations[index], publishStarted: true }; await persistState(currentState as MetaStorySequenceState); },
         });
+        if (args.channel === "facebook" && !native.ok && native.certainty === "not_published" && native.code === "facebook_page_rate_limited") {
+          // Keep the checkpoint resumable after the Page cooldown. The outward
+          // response below blocks automated retries of this operation.
+          quotaWaitSeconds = native.retryAfterSeconds;
+          return { ...native, retryable: true };
+        }
+        return native;
       },
     });
-    const response = { ok: result.ok, code: result.ok ? "meta_story_sequence_published" : result.certainty === "unknown" ? "meta_story_sequence_unknown" : "meta_story_sequence_incomplete", retryable: result.retryable === true, ...(result.error ? { error: result.error } : {}), external_id: result.remoteIds[0] || null, external_ids: result.remoteIds, story_ids: result.remoteIds, image_count: result.publishedCount, published_image_count: result.publishedCount, expected_image_count: result.expectedCount, ...(exists ? { story_sequence_resume_ref: ref, soundtrack_id: storedMetadata.soundtrackId,
+    const code = result.ok ? "meta_story_sequence_published" : result.certainty === "unknown" ? "meta_story_sequence_unknown"
+      : quotaWaitSeconds ? "facebook_page_rate_limited" : "meta_story_sequence_incomplete";
+    const response = { ok: result.ok, code, retryable: !quotaWaitSeconds && result.retryable === true,
+      ...(code === "facebook_page_rate_limited" ? { retryAfterSeconds: quotaWaitSeconds } : {}),
+      ...(result.error ? { error: result.error } : {}), external_id: result.remoteIds[0] || null, external_ids: result.remoteIds, story_ids: result.remoteIds, image_count: result.publishedCount, published_image_count: result.publishedCount, expected_image_count: result.expectedCount, ...(exists ? { story_sequence_resume_ref: ref, soundtrack_id: storedMetadata.soundtrackId,
       ...(storedMetadata.soundtrackAttribution ? { soundtrack_attribution: storedMetadata.soundtrackAttribution } : {}),
       ...(storedMetadata.soundtrackStartMs ? { soundtrack_start_ms: storedMetadata.soundtrackStartMs } : {}),
       ...((requestedSoundtrackId && requestedSoundtrackId !== storedMetadata.soundtrackId) || requestedStartMs !== (storedMetadata.soundtrackStartMs ?? 0) ? { soundtrack_selection_preserved: true } : {}) } : {}), requestMayHaveSucceeded: result.certainty === "unknown" };

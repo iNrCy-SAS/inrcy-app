@@ -1,16 +1,32 @@
 import "server-only";
 import { buildMetaGraphUrl } from "@/lib/metaGraphApi";
 import { buildInstagramGraphUrl, type InstagramAuthMode } from "@/lib/instagramAuthMode";
-import { isMetaAuthorizationError } from "@/lib/metaGraphErrorClassification";
+import { facebookPageQuotaDelay, isFacebookPageQuotaError, isMetaAuthorizationError } from "@/lib/metaGraphErrorClassification";
+import { FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE } from "@/lib/publicationErrorFrench";
 
 export type MetaPhotoStoryNativeResult =
   | { ok: true; remoteId: string }
-  | { ok: false; certainty: "not_published" | "unknown"; retryable: boolean; error: string; authorizationError?: boolean };
+  | { ok: false; certainty: "not_published" | "unknown"; retryable: boolean; error: string; authorizationError?: boolean; code?: "facebook_page_rate_limited"; retryAfterSeconds?: number };
 
 type Dependencies = { fetchImpl?: typeof fetch; sleepImpl?: (milliseconds: number) => Promise<void> };
 type Context = { channel: "facebook" | "instagram"; remoteAccountId: string; accessToken: string; authMode?: InstagramAuthMode; imageUrl: string; deadlineAt?: number; signal?: AbortSignal };
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const remoteId = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,180}$/.test(value) ? value : "";
+
+function pageQuotaFailure(
+  channel: Context["channel"],
+  { response, payload }: { response: Response; payload: Record<string, unknown> },
+  commit = false,
+): MetaPhotoStoryNativeResult | null {
+  if (channel !== "facebook" || !isFacebookPageQuotaError(payload.error)) return null;
+  // Even a quota message must not reopen an ambiguous irreversible request.
+  if (commit && (response.status < 400 || response.status >= 500 || response.status === 408 ||
+      payload.post_id || payload.id || payload.video_id || payload.success === true)) {
+    return { ok: false, certainty: "unknown", retryable: false, error: "Vérifiez sur Facebook si la Story a été publiée avant toute reprise." };
+  }
+  return { ok: false, certainty: "not_published", retryable: false, code: "facebook_page_rate_limited",
+    retryAfterSeconds: facebookPageQuotaDelay(response), error: FACEBOOK_PAGE_RATE_LIMITED_USER_MESSAGE };
+}
 
 /** Publish exactly one native photo Story. Container/photo preparation never
  * publishes a Story; only its final POST is an irreversible remote operation. */
@@ -34,7 +50,7 @@ export async function publishMetaPhotoStory(args: Context, dependencies: Depende
     const image = new URL(args.imageUrl);
     if (!remoteId(args.remoteAccountId) || !args.accessToken || image.protocol !== "https:" || image.username || image.password) return fail("Les informations de la photo Story sont incomplètes.", "not_published", false);
     const prepared = await request(`${encodeURIComponent(args.remoteAccountId)}/${args.channel === "facebook" ? "photos" : "media"}`, args.channel === "facebook" ? { url: args.imageUrl, published: "false" } : { media_type: "STORIES", image_url: args.imageUrl });
-    if (!prepared.response.ok || prepared.payload.error || prepared.payload.success === false) return fail(prepared.message, "not_published", true, prepared.authorizationError);
+    if (!prepared.response.ok || prepared.payload.error || prepared.payload.success === false) return pageQuotaFailure(args.channel, prepared) ?? fail(prepared.message, "not_published", true, prepared.authorizationError);
     const preparedId = remoteId(prepared.payload.id);
     if (!preparedId) return fail("La préparation de la photo Story n’a pas été confirmée.", "not_published", true);
     if (args.channel === "instagram") {
@@ -53,6 +69,8 @@ export async function publishMetaPhotoStory(args: Context, dependencies: Depende
     publishing = true;
     const published = await request(`${encodeURIComponent(args.remoteAccountId)}/${args.channel === "facebook" ? "photo_stories" : "media_publish"}`, args.channel === "facebook" ? { photo_id: preparedId } : { creation_id: preparedId });
     const id = remoteId(args.channel === "facebook" ? published.payload.post_id : published.payload.id);
+    const quota = pageQuotaFailure(args.channel, published, true);
+    if (quota) return quota;
     if (!published.response.ok) {
       const certainRejection = !id && published.response.status >= 400 && published.response.status < 500 && published.response.status !== 408;
       return fail(published.message, certainRejection ? "not_published" : "unknown", certainRejection, published.authorizationError);
@@ -130,7 +148,7 @@ async function publishMetaVideoStoryWithToken(args: VideoContext, dependencies: 
     let preparedId=args.preparedId||"";
     if(!preparedId){
       const prepared=await graphRequest(`${encodeURIComponent(args.remoteAccountId)}/${args.channel==="facebook"?"video_stories":"media"}`,args.channel==="facebook"?{upload_phase:"start"}:{media_type:"STORIES",video_url:args.videoUrl});
-      if(!prepared.response.ok||prepared.payload.error||prepared.payload.success===false)return fail(prepared.message,"not_published",true,prepared.authorizationError);
+      if(!prepared.response.ok||prepared.payload.error||prepared.payload.success===false)return pageQuotaFailure(args.channel, prepared) ?? fail(prepared.message,"not_published",true,prepared.authorizationError);
       preparedId=remoteId(args.channel==="facebook"?prepared.payload.video_id:prepared.payload.id);
       if(!preparedId)return fail("La préparation de la Story vidéo n’a pas été confirmée.","not_published",true);
       if(args.channel==="facebook"){
@@ -138,7 +156,7 @@ async function publishMetaVideoStoryWithToken(args: VideoContext, dependencies: 
         try{upload=new URL(String(prepared.payload.upload_url||""))}catch{return fail("Facebook n’a pas confirmé une destination de transfert valide.","not_published",true)}
         if(upload.protocol!=="https:"||upload.hostname!=="rupload.facebook.com"||upload.port||upload.username||upload.password||upload.hash||!upload.pathname.startsWith("/video-upload/")||!upload.pathname.endsWith(`/${preparedId}`))return fail("La destination de transfert vidéo Facebook n’est pas autorisée.","not_published",false);
         const transferred=await request(upload.href,{method:"POST",headers:{Authorization:`OAuth ${args.accessToken}`,file_url:args.videoUrl}});
-        if(!transferred.response.ok||transferred.payload.error||transferred.payload.success!==true)return fail(transferred.message,"not_published",true,transferred.authorizationError);
+        if(!transferred.response.ok||transferred.payload.error||transferred.payload.success!==true)return pageQuotaFailure(args.channel, transferred) ?? fail(transferred.message,"not_published",true,transferred.authorizationError);
       }
       await acknowledge(args.onPrepared(preparedId));
     }
@@ -164,6 +182,8 @@ async function publishMetaVideoStoryWithToken(args: VideoContext, dependencies: 
     if(!hasBudget())return fail("Le délai disponible est atteint avant l’envoi. Reprenez la même séquence.","not_published",true);
     const published=await graphRequest(`${encodeURIComponent(args.remoteAccountId)}/${args.channel==="facebook"?"video_stories":"media_publish"}`,args.channel==="facebook"?{upload_phase:"finish",video_id:preparedId}:{creation_id:preparedId},"POST",true);
     const id=remoteId(args.channel==="facebook"?published.payload.post_id:published.payload.id);
+    const quota = pageQuotaFailure(args.channel, published, true);
+    if (quota) return quota;
     if(!published.response.ok){
       const certain=!id&&published.payload.success!==true&&published.response.status>=400&&published.response.status<500&&published.response.status!==408;
       return fail(published.message,certain?"not_published":"unknown",certain,published.authorizationError);

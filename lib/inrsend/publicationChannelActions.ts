@@ -24,6 +24,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { toExactStorageArrayBuffer } from "@/lib/supabaseStorageBinary";
 import { tryDecryptToken, encryptToken } from "@/lib/oauthCrypto";
 import { facebookPublishToPage, facebookPublishVideoToPage } from "@/lib/facebookPublish";
+import { FacebookPageQuotaError, facebookPageQuota, facebookQuotaRejection, facebookQuotaResponse } from "@/lib/facebookPageQuota";
 import { instagramPublishImagesBestEffortWithTokenFallback, instagramPublishVideoWithTokenFallback, isInstagramAuthorizationErrorResult } from "@/lib/instagramPublish";
 import { linkedinPublishImage, linkedinPublishMultiImage, linkedinPublishText, linkedinPublishVideo, linkedinResharePost } from "@/lib/linkedinPublish";
 import {
@@ -1115,9 +1116,15 @@ async function updateFacebookPost(externalId: string, pageAccessToken: string, m
     cache: "no-store",
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json?.success === false) {
+  if (!res.ok || json?.success === false || json?.error) {
+    const refusal = facebookQuotaRejection(res, json);
+    if (refusal) throw new FacebookPageQuotaError(refusal.retryAfterSeconds);
+    // Replacement is only an option for a confirmed unsupported update.
+    // A timeout or server error may have applied the edit already.
+    if (res.status === 400 && Number(json?.error?.code) === 100) return false;
     throw new Error(json?.error?.message || `Modification Facebook impossible (${res.status})`);
   }
+  return true;
 }
 
 function areImageListsEqual(left: string[], right: string[]) {
@@ -1521,6 +1528,10 @@ async function replaceChannelDelivery(params: {
       throw new Error(facebookUserError);
     }
 
+    const refuseQuota = async (seconds: number): Promise<never> => {
+      await facebookPageQuota(userId, pageId).remember(seconds);
+      throw new FacebookPageQuotaError(seconds);
+    };
     if (isVideoPublication && videoUrl) {
       markAssetsMayBeInUse();
       const resp = await facebookPublishVideoToPage({
@@ -1531,6 +1542,7 @@ async function replaceChannelDelivery(params: {
         title: nextPost.title || undefined,
       });
       if (!resp.ok) {
+        if (resp.code === "facebook_page_rate_limited" && resp.retryAfterSeconds) return refuseQuota(resp.retryAfterSeconds);
         const facebookUserError = getPublishChannelUserMessage("facebook", resp.error);
         logPublishChannelFailure({
           route: "inrsend_publication_channel_action",
@@ -1566,17 +1578,19 @@ async function replaceChannelDelivery(params: {
 
     if (previousExternalId && !facebookImagesChanged) {
       try {
-        await updateFacebookPost(previousExternalId, pageToken, canonMessage);
-        return { externalId: previousExternalId, status: "delivered", error: null };
-      } catch {
-        // Create the replacement first. Deleting here would lose the existing
-        // post if Facebook times out while accepting the replacement.
+        if (await updateFacebookPost(previousExternalId, pageToken, canonMessage)) {
+          return { externalId: previousExternalId, status: "delivered", error: null };
+        }
+      } catch (error) {
+        if (error instanceof FacebookPageQuotaError) return refuseQuota(error.retryAfterSeconds);
+        throw error;
       }
     }
 
     markAssetsMayBeInUse();
     const resp = await facebookPublishToPage({ pageId, pageAccessToken: pageToken, message: canonMessage, imageUrls: socialFeedImageUrls });
     if (!resp.ok) {
+      if (resp.code === "facebook_page_rate_limited" && resp.retryAfterSeconds) return refuseQuota(resp.retryAfterSeconds);
       const facebookUserError = getPublishChannelUserMessage("facebook", resp.error);
       logPublishChannelFailure({
         route: "inrsend_publication_channel_action",
@@ -2862,8 +2876,15 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       let validatedState: Awaited<ReturnType<typeof readInrSendPublicationEditState>> = null;
       let validatedCtaContext: PublicationCtaContext | undefined;
       return await guardPublishedPublicationEdit({ body, currentScope,
+        facebookPageQuota: channel === "facebook",
         readVersion: async () => { const state = await readInrSendPublicationEditState(auth.activeUserId, publicationId, channel); if (!state) throw new Error("publication_missing"); validatedState = state; return state.sourceVersion; },
-        validate: channel === "pinterest" || channel === "instagram" ? async () => {
+        validate: channel === "facebook" ? async () => {
+          // Reject a known cooldown before consuming the edit's durable receipt.
+          const row = await getLatestIntegrationRow(auth.activeUserId, "facebook", "facebook", "facebook", "resource_id");
+          const pageId = String(asRecord(row).resource_id ?? "");
+          const cooldown = pageId ? await facebookPageQuota(auth.activeUserId, pageId).remaining() : 0;
+          return cooldown > 0 ? facebookQuotaResponse(cooldown) : null;
+        } : channel === "pinterest" || channel === "instagram" ? async () => {
           if (!validatedState) throw new Error("publication_missing");
           // Freeze only this native request's owned CTA context. Provider work
           // must use the exact defaults whose complete caption was accepted.
@@ -2872,7 +2893,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
             ? validateInstagramPublicationEdit(auth.activeUserId, body, validatedState, validatedCtaContext)
             : validatePinterestPublicationEdit(auth.activeUserId, body, validatedState, validatedCtaContext);
         } : undefined,
-        acquire: (version, fingerprint) => acquireExecutionIdempotencyLock({ supabase: supabaseAdmin, userId: auth.activeUserId, scope: "inrsend_publication_edit", idempotencyKey: `${publicationId}:${channel}:${version}`, metadata: { publicationId, channel, sourceVersion: version, requestFingerprint: fingerprint }, ttlMs: 5 * 60_000 }),
+        acquire: (version, fingerprint) => acquireExecutionIdempotencyLock({ supabase: supabaseAdmin, userId: auth.activeUserId, scope: "inrsend_publication_edit", idempotencyKey: `${publicationId}:${channel}:${version}`, metadata: { publicationId, channel, sourceVersion: validatedState?.sourceVersion ?? version, requestFingerprint: fingerprint }, ttlMs: 5 * 60_000 }),
         seal: (lockId, result) => completeExecutionIdempotencyLockOrThrow({ supabase: supabaseAdmin, lockId, result }),
         mutate: () => PATCH_NATIVE(req, context, body, validatedCtaContext),
       });
@@ -3185,6 +3206,14 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       if (e instanceof PublicationEditSourceChangedError) return jsonUserFacingError(e.message, { status: 409, code: "publication_edit_source_changed" });
       if (e instanceof PinterestTextValidationError) return pinterestTextIssueResponse(e.issue);
       if (e instanceof InstagramCaptionValidationError) return instagramCaptionIssueResponse(e.issue);
+      if (channel === "facebook" && e instanceof FacebookPageQuotaError) {
+        logPublishChannelFailure({
+          route: "inrsend_publication_channel_update", channel, userId: providerAccountId, stage: "publish",
+          error: "facebook_page_rate_limited", userMessage: e.message,
+          diagnostics: { provider_code: 80001, retryAfterSeconds: e.retryAfterSeconds, retryable: false },
+        });
+        return facebookQuotaResponse(e.retryAfterSeconds);
+      }
       captureApiException(req, e, {
         area: "booster",
         operation: `PATCH /api/inrsend/publications/:publicationId/${channel}`,

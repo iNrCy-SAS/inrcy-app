@@ -68,6 +68,7 @@ export const NON_RETRYABLE_BOOSTER_PUBLISH_CODES = new Set([
   "video_payload_invalid",
   "video_required",
   "facebook_identity_confirmation_required",
+  "facebook_page_rate_limited",
   "instagram_account_restricted",
 ]);
 

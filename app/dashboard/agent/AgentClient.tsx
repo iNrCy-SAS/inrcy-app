@@ -5104,16 +5104,22 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       ));
     }
     if ((advice.length || payload.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG") && Array.isArray(payload.issues)) {
-      const messages = payload.issues.slice(0, 3).map(issue => {
+      // X, Instagram, and the two independent fields on Pinterest and TikTok.
+      const messages = payload.issues.slice(0, 6).map(issue => {
         if (!issue || !Number.isSafeInteger(issue.length) || !Number.isSafeInteger(issue.limit) ||
             issue.limit < 1 || issue.length <= issue.limit) return "";
         const values = { count: issue.length, limit: issue.limit };
         if (issue.channel === "x" && issue.field === "post") return i18nT("publication_schedule_x_length", values);
         if (issue.channel === "pinterest" && issue.field === "title") return i18nT("publication_schedule_pin_title_length", values);
         if (issue.channel === "pinterest" && issue.field === "description") return i18nT("publication_schedule_pin_description_length", values);
+        if (issue.channel === "tiktok" && issue.field === "title") return i18nT("publication_schedule_tiktok_title_length", values);
+        if ((issue.channel === "instagram" || issue.channel === "tiktok") && issue.field === "caption") {
+          return i18nT("publication_schedule_caption_length", { ...values, channel: issue.channel === "instagram" ? "Instagram" : "TikTok" });
+        }
         return "";
       }).filter(Boolean);
       advice.push(...messages);
+      if (!advice.length && payload.code === "INR_AGENT_SCHEDULE_TEXT_TOO_LONG") advice.push(i18nT("publication_scheduling_text_review"));
     }
     if (payload.code === "INR_AGENT_CHANNEL_REVIEW_REQUIRED") advice.push(i18nT("publication_scheduling_channel_review"));
     return advice.length ? new PublicationScheduleValidationError(advice.join(" ")) : null;

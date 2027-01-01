@@ -8,9 +8,32 @@ export type MetaGraphErrorDescriptor = {
 
 export type MetaPublicationRestriction = {
   channel: "facebook" | "instagram";
-  code: "facebook_identity_confirmation_required" | "instagram_account_restricted";
+  code: "facebook_identity_confirmation_required" | "instagram_account_restricted" | "facebook_page_rate_limited";
   retryable: false;
 };
+
+/** A Page limit is independent of the validity of the login. Older delivery
+ * receipts kept the Graph message but discarded the numeric provider code. */
+export function isFacebookPageQuotaError(value: unknown): boolean {
+  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (record.ok === true) return false;
+  if (record.code === "facebook_page_rate_limited" || finiteNumber(record.code) === 80001) return true;
+  if (finiteNumber(record.code)) return false;
+  const message = typeof value === "string" ? value : String(record.message ?? "");
+  return /^\s*(?:\(#80001\)|facebook_page_rate_limited\b)/i.test(message);
+}
+
+export const FACEBOOK_PAGE_QUOTA_MIN_SECONDS = 15 * 60;
+export const FACEBOOK_PAGE_QUOTA_MAX_SECONDS = 24 * 60 * 60;
+
+/** Respect longer Retry-After values, within a single day. */
+export function facebookPageQuotaDelay(response: Response): number {
+  const header = response.headers?.get("retry-after")?.trim() || "";
+  const requested = /^\d+$/.test(header) ? Number(header) : Math.ceil((Date.parse(header) - Date.now()) / 1000);
+  return Number.isFinite(requested)
+    ? Math.min(FACEBOOK_PAGE_QUOTA_MAX_SECONDS, Math.max(FACEBOOK_PAGE_QUOTA_MIN_SECONDS, requested))
+    : FACEBOOK_PAGE_QUOTA_MIN_SECONDS;
+}
 
 /** Classify provider action requirements without returning provider text or data. */
 export function classifyMetaPublicationRestriction(value: unknown, channelHint?: string): MetaPublicationRestriction | null {
@@ -29,6 +52,9 @@ export function classifyMetaPublicationRestriction(value: unknown, channelHint?:
     if (candidate.depth > 8) continue;
     const allowed = (channel: "facebook" | "instagram") => !candidate.channel || candidate.channel === channel;
     if (typeof candidate.value === "string") {
+      if (candidate.channel === "facebook" && isFacebookPageQuotaError(candidate.value)) {
+        return { channel: "facebook", code: "facebook_page_rate_limited", retryable: false };
+      }
       const text = candidate.value.slice(0, 12_000).normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
       if (allowed("facebook") && (text === "facebook_identity_confirmation_required" ||
         /confirmez (?:votre |l[’']?)?identit[ée].{0,100}(?:publier|publication).{0,80}page/.test(text) ||
@@ -51,6 +77,11 @@ export function classifyMetaPublicationRestriction(value: unknown, channelHint?:
     if (record.ok === true) continue;
     const owner = String(record.channel || candidate.channel).split(":")[0].toLowerCase();
     if (candidate.channel && owner && candidate.channel !== owner) continue;
+    if (owner === "facebook") {
+      if (record.requestMayHaveSucceeded === true || record.code === "provider_status_unknown" ||
+          record.code === "delivery_status_unknown" || record.certainty === "unknown") continue;
+      if (isFacebookPageQuotaError(record)) return { channel: "facebook", code: "facebook_page_rate_limited", retryable: false };
+    }
     if ((!owner || owner === "instagram") && finiteNumber(record.code ?? record.metaCode) === 25 &&
       finiteNumber(record.error_subcode ?? record.subcode ?? record.metaSubcode) === 2207050) return result("instagram");
     if (record.code === "facebook_identity_confirmation_required" && (!owner || owner === "facebook")) return result("facebook");
@@ -101,6 +132,7 @@ export function isMetaRateLimitError(
   return (
     httpStatus === 429 ||
     [4, 17, 32, 613].includes(code || 0) ||
+    isFacebookPageQuotaError(error) ||
     subcode === 2207051 ||
     /application request limit|user request limit|rate[ -]?limit|too many requests|quota/.test(
       text,

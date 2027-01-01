@@ -5,6 +5,7 @@ import { getPublicationDestinationStatus, type PublicationProgressDestination } 
 import { mergePreflightFailuresIntoPublicationSummary } from "@/lib/boosterPublicationOutcome";
 import { buildStorySequenceResumeByChannel, isRetryablePublicationEntry } from "@/lib/publicationStorySequenceRetry";
 import { postBoosterScheduledAction } from "@/lib/boosterScheduleClient";
+import { publicationScheduleTextMessage } from "./publicationTextReview";
 import { getClientUserFacingErrorMessage as getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { mapProgressRange, resolvePublicationBilanProgress } from "@/lib/boosterProgressPhases";
 import type { BoosterPublishProgressUpdate } from "@/lib/boosterPublishClient";
@@ -1774,11 +1775,12 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
     } catch (e) {
       if (!stillCurrent()) throw e;
       const progress = publicationScheduleBatchProgress(scheduleStartGuardRef);
+      const textMessage = publicationScheduleTextMessage(e, i18nT);
       const message = e instanceof Error && e.message === i18nT("schedule_partial_changed")
         ? e.message
         : progress.saved > 0 && progress.saved < progress.total
-          ? i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total })
-          : getSimpleFrenchErrorMessage(e, i18nT("publication_schedule_failed"));
+          ? [i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total }), textMessage].filter(Boolean).join(" ")
+          : textMessage || getSimpleFrenchErrorMessage(e, i18nT("publication_schedule_failed"));
       setScheduleError(message);
       setPublishError(message);
       throw new Error(message);
