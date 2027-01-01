@@ -120,7 +120,7 @@
       }
     },
     "agents": {
-      "guideDigest": "ee4c6ef8db0c1f47cb2f31f628848c933395398fcf989338b3c5bb0e5567b93f",
+      "guideDigest": "4c86821c208e06d89ea671c70129504a2f15ef29dc842e149c869ebe94eaebaf",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "1ae6e9ea2fd9bfb5e02f52b7fc4f8b0d4efd5b6a4462957451b094b13ebc1be5",
         "app/api/agent/actions/regenerate-channel/route.ts": "87dfc3cba6c579b26adee82b9bc75b6e2a8f5a22d837d08f36bbe3557463ad90",
