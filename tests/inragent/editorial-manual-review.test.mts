@@ -35,7 +35,7 @@ for (const node of ts.createSourceFile("route.ts", source, ts.ScriptTarget.Lates
 for (const pure of ["./restoreEditorialPreparation", "./actionPublishDraft.foundations", "@/lib/inrAgentActions",
   "@/lib/inrAgentActionId", "@/lib/inrAgentPublicationRefusalServer", "@/lib/inrAgentPublicationRevisionServer",
   "@/lib/inrAgentPublicationRevision", "@/lib/inrAgentPublicationChannelSelection", "@/lib/inrAgentThreadsPublication",
-  "@/lib/mediaRules", "@/lib/premiumSocialTypes", "@/lib/inrAgentMediaFormats"]) delete stubs[pure];
+  "@/lib/mediaRules", "@/lib/premiumSocialTypes", "@/lib/inrAgentMediaFormats", "@/lib/inrAgentPublicationPlacement"]) delete stubs[pure];
 
 function harness(overrides: Row = {}, options: { basic?: boolean; disconnected?: boolean; job?: boolean; race?: boolean } = {}) {
   let row: Row = { ...original, ...overrides };
@@ -86,7 +86,9 @@ function harness(overrides: Row = {}, options: { basic?: boolean; disconnected?:
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
     "@/lib/inrAgentMediaPreview": { refreshImageAssetUrls: async (assets: unknown) => assets,
       refreshPublishPayloadMediaUrls: async (value: unknown) => value, refreshPublishMediaUrl: async (value: unknown) => value },
-    "@/app/api/booster/connected-channels/route": { GET: async () => Response.json({ channels: { site_web: true, facebook: !options.disconnected } }) },
+    "@/app/api/booster/connected-channels/route": { GET: async () => Response.json({ channels: {
+      ...Object.fromEntries((row.target_channels as string[]).map(key => [key, true])), facebook: !options.disconnected,
+    } }) },
     "@/lib/rateLimit": { enforceRateLimit: async () => null },
     "@/lib/aiUsageQuota": { isAdminUserForAi: async () => false },
     "@/lib/boosterGenerationContext": {}, "@/lib/boosterCtaDefaultsServer": {}, "@/lib/boosterPublishGeneration": {},
@@ -99,11 +101,11 @@ function harness(overrides: Row = {}, options: { basic?: boolean; disconnected?:
     } },
   });
   return { writes, generations, reads,
-    restore: async (expectedUpdatedAt: string = version) => {
+    restore: async (expectedUpdatedAt: string = version, allowIncompleteReview = false) => {
       const { PATCH } = load<{ PATCH: (request: Request) => Promise<Response> }>("app/api/agent/actions/route.ts");
       const response = await PATCH(new Request("https://fixture.invalid/api/agent/actions", { method: "PATCH",
         body: JSON.stringify({ editType: "restore_failed_editorial_publication", actionId: id, expectedUpdatedAt,
-          payload: { forged: true }, status: "validated" }) }));
+          allowIncompleteReview, payload: { forged: true }, status: "validated" }) }));
       return { status: response.status, ...await response.json() as { action?: InrAgentAction; channels?: string[] } };
     },
     regenerate: async () => {
@@ -118,6 +120,60 @@ test("Basic cannot restore an editorial failure", async () => {
   const h = harness({}, { basic: true });
   assert.equal((await h.restore()).status, 403);
   assert.deepEqual(h.reads, []);
+});
+
+test("the ten-channel text-only revision returns to manual review without generating, losing the date or approving", async () => {
+  const targets = ["site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "bluesky", "linkedin", "tiktok", "pinterest"];
+  const posts = Object.fromEntries(targets.map(key => [key, { content: "Contenu pour " + key }]));
+  const draft = { editorialPlan: { state: "queued", mediaChoice: "singleImage", mediaKind: "image", imageCount: 1, scheduledFor: future },
+    postByChannel: posts, lastManualEdit: { editType: "regenerate_publish_global_content", editedAt: version },
+    editorialPreparation: { state: "failed" } };
+  const h = harness({ target_channels: targets, payload: draft, metadata: { ...metadata, editorialAttempts: 4,
+    editorialLastErrorCode: "INR_AGENT_AI_MEDIA_RETRY_EXHAUSTED", adminAutomaticPublishManualReview: true } });
+  const result = await h.restore(version, true);
+  assert.equal(result.status, 200);
+  const action = result.action;
+  assert.ok(action);
+  assert.equal(action.status, "pending_validation");
+  assert.equal(action.scheduledFor, future);
+  assert.equal(action.executionPolicy, "manual_validation");
+  assert.equal(action.validationRequired, true);
+  assert.equal(action.validatedAt, null);
+  assert.equal(action.lastError, null);
+  assert.deepEqual(action.targetChannels, targets);
+  assert.deepEqual(action.payload.postByChannel, posts);
+  assert.deepEqual(action.payload.editorialPlan, { ...draft.editorialPlan, state: "ready", manualReview: true });
+  assert.deepEqual(publicationReviewStates(action), ["pending"]);
+  assert.equal(canReviewCorrectedEditorialPreparation(action, Date.now()), false);
+  assert.doesNotMatch(JSON.stringify(action), /private|forged|failed|RETRY_EXHAUSTED/);
+  assert.equal((await h.restore(version, true)).status, 409);
+  assert.equal(h.writes.length, 1);
+  assert.equal((h.writes[0].metadata as Row).editorialNextRetryAt, null);
+  assert.equal((h.writes[0].metadata as Row).adminAutomaticPublishManualReview, true);
+  assert.equal(h.generations.length, 0);
+});
+
+test("a request to edit missing content cannot reopen another revision, a foreign file or an existing job", async () => {
+  for (const change of [
+    { payload: { ...payload, lastManualEdit: null } },
+    { payload: { ...corrected, videoByChannel: { site_web: { ...video, storagePath: "users/other/id.mp4" } } } },
+    { metadata: { ...metadata, editorialNextRetryAt: future } }, { metadata: { ...metadata, editorialGeneratedAt: version } },
+    { metadata: { ...metadata, adminAutomaticPublish: { enabled: true } } },
+    { status: "scheduled" }, { validated_at: version }, { completed_at: version }, { refused_at: version },
+    { scheduled_for: version }, { execution_policy: "automatic_after_settings" }, { validation_required: false },
+  ]) {
+    const h = harness({ payload, ...change });
+    assert.equal((await h.restore(version, true)).status, 409);
+    assert.deepEqual(h.writes, []);
+  }
+  for (const option of [{ job: true }, { race: true }, { disconnected: true }]) {
+    const h = harness({ payload }, option);
+    assert.equal((await h.restore(version, true)).status, "disconnected" in option ? 403 : 409);
+    assert.deepEqual(h.writes, []);
+  }
+  const stale = harness({ payload });
+  assert.equal((await stale.restore("old-version", true)).status, 409);
+  assert.deepEqual(stale.writes, []);
 });
 
 test("a future manually repaired failure returns to review, preserving the original date, both texts and manual approval", async () => {

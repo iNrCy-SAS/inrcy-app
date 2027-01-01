@@ -1,44 +1,15 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
-import { canReviewCorrectedEditorialPreparation, editorialPlanRequiresVideo } from "@/lib/inrAgentEditorialManualReview";
+import { canReviewCorrectedEditorialPreparation } from "@/lib/inrAgentEditorialManualReview";
 import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
-import { inrAgentPublicationImageCount } from "@/lib/inrAgentPublicationMediaMix";
 import { PublicationRefusalRestoreError } from "@/lib/inrAgentPublicationRefusalServer";
-import { readInrAgentThreadsPublicationSettings } from "@/lib/inrAgentThreadsPublication";
-import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
-import { canAccountUseStorageReference } from "@/lib/storageDeliveryPolicy";
-import {
-  asRecord, cleanPublishMedia, normalizePublishChannels, readPublishChannelValue, readPublishPost, type PublishChannelKey,
-} from "./actionPublishDraft.foundations";
-
-type Row = Record<string, unknown>;
-
-/** Recheck the actual saved channel assets. A type hint or stale readiness flag isn't a usable file. */
-function hasCorrectedContent(payload: Row, channel: PublishChannelKey, accountId: string) {
-  const plan = asRecord(payload.editorialPlan)!;
-  const post: Row = readPublishPost(asRecord(payload.postByChannel) || {}, channel);
-  const hasText = [post.content, post.text, post.body, post.caption].some(value => typeof value === "string" && value.trim());
-  if (!hasText && channel !== "snapchat" && channel !== "dailymotion") return false;
-  if (channel === "dailymotion" && !String(post.title || post.subject || "").trim()) return false;
-  if (channel === "threads" && readInrAgentThreadsPublicationSettings(payload).mode === "ghost") return true;
-  const field = (name: string) => readPublishChannelValue(asRecord(payload[name]) || {}, channel);
-  const usable = (value: unknown, kind: "video" | "image") => {
-    const media = cleanPublishMedia(value);
-    return media?.kind === kind && canAccountUseStorageReference(media.bucket, media.storagePath, accountId);
-  };
-  if (field("mediaModeByChannel") === "video") return usable(field("videoByChannel"), "video");
-  if (editorialPlanRequiresVideo(plan) || field("mediaModeByChannel") !== "images") return false;
-  const images = field("imagesByChannel");
-  const max = getPublicationMaxImageCountForChannel(channel);
-  const count = Math.min(max, inrAgentPublicationImageCount(plan.mediaChoice));
-  return count > 0 && Array.isArray(images) && images.length >= count && images.length <= max
-    && images.every(item => usable(item, "image"));
-}
+import { asRecord, normalizePublishChannels } from "./actionPublishDraft.foundations";
+import { editorialChannelIssue } from "@/lib/inrAgentEditorialChannelRequirements";
 
 /** No generation, credit reservation, scheduling or approval. Only an explicit, versioned transition to manual review. */
 export async function restoreEditorialPreparation(args: {
-  accountId: string; actionId: string; expectedUpdatedAt: unknown; select: string;
+  accountId: string; actionId: string; expectedUpdatedAt: unknown; select: string; allowIncompleteReview?: boolean;
 }) {
   const { actionId, accountId, expectedUpdatedAt, select } = args;
   const changed = () => new PublicationRefusalRestoreError("La publication a changé ou ne peut plus être reprise.", 409);
@@ -65,8 +36,11 @@ export async function restoreEditorialPreparation(args: {
   if (!channels.length || channels.length !== action.targetChannels.length || prepared.length !== channels.length
     || !channels.every(channel => prepared.includes(channel))
     || filterInrAgentPublicationChannels(payload, channels, true).length !== channels.length) throw changed();
-  const incomplete = channels.filter(channel => !hasCorrectedContent(payload, channel, accountId));
-  if (incomplete.length) return { incomplete };
+  const issues = channels.map(channel => ({ channel, issue: editorialChannelIssue(payload, channel, accountId) }))
+    .filter(item => item.issue);
+  if (issues.length && (!args.allowIncompleteReview || issues.some(item => item.issue === "invalid"))) {
+    return { incomplete: issues.map(item => item.channel) };
+  }
 
   // The same server-owned checks used to prepare a new channel include its connection, edition and account rights.
   const { GET: connectedChannels } = await import("@/app/api/booster/connected-channels/route");
@@ -81,11 +55,16 @@ export async function restoreEditorialPreparation(args: {
   if (jobError) throw unavailable();
   if (jobs?.length) throw changed();
 
+  // "ready" ends the automated preparation cycle. A partially repaired draft is
+  // editable, but must pass the per-channel checks again before any scheduling.
   const now = new Date().toISOString();
+  const nextPayload = { ...payload };
+  delete nextPayload.editorialPreparation;
   const { data: saved, error: writeError } = await supabaseAdmin.from("inr_agent_actions").update({
     status: "pending_validation", last_error: null, updated_at: now, prepared_at: now,
-    payload: { ...payload, editorialPlan: { ...plan, state: "ready" } },
+    payload: { ...nextPayload, editorialPlan: { ...plan, state: "ready", ...(issues.length ? { manualReview: true } : {}) } },
     metadata: { ...metadata, editorialState: "ready", editorialPreparedChannels: action.targetChannels,
+      adminAutomaticPublishManualReview: true,
       editorialManuallyPreparedAt: now, editorialNextRetryAt: null, editorialRetryable: null, editorialRetryReason: null,
       editorialLastError: null, editorialLastErrorCode: null, editorialLastErrorAt: null, editorialLastErrorStatus: null },
   }).eq("user_id", accountId).eq("id", actionId).eq("updated_at", expectedUpdatedAt).eq("status", "failed")

@@ -464,12 +464,14 @@ Modifier contenu recharge textes et médias. Texte, médiathèque et retouche ma
 Avant de programmer, limitez X à 280 caractères pondérés, le titre Pinterest à 100 et la description à 800, hashtags compris. Remplacez l’image refusée (fil 4:5, Story/Reel 9:16) ou décochez le canal.
 Modifier après validation annule les envois prévus. Revalidez aux dates conservées par canal. « À reprogrammer » exige de nouvelles dates. Conflit ? Actualisez. Reprenez les groupes restants à choix identiques. Reprogrammez après réabonnement.
 Contenu privilégié répartit IA, Banque iNrCy et Médiathèque (imports seuls). Sans média compatible, un secours IA utilise vos crédits même si les formats IA sont décochés, jamais en texte seul explicite. Références obligatoires et autorisations conservées. Personne avec produit → « 1 image IA » et deux références autorisées obligatoires. Google Business accepte 30 s maximum.
-Appliquez créneau ou délai (7, 15 jours ou 1 mois) maintenant ou au prochain cycle. Sans cycle, report au lancement automatique. Carte en attente, reprise réellement prévue ou « Bloquée » avec motif.
-Date future bloquée ? Complétez textes et médias par canal puis « Remettre en attente de validation » si proposé.
+Appliquez créneau ou délai (7, 15 jours ou 1 mois) maintenant ou au prochain cycle. Sans cycle, report au lancement automatique.
+Publication future bloquée ? Corrigez ou régénérez le texte ou le média puis cliquez sur « Remettre en attente de validation ». Complétez chaque canal avant de valider.
 Validation manuelle par défaut. Dès Standard, « Publier sans validation préalable » selon quotas et crédits. Validez TikTok si demandé. Premium inclut 5 fois/semaine ou quotidien.
 Emailings exige boîte et destinataires. Stats → Envoyer un bilan (PDF possible).`,
     sourceFiles: ["lib/publicationScheduleTime.ts", "lib/publicationScheduleBatch.ts", "lib/publicationScheduleBatchProof.ts", "lib/publicationScheduleBatchServer.ts", "app/api/agent/scheduled-actions/verify-batch/route.ts", "lib/inrAgentMonthSchedule.ts", "lib/inrAgentPublicationRevision.ts", "lib/inrAgentPublicationRevisionServer.ts", "lib/inrAgentRevisionExpiryServer.ts", "lib/inrAgentScheduleMutationServer.ts", "lib/inrAgentPublicationHistory.ts", "app/api/agent/actions/route.ts", "app/api/agent/actions/schedule/route.ts", "app/api/agent/scheduled-actions/[id]/route.ts", "app/api/cron/inr-agent-scheduled-actions/route.ts", "app/dashboard/agent/_lib/agent.schedule-items.ts", "lib/productNavigation.ts",
       "lib/inrAgentWorkspaces.ts",
+      "lib/inrAgentEditorialChannelRequirements.ts", "lib/inrAgentEditorialManualReview.ts",
+      "app/api/agent/actions/restoreEditorialPreparation.ts", "app/api/agent/actions/regenerate-channel/route.ts",
       "app/dashboard/_components/MediaSoundtrackSelector.tsx", "lib/boosterSoundtracks.ts",
       "lib/inrAgentDailySchedule.ts",
       "lib/inrAgentDailyOptionBilling.ts",

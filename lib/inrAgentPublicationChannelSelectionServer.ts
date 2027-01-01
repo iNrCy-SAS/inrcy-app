@@ -10,7 +10,7 @@ import { asRecord } from "@/lib/tsSafe";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 
 type Row = Record<string, unknown>;
-const ACTION_FIELDS = "id,status,payload,target_channels,updated_at";
+const ACTION_FIELDS = "id,status,payload,target_channels,updated_at,editorial_manually_prepared_at:metadata->>editorialManuallyPreparedAt";
 const SCHEDULE_FIELDS = "id,status,payload,channels,scheduled_at,updated_at";
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter(v => typeof v === "string") : [];
 
@@ -20,13 +20,36 @@ function newChannelPayload(template: Row, sourcePayload: Row) {
   const saved = asRecord(template.payload);
   const retained = { ...asRecord(saved.retainedPublicationPayload), ...sourcePayload };
   const publish = { ...asRecord(saved.publishPayload) };
-  for (const key of ["postByChannel", "imagesByChannel", "mediaModeByChannel"]) {
+  for (const key of ["postByChannel", "imagesByChannel", "videoByChannel", "mediaModeByChannel"]) {
     publish[key] = {
       ...asRecord(retained[key] ?? asRecord(retained.publishPayload)[key]),
       ...asRecord(publish[key]),
     };
   }
+  for (const key of ["instagramPublicationSettings", "facebookPublicationSettings", "threadsPublicationSettings"]) {
+    if (Object.hasOwn(retained, key)) publish[key] = retained[key];
+  }
   return publish;
+}
+
+// A previously excluded channel may have no draft of its own. Neither the
+// template of another scheduled row nor a generic preview proves it is ready.
+async function editorialRefusal(accountId: string, source: Row, channels: string[], scheduled?: Row) {
+  const original = asRecord(source.payload);
+  if (!channels.length || (!source.editorial_manually_prepared_at && asRecord(original.editorialPlan).manualReview !== true)) return null;
+  const { incompleteEditorialChannels } = await import("@/lib/inrAgentEditorialChannelRequirements");
+  const incomplete = new Set(incompleteEditorialChannels(original, channels, accountId));
+  if (scheduled) {
+    // Paused rows dispatch their own snapshot. Missing maps in that snapshot
+    // cannot be filled from the editable source during this check.
+    const effective = { ...scheduled, editorialPlan: original.editorialPlan };
+    for (const key of incompleteEditorialChannels(effective, channels, accountId)) incomplete.add(key);
+  }
+  if (!incomplete.size) return null;
+  return NextResponse.json({
+    error: "Vérifiez la préparation de la publication avant de la valider.",
+    code: "INR_AGENT_EDITORIAL_INCOMPLETE", channels: [...incomplete],
+  }, { status: 409 });
 }
 
 async function reactivatedChannelRefusal(accountId: string, stored: Row, fromSchedule: boolean, requested: string[], confirm: boolean) {
@@ -36,7 +59,11 @@ async function reactivatedChannelRefusal(accountId: string, stored: Row, fromSch
   let source = stored;
   let rows = [stored];
   if (!fromSchedule && !["scheduled", "validated"].includes(String(stored.status)) &&
-      !strings(asRecord(payload.scheduledExecution).scheduledActionIds).length) return null;
+      !strings(asRecord(payload.scheduledExecution).scheduledActionIds).length) {
+    if (!confirm) return null;
+    const held = strings(asRecord(payload.publicationChannelSelection).unvalidatedChannels);
+    return editorialRefusal(accountId, stored, requested.filter(channel => held.includes(channel)));
+  }
   if (sourceId) {
     if (fromSchedule) {
       const action = await supabaseAdmin.from("inr_agent_actions").select(ACTION_FIELDS)
@@ -73,7 +100,10 @@ async function reactivatedChannelRefusal(accountId: string, stored: Row, fromSch
     scope.forEach(channel => covered.add(channel));
     const reactivated = selected.filter(channel => scope.includes(channel) && !active.includes(channel));
     if (!reactivated.length) continue;
-    const refusal = await scheduledPublicationPreflight(accountId, asRecord(saved.publishPayload), reactivated);
+    const publish = asRecord(saved.publishPayload);
+    const incomplete = await editorialRefusal(accountId, source, reactivated, publish);
+    if (incomplete) return incomplete;
+    const refusal = await scheduledPublicationPreflight(accountId, publish, reactivated);
     if (refusal) return NextResponse.json(refusal, { status: 400 });
   }
 
@@ -83,7 +113,10 @@ async function reactivatedChannelRefusal(accountId: string, stored: Row, fromSch
   ]);
   const added = selected.filter(channel => !covered.has(channel) && prepared.has(channel));
   if (!added.length) return null;
-  const refusal = await scheduledPublicationPreflight(accountId, newChannelPayload(rows[0], original), added);
+  const publish = newChannelPayload(rows[0], original);
+  const incomplete = await editorialRefusal(accountId, source, added, publish);
+  if (incomplete) return incomplete;
+  const refusal = await scheduledPublicationPreflight(accountId, publish, added);
   return refusal ? NextResponse.json(refusal, { status: 400 }) : null;
 }
 
